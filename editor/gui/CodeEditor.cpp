@@ -1,0 +1,492 @@
+#include "editor/gui/CodeEditor.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace sbx::editor::gui {
+
+namespace {
+
+constexpr gui::KeyCode kTabKey = 0x09;      // uihost::toGuiKey (VK 값)
+constexpr gui::KeyCode kPageUpKey = 0x21;
+constexpr gui::KeyCode kPageDownKey = 0x22;
+constexpr gui::KeyCode kF1Key = 0x70;
+constexpr gui::KeyCode kF24Key = 0x87;
+constexpr double kGutterPad = 10.0;
+
+gui::RenderColor rc(services::Rgba8 c, u8 alpha = 255) {
+    return {c.r, c.g, c.b, alpha};
+}
+
+double fit(double v) {
+    return v > 0.0 ? v : 0.0;
+}
+
+bool has(gui::KeyModifiers mods, gui::KeyModifiers bit) {
+    return (static_cast<unsigned>(mods) & static_cast<unsigned>(bit)) != 0;
+}
+
+services::Rgba8 tokenColor(CodeTokenKind k, const services::StudioColors& c) {
+    // [계획] 디자인 토큰에 구문 색 — 지금은 테마 색에서 (ImGui 편집기의 색 표와 같은 갈래)
+    switch (k) {
+    case CodeTokenKind::Keyword:
+        return c.accent;
+    case CodeTokenKind::Type:
+        return c.accentHover;
+    case CodeTokenKind::Number:
+        return c.warning;
+    case CodeTokenKind::String:
+        return c.success;
+    case CodeTokenKind::Comment:
+        return c.muted;
+    case CodeTokenKind::Text:
+    case CodeTokenKind::Name:
+    case CodeTokenKind::Punct:
+        break;
+    }
+    return c.text;
+}
+
+} // namespace
+
+Expected<void> CodeEditor::mount(uihost::UiHost& host, gui::ComponentHandle handle, Changed changed, KeyHook keys) {
+    m_host = &host;
+    m_handle = handle;
+    m_changed = std::move(changed);
+    m_keys = std::move(keys);
+    if (auto r = host.input().setFocusable(handle, true); !r) {
+        return std::unexpected(uihost::toError(r.error(), "setFocusable"));
+    }
+    if (auto r = host.input().setHandler(handle, [this](const gui::RoutedEvent& ev) { return onEvent(ev); }); !r) {
+        return std::unexpected(uihost::toError(r.error(), "setHandler"));
+    }
+    if (auto r = host.setWheelHandler(handle, [this](f32 dx, f32 dy) {
+            m_scrollY -= static_cast<double>(dy) * lineHeight() * 3.0;
+            m_scrollX -= static_cast<double>(dx) * m_em * 4.0;
+            clampScroll();
+            return true;
+        });
+        !r) {
+        return r;
+    }
+    uihost::TextTarget target;
+    target.insert = [this](std::string_view utf8) {
+        if (m_readOnly) {
+            return;
+        }
+        m_buffer.insert(utf8, true);
+        edited();
+    };
+    target.caret = [this]() -> std::optional<gui::LayoutRect> { return caretRect(); };
+    return host.setTextTarget(handle, std::move(target));
+}
+
+void CodeEditor::setText(std::string_view text) {
+    m_buffer.setText(text);
+    m_scrollY = 0.0;
+    m_scrollX = 0.0;
+    m_wantX.reset();
+}
+
+// ---- 보기 ----
+
+double CodeEditor::gutterWidth() const {
+    usize digits = 1;
+    for (usize n = m_buffer.lineCount(); n >= 10; n /= 10) {
+        ++digits;
+    }
+    digits = std::max<usize>(digits, 3);
+    const double digit = m_host != nullptr ? m_host->text().measure("0", m_em).width : m_em * 0.55;
+    return static_cast<double>(digits) * digit + 2 * kGutterPad + 8.0; // 8 = 중단점 칸
+}
+
+double CodeEditor::xOf(CodePos p) const {
+    const std::string_view l = m_buffer.line(p.line);
+    const std::string_view prefix = l.substr(0, std::min(p.byte, l.size()));
+    return m_host != nullptr ? m_host->text().measure(prefix, m_em).width : static_cast<double>(prefix.size()) * m_em * 0.55;
+}
+
+usize CodeEditor::firstVisibleLine() const noexcept {
+    return static_cast<usize>(std::max(0.0, std::floor(m_scrollY / lineHeight())));
+}
+
+usize CodeEditor::visibleLineCount() const noexcept {
+    return static_cast<usize>(std::max(1.0, std::floor(m_bounds.height / lineHeight())));
+}
+
+void CodeEditor::clampScroll() {
+    const double maxY = fit(static_cast<double>(m_buffer.lineCount()) * lineHeight() - m_bounds.height + lineHeight());
+    m_scrollY = std::clamp(m_scrollY, 0.0, maxY);
+    m_scrollX = std::max(0.0, m_scrollX);
+}
+
+void CodeEditor::scrollToLine(usize line) {
+    m_scrollY = static_cast<double>(line) * lineHeight();
+    clampScroll();
+}
+
+void CodeEditor::revealCaret() {
+    if (m_bounds.height <= 0.0) {
+        return; // 아직 그리지 않았다 — 크기를 모른다
+    }
+    const CodePos c = m_buffer.selection().caret;
+    const double top = static_cast<double>(c.line) * lineHeight();
+    if (top < m_scrollY) {
+        m_scrollY = top;
+    } else if (top + lineHeight() > m_scrollY + m_bounds.height) {
+        m_scrollY = top + lineHeight() - m_bounds.height;
+    }
+    const double textW = fit(m_bounds.width - textLeft() - 8.0);
+    const double x = xOf(c);
+    if (x < m_scrollX) {
+        m_scrollX = std::max(0.0, x - m_em * 4.0);
+    } else if (x > m_scrollX + textW) {
+        m_scrollX = x - textW + m_em * 4.0;
+    }
+    clampScroll();
+}
+
+CodePos CodeEditor::posAt(double x, double y) const {
+    const double row = std::floor((y + m_scrollY) / lineHeight());
+    if (row < 0.0) {
+        return {0, 0};
+    }
+    const usize line = std::min(static_cast<usize>(row), m_buffer.lineCount() - 1);
+    if (static_cast<usize>(row) >= m_buffer.lineCount()) {
+        return {line, m_buffer.line(line).size()};
+    }
+    const double tx = x - textLeft() + m_scrollX;
+    if (m_host == nullptr) {
+        return m_buffer.clamp({line, static_cast<usize>(std::max(0.0, std::round(tx / (m_em * 0.55))))});
+    }
+    // 그 줄의 가까운 그래핌 경계 (TextField 와 같은 도우미 — 긴 줄은 경계마다 재므로 보이는 줄 하나만)
+    return {line, uihost::caretFromX(m_host->text(), m_buffer.line(line), m_em, tx)};
+}
+
+gui::LayoutRect CodeEditor::caretRect() const {
+    const CodePos c = m_buffer.selection().caret;
+    return {textLeft() + xOf(c) - m_scrollX, static_cast<double>(c.line) * lineHeight() - m_scrollY, 1.5, lineHeight()};
+}
+
+// ---- 입력 ----
+
+void CodeEditor::edited() {
+    m_wantX.reset();
+    revealCaret();
+    if (m_changed) {
+        m_changed();
+    }
+}
+
+void CodeEditor::moved() {
+    m_wantX.reset();
+    revealCaret();
+}
+
+void CodeEditor::moveVertical(long lines, bool extend) {
+    const CodePos c = m_buffer.selection().caret;
+    if (!m_wantX) {
+        m_wantX = xOf(c);
+    }
+    const long target = std::clamp(static_cast<long>(c.line) + lines, 0L, static_cast<long>(m_buffer.lineCount()) - 1);
+    const auto line = static_cast<usize>(target);
+    CodePos p{line, 0};
+    if (lines < 0 && target == 0 && static_cast<long>(c.line) + lines < 0) {
+        p = {0, 0}; // 첫 줄 위 = 문서 처음
+    } else if (lines > 0 && static_cast<long>(c.line) + lines >= static_cast<long>(m_buffer.lineCount())) {
+        p = {line, m_buffer.line(line).size()}; // 끝 줄 아래 = 문서 끝
+    } else if (m_host != nullptr) {
+        p.byte = uihost::caretFromX(m_host->text(), m_buffer.line(line), m_em, *m_wantX);
+    } else {
+        p.byte = static_cast<usize>(std::round(*m_wantX / (m_em * 0.55)));
+    }
+    const std::optional<double> keep = m_wantX;
+    m_buffer.moveTo(p, extend);
+    revealCaret();
+    m_wantX = keep;
+}
+
+bool CodeEditor::onKey(const gui::KeyEvent& k) {
+    const gui::KeyModifiers mods = k.chord.modifiers;
+    const bool shift = has(mods, gui::KeyModifiers::shift);
+    const bool primary = has(mods, gui::KeyModifiers::control) || has(mods, gui::KeyModifiers::meta); // macOS = Cmd
+    const bool alt = has(mods, gui::KeyModifiers::alt);
+    const bool edit = !m_readOnly;
+    switch (k.chord.key) {
+    case gui::left_key:
+        m_buffer.moveLeft(shift, primary || alt);
+        moved();
+        return true;
+    case gui::right_key:
+        m_buffer.moveRight(shift, primary || alt);
+        moved();
+        return true;
+    case gui::up_key:
+        moveVertical(-1, shift);
+        return true;
+    case gui::down_key:
+        moveVertical(1, shift);
+        return true;
+    case kPageUpKey:
+        moveVertical(-static_cast<long>(visibleLineCount()), shift);
+        return true;
+    case kPageDownKey:
+        moveVertical(static_cast<long>(visibleLineCount()), shift);
+        return true;
+    case gui::home_key:
+        primary ? m_buffer.moveDocStart(shift) : m_buffer.moveHome(shift);
+        moved();
+        return true;
+    case gui::end_key:
+        primary ? m_buffer.moveDocEnd(shift) : m_buffer.moveEnd(shift);
+        moved();
+        return true;
+    case gui::backspace_key:
+        if (edit) {
+            m_buffer.eraseBack(primary || alt);
+            edited();
+        }
+        return true;
+    case gui::delete_key:
+        if (edit) {
+            m_buffer.eraseForward(primary || alt);
+            edited();
+        }
+        return true;
+    case gui::enter_key:
+        if (primary || alt) {
+            return false; // Ctrl+Enter 같은 조합은 화면의 것 (실행 · 적용)
+        }
+        if (edit) {
+            m_buffer.newline();
+            edited();
+        }
+        return true;
+    case kTabKey:
+        if (primary || alt) {
+            return false; // Ctrl+Tab = 탭 바꾸기 (작업 공간)
+        }
+        if (edit) {
+            shift ? m_buffer.unindent() : m_buffer.indent();
+            edited();
+        }
+        return true;
+    default:
+        break;
+    }
+    if (primary && !alt) {
+        switch (k.chord.key) {
+        case 'A':
+            m_buffer.selectAll();
+            m_wantX.reset();
+            return true;
+        case 'C':
+        case 'X': {
+            if (m_buffer.selection().empty()) {
+                return true;
+            }
+            const gui::TextEditCallbacks cb = m_host->editCallbacks({});
+            if (cb.write_clipboard) {
+                (void)cb.write_clipboard(m_buffer.selectedText());
+            }
+            if (k.chord.key == 'X' && edit) {
+                m_buffer.eraseBack();
+                edited();
+            }
+            return true;
+        }
+        case 'V': {
+            const gui::TextEditCallbacks cb = m_host->editCallbacks({});
+            if (edit && cb.read_clipboard) {
+                if (auto r = cb.read_clipboard(); r && !r->empty()) {
+                    m_buffer.insert(*r, false);
+                    edited();
+                }
+            }
+            return true;
+        }
+        case 'Z':
+            if (edit && (shift ? m_buffer.redo() : m_buffer.undo())) {
+                edited();
+            }
+            return true;
+        case 'Y':
+            if (edit && !shift && m_buffer.redo()) {
+                edited();
+            }
+            return true;
+        default:
+            return false; // 다른 Ctrl 조합 — 화면 (저장 · 찾기 …)
+        }
+    }
+    if (alt || k.chord.key == gui::escape_key || (k.chord.key >= kF1Key && k.chord.key <= kF24Key)) {
+        return false;
+    }
+    // 글자 키 (확정 글자는 글자 대상으로 따로 온다) — 패널 단축키로 새지 않게 여기서 먹는다
+    return true;
+}
+
+gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    if (const auto* k = std::get_if<gui::KeyEvent>(&ev.input)) {
+        if (k->action != gui::KeyAction::down) {
+            return {};
+        }
+        if (onKey(*k)) {
+            return {true, true};
+        }
+        if (m_keys && m_keys(*k)) {
+            return {true, true};
+        }
+        return {};
+    }
+    const auto* p = std::get_if<gui::PointerEvent>(&ev.input);
+    if (p == nullptr) {
+        return {};
+    }
+    const double lx = p->x - m_bounds.x;
+    const double ly = p->y - m_bounds.y;
+    switch (p->action) {
+    case gui::PointerAction::down: {
+        if (p->button != gui::PointerButton::primary) {
+            return {};
+        }
+        (void)m_host->input().setFocus(m_handle);
+        if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기
+            const CodePos at = posAt(textLeft(), ly);
+            m_buffer.setSelection({{at.line, 0}, at.line + 1 < m_buffer.lineCount() ? CodePos{at.line + 1, 0}
+                                                                                   : CodePos{at.line, m_buffer.line(at.line).size()}});
+            m_wantX.reset();
+            return {true, true};
+        }
+        m_buffer.moveTo(posAt(lx, ly), has(p->modifiers, gui::KeyModifiers::shift));
+        m_wantX.reset();
+        (void)m_host->input().capturePointer(p->pointer, m_handle);
+        m_dragging = true;
+        return {true, true};
+    }
+    case gui::PointerAction::move:
+        if (m_dragging) {
+            m_buffer.moveTo(posAt(lx, ly), true);
+            revealCaret(); // 칸 밖으로 끌면 따라 스크롤
+            return {true, true};
+        }
+        return {};
+    case gui::PointerAction::up:
+        if (m_dragging) {
+            m_dragging = false;
+            (void)m_host->input().releasePointer(p->pointer);
+            return {true, true};
+        }
+        return {};
+    case gui::PointerAction::cancel:
+        m_dragging = false;
+        return {};
+    }
+    return {};
+}
+
+// ---- 그리기 ----
+
+void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bool focused, const services::StudioColors& c,
+                       uihost::PaintList& out) {
+    m_bounds = box.bounds;
+    clampScroll();
+    const double w = box.bounds.width;
+    const double h = box.bounds.height;
+    const double lh = lineHeight();
+    const double gutter = gutterWidth();
+    const double left = textLeft() - m_scrollX;
+    const double textY = (lh - m_em * 1.25) / 2;
+    const auto measure = [&](std::string_view s) { return host.text().measure(s, m_em).width; };
+    std::vector<gui::DrawCommand> d;
+    d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
+    const usize first = firstVisibleLine();
+    const usize past = std::min(m_buffer.lineCount(), first + visibleLineCount() + 2);
+    const CodeSelection sel = m_buffer.selection();
+    const CodePos sb = sel.begin();
+    const CodePos se = sel.end();
+    m_linesPainted = past > first ? past - first : 0;
+    for (usize i = first; i < past; ++i) {
+        const double y = static_cast<double>(i) * lh - m_scrollY;
+        const std::string_view line = m_buffer.line(i);
+        if (m_currentLine == i) {
+            d.push_back(gui::FillRect{{gutter, y, fit(w - gutter), lh}, rc(c.warning, 46)});
+        } else if (i == sel.caret.line && sel.empty()) {
+            d.push_back(gui::FillRect{{gutter, y, fit(w - gutter), lh}, rc(c.elevated)});
+        }
+        if (!sel.empty() && i >= sb.line && i <= se.line) {
+            const double x0 = i == sb.line ? measure(line.substr(0, sb.byte)) : 0.0;
+            const double x1 = i == se.line ? measure(line.substr(0, se.byte)) : measure(line) + m_em * 0.4; // 줄 끝 = 줄바꿈 칸
+            d.push_back(gui::FillRect{{left + x0, y, fit(x1 - x0), lh}, rc(c.accent, focused ? 90 : 50)});
+        }
+        m_spans.clear();
+        if (m_highlighter != nullptr && !line.empty()) {
+            m_highlighter->spans(m_buffer, i, m_spans);
+        }
+        if (m_spans.empty()) {
+            if (!line.empty()) {
+                d.push_back(gui::DrawText{{left, y + textY, measure(line) + m_em, m_em * 1.25}, 1, m_em, std::string(line), rc(c.text)});
+            }
+        } else {
+            // 구간 사이의 빈 곳은 Text — 구간은 차례대로라고 믿지 않고 이어 붙인다
+            usize at = 0;
+            const auto draw = [&](usize b, usize e, CodeTokenKind kind) {
+                if (e <= b) {
+                    return;
+                }
+                const std::string_view part = line.substr(b, e - b);
+                const double x = measure(line.substr(0, b));
+                d.push_back(gui::DrawText{{left + x, y + textY, measure(part) + m_em, m_em * 1.25}, 1, m_em, std::string(part),
+                                          rc(tokenColor(kind, c))});
+            };
+            for (const CodeSpan& s : m_spans) {
+                const usize b = std::clamp(s.begin, at, line.size());
+                const usize e = std::clamp(s.end, b, line.size());
+                draw(at, b, CodeTokenKind::Text);
+                draw(b, e, s.kind);
+                at = e;
+            }
+            draw(at, line.size(), CodeTokenKind::Text);
+        }
+        for (const CodeMark& m : m_marks) {
+            if (i < m.begin.line || i > m.end.line) {
+                continue;
+            }
+            const usize b = i == m.begin.line ? std::min(m.begin.byte, line.size()) : 0;
+            const usize e = i == m.end.line ? std::min(m.end.byte, line.size()) : line.size();
+            const double x0 = measure(line.substr(0, b));
+            const double x1 = e > b ? measure(line.substr(0, e)) : x0 + m_em * 0.6; // 빈 구간 (줄 끝 오류) 도 보이게
+            const services::Rgba8 col = m.kind == CodeMark::Kind::Error ? c.error : m.kind == CodeMark::Kind::Warning ? c.warning : c.accent;
+            d.push_back(gui::FillRect{{left + x0, y + lh - 3, fit(x1 - x0), 2}, rc(col)});
+        }
+    }
+    if (focused) {
+        const gui::LayoutRect r = caretRect();
+        if (r.y + r.height > 0 && r.y < h && r.x >= gutter) {
+            d.push_back(gui::FillRect{r, rc(c.text)});
+        }
+    }
+    // 줄 번호 칸은 글 위에 (가로 스크롤한 글이 칸 아래로 숨는다)
+    d.push_back(gui::FillRect{{0, 0, gutter, h}, rc(c.surface)});
+    d.push_back(gui::FillRect{{gutter - 1, 0, 1, h}, rc(c.border)});
+    for (usize i = first; i < past; ++i) {
+        const double y = static_cast<double>(i) * lh - m_scrollY;
+        if (std::ranges::find(m_breakpoints, i) != m_breakpoints.end()) {
+            d.push_back(gui::FillRect{{4, y + (lh - 8) / 2, 8, 8}, rc(c.error)});
+        }
+        if (m_currentLine == i) {
+            d.push_back(gui::FillRect{{2, y + 2, 3, fit(lh - 4)}, rc(c.warning)});
+        }
+        const std::string num = std::format("{}", i + 1);
+        const double nw = measure(num);
+        d.push_back(gui::DrawText{{gutter - kGutterPad - nw, y + textY, nw + m_em, m_em * 1.25}, 1, m_em, num,
+                                  i == sel.caret.line ? rc(c.text) : rc(c.muted)});
+    }
+    out.add(m_handle, std::move(d), true);
+}
+
+} // namespace sbx::editor::gui

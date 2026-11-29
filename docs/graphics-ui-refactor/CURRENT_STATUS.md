@@ -7,7 +7,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| 단계 | UI-R0 ✅ (창 FPS 기준선만 실기 대기) · UI-R1 🟡 9 / 12 (남음: 창 실행 실기 · 렌더러 공유 · 장치 손실) · UI-R2 🟡 7 / 10 (R2-01 화면 자리 · R2-02 GXML AOT · R2-03 테마 토큰 · R2-05 Dock 작업 공간 · R2-07 배치 저장 · R2-09 홈 · R2-10 상태 · 알림 · 진행 ✅, R2-04 상태 표시줄 · R2-08 단축키 · 키 패널 일부 — ADR-0189 · 0190 · 0194) · UI-R3 🟡 3 / 12 (R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅ — ADR-0191, R3-02 목록 · R3-03 인스펙터 · R3-05 콘텐츠 · R3-07 빌드 · R3-08 테스트 일부) · UI-R4 🟡 R4-03 장면 칸 편집 도구 · 모드 띠 (ADR-0193) · R4-04 입력 나누기 ✅ (ADR-0187) · R4-01 과도기 (통과 장면 — ADR-0179) · R4-06 월드 패널 (테스트 플레이 — ADR-0185) · UI-R9 🟡 R9-03 대량 목록 · 바인딩 ✅ (목록 패널 10 만 개체 29.6 → 4.7 ms — ADR-0188, 콘텐츠 보기는 바뀔 때만 15.1 → 0.09 ms — ADR-0200) · UI-R8 🟡 R8-06 비정상 종료 복구 ✅ (알림 패널의 복구 카드 — ADR-0195) · UI-R6 🟡 R6-01 게임 UI 형식 = Sandbox 유지 ✅ (ADR-0196) · R6-02 디자이너 왕복 시험 ✅ · R6-03 UI 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) · UI-R5 · R7 · R10 ⬜ (R7 · R10 🔴) |
+| 단계 | UI-R0 ✅ (창 FPS 기준선만 실기 대기) · UI-R1 🟡 9 / 12 (남음: 창 실행 실기 · 렌더러 공유 · 장치 손실) · UI-R2 🟡 7 / 10 (R2-01 화면 자리 · R2-02 GXML AOT · R2-03 테마 토큰 · R2-05 Dock 작업 공간 · R2-07 배치 저장 · R2-09 홈 · R2-10 상태 · 알림 · 진행 ✅, R2-04 상태 표시줄 · R2-08 단축키 · 키 패널 일부 — ADR-0189 · 0190 · 0194) · UI-R3 🟡 3 / 12 (R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅ — ADR-0191, R3-02 목록 · R3-03 인스펙터 · R3-05 콘텐츠 · R3-07 빌드 · R3-08 테스트 일부) · UI-R4 🟡 R4-03 장면 칸 편집 도구 · 모드 띠 (ADR-0193) · R4-04 입력 나누기 ✅ (ADR-0187) · R4-01 과도기 (통과 장면 — ADR-0179) · R4-06 월드 패널 (테스트 플레이 — ADR-0185) · UI-R9 🟡 R9-03 대량 목록 · 바인딩 ✅ (목록 패널 10 만 개체 29.6 → 4.7 ms — ADR-0188, 콘텐츠 보기는 바뀔 때만 15.1 → 0.09 ms — ADR-0200) · UI-R8 🟡 R8-06 비정상 종료 복구 ✅ (알림 패널의 복구 카드 — ADR-0195) · UI-R6 🟡 R6-01 게임 UI 형식 = Sandbox 유지 ✅ (ADR-0196) · R6-02 디자이너 왕복 시험 ✅ · R6-03 UI 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) · UI-R5 🟡 R5-01 코드 편집 컨트롤 일부 (Sandbox Custom Control — ADR-0202) · UI-R7 · R10 ⬜ (🔴) |
 | 작업 진행 | 81 중 35 Done (43 %) — **작업 수 비율이지 기능 완료가 아니다** |
 | 화면 이전 | Studio 화면 26 중 1 (홈 — ImGui 홈의 행동 전부) + 새 GXML 화면 1 (Studio 설정 — 테마 · 간격 · 개발자 창) + Dock 작업 공간 미리보기 1 (정보 · 단축키 · 콘솔 패널 — 분할 · 탭 · 끌기). 기본 UI 는 여전히 ImGui (`--ui graphicsui` 로 고른다) |
 | GraphicsUI 고정 | Core 만 `fa1e371` (main 최신, 2026-11-26) |
@@ -31,7 +31,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 |---|---|---|
 | GraphicsUI GPU 렌더러 · 장치 손실 · Viewport · 썸네일 · ImGui 제거 | GraphicsUI SdkRenderer 가 GraphicsSDK 9ae01bb7 에 고정 (Sandbox 95967d2e) · D3D12 만 | GUI-UP-01 (· 02 · 07) |
 | 메뉴 · 툴바 · 맥락 메뉴 · Project Explorer | Core 에 메뉴 · 팝업 없음 | GUI-UP-03 |
-| Script IDE | 여러 줄 코드 편집 컨트롤 없음 | GUI-UP-04 |
+| Script IDE | 여러 줄 코드 편집 컨트롤은 Sandbox Custom Control 로 (ADR-0202 — 접기 · 스크립트 패널 연결은 다음) | GUI-UP-04 (대신) |
 | 게임 런타임 UI | GraphicsUI P9-07 미진행 | GUI-UP-11 |
 | 분리 창 · 반복 resize | Sandbox 다중 OS 창 없음 (S-01), GraphicsUI P9-06 물리 GPU resize 메모리 증가 (진행 중) | S-01 · GUI-UP-10 |
 
@@ -72,6 +72,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 부분 갱신 (2026-11-28, ADR-0191) | /WX 빌드 · 전체 CTest, `unit_client` dock 24 케이스 (3124 단언 — 보이는 · 숨은 패널, 탭을 누른 feed 뒤 세기, 알림 · 프리셋, 앱에서 숨은 편집 탭은 모델 없음 → 누른 frame 에 생김), 벤치 shown=false | 같은 명령 · `sbx_bench --only gui.` |
 | 진행 표시 (2026-11-28, ADR-0190) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (3081 단언 — 빌드 · 테스트 글 · 누르면 그 패널 · 다 끝나면 칸 0) | 같은 명령 |
 | 상태 표시줄 · 알림 (2026-11-28, ADR-0189) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (띠 자리 · ImGui 와 같은 글 · 일시정지 · 배속 · 알림 처음 한 번 · 단추 → 알림 탭 · 포커스 그대로 · 감싸기 · 앱 월드의 모델), 헤드리스 "그룹 4 · 패널 17" | 같은 명령 |
+| 코드 편집 컨트롤 (2026-11-29, ADR-0202) | /WX 빌드 · 전체 CTest, `unit_client` code buffer · code editor (8 케이스 — 그래핌 · 되돌리기 · 10 만 줄 · 키 · 끌기 · 가상 그리기), `sbx_bench --only gui.code_editor` (RelWithDebInfo) | 같은 명령 |
 | 인스펙터 Prefab 으로 만들기 (2026-11-29, ADR-0201) | /WX 빌드 · 전체 CTest, `unit_client` "inspector panel (ADR-0201)" (제안 · 따라가기 · 검사 글 · 역할 · 의도), app (로컬 서버) 토끼 → `eco.rabbit_variant` (서버 오버레이 · 잇기 · 제안 따라감 · Ctrl+Z 한 번에), `unit_editor` prefab from entity | 같은 명령 |
 | 콘텐츠 보기 열쇠 · GXML 바인딩 (2026-11-29, ADR-0200) | /WX 빌드 · 전체 CTest, app (로컬 서버) 콘텐츠 보기 만든 수 (숨김 0 · 보임 1 · 그대로 · 종류 1 · 오버레이 1), `sbx_bench --only gui.workspace_list` · `gui.gxml_binding` (RelWithDebInfo) | 같은 명령 |
 | UI 디자이너 스타일 (2026-11-29, ADR-0199) | /WX 빌드 · 전체 CTest, `unit_editor` ui designer (UI-R6-04) 스타일 둘 (같은 되돌리기 · 거절 · 표 만들기 · 저장 둘 다 · 오류면 저장 거절), `unit_client` dock — ui designer panel (UI-R6-04): style tab | 같은 명령 |

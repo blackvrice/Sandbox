@@ -96,6 +96,19 @@ frame 마다 그리기만 (앱의 지금 차례). RelWithDebInfo, 2026-11-29, 10
 앱 쪽 DB 읽기 (`contentItems` · `groupByPack` — 벤치 밖) 도 같이 빠진다. `gui.gxml_binding` (Studio 설정 — DocumentView 한 frame): 상태
 필드 그대로 0.021 ms · frame 마다 바꿈 0.020 ms — 필드 하나의 바인딩은 측정 잡음 안. GXML Core 에 목록이 없어 필드 수 축은 없다.
 
+### 3.5 코드 편집 컨트롤 (UI-R5-01, ADR-0202)
+
+`gui.code_editor` — 편집기 하나가 1080p 화면 전부, 문서 N 줄 (줄마다 약 50 바이트). RelWithDebInfo, 2026-11-29, 창 · GPU 없이
+(ApproxTextMeasure), 한 번 실행:
+
+| 줄 | load (setText) | still (frame) | typing (글자 + frame) | newline (가운데 줄 넣기 + frame) |
+|---:|---:|---:|---:|---:|
+| 1 000 | 0.171 | 0.043 | 0.035 | 0.032 ms |
+| 10 000 | 3.121 | 0.032 | 0.034 | 0.033 ms |
+| 100 000 | 26.406 | 0.037 | 0.042 | 0.129 ms |
+
+그리는 줄은 늘 화면 높이만큼 (61 줄). 줄 넣기는 줄 벡터 가운데 옮기기라 줄 수에 비례 (10 만 줄 0.13 ms).
+
 ## 4. 아직 재지 않은 것 (UI-R9)
 
 | 항목 | 왜 아직 | 언제 |

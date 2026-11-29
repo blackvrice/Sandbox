@@ -1,0 +1,529 @@
+#include "editor/gui/CodeBuffer.hpp"
+
+#include <algorithm>
+#include <iterator>
+
+#include <graphics-ui/core/text.hpp>
+
+namespace sbx::editor::gui {
+
+namespace {
+
+bool asciiOnly(std::string_view s) noexcept {
+    return std::ranges::all_of(s, [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+}
+
+// 그 줄의 그래핌 경계 (0 과 길이 포함). ASCII 줄은 바이트마다 (줄 안에 CR 이 없다 — CR LF 묶음이 없다)
+std::vector<usize> boundaries(std::string_view s) {
+    std::vector<usize> out;
+    if (asciiOnly(s)) {
+        out.resize(s.size() + 1);
+        for (usize i = 0; i <= s.size(); ++i) {
+            out[i] = i;
+        }
+        return out;
+    }
+    if (auto b = graphics_ui::core::textBoundaries(s); b && !b->graphemes.empty()) {
+        out.assign(b->graphemes.begin(), b->graphemes.end());
+        return out;
+    }
+    // 틀린 UTF-8 — 바이트마다 (편집기는 글을 고치지 않는다, 지우기 · 옮기기만 된다)
+    out.resize(s.size() + 1);
+    for (usize i = 0; i <= s.size(); ++i) {
+        out[i] = i;
+    }
+    return out;
+}
+
+// "\r\n" · "\r" → "\n"
+std::string normalizeEol(std::string_view s, bool* sawCrlf = nullptr) {
+    std::string out;
+    out.reserve(s.size());
+    for (usize i = 0; i < s.size(); ++i) {
+        if (s[i] == '\r') {
+            if (i + 1 < s.size() && s[i + 1] == '\n') {
+                ++i;
+                if (sawCrlf != nullptr) {
+                    *sawCrlf = true;
+                }
+            }
+            out.push_back('\n');
+        } else {
+            out.push_back(s[i]);
+        }
+    }
+    return out;
+}
+
+// 글을 at 에 넣었을 때 끝 자리
+CodePos endOf(CodePos at, std::string_view text) {
+    const usize nl = text.rfind('\n');
+    if (nl == std::string_view::npos) {
+        return {at.line, at.byte + text.size()};
+    }
+    return {at.line + static_cast<usize>(std::ranges::count(text, '\n')), text.size() - nl - 1};
+}
+
+int charClass(char c) noexcept {
+    const auto u = static_cast<unsigned char>(c);
+    if (c == ' ' || c == '\t') {
+        return 0;
+    }
+    if (u >= 0x80 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+        return 1; // 낱말 (한글 · 그 밖의 글자 포함)
+    }
+    return 2; // 기호
+}
+
+usize leadingSpaces(std::string_view s) noexcept {
+    usize n = 0;
+    while (n < s.size() && (s[n] == ' ' || s[n] == '\t')) {
+        ++n;
+    }
+    return n;
+}
+
+} // namespace
+
+// ---- 문서 ----
+
+void CodeBuffer::setText(std::string_view text) {
+    bool crlf = false;
+    const std::string norm = normalizeEol(text, &crlf);
+    m_crlf = crlf;
+    m_lines.clear();
+    usize start = 0;
+    for (;;) {
+        const usize nl = norm.find('\n', start);
+        if (nl == std::string::npos) {
+            m_lines.emplace_back(norm.substr(start));
+            break;
+        }
+        m_lines.emplace_back(norm.substr(start, nl - start));
+        start = nl + 1;
+    }
+    m_sel = {};
+    m_undo.clear();
+    m_redo.clear();
+    m_merge = Merge::None;
+    ++m_revision;
+}
+
+std::string CodeBuffer::text() const {
+    const std::string_view eol = m_crlf ? "\r\n" : "\n";
+    usize total = 0;
+    for (const std::string& l : m_lines) {
+        total += l.size() + eol.size();
+    }
+    std::string out;
+    out.reserve(total);
+    for (usize i = 0; i < m_lines.size(); ++i) {
+        if (i > 0) {
+            out += eol;
+        }
+        out += m_lines[i];
+    }
+    return out;
+}
+
+std::string CodeBuffer::textIn(CodePos begin, CodePos end) const {
+    begin = clamp(begin);
+    end = clamp(end);
+    if (end < begin) {
+        std::swap(begin, end);
+    }
+    if (begin.line == end.line) {
+        return m_lines[begin.line].substr(begin.byte, end.byte - begin.byte);
+    }
+    std::string out = m_lines[begin.line].substr(begin.byte);
+    for (usize l = begin.line + 1; l < end.line; ++l) {
+        out += '\n';
+        out += m_lines[l];
+    }
+    out += '\n';
+    out += m_lines[end.line].substr(0, end.byte);
+    return out;
+}
+
+std::string CodeBuffer::selectedText() const {
+    return textIn(m_sel.begin(), m_sel.end());
+}
+
+// ---- 자리 ----
+
+usize CodeBuffer::prevBoundary(usize line, usize byte) const {
+    const std::string_view s = this->line(line);
+    byte = std::min(byte, s.size());
+    if (byte == 0) {
+        return 0;
+    }
+    if (static_cast<unsigned char>(s[byte - 1]) < 0x80 && (byte == s.size() || static_cast<unsigned char>(s[byte]) < 0x80)) {
+        return byte - 1; // ASCII 사이 (빠른 길 — 앞 글자 · 지금 글자 둘 다 ASCII 면 하나짜리 그래핌)
+    }
+    const std::vector<usize> b = boundaries(s);
+    const auto it = std::ranges::lower_bound(b, byte);
+    return it == b.begin() ? 0 : *std::prev(it);
+}
+
+usize CodeBuffer::nextBoundary(usize line, usize byte) const {
+    const std::string_view s = this->line(line);
+    if (byte >= s.size()) {
+        return s.size();
+    }
+    if (static_cast<unsigned char>(s[byte]) < 0x80 && (byte + 1 >= s.size() || static_cast<unsigned char>(s[byte + 1]) < 0x80)) {
+        return byte + 1;
+    }
+    const std::vector<usize> b = boundaries(s);
+    const auto it = std::ranges::upper_bound(b, byte);
+    return it == b.end() ? s.size() : *it;
+}
+
+CodePos CodeBuffer::clamp(CodePos pos) const {
+    pos.line = std::min(pos.line, m_lines.size() - 1);
+    const std::string_view s = m_lines[pos.line];
+    if (pos.byte >= s.size()) {
+        pos.byte = s.size();
+        return pos;
+    }
+    if (asciiOnly(s)) {
+        return pos;
+    }
+    const std::vector<usize> b = boundaries(s);
+    const auto it = std::ranges::upper_bound(b, pos.byte); // 첫 경계 > byte → 그 앞이 ≤ byte
+    pos.byte = it == b.begin() ? 0 : *std::prev(it);
+    return pos;
+}
+
+void CodeBuffer::setSelection(CodeSelection sel) {
+    m_sel = {clamp(sel.anchor), clamp(sel.caret)};
+    breakMerge();
+}
+
+void CodeBuffer::moveTo(CodePos pos, bool extend) {
+    pos = clamp(pos);
+    m_sel.caret = pos;
+    if (!extend) {
+        m_sel.anchor = pos;
+    }
+    breakMerge();
+}
+
+void CodeBuffer::selectAll() {
+    m_sel = {{0, 0}, {m_lines.size() - 1, m_lines.back().size()}};
+    breakMerge();
+}
+
+CodePos CodeBuffer::leftOf(CodePos p) const {
+    if (p.byte > 0) {
+        return {p.line, prevBoundary(p.line, p.byte)};
+    }
+    if (p.line > 0) {
+        return {p.line - 1, m_lines[p.line - 1].size()};
+    }
+    return p;
+}
+
+CodePos CodeBuffer::rightOf(CodePos p) const {
+    if (p.byte < m_lines[p.line].size()) {
+        return {p.line, nextBoundary(p.line, p.byte)};
+    }
+    if (p.line + 1 < m_lines.size()) {
+        return {p.line + 1, 0};
+    }
+    return p;
+}
+
+CodePos CodeBuffer::wordLeft(CodePos p) const {
+    if (p.byte == 0) {
+        return leftOf(p);
+    }
+    const std::string_view s = m_lines[p.line];
+    usize i = p.byte;
+    while (i > 0 && charClass(s[i - 1]) == 0) {
+        --i;
+    }
+    if (i > 0) {
+        const int c = charClass(s[i - 1]);
+        while (i > 0 && charClass(s[i - 1]) == c) {
+            --i;
+        }
+    }
+    return clamp({p.line, i}); // 갈래가 바뀌는 곳은 스칼라 경계 — 결합 문자 가운데면 앞 경계로
+}
+
+CodePos CodeBuffer::wordRight(CodePos p) const {
+    const std::string_view s = m_lines[p.line];
+    if (p.byte >= s.size()) {
+        return rightOf(p);
+    }
+    usize i = p.byte;
+    const int c = charClass(s[i]);
+    while (i < s.size() && charClass(s[i]) == c) {
+        ++i;
+    }
+    while (i < s.size() && charClass(s[i]) == 0) {
+        ++i;
+    }
+    CodePos q = clamp({p.line, i});
+    if (q.byte < i) { // 경계가 앞이면 다음 경계로 (뒤로 가지 않는다)
+        q.byte = nextBoundary(p.line, q.byte);
+    }
+    return q;
+}
+
+void CodeBuffer::moveLeft(bool extend, bool word) {
+    if (!extend && !word && !m_sel.empty()) {
+        moveTo(m_sel.begin(), false);
+        return;
+    }
+    moveTo(word ? wordLeft(m_sel.caret) : leftOf(m_sel.caret), extend);
+}
+
+void CodeBuffer::moveRight(bool extend, bool word) {
+    if (!extend && !word && !m_sel.empty()) {
+        moveTo(m_sel.end(), false);
+        return;
+    }
+    moveTo(word ? wordRight(m_sel.caret) : rightOf(m_sel.caret), extend);
+}
+
+void CodeBuffer::moveHome(bool extend) {
+    const CodePos c = m_sel.caret;
+    const usize first = leadingSpaces(m_lines[c.line]);
+    moveTo({c.line, c.byte == first ? 0 : first}, extend);
+}
+
+void CodeBuffer::moveEnd(bool extend) {
+    moveTo({m_sel.caret.line, m_lines[m_sel.caret.line].size()}, extend);
+}
+
+// ---- 바꾸기 ----
+
+CodePos CodeBuffer::replaceRaw(CodePos begin, CodePos end, std::string_view text) {
+    ++m_revision;
+    const usize nl = text.find('\n');
+    if (nl == std::string_view::npos && begin.line == end.line) { // 한 줄 안 (치기 · 지우기의 대부분)
+        m_lines[begin.line].replace(begin.byte, end.byte - begin.byte, text);
+        return {begin.line, begin.byte + text.size()};
+    }
+    const std::string head = m_lines[begin.line].substr(0, begin.byte);
+    const std::string tail = m_lines[end.line].substr(end.byte);
+    std::vector<std::string> parts;
+    usize start = 0;
+    for (;;) {
+        const usize at = text.find('\n', start);
+        if (at == std::string_view::npos) {
+            parts.emplace_back(text.substr(start));
+            break;
+        }
+        parts.emplace_back(text.substr(start, at - start));
+        start = at + 1;
+    }
+    const CodePos last{begin.line + parts.size() - 1, (parts.size() == 1 ? head.size() : 0) + parts.back().size()};
+    parts.front().insert(0, head);
+    parts.back() += tail;
+    // 줄 [begin.line, end.line] 을 parts 로 — 같은 수만큼은 덮어 쓰고 남는 쪽만 넣기 · 빼기
+    const usize oldCount = end.line - begin.line + 1;
+    const usize common = std::min(oldCount, parts.size());
+    for (usize i = 0; i < common; ++i) {
+        m_lines[begin.line + i] = std::move(parts[i]);
+    }
+    if (oldCount > parts.size()) {
+        const auto from = m_lines.begin() + static_cast<std::ptrdiff_t>(begin.line + common);
+        m_lines.erase(from, from + static_cast<std::ptrdiff_t>(oldCount - common));
+    } else if (parts.size() > oldCount) {
+        m_lines.insert(m_lines.begin() + static_cast<std::ptrdiff_t>(begin.line + common),
+                       std::make_move_iterator(parts.begin() + static_cast<std::ptrdiff_t>(common)),
+                       std::make_move_iterator(parts.end()));
+    }
+    return last;
+}
+
+void CodeBuffer::replace(CodePos begin, CodePos end, std::string_view text, CodeSelection after, Merge merge) {
+    Edit ed{begin, textIn(begin, end), std::string(text), m_sel, after};
+    if (ed.removed.empty() && ed.inserted.empty()) {
+        return;
+    }
+    (void)replaceRaw(begin, end, text);
+    m_sel = after;
+    m_redo.clear();
+    bool merged = false;
+    if (merge != Merge::None && merge == m_merge && !m_undo.empty()) {
+        Edit& prev = m_undo.back();
+        switch (merge) {
+        case Merge::Typing:
+            if (ed.removed.empty() && endOf(prev.at, prev.inserted) == ed.at) {
+                prev.inserted += ed.inserted;
+                prev.after = ed.after;
+                merged = true;
+            }
+            break;
+        case Merge::EraseBack:
+            if (ed.inserted.empty() && prev.inserted.empty() && endOf(ed.at, ed.removed) == prev.at) {
+                prev.at = ed.at;
+                prev.removed = ed.removed + prev.removed;
+                prev.after = ed.after;
+                merged = true;
+            }
+            break;
+        case Merge::EraseForward:
+            if (ed.inserted.empty() && prev.inserted.empty() && ed.at == prev.at) {
+                prev.removed += ed.removed;
+                prev.after = ed.after;
+                merged = true;
+            }
+            break;
+        case Merge::None:
+            break;
+        }
+    }
+    if (!merged) {
+        m_undo.push_back(std::move(ed));
+        if (m_undo.size() > kUndoLimit) {
+            m_undo.erase(m_undo.begin());
+        }
+    }
+    m_merge = merge;
+}
+
+void CodeBuffer::insert(std::string_view utf8, bool typed) {
+    const std::string text = normalizeEol(utf8);
+    const CodePos b = m_sel.begin();
+    const CodePos e = m_sel.end();
+    if (text.empty() && b == e) {
+        return;
+    }
+    const CodePos caret = endOf(b, text);
+    const bool merge = typed && text.find('\n') == std::string::npos;
+    replace(b, e, text, {caret, caret}, merge ? Merge::Typing : Merge::None);
+}
+
+void CodeBuffer::newline() {
+    const CodePos b = m_sel.begin();
+    const std::string_view l = m_lines[b.line];
+    const usize indent = std::min(leadingSpaces(l), b.byte);
+    insert("\n" + std::string(l.substr(0, indent)), false);
+}
+
+void CodeBuffer::eraseBack(bool word) {
+    if (!m_sel.empty()) {
+        const CodePos b = m_sel.begin();
+        replace(b, m_sel.end(), {}, {b, b}, Merge::None);
+        return;
+    }
+    const CodePos p = m_sel.caret;
+    const CodePos q = word ? wordLeft(p) : leftOf(p);
+    if (q == p) {
+        return;
+    }
+    replace(q, p, {}, {q, q}, word ? Merge::None : Merge::EraseBack);
+}
+
+void CodeBuffer::eraseForward(bool word) {
+    if (!m_sel.empty()) {
+        const CodePos b = m_sel.begin();
+        replace(b, m_sel.end(), {}, {b, b}, Merge::None);
+        return;
+    }
+    const CodePos p = m_sel.caret;
+    const CodePos q = word ? wordRight(p) : rightOf(p);
+    if (q == p) {
+        return;
+    }
+    replace(p, q, {}, {p, p}, word ? Merge::None : Merge::EraseForward);
+}
+
+void CodeBuffer::indent() {
+    const CodePos b = m_sel.begin();
+    const CodePos e = m_sel.end();
+    if (b.line == e.line) {
+        const usize n = kTabWidth - (b.byte % kTabWidth); // 다음 탭 칸 (바이트 칸 — 들여쓰기는 ASCII 빈칸)
+        insert(std::string(n, ' '), false);
+        return;
+    }
+    // 여러 줄 — 끝이 줄 처음이면 그 줄은 빼고 (고른 줄만)
+    const usize last = e.byte == 0 ? e.line - 1 : e.line;
+    std::string text;
+    for (usize l = b.line; l <= last; ++l) {
+        if (l > b.line) {
+            text += '\n';
+        }
+        if (!m_lines[l].empty()) {
+            text.append(kTabWidth, ' ');
+        }
+        text += m_lines[l];
+    }
+    const auto shift = [&](CodePos p) {
+        if (p.line >= b.line && p.line <= last && !m_lines[p.line].empty()) { // 지금 (바꾸기 전) 줄 — 빈 줄은 들이지 않았다
+            p.byte += kTabWidth;
+        }
+        return p;
+    };
+    const CodeSelection after{shift(m_sel.anchor), shift(m_sel.caret)};
+    replace({b.line, 0}, {last, m_lines[last].size()}, text, after, Merge::None);
+}
+
+void CodeBuffer::unindent() {
+    const CodePos b = m_sel.begin();
+    const CodePos e = m_sel.end();
+    const usize last = (e.line > b.line && e.byte == 0) ? e.line - 1 : e.line;
+    std::vector<usize> cut(last - b.line + 1, 0);
+    std::string text;
+    bool any = false;
+    for (usize l = b.line; l <= last; ++l) {
+        const std::string_view s = m_lines[l];
+        usize n = 0;
+        if (!s.empty() && s[0] == '\t') {
+            n = 1;
+        } else {
+            while (n < kTabWidth && n < s.size() && s[n] == ' ') {
+                ++n;
+            }
+        }
+        cut[l - b.line] = n;
+        any = any || n > 0;
+        if (l > b.line) {
+            text += '\n';
+        }
+        text += s.substr(n);
+    }
+    if (!any) {
+        return;
+    }
+    const auto shift = [&](CodePos p) {
+        if (p.line >= b.line && p.line <= last) {
+            p.byte -= std::min(p.byte, cut[p.line - b.line]);
+        }
+        return p;
+    };
+    const CodeSelection after{shift(m_sel.anchor), shift(m_sel.caret)};
+    replace({b.line, 0}, {last, m_lines[last].size()}, text, after, Merge::None);
+}
+
+bool CodeBuffer::undo() {
+    if (m_undo.empty()) {
+        return false;
+    }
+    Edit e = std::move(m_undo.back());
+    m_undo.pop_back();
+    (void)replaceRaw(e.at, endOf(e.at, e.inserted), e.removed);
+    m_sel = e.before;
+    m_redo.push_back(std::move(e));
+    breakMerge();
+    return true;
+}
+
+bool CodeBuffer::redo() {
+    if (m_redo.empty()) {
+        return false;
+    }
+    Edit e = std::move(m_redo.back());
+    m_redo.pop_back();
+    (void)replaceRaw(e.at, endOf(e.at, e.removed), e.inserted);
+    m_sel = e.after;
+    m_undo.push_back(std::move(e));
+    breakMerge();
+    return true;
+}
+
+} // namespace sbx::editor::gui

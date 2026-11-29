@@ -1,0 +1,116 @@
+#pragma once
+// 코드 편집기의 글 (UI-R5-01, ADR-0202) — 줄 버퍼 · 선택 · 편집 · 되돌리기. 그리기 · 입력을 모른다 (CodeEditor 가 쓴다).
+//
+//   줄      std::vector<std::string> — 줄 끝 글자는 빼고 둔다. 읽을 때 "\r\n" 이 하나라도 있으면 CRLF 문서로 기억해 text() 가
+//           그대로 돌려준다 (편집기 안은 "\n" 하나). 10 만 줄에서 줄 넣기 · 빼기 = 벡터 가운데 옮기기 (짧은 문자열 이동)
+//   자리    CodePos {줄, 바이트} — 바이트는 늘 그 줄의 확장 그래핌 경계 (GraphicsUI textBoundaries — TextInput 과 같은 분절)
+//   편집    한 번의 편집 = [시작, 끝) 을 글로 바꾸기 하나 (replace). 되돌리기는 그 반대 바꾸기 — 문서 사본을 두지 않는다 (큰 문서).
+//           이어 치기 · 이어 지우기는 한 단계로 합친다 (자리를 옮기거나 다른 편집이면 끊긴다). 단계 상한 kUndoLimit
+//   줄 단위  Tab = 다음 탭 칸까지 빈칸 (여러 줄을 고르면 그 줄들 들여쓰기), Shift+Tab = 내어쓰기, Enter = 앞 줄의 들여쓰기를 잇는다
+
+#include <compare>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "foundation/types/Types.hpp"
+
+namespace sbx::editor::gui {
+
+struct CodePos {
+    usize line = 0;
+    usize byte = 0;
+    auto operator<=>(const CodePos&) const = default;
+};
+
+struct CodeSelection {
+    CodePos anchor;
+    CodePos caret;
+    [[nodiscard]] bool empty() const noexcept { return anchor == caret; }
+    [[nodiscard]] CodePos begin() const noexcept { return anchor < caret ? anchor : caret; }
+    [[nodiscard]] CodePos end() const noexcept { return anchor < caret ? caret : anchor; }
+    bool operator==(const CodeSelection&) const = default;
+};
+
+class CodeBuffer {
+public:
+    static constexpr usize kUndoLimit = 1000;
+    static constexpr usize kTabWidth = 4;
+
+    explicit CodeBuffer(std::string_view text = {}) { setText(text); }
+
+    // 문서 바꾸기 — 되돌리기 기록을 비우고 캐럿은 처음
+    void setText(std::string_view text);
+    [[nodiscard]] std::string text() const;
+    [[nodiscard]] bool crlf() const noexcept { return m_crlf; }
+    [[nodiscard]] usize lineCount() const noexcept { return m_lines.size(); }
+    [[nodiscard]] std::string_view line(usize i) const noexcept { return i < m_lines.size() ? std::string_view(m_lines[i]) : std::string_view(); }
+    // 편집마다 오른다 (되돌리기 포함) — 구문 색 · 진단의 캐시 열쇠
+    [[nodiscard]] u64 revision() const noexcept { return m_revision; }
+
+    [[nodiscard]] const CodeSelection& selection() const noexcept { return m_sel; }
+    // 줄 · 그래핌 경계로 맞춘다. 이어 치기를 끊는다
+    void setSelection(CodeSelection sel);
+    void moveTo(CodePos pos, bool extend);
+    void selectAll();
+    [[nodiscard]] std::string selectedText() const;
+    [[nodiscard]] std::string textIn(CodePos begin, CodePos end) const;
+    // 자리를 그 줄의 가까운 그래핌 경계 (앞쪽) 로
+    [[nodiscard]] CodePos clamp(CodePos pos) const;
+
+    // ---- 편집 (선택을 바꾼다) ----
+    // 확정 글자 · 붙여넣기 (여러 줄 가능, "\r\n" · "\r" 은 "\n"). typed = 이어 치기로 합칠 수 있다 (붙여넣기는 false)
+    void insert(std::string_view utf8, bool typed = true);
+    void newline();                     // 앞 줄의 들여쓰기를 잇는다
+    void eraseBack(bool word = false);  // 선택이 있으면 그것, 없으면 앞 그래핌 (줄 처음이면 줄 잇기)
+    void eraseForward(bool word = false);
+    void indent();                      // Tab
+    void unindent();                    // Shift+Tab
+    bool undo();
+    bool redo();
+    [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }
+    [[nodiscard]] bool canRedo() const noexcept { return !m_redo.empty(); }
+    [[nodiscard]] usize undoDepth() const noexcept { return m_undo.size(); }
+
+    // ---- 옮기기 (extend = Shift) ----
+    void moveLeft(bool extend, bool word = false);
+    void moveRight(bool extend, bool word = false);
+    void moveHome(bool extend); // 처음 빈칸이 아닌 글자 ↔ 줄 처음 (번갈아)
+    void moveEnd(bool extend);
+    void moveDocStart(bool extend) { moveTo({0, 0}, extend); }
+    void moveDocEnd(bool extend) { moveTo({m_lines.size() - 1, m_lines.back().size()}, extend); }
+
+    // 그 줄의 앞 · 뒤 그래핌 경계 (없으면 그대로)
+    [[nodiscard]] usize prevBoundary(usize line, usize byte) const;
+    [[nodiscard]] usize nextBoundary(usize line, usize byte) const;
+
+private:
+    enum class Merge : u8 { None, Typing, EraseBack, EraseForward };
+    struct Edit {
+        CodePos at;            // 바꾼 곳의 시작
+        std::string removed;   // 지운 글 ("\n" 으로 줄을 잇는다)
+        std::string inserted;  // 넣은 글
+        CodeSelection before;  // 되돌리면 이 선택
+        CodeSelection after;   // 다시 하면 이 선택
+    };
+
+    // [begin, end) 를 text 로 — 끝 자리를 돌려준다. 기록하지 않는다
+    CodePos replaceRaw(CodePos begin, CodePos end, std::string_view text);
+    // 기록하는 바꾸기 — merge 가 같고 이어지면 앞 단계에 합친다
+    void replace(CodePos begin, CodePos end, std::string_view text, CodeSelection after, Merge merge);
+    [[nodiscard]] CodePos wordLeft(CodePos p) const;
+    [[nodiscard]] CodePos wordRight(CodePos p) const;
+    [[nodiscard]] CodePos leftOf(CodePos p) const;
+    [[nodiscard]] CodePos rightOf(CodePos p) const;
+    void breakMerge() noexcept { m_merge = Merge::None; }
+
+    std::vector<std::string> m_lines{std::string()};
+    CodeSelection m_sel;
+    bool m_crlf = false;
+    u64 m_revision = 0;
+    std::vector<Edit> m_undo;
+    std::vector<Edit> m_redo;
+    Merge m_merge = Merge::None;
+};
+
+} // namespace sbx::editor::gui

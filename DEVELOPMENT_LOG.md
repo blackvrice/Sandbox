@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-01 일부: 여러 줄 코드 편집 컨트롤 (Sandbox Custom Control, ADR-0202)
+
+**무엇을**
+
+- `editor/gui/CodeBuffer` — 줄 버퍼 (CRLF 보존), 자리 = {줄, 바이트} · 확장 그래핌 경계 (GraphicsUI textBoundaries, ASCII 빠른 길), 편집 = 범위
+  바꾸기, 되돌리기 = 반대 바꾸기 (1000 단계, 이어 치기 · 이어 지우기 합치기), 낱말 옮기기 · 지우기, Home (빈칸 뒤 ↔ 처음), Enter 들여쓰기 잇기,
+  Tab / Shift+Tab (여러 줄).
+- `editor/gui/CodeEditor` — 컴포넌트 하나에 거는 컨트롤: 보이는 줄만 그리기, 줄 번호 칸 (중단점 · 멈춘 줄 · 누르면 줄 고르기), 선택 · 캐럿 줄 ·
+  진단 밑줄 (CodeMark), 구문 색 구간 (ICodeHighlighter), 글자 대상 (IME 확정 글자), 키 · Ctrl 조합 · 클립보드, 누르기 · Shift · 끌기 · 휠,
+  보기만. 처리하지 않은 Esc · F 키 · Ctrl 조합은 화면의 KeyHook.
+- 벤치 `gui.code_editor` (1k · 10k · 100k 줄 — load · still · typing · newline).
+- ADR-0202, 문서: TASK_REGISTRY (R5-01 Blocked → Partial — 37 / 81, Partial 13 · Blocked 18) · UI-R5 · ROADMAP · CURRENT_STATUS ·
+  FEATURE_MATRIX · UPSTREAM_REQUIREMENTS · PERFORMANCE_BASELINE 3.5 · 14-PERFORMANCE · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 R5 Custom Control). UI-R5 다섯 작업이 모두 GUI-UP-04 (업스트림 여러 줄 편집)
+뒤에 있었고, 계획 문서가 "upstream 이 늦으면 Sandbox Custom Control 을 ADR 로" 를 허용한다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` code buffer (5) · code editor (3) — 146 단언: CRLF 왕복 · 여러 줄 바꾸기 · 되돌리기의 선택, 합치기 · 상한, 결합 문자 · 한글 ·
+  ZWJ 이모지 · 낱말, 들여쓰기, 10 만 줄 편집 · 되돌리기 (원문과 같다), 키 · 클립보드 · 화면 키 (Esc · F5 · Ctrl+S → 화면, 글자 키는 먹음),
+  누르기 · Shift · 끌기 · 줄 번호 칸 · 보기만, 10 만 줄에서 그린 줄 ≤ 보이는 줄 + 2 · Ctrl+End · PgUp · 휠 · DisplayList 명령 < 400.
+- `sbx_bench --only gui.code_editor` (RelWithDebInfo, 1080p, 한 번): 10 만 줄 frame 0.037 · 치기 0.042 · 줄 넣기 0.129 · 읽기 26.4 ms.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 접기, 작업 공간 스크립트 패널 · SandboxScript 구문 색 (R5-02 와 함께), 실기 한국어 IME (QA Q-06).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R3-03 일부: 작업 공간 인스펙터의 "Prefab 으로 만들기" (ADR-0201)
 
 **무엇을**

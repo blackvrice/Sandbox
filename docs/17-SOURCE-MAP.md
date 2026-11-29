@@ -303,6 +303,7 @@
 | `editor/gui/WorldPanel.{hpp,cpp}` | 작업 공간 "월드" 패널 (UI-R4-06, ADR-0185) — 저장 · 기록 · 테스트 플레이 / 멈추기 · 세이브 · 리플레이 목록 · 불러오기 / 재생 · 탐색, 일은 의도 (WorldOp · WorldName → Application::requestWorldOp) | SandboxStudioGui |
 | `editor/gui/ToolPanel.{hpp,cpp}` | 작업 공간 "편집" (툴) 패널 (ADR-0181) — 툴 단추 · 배치 Prefab (팩별 · 거르기) · 끌기 간격 · 격자 · 머티리얼 · 붓 · 되돌리기, 일은 의도 (SelectTool · ToolSettings) | SandboxStudioGui |
 | `editor/gui/ContentPanel.{hpp,cpp}` | 작업 공간 "콘텐츠" 패널 (UI-R3-05, ADR-0182) — 종류 · 목록 (팩별 · 거르기) · 요약 · Prefab 폼 (DataForm 속성 표 + 편집 줄) · 검사 · 적용 · 팩 값으로 · 새 항목 (의도), 그 밖은 읽기만 | SandboxStudioGui |
+| `editor/gui/CodeBuffer.{hpp,cpp}` · `editor/gui/CodeEditor.{hpp,cpp}` | 여러 줄 코드 편집 컨트롤 (UI-R5-01, ADR-0202 — GUI-UP-04 대신 Sandbox Custom Control): 줄 버퍼 · 그래핌 경계 · 되돌리기 (CodeBuffer), 가상 그리기 · 줄 번호 · 진단 밑줄 · 구문 색 구간 (ICodeHighlighter) · 글자 대상 · 키 · 끌기 (CodeEditor). 시험 `tests/unit/client/test_gui_code_editor.cpp` | SandboxStudioGui |
 | `editor/gui/InspectorPanel.{hpp,cpp}` | 작업 공간 "인스펙터" 패널 (UI-R3-03, ADR-0180) — DataForm 섹션의 속성 표 + 편집 줄 (글자 → setFormField 검사), 컴포넌트 빼기 · 더하기 · Prefab 값으로 · Prefab 으로 만들기 (ADR-0201) 는 의도로 (Application 이 Editor) | SandboxStudioGui |
 | `editor/gui/GamePanel.{hpp,cpp}` | 작업 공간 "게임" 패널 (ADR-0186) — 게임 상태 · 점수 · 시작 · 중단 · 재시작 + PlayerAction 쥐기 · 놓기 (의도 GameCommand · ArmAction) | SandboxStudioGui |
 | `editor/gui/HierarchyPanel.{hpp,cpp}` | 작업 공간 "목록" 패널 (UI-R3-02) — HierarchyService 의 줄 · 검색 · 그룹, 선택 · 맞추기 · 지우기 · 묶기는 의도로 (Application 이 Editor · IEditorHost) | SandboxStudioGui |

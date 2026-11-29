@@ -15,13 +15,13 @@
 | UI-R2 Studio Shell | 10 | 7 | 2 | 1 | R2-01 · 02 · 03 · 05 · 07 · 09 · 10 ✅, R2-04 상태 표시줄 · R2-08 단축키 일부 |
 | UI-R3 편집 패널 | 12 | 3 | 5 | 3 | R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅, R3-02 목록 · 03 인스펙터 · 05 콘텐츠 · 07 빌드 · 08 테스트 일부 |
 | UI-R4 Viewport | 6 | 2 | 2 | 1 | R4-03 장면 칸 편집 도구 · R4-04 입력 나누기 ✅, R4-01 과도기 (통과 장면), R4-06 월드 패널 (테스트 플레이 · 멈춤) |
-| UI-R5 Script IDE | 5 | 0 | 0 | 1 | |
+| UI-R5 Script IDE | 5 | 0 | 1 | 0 | R5-01 코드 편집 컨트롤 (Sandbox Custom Control — ADR-0202) |
 | UI-R6 Game UI Designer | 4 | 3 | 1 | 0 | R6-01 형식 결정 ✅ (ADR-0196 — Sandbox 형식 유지) · R6-02 왕복 시험 ✅ · R6-03 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) |
 | UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 1 | 0 | 0 | R9-03 대량 목록 · 바인딩 ✅ (ADR-0188 · 0192 · 0200) |
 | UI-R10 기존 UI 제거 | 5 | 0 | 0 | 5 | 기능 동등 · GUI-UP-01 뒤 |
-| **합계** | **81** | **37 (46 %)** | 12 | 19 | |
+| **합계** | **81** | **37 (46 %)** | 13 | 18 | |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -83,7 +83,7 @@
 | UI-R4-04 | UI 입력과 게임 입력 분리 | Done | R1-03 | editor/gui · apps/client | `DockWorkspace::wantsPointer` · `wantsKeyboard` → `InputSystem::setCapture` (ADR-0179) + 누른 자리가 놓을 때까지 주인 (장면에서 시작한 끌기가 패널 위로 가도 게임, 패널에서 누른 것은 게임으로 새지 않는다) + 글자 칸이 아닌 패널의 Esc = 키를 장면으로 (ADR-0187). `unit_client` "input split" + app (장면에서 누른 채 패널 위 → 게임이 마우스를 갖고, 놓은 뒤 작업 공간 · Esc → 키가 게임으로). 실제 창 끌기는 QA Q-05 |
 | UI-R4-05 | 독립 창 Viewport · 반복 resize | Blocked | R2-06 · P9-06 | platform · render | 반복 resize 메모리 추세 (P9-06 위험) |
 | UI-R4-06 | Test Play · Stop | Partial | R4-02 | editor/gui · apps/client | `WorldPanel` (작업 공간 "월드" — 편집 뒤 탭, ADR-0185): 테스트 플레이 / 멈추기 (되돌리기) · 저장 · 기록 시작 / 끝 · 새로고침 · 세이브 · 리플레이 목록 · 불러오기 / 재생 · 탐색 (call 칸) — 의도 → `Application::requestWorldOp` ("월드" 창과 같은 함수 — 테스트 플레이 전 자동 저장). `unit_client` "world panel" + app (패널로 테스트 플레이 → 서버 mode 3 → 멈추기 → 보통). 남음: 장면 / 게임 Viewport 분리 (R4-02) 뒤의 게임 칸 플레이, 탐색 슬라이더 |
-| UI-R5-01 | 코드 편집기 컨트롤 (여러 줄 · 구문 색 · 접기 · 대용량) | Blocked | GUI-UP-04 | editor/ | 단일행 TextInput 으로 대신하지 않는다 |
+| UI-R5-01 | 코드 편집기 컨트롤 (여러 줄 · 구문 색 · 접기 · 대용량) | Partial | GUI-UP-04 (대신 Sandbox Custom Control — ADR-0202) | editor/gui | 단일행 TextInput 으로 대신하지 않는다. `CodeBuffer` (줄 버퍼 · 확장 그래핌 경계 · CRLF 보존 · 반대 바꾸기 되돌리기 1000 단계 · 이어 치기 합치기 · 들여쓰기 잇기 · Tab / Shift+Tab 여러 줄) + `CodeEditor` (보이는 줄만 그리기 · 줄 번호 칸 · 중단점 · 멈춘 줄 · 선택 · 진단 밑줄 · ICodeHighlighter 구간 · 글자 대상 (IME 확정) · 키 · Ctrl 조합 · 클립보드 · 누르기 · 끌기 · 휠 · 보기만). `unit_client` code buffer · code editor (8 케이스), 벤치 `gui.code_editor` — 10 만 줄 frame 0.037 ms · 치기 0.042 ms. 남음: 접기, 작업 공간 스크립트 패널 · SandboxScript 구문 색 연결 (R5-02 와 함께) |
 | UI-R5-02 | LanguageService 연결 (완성 · 서명 · hover · 정의 · 진단 · 포맷) | Planned | R5-01 | editor/ · script | script/lang/LanguageService 그대로 |
 | UI-R5-03 | 디버거 (중단점 · 단계 · 변수) | Planned | R5-01 | editor/ | ScriptDebugService 그대로 |
 | UI-R5-04 | 검색 · 치환 · 다중 파일 · Undo | Planned | R5-01 | editor/ | |

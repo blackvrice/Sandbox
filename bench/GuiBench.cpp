@@ -9,6 +9,8 @@
 //                            종류 · 항목 …) 가 같으면 보기를 다시 만들지 않는다 (ADR-0200): 모델은 한 번, frame 만
 //   gui.gxml_binding         GXML 화면 (Studio 설정 — DocumentView) 한 frame: 상태 필드를 그대로 / frame 마다 바꿔 (StateStore 쓰기 →
 //                            바인딩 → 배치 → DisplayList). 차이 = 필드 하나의 바인딩 비용 (GXML Core 에 목록이 없어 필드 수 축은 없다)
+//   gui.code_editor          코드 편집기 (CodeEditor — UI-R5-01, ADR-0202) 하나가 화면 전부, 문서 N 줄: still (frame 만) · typing
+//                            (frame 마다 확정 글자 하나 → 편집 · 캐럿 보이기 → frame) · load (setText — 문서 읽기 한 번)
 #include <array>
 #include <functional>
 #include <optional>
@@ -17,6 +19,7 @@
 #include <vector>
 
 #include "BenchUtil.hpp"
+#include "editor/gui/CodeEditor.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/services/CommandService.hpp"
@@ -317,6 +320,102 @@ void runGxmlBinding(Context& ctx) {
                 changed - still);
 }
 
+// 편집기 하나만 있는 화면 (시험의 것과 같은 모양)
+class CodeEditorScreen final : public uihost::IUiScreen {
+public:
+    editor::gui::CodeEditor ed{13.0};
+    gui::ComponentHandle root, node;
+
+    Expected<void> mount(uihost::UiHost& host) override {
+        const std::array<gui::ComponentSpec, 2> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}}};
+        if (auto r = host.tree().commit(specs); !r) {
+            return std::unexpected(uihost::toError(r.error(), "트리 게시"));
+        }
+        auto snap = host.tree().snapshot();
+        if (!snap || snap->components.size() != specs.size()) {
+            return makeError(ErrorCode::Unknown, "트리를 읽지 못했다");
+        }
+        root = snap->components[0].handle;
+        node = snap->components[1].handle;
+        if (auto r = ed.mount(host, node); !r) {
+            return r;
+        }
+        (void)host.input().setFocus(node);
+        return {};
+    }
+    Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot&, std::vector<gui::LayoutNode>& out) override {
+        gui::LayoutNode r;
+        r.component = root;
+        r.style.kind = gui::LayoutKind::column;
+        out.push_back(r);
+        gui::LayoutNode e;
+        e.component = node;
+        e.style.preferred_width = host.viewport().width;
+        e.style.preferred_height = host.viewport().height;
+        out.push_back(e);
+        return {};
+    }
+    Expected<void> paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) override {
+        for (const gui::LayoutBox& b : frame.boxes()) {
+            if (b.component == node) {
+                ed.paint(host, b, true, editor::services::studioColors(editor::services::StudioTheme::Dark), out);
+            }
+        }
+        return {};
+    }
+};
+
+void runCodeEditor(Context& ctx) {
+    uihost::ApproxTextMeasure text;
+    for (const u32 n : {1000u, 10000u, 100000u}) {
+        std::string doc;
+        for (u32 i = 0; i < n; ++i) {
+            doc += "    local value = compute(";
+            doc += std::to_string(i);
+            doc += ", \"text\") -- comment\n";
+        }
+        auto made = uihost::UiHost::create(text);
+        if (!made) {
+            std::printf("  gui.code_editor  건너뜀: %s\n", made.error().message.c_str());
+            return;
+        }
+        std::unique_ptr<uihost::UiHost> host = std::move(*made);
+        CodeEditorScreen screen;
+        if (!host->setScreen(&screen)) {
+            return;
+        }
+        const double load = perFrame(ctx, [&] { screen.ed.setText(doc); });
+        screen.ed.buffer().moveTo({n / 2, 4}, false); // 가운데 줄 — 끝 쪽 줄 옮기기 비용도 같이
+        screen.ed.revealCaret();
+        const auto frame = [&] {
+            const auto d = host->frame(kSize);
+            doNotOptimize(d);
+        };
+        frame();
+        const double still = perFrame(ctx, frame);
+        const std::array<platform::PlatformEvent, 1> key{platform::TextInput{U'x'}};
+        const double typing = perFrame(ctx, [&] {
+            host->feed(key);
+            frame();
+        });
+        const std::array<platform::PlatformEvent, 1> enter{platform::KeyDown{platform::Key::Enter, 0, {}, false}};
+        const double newline = perFrame(ctx, [&] { // 줄 넣기 — 벡터 가운데 옮기기 (10 만 줄의 절반)
+            host->feed(enter);
+            frame();
+        });
+        (void)host->setScreen(nullptr);
+        for (const auto& [mode, ms] : {std::pair<const char*, double>{"load", load}, std::pair<const char*, double>{"still", still},
+                                      std::pair<const char*, double>{"typing", typing},
+                                      std::pair<const char*, double>{"newline", newline}}) {
+            ctx.results.push_back({{"scenario", "gui.code_editor"},
+                                   {"params", {{"lines", n}, {"mode", mode}, {"width", kSize.width}, {"height", kSize.height}}},
+                                   {"metrics", {{"frame_ms", ms}}}});
+        }
+        std::printf("  gui.code_editor  lines=%-6u  load %.3f ms  still %.3f  typing %.3f  newline %.3f ms (줄 %zu 그림)\n", n, load,
+                    still, typing, newline, screen.ed.linesPainted());
+    }
+}
+
 } // namespace
 
 void runGuiBenchmarks(Context& ctx) {
@@ -328,6 +427,9 @@ void runGuiBenchmarks(Context& ctx) {
     }
     if (wants(ctx, "gui.gxml_binding")) {
         runGxmlBinding(ctx);
+    }
+    if (wants(ctx, "gui.code_editor")) {
+        runCodeEditor(ctx);
     }
 }
 

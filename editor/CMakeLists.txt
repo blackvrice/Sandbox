@@ -52,6 +52,10 @@ add_library(SandboxStudioGui STATIC
     gui/TextField.hpp
     gui/UiPaintRenderer.hpp
     gui/TextField.cpp
+    gui/CodeBuffer.hpp
+    gui/CodeBuffer.cpp
+    gui/CodeEditor.hpp
+    gui/CodeEditor.cpp
     gui/DockWorkspace.hpp
     gui/DockWorkspace.cpp
     gui/StudioPanels.hpp

@@ -1,0 +1,121 @@
+#pragma once
+// 여러 줄 코드 편집 컨트롤 (UI-R5-01, ADR-0202) — GraphicsUI 에 아직 없다 (GUI-UP-04). Sandbox Custom Control: 글은 CodeBuffer
+// (줄 버퍼 · 그래핌 경계 — TextInput 과 같은 분절), 이 클래스는 컴포넌트 하나에 거는 입력 · 그리기. TextField 처럼 화면이 소유한다.
+//
+//   그리기   보이는 줄만 (가상 — 10 만 줄도 frame 마다 화면 높이만큼): 줄 번호 칸 (중단점 · 지금 줄 표시), 캐럿 줄 바탕, 선택, 글
+//            (구문 색 — ICodeHighlighter 가 준 구간, 없으면 한 색), 진단 밑줄 (CodeMark), 캐럿. 글자 자리는 호스트의 글자 측정
+//            (비례 글꼴도 — 위아래 옮기기는 x 를 기억해 그 줄의 가까운 경계로)
+//   입력     확정 글자 · IME 결과 = 호스트의 글자 대상 (UiHost::setTextTarget — 한 묶음 = 한 단계), 키: ← → (Ctrl = 낱말) ↑ ↓ PgUp
+//            PgDn Home (빈칸 뒤 ↔ 처음) End, Ctrl+Home/End, Shift = 선택, Backspace · Delete (Ctrl = 낱말), Enter (들여쓰기 잇기),
+//            Tab · Shift+Tab, Ctrl+A · C · X · V · Z · Y · Shift+Z (macOS 는 Cmd 도). 누르기 = 캐럿, Shift+누르기 · 끌기 = 선택, 휠 = 스크롤.
+//            Esc · F 키 · 처리하지 않은 Ctrl 조합은 화면의 KeyHook 으로 (패널 단축키)
+//   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 · 완성 팝업 (UI-R5-02 ~ 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <graphics-ui/core/controls.hpp>
+
+#include "editor/gui/CodeBuffer.hpp"
+#include "editor/services/StudioTokens.hpp"
+#include "uihost/UiHost.hpp"
+
+namespace sbx::editor::gui {
+
+namespace gui = graphics_ui::core;
+
+enum class CodeTokenKind : u8 { Text, Keyword, Type, Name, Number, String, Comment, Punct };
+
+struct CodeSpan { // 그 줄 안 [begin, end) 바이트
+    usize begin = 0;
+    usize end = 0;
+    CodeTokenKind kind = CodeTokenKind::Text;
+};
+
+// 구문 색 — 보이는 줄마다 부른다 (여러 줄 주석 같은 상태는 구현이 buffer.revision() 으로 캐시한다)
+class ICodeHighlighter {
+public:
+    virtual ~ICodeHighlighter() = default;
+    virtual void spans(const CodeBuffer& buffer, usize line, std::vector<CodeSpan>& out) = 0;
+};
+
+struct CodeMark { // 진단 밑줄
+    enum class Kind : u8 { Error, Warning, Info };
+    Kind kind = Kind::Error;
+    CodePos begin;
+    CodePos end;
+};
+
+class CodeEditor {
+public:
+    using Changed = std::function<void()>; // 글이 바뀐 뒤 (치기 · 지우기 · 붙여넣기 · 되돌리기)
+    using KeyHook = std::function<bool(const gui::KeyEvent&)>;
+
+    explicit CodeEditor(double emSize = 13.0) : m_em(emSize) {}
+
+    Expected<void> mount(uihost::UiHost& host, gui::ComponentHandle handle, Changed changed = {}, KeyHook keys = {});
+
+    // 문서 바꾸기 (되돌리기 기록 · 스크롤을 비운다)
+    void setText(std::string_view text);
+    [[nodiscard]] std::string text() const { return m_buffer.text(); }
+    [[nodiscard]] CodeBuffer& buffer() noexcept { return m_buffer; }
+    [[nodiscard]] const CodeBuffer& buffer() const noexcept { return m_buffer; }
+    void setHighlighter(ICodeHighlighter* highlighter) noexcept { m_highlighter = highlighter; }
+    void setMarks(std::vector<CodeMark> marks) { m_marks = std::move(marks); }
+    void setBreakpoints(std::vector<usize> lines) { m_breakpoints = std::move(lines); }
+    void setCurrentLine(std::optional<usize> line) noexcept { m_currentLine = line; } // 디버거가 멈춘 줄
+    void setReadOnly(bool readOnly) noexcept { m_readOnly = readOnly; }
+    [[nodiscard]] bool readOnly() const noexcept { return m_readOnly; }
+    [[nodiscard]] gui::ComponentHandle handle() const noexcept { return m_handle; }
+
+    // 보기 — 컴포넌트 기준 논리 좌표 (UI 단위)
+    [[nodiscard]] double lineHeight() const noexcept { return m_em * 1.4; }
+    [[nodiscard]] double gutterWidth() const;
+    [[nodiscard]] double scrollY() const noexcept { return m_scrollY; }
+    [[nodiscard]] usize firstVisibleLine() const noexcept;
+    [[nodiscard]] usize visibleLineCount() const noexcept;
+    void scrollToLine(usize line);
+    // 캐럿이 보이게 스크롤 (편집 · 옮기기 뒤 자동)
+    void revealCaret();
+    [[nodiscard]] CodePos posAt(double x, double y) const;
+    [[nodiscard]] gui::LayoutRect caretRect() const;
+    // 시험 · 벤치: 마지막 그리기의 줄 수 (가상 — 보이는 줄만)
+    [[nodiscard]] usize linesPainted() const noexcept { return m_linesPainted; }
+
+    void paint(const uihost::UiHost& host, const gui::LayoutBox& box, bool focused, const services::StudioColors& colors,
+               uihost::PaintList& out);
+
+private:
+    gui::EventReply onEvent(const gui::RoutedEvent& ev);
+    bool onKey(const gui::KeyEvent& k);
+    void moveVertical(long lines, bool extend);
+    void edited();
+    void moved();
+    [[nodiscard]] double xOf(CodePos p) const; // 글 칸 기준 (스크롤 전)
+    [[nodiscard]] double textLeft() const { return gutterWidth() + 6.0; }
+    void clampScroll();
+
+    double m_em;
+    CodeBuffer m_buffer;
+    uihost::UiHost* m_host = nullptr;
+    gui::ComponentHandle m_handle;
+    Changed m_changed;
+    KeyHook m_keys;
+    ICodeHighlighter* m_highlighter = nullptr;
+    std::vector<CodeMark> m_marks;
+    std::vector<usize> m_breakpoints;
+    std::optional<usize> m_currentLine;
+    bool m_readOnly = false;
+    gui::LayoutRect m_bounds;  // 마지막 배치 (호스트 좌표 — 포인터를 컴포넌트 기준으로)
+    double m_scrollY = 0.0;
+    double m_scrollX = 0.0;
+    std::optional<double> m_wantX; // 위아래 옮기기의 x (다른 옮기기 · 편집이면 잊는다)
+    bool m_dragging = false;
+    usize m_linesPainted = 0;
+    std::vector<CodeSpan> m_spans; // 그리기 임시
+};
+
+} // namespace sbx::editor::gui

@@ -24,7 +24,7 @@
 | [UI-R2](phases/UI-R2.md) | Studio Shell — 셸 · Dock · 레이아웃 · 테마 · 팔레트 · 홈 전체 | R1 (R1-08) | ⬜ | GUI-UP-03 (메뉴) · S-01 (다중 창) |
 | [UI-R3](phases/UI-R3.md) | 편집 패널 — Explorer · Hierarchy · Inspector · Asset · Console · Build · Test | R2 | ⬜ | GUI-UP-02 · 03 · 05 · 09 |
 | [UI-R4](phases/UI-R4.md) | Scene · Game Viewport | R1-10 · R2 | ⬜ | GUI-UP-01 · 02 · 10, S-02 |
-| [UI-R5](phases/UI-R5.md) | Script IDE | R1-08 | ⬜ | GUI-UP-04 |
+| [UI-R5](phases/UI-R5.md) | Script IDE | R1-08 | 🟡 R5-01 컨트롤 (ADR-0202) | GUI-UP-04 (Sandbox Custom Control 로 대신) |
 | [UI-R6](phases/UI-R6.md) | Game UI Designer — 형식 결정 · 마이그레이션 | R2-02 | 🟡 | R6-01 형식 = Sandbox 유지 (ADR-0196) |
 | [UI-R7](phases/UI-R7.md) | 게임 런타임 UI | GraphicsUI P9-07 | 🔴 | GUI-UP-11 |
 | [UI-R8](phases/UI-R8.md) | 플랫폼 · 안정성 실기 | R2 ~ R4 | ⬜ | GUI-UP-10 |
