@@ -25,7 +25,7 @@
 | [UI-R3](phases/UI-R3.md) | 편집 패널 — Explorer · Hierarchy · Inspector · Asset · Console · Build · Test | R2 | ⬜ | GUI-UP-02 · 03 · 05 · 09 |
 | [UI-R4](phases/UI-R4.md) | Scene · Game Viewport | R1-10 · R2 | ⬜ | GUI-UP-01 · 02 · 10, S-02 |
 | [UI-R5](phases/UI-R5.md) | Script IDE | R1-08 | ⬜ | GUI-UP-04 |
-| [UI-R6](phases/UI-R6.md) | Game UI Designer — 형식 결정 · 마이그레이션 | R2-02 | ⬜ | — (설계 먼저) |
+| [UI-R6](phases/UI-R6.md) | Game UI Designer — 형식 결정 · 마이그레이션 | R2-02 | 🟡 | R6-01 형식 = Sandbox 유지 (ADR-0196) |
 | [UI-R7](phases/UI-R7.md) | 게임 런타임 UI | GraphicsUI P9-07 | 🔴 | GUI-UP-11 |
 | [UI-R8](phases/UI-R8.md) | 플랫폼 · 안정성 실기 | R2 ~ R4 | ⬜ | GUI-UP-10 |
 | [UI-R9](phases/UI-R9.md) | 성능 비교 · 최적화 | R1-10 · R3 | ⬜ | — |

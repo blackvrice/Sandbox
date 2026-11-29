@@ -1,4 +1,4 @@
-# UI-R6 — Game UI Designer [계획]
+# UI-R6 — Game UI Designer
 
 > 작업: [TASK_REGISTRY](../TASK_REGISTRY.md) UI-R6-01 ~ 04. 선행: UI-R2-02 (GXML · GCSS 도입 방식).
 
@@ -14,8 +14,19 @@
 결정할 것: (a) GXML 로 옮기고 변환기 제공, (b) Sandbox 형식을 유지하고 GraphicsUI 는 렌더 · 입력만, (c) 둘 다 읽기. 기존 프로젝트의
 UI 데이터를 잃지 않는 경로 (R6-02 — 변환기 · 왕복 시험) 가 조건이다.
 
+**결정 ✅ (2026-11-29, [ADR-0196](../../adr/0196-game-ui-format-keep-sandbox-documents.md)) — (b).** Sandbox 게임 UI 문서가 정본 (기존 데이터
+변경 없음). GXML Core (노드 8 — 목록 · 스크롤 · 입력 컨트롤 · 진행 · 이미지 · 앵커 없음, Python AOT · 배포에 파서 없음) 로는 기존 문서를 잃지
+않고 옮길 수 없고, GraphicsUI 게임 런타임 UI (P9-07) 는 미진행이다. GraphicsUI 와의 이음매 = `ui::IUiRenderer` → GraphicsUI DrawCommand
+어댑터 (디자이너 미리보기 · 나중의 게임 런타임 R7-01 이 같이 쓴다). (c) 는 검사 · 권한이 두 벌이라 하지 않는다 — P9-07 · 안정 API 뒤 새 ADR.
+
+## R6-02 왕복 시험 (변환기 대신)
+
+형식을 바꾸지 않으므로 변환기가 없다. 대신 예제 · 템플릿 UI 문서 전부: 읽기 (parseUiDocument) → 디자이너 다시 쓰기 → 다시 읽기가 같은 문서,
+편집하지 않은 저장은 바이트 그대로 — 디자이너가 데이터를 잃지 않는다는 시험.
+
 ## R6-03 · 04
 
 Designer 캔버스 · 계층 · 속성 · 드래그 · 앵커 · 화면 비율 Preview · 스타일 · 이벤트 · 바인딩 · Undo · UI Prefab · 애니메이션 · 소스
 편집과 시각 편집 동기화. GraphicsUI 의 Designer 는 VS Code 확장 (P8-08) 이라 Core 에 없다 — Sandbox 안의 Designer 는 지금의
-UiDesignerPanel 기능 동등부터.
+UiDesignerPanel 기능 동등부터. 자리 (ADR-0196): 작업 공간의 C++ 패널 (`editor/gui`) + UiDesignService (같은 JSON · 검사 · 되돌리기),
+미리보기는 ui/ 배치 엔진 → IUiRenderer 어댑터 → 패널 PaintList.

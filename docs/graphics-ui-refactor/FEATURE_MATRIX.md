@@ -36,7 +36,7 @@
 | 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) | UI-R3-01 |
 | 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |
-| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | 보류 (UI-R6-01 의 형식 결정 먼저) | UI-R6 |
+| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | 작업 공간 C++ 패널 + UiDesignService (같은 JSON), 미리보기 = ui/ 배치 → IUiRenderer 어댑터 (ADR-0196) | UI-R6-03 |
 | 19 | 콘솔 (`ConsolePanel`) | ListView (가상) · TextInput (거르기) | 즉시 — **완료 (작업 공간의 콘솔 패널 — 글자 · 수준 거르기 · 지우기 · 복사 · 따라가기, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-06 |
 | 20 | 빌드 (`BuildPanel`) | ComboBox · Button · ListView | 즉시 — **일부 (패널 · 같은 명령 · 보고 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-07 |
 | 21 | 테스트 (`TestPanel`) | Slider · Toggle · Button | 즉시 — **일부 (패널 · 같은 명령 · 프로세스 목록 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-08 |
@@ -52,8 +52,8 @@
 
 | 기능 (소스) | 지금 | GraphicsUI 대응 | 분류 | 작업 |
 |---|---|---|---|---|
-| 게임 UI 문서 · 검사 (`ui/model/UiDocument` — JSON, U1 ~ U8) | Sandbox 자체 형식 (팩 · 프로젝트에 저장됨) | GXML · GCSS · Document IR | 보류 — 형식 결정 (UI-R6-01 ADR), 기존 데이터 보존 | UI-R6-01 · 02 |
-| 배치 (`ui/layout` — 앵커 · 쌓기 · wrap · list · scroll) | 자체 | measureLayout (row · column · grid · flex) — 앵커 · 쌓기 모델이 다르다 | 보류 (형식 결정 뒤) | UI-R6 |
+| 게임 UI 문서 · 검사 (`ui/model/UiDocument` — JSON, U1 ~ U8) | Sandbox 자체 형식 (팩 · 프로젝트에 저장됨) | GXML · GCSS · Document IR | **유지 — Sandbox 형식이 정본 (ADR-0196)**, 기존 데이터 변경 없음 · 왕복 시험 (R6-02) | UI-R6-01 ✅ · 02 |
+| 배치 (`ui/layout` — 앵커 · 쌓기 · wrap · list · scroll) | 자체 | measureLayout (row · column · grid · flex) — 앵커 · 쌓기 모델이 다르다 | **유지 — ui/ 배치 그대로** (GraphicsUI 는 결과를 그리기만 — ADR-0196) | UI-R6 · R7 |
 | 그리기 (`ui/render/UiDraw` → `IUiRenderer` → `GameUiImGui`) | ImGui 로 그린다 | DisplayList | 보류 — P9-07 미진행 | UI-R7-01 |
 | 입력 · 포커스 · 글자 칸 (`ui/input`) | 자체 | InputDispatcher · TextInput | 보류 (P9-07) | UI-R7 |
 | 바인딩 (`ui/binding` — var · session · component) | 자체 | StateStore (계산 값 · 구독) | 보류 (P9-07) | UI-R7 |

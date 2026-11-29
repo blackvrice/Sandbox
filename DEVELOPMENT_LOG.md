@@ -7,6 +7,24 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R6-01 ✅: 게임 UI 문서 형식 — Sandbox 형식 유지 (ADR-0196)
+
+**무엇을**
+
+- ADR-0196 — 게임 UI 를 GXML · GCSS 로 옮길지 비교 (노드 · 배치 · 데이터 · 행동 · 스타일 · 검사 · 만드는 길 · 있는 데이터 · 게임 런타임) 하고
+  (b) 를 골랐다: Sandbox 게임 UI 문서 (`presentation/ui/*.json` · `styles.json`, U1 ~ U8) 가 정본, GraphicsUI 는 그리기 (`ui::IUiRenderer` →
+  DrawCommand 어댑터) · 입력 · 디자이너 화면만. (a) 변환은 손실 (GXML Core 노드 8 — 목록 · 스크롤 · 입력 컨트롤 · 진행 · 이미지 · 앵커 없음),
+  (c) 둘 다 읽기는 검사 · 권한이 두 벌 — P9-07 · 안정 API 뒤 새 ADR.
+- 문서: TASK_REGISTRY (R6-01 Done — 34 / 81, R6-02 = 변환기 대신 왕복 시험, R6-03 = 작업 공간 C++ 패널 + UiDesignService), UI-R6 · ROADMAP ·
+  FEATURE_MATRIX (18 디자이너 · 게임 UI 문서 · 배치 줄) · CURRENT_STATUS · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R6-02 ~ 04 와 FEATURE_MATRIX 의 "보류 — 형식 결정" 줄이 이 결정을 기다렸다.
+
+**검증** — 문서만 (코드 변경 없음). 비교의 근거는 벤더링 사본 `external/graphics-ui` (`fa1e371` — document.hpp `DocumentKind` 8 종,
+document_ir.hpp `loadDocumentIr`), `ui/model/UiDocument.hpp` (`UiKind` 13 종 · 한도), 예제의 `presentation/ui` 5 파일 (find). 문서 링크 확인.
+
+**남은 일** — R6-02 왕복 시험, R6-03 디자이너 패널 · IUiRenderer 어댑터.
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R8-06 ✅: 작업 공간의 비정상 종료 복구 — 알림 패널의 복구 카드 (ADR-0195)
 
 **무엇을**
