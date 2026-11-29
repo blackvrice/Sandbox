@@ -219,6 +219,13 @@ void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui
 }
 
 void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEditorHost& host, f64 now) {
+    if (const std::optional<editor::gui::ScriptCompletionRequest> c = panel.scriptCompletionDue()) {
+        if (const content::ContentDatabase* db = host.content()) {
+            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, c->id, c->text)) {
+                panel.openScriptCompletion(*ws);
+            }
+        }
+    }
     const std::optional<editor::gui::ScriptAnalysisRequest> req = panel.scriptAnalysisDue(now);
     if (!req) {
         return;

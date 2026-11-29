@@ -558,6 +558,10 @@ void ContentPanel::syncCode() {
         }
     }
     if (!shown) {
+        if (m_assist.completionOpen()) {
+            m_assist.closeCompletion();
+            updatePopup();
+        }
         return;
     }
     m_syntax.setLanguage(m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json);
@@ -569,8 +573,101 @@ void ContentPanel::syncCode() {
             m_codeSynced = m_text;
         }
         m_assistFor = assistFor;
-        m_assist.reset(); // 진단을 지우고 곧 다시 (ImGui 편집기와 같다)
+        m_assist.reset(); // 진단을 지우고 곧 다시 (ImGui 편집기와 같다) — 완성도 닫는다
+        m_completionWanted = false;
         m_code.setMarks({});
+        updatePopup();
+    }
+    // 완성이 열린 동안 — 편집기가 포커스를 잃으면 닫고, 아니면 글 · 커서로 다시 거른다 (ImGui 편집기와 같다)
+    if (m_assist.completionOpen()) {
+        const auto focus = m_host->input().focus();
+        if (!scriptEditing() || !focus || *focus != m_codeNode) {
+            m_assist.closeCompletion();
+        } else if (m_assist.refreshCompletion(m_text, caretOffset())) {
+            m_completionWanted = true; // 접두가 처음보다 짧다 — 다시 묻는다
+        }
+        updatePopup();
+    }
+}
+
+usize ContentPanel::offsetOf(CodePos pos) const {
+    usize start = 0;
+    for (usize line = 0; line < pos.line; ++line) {
+        const usize nl = m_text.find('\n', start);
+        if (nl == std::string::npos) {
+            return m_text.size();
+        }
+        start = nl + 1;
+    }
+    usize end = m_text.find('\n', start);
+    end = end == std::string::npos ? m_text.size() : end;
+    if (end > start && m_text[end - 1] == '\r') {
+        --end; // 편집기 줄에는 CR 이 없다
+    }
+    return std::min(start + pos.byte, end);
+}
+
+void ContentPanel::updatePopup() {
+    if (!m_assist.completionOpen() || m_assist.completionItems().empty()) {
+        m_code.setPopup(std::nullopt);
+        return;
+    }
+    CodePopup p;
+    p.anchor = markPos(m_assist.completionAnchor());
+    for (const script::CompletionItem& c : m_assist.completionItems()) {
+        p.labels.push_back(c.label);
+        p.details.push_back(c.detail);
+    }
+    p.selected = m_assist.selected();
+    m_code.setPopup(std::move(p));
+}
+
+std::optional<ScriptCompletionRequest> ContentPanel::scriptCompletionDue() {
+    if (!m_completionWanted) {
+        return std::nullopt;
+    }
+    m_completionWanted = false;
+    if (!scriptEditing() || m_text != m_codeSynced || !m_view.editable) {
+        return std::nullopt;
+    }
+    return ScriptCompletionRequest{m_selected, m_text};
+}
+
+void ContentPanel::openScriptCompletion(const ScriptWorkspace& ws) {
+    if (!scriptEditing()) {
+        return;
+    }
+    m_assist.openCompletion(ws, caretOffset());
+    updatePopup();
+}
+
+void ContentPanel::acceptCompletion() {
+    if (const std::optional<TextReplace> r = m_assist.acceptCompletion(m_text, caretOffset())) {
+        m_code.replace(markPos(r->begin), markPos(r->end), r->text); // 편집기 글 → m_text (Changed)
+    }
+    updatePopup();
+}
+
+bool ContentPanel::completionKeys(const gui::KeyEvent& k) {
+    if (!m_assist.completionOpen() || k.chord.modifiers != gui::KeyModifiers::none) {
+        return false;
+    }
+    switch (k.chord.key) {
+    case gui::up_key:
+    case gui::down_key:
+        m_assist.moveSelection(k.chord.key == gui::up_key ? -1 : 1);
+        updatePopup();
+        return true;
+    case gui::enter_key:
+    case 0x09: // Tab
+        acceptCompletion();
+        return true;
+    case gui::escape_key:
+        m_assist.closeCompletion();
+        updatePopup();
+        return true;
+    default:
+        return false; // 글자 · 지우기는 편집기로 — 고친 뒤 다시 거른다
     }
 }
 
@@ -843,12 +940,34 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             m_formError.clear();
             if (m_kind == content::ContentKind::Script) {
                 m_assist.edited(m_now); // 입력이 멈추면 다시 검사 (밑줄은 그때까지 옛 자리)
+                if (m_code.lastTyped() == ".") {
+                    m_completionWanted = true; // 멤버 완성 (ImGui 편집기와 같다)
+                } else if (m_assist.completionOpen() && m_assist.refreshCompletion(m_text, caretOffset())) {
+                    m_completionWanted = true;
+                }
+                updatePopup();
             }
             applyEnabled();
+        },
+        [this](const gui::KeyEvent& k) {
+            const bool primary = k.chord.modifiers == gui::KeyModifiers::control || k.chord.modifiers == gui::KeyModifiers::meta;
+            if (primary && k.chord.key == gui::space_key && scriptEditing()) {
+                m_completionWanted = true; // Ctrl+Space — 이름 완성
+                return true;
+            }
+            return false;
         });
         !r) {
         return r;
     }
+    m_code.setPopupHandlers([this](const gui::KeyEvent& k) { return completionKeys(k); },
+                            [this](usize index) {
+                                if (!m_assist.completionOpen() || index >= m_assist.completionItems().size()) {
+                                    return;
+                                }
+                                m_assist.moveSelection(static_cast<i32>(index) - static_cast<i32>(m_assist.selected()));
+                                acceptCompletion();
+                            });
     m_code.setHighlighter(&m_syntax);
     (void)host.input().setFocusable(m_codeNode, false); // 고른 항목이 생길 때까지 숨김
     const auto newKeys = [this, enterKey](const gui::KeyEvent& k) {

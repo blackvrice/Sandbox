@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 완성 — 편집기 안의 떠 있는 목록 (ADR-0205)
+
+**무엇을**
+
+- `CodeEditor` — `CodePopup` (붙는 자리 · 이름 · 서명 · 고른 줄) 을 글자 아래 (칸 끝이면 위) 에 그린다 (8 줄 · 고른 것이 보이게 · 서명은 남은
+  폭으로 자름), `setPopupHandlers` (열린 동안 키가 먼저 · 줄 누르기), `replace` (바깥 편집 — 한 단계 · Changed), `lastTyped`.
+- `ContentPanel` — ScriptAssist 완성 세션: '.' (lastTyped) · Ctrl+Space (KeyHook) → `scriptCompletionDue` → 앱 → `openScriptCompletion`,
+  글 · 커서로 다시 거르기 (짧아지면 다시 묻기), ↑↓ · Enter/Tab · 누르기 = 넣기 (`acceptCompletion` → `replace`), Esc · 포커스 잃음 · 다른 글 =
+  닫기. 편집기 자리 ↔ 글 바이트 (`offsetOf` · `markPos`).
+- `runGuiScriptAnalysis` 가 완성 요청도 (같은 scriptWorkspace).
+- ADR-0205, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("진행해줘" — 지난 보고에서 제안한 완성). GraphicsUI 팝업 (GUI-UP-03) 을 기다리지 않고 편집기 안에서 그린다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "code editor popup (ADR-0205)" — 자리 (글자 아래 · 칸 끝이면 위), 열린 동안 ↑↓ · Enter 는 목록, 글자는 편집기, 줄 누르기 ·
+  고른 것이 보이게 (11 → 4 ~ 11), 바깥 편집 한 단계 · lastTyped.
+- `unit_client` "content panel (ADR-0205)" — ContentLoader 로 읽은 팩 · FakeHost · 실제 언어 서비스: "ctx." → read · write, "re" 거르기, ↓↑ ·
+  Enter 넣기 = 보낼 글, Ctrl+Space "cou" → 줄 누르기 "counter", Esc 는 목록만, "(" 면 닫힘.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 서명 도움 · hover (같은 떠 있는 칸), 정의로 가기 · 포맷 (R5-02), 접기 (R5-01).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 편집의 실시간 진단 (ADR-0204)
 
 **무엇을**

@@ -9,7 +9,9 @@
 //            PgDn Home (빈칸 뒤 ↔ 처음) End, Ctrl+Home/End, Shift = 선택, Backspace · Delete (Ctrl = 낱말), Enter (들여쓰기 잇기),
 //            Tab · Shift+Tab, Ctrl+A · C · X · V · Z · Y · Shift+Z (macOS 는 Cmd 도). 누르기 = 캐럿, Shift+누르기 · 끌기 = 선택, 휠 = 스크롤.
 //            Esc · F 키 · 처리하지 않은 Ctrl 조합은 화면의 KeyHook 으로 (패널 단축키)
-//   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 · 완성 팝업 (UI-R5-02 ~ 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
+//   떠 있는 목록 (ADR-0205) CodePopup — 소비자 (완성) 가 채우는 목록을 글자 자리 아래 (칸 끝이면 위) 에 편집기 안에서 그린다 (GraphicsUI
+//            팝업 없이 — GUI-UP-03). 열린 동안 키는 PopupKeys 가 먼저, 줄을 누르면 PopupPick
+//   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <functional>
 #include <optional>
@@ -42,6 +44,13 @@ public:
     virtual void spans(const CodeBuffer& buffer, usize line, std::vector<CodeSpan>& out) = 0;
 };
 
+struct CodePopup { // 떠 있는 목록 (완성 후보)
+    CodePos anchor;   // 붙는 글자 자리 — 그 줄 아래
+    std::vector<std::string> labels;
+    std::vector<std::string> details; // labels 와 같은 수 (비어도 된다)
+    usize selected = 0;
+};
+
 struct CodeMark { // 진단 밑줄
     enum class Kind : u8 { Error, Warning, Info };
     Kind kind = Kind::Error;
@@ -53,6 +62,8 @@ class CodeEditor {
 public:
     using Changed = std::function<void()>; // 글이 바뀐 뒤 (치기 · 지우기 · 붙여넣기 · 되돌리기)
     using KeyHook = std::function<bool(const gui::KeyEvent&)>;
+    using PopupPick = std::function<void(usize index)>;
+    static constexpr usize kPopupRows = 8; // 한 번에 보이는 후보 줄
 
     explicit CodeEditor(double emSize = 13.0) : m_em(emSize) {}
 
@@ -69,6 +80,18 @@ public:
     void setBreakpoints(std::vector<usize> lines) { m_breakpoints = std::move(lines); }
     void setCurrentLine(std::optional<usize> line) noexcept { m_currentLine = line; } // 디버거가 멈춘 줄
     void setReadOnly(bool readOnly) noexcept { m_readOnly = readOnly; }
+    // 떠 있는 목록 (nullopt = 닫기). keys = 열린 동안 먼저 받을 키 (처리하면 true), pick = 줄을 눌렀다
+    void setPopup(std::optional<CodePopup> popup) { m_popup = std::move(popup); }
+    [[nodiscard]] const std::optional<CodePopup>& popup() const noexcept { return m_popup; }
+    void setPopupHandlers(KeyHook keys, PopupPick pick) {
+        m_popupKeys = std::move(keys);
+        m_popupPick = std::move(pick);
+    }
+    [[nodiscard]] std::optional<gui::LayoutRect> popupRect() const; // 컴포넌트 기준 (마지막 그리기 크기로)
+    // 바깥이 하는 편집 (완성 넣기 등) — 한 되돌리기 단계, Changed 를 부른다. readOnly 면 하지 않는다
+    void replace(CodePos begin, CodePos end, std::string_view text);
+    // 마지막 확정 글자 묶음 (글자 대상으로 온 것 — 다른 편집이면 비운다). '.' 완성 같은 것
+    [[nodiscard]] const std::string& lastTyped() const noexcept { return m_lastTyped; }
     [[nodiscard]] bool readOnly() const noexcept { return m_readOnly; }
     [[nodiscard]] gui::ComponentHandle handle() const noexcept { return m_handle; }
 
@@ -98,6 +121,7 @@ private:
     [[nodiscard]] double xOf(CodePos p) const; // 글 칸 기준 (스크롤 전)
     [[nodiscard]] double textLeft() const { return gutterWidth() + 6.0; }
     void clampScroll();
+    [[nodiscard]] usize popupFirst() const; // 보이는 첫 후보 (고른 것이 보이게)
 
     double m_em;
     CodeBuffer m_buffer;
@@ -116,6 +140,10 @@ private:
     std::optional<double> m_wantX; // 위아래 옮기기의 x (다른 옮기기 · 편집이면 잊는다)
     bool m_dragging = false;
     usize m_linesPainted = 0;
+    std::optional<CodePopup> m_popup;
+    KeyHook m_popupKeys;
+    PopupPick m_popupPick;
+    std::string m_lastTyped;
     std::vector<CodeSpan> m_spans; // 그리기 임시
 };
 

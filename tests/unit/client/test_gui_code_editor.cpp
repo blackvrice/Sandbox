@@ -32,6 +32,7 @@ public:
     CodeEditor ed{13.0};
     int changes = 0;
     std::vector<gui::KeyCode> hooked;
+    std::string typedSeen; // 마지막 Changed 때의 lastTyped
     gui::ComponentHandle root, node;
 
     Expected<void> mount(uihost::UiHost& host) override {
@@ -45,7 +46,11 @@ public:
         }
         root = snap->components[0].handle;
         node = snap->components[1].handle;
-        if (auto r = ed.mount(host, node, [this] { ++changes; },
+        if (auto r = ed.mount(host, node,
+                              [this] {
+                                  ++changes;
+                                  typedSeen = ed.lastTyped();
+                              },
                               [this](const gui::KeyEvent& k) {
                                   hooked.push_back(k.chord.key);
                                   return true;
@@ -552,5 +557,93 @@ TEST_SUITE("client") {
         REQUIRE(f.host->frame(f.host->viewport()));
         CHECK(h2.scannedLines() == scanned); // 바뀐 것이 없으면 다시 훑지 않는다
         CHECK(h2.validStates() == 3);
+    }
+
+    TEST_CASE("code editor popup (ADR-0205): 떠 있는 목록 — 글자 아래 (칸 끝이면 위), 열린 동안 키는 목록이 먼저, 줄 누르기, 바깥 편집 · lastTyped") {
+        Fixture f("ab\ncd");
+        CodeEditor& ed = f.screen.ed;
+        std::vector<gui::KeyCode> popupKeys;
+        std::vector<usize> picked;
+        ed.setPopupHandlers(
+            [&](const gui::KeyEvent& k) {
+                const bool mine = k.chord.key == gui::up_key || k.chord.key == gui::down_key || k.chord.key == gui::enter_key ||
+                                  k.chord.key == gui::escape_key;
+                if (mine) {
+                    popupKeys.push_back(k.chord.key);
+                }
+                return mine;
+            },
+            [&](usize i) { picked.push_back(i); });
+        CHECK_FALSE(ed.popupRect());
+        editor::gui::CodePopup p;
+        p.anchor = {0, 1};
+        for (int i = 0; i < 12; ++i) {
+            p.labels.push_back(std::format("item{}", i));
+            p.details.push_back("(x: number): void");
+        }
+        ed.setPopup(p);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        const auto r = ed.popupRect();
+        REQUIRE(r);
+        CHECK(r->y == doctest::Approx(ed.lineHeight())); // 0 줄 아래
+        CHECK(r->height == doctest::Approx(CodeEditor::kPopupRows * ed.lineHeight() + 4));
+        CHECK(r->x == doctest::Approx(ed.gutterWidth() + 6 + 13.0 * 0.55)); // "a" 뒤
+        // 열린 동안 ↑↓ · Enter · Esc 는 목록이 먼저 — 캐럿 · 글은 그대로
+        f.key(Key::Down);
+        f.key(Key::Enter);
+        CHECK(popupKeys == std::vector<gui::KeyCode>{gui::down_key, gui::enter_key});
+        CHECK(ed.text() == "ab\ncd");
+        CHECK(f.sel().caret == CodePos{0, 0});
+        f.type(U"x"); // 글자는 편집기로
+        CHECK(ed.text() == "xab\ncd");
+        // 줄 누르기 — 보이는 셋째 줄 = 2
+        const gui::LayoutRect b = f.box();
+        const auto rowAt = [&](usize visibleRow) {
+            const auto pr = ed.popupRect();
+            REQUIRE(pr);
+            return Vec2{static_cast<f32>(b.x + pr->x + 20),
+                        static_cast<f32>(b.y + pr->y + 2 + (static_cast<double>(visibleRow) + 0.5) * ed.lineHeight())};
+        };
+        const auto click = [&](Vec2 v) {
+            f.feed(std::array<PlatformEvent, 3>{MouseMove{v, {}}, MouseButtonDown{MouseButton::Left, v, 1}, MouseButtonUp{MouseButton::Left, v}});
+        };
+        click(rowAt(2));
+        CHECK(picked == std::vector<usize>{2});
+        // 고른 것이 보이게 — 11 이면 4 ~ 11 이 보인다
+        p.selected = 11;
+        ed.setPopup(p);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        click(rowAt(0));
+        CHECK(picked.back() == 4);
+        // 닫으면 키는 편집기로
+        ed.setPopup(std::nullopt);
+        f.key(Key::Down);
+        CHECK(popupKeys.size() == 2);
+        CHECK(f.sel().caret.line == 1);
+
+        // 바깥 편집 — 한 단계 · Changed, lastTyped 는 확정 글자만
+        const int before = f.screen.changes;
+        ed.replace({1, 0}, {1, 2}, "zz");
+        CHECK(ed.text() == "xab\nzz");
+        CHECK(f.screen.changes == before + 1);
+        CHECK(f.screen.typedSeen.empty());
+        f.type(U".");
+        CHECK(f.screen.typedSeen == ".");
+        CHECK(ed.lastTyped().empty()); // Changed 가 끝나면 비운다
+        f.key(Key::Z, Modifiers::kCtrl);
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "xab\ncd");
+
+        // 칸 아래가 모자라면 글자 줄 위로
+        Fixture g(lines(40), {800, 200});
+        CodeEditor& e2 = g.screen.ed;
+        editor::gui::CodePopup q;
+        q.anchor = {8, 0};
+        q.labels = {"a", "b", "c", "d"};
+        e2.setPopup(q);
+        REQUIRE(g.host->frame(g.host->viewport()));
+        const auto r2 = e2.popupRect();
+        REQUIRE(r2);
+        CHECK(r2->y + r2->height <= 8 * e2.lineHeight() + 0.01); // 8 줄 위에서 끝난다
     }
 }

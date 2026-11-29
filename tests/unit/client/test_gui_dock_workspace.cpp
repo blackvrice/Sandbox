@@ -1779,6 +1779,141 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("content panel (ADR-0205): 스크립트 완성 — '.' · Ctrl+Space 로 앱에 묻고, 떠 있는 목록 · 거르기 · ↑↓ · Enter · 누르기 · Esc") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-completion";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        const std::string source = "import { defineSystem } from \"sandbox\"\nexport default defineSystem({ id: \"rpg.tick\", "
+                                   "onTick(ctx) {\n  const counter = 1\n} })\n";
+        std::ofstream(root / "rpg" / "scripts" / "tick.ts", std::ios::binary) << source;
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "rpg.tick") {
+                v.current = source;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto boxOf = [&](gui::ComponentHandle h) {
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == h) {
+                    return gui::LayoutRect{g.content.x + b.bounds.x, g.content.y + b.bounds.y, b.bounds.width, b.bounds.height};
+                }
+            }
+            FAIL("상자가 없다");
+            return gui::LayoutRect{};
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        const auto r = cp.itemBounds(0);
+        REQUIRE(r);
+        const gui::LayoutRect list = boxOf(cp.itemListHandle());
+        f.feed(click(center({list.x + r->x, list.y + r->y, r->width, r->height})));
+        view();
+        view();
+        REQUIRE(cp.codeMode());
+        client::runGuiScriptAnalysis(cp, host, 1.0);
+        // "  const counter = 1" 끝에서 새 줄 → "ctx."
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::Home, Modifiers::kCtrl));
+        f.feed(key(Key::Down));
+        f.feed(key(Key::Down));
+        f.feed(key(Key::End));
+        f.feed(key(Key::Enter));
+        f.feed(typed(U"ctx."));
+        CHECK_FALSE(cp.completionOpen()); // 아직 — 앱이 답하는 frame
+        client::runGuiScriptAnalysis(cp, host, 1.05);
+        REQUIRE(cp.completionOpen());
+        f.frame();
+        REQUIRE(cp.code().popup());
+        const auto& labels = cp.code().popup()->labels;
+        CHECK(std::ranges::find(labels, "read") != labels.end());
+        CHECK(std::ranges::find(labels, "write") != labels.end());
+        CHECK(cp.code().popup()->anchor == editor::gui::CodePos{3, 6}); // "  ctx." 뒤
+        const usize all = labels.size();
+        // 계속 친다 — 다시 묻지 않고 거른다
+        f.feed(typed(U"re"));
+        REQUIRE(cp.completionOpen());
+        REQUIRE(cp.code().popup());
+        CHECK(cp.code().popup()->labels.size() < all);
+        for (const std::string& l : cp.code().popup()->labels) {
+            CHECK((l[0] == 'r' || l[0] == 'R'));
+        }
+        // ↓ ↑ = 고르기 (캐럿은 그대로), Enter = 넣기
+        f.feed(key(Key::Down));
+        CHECK(cp.code().popup()->selected == 1 % cp.code().popup()->labels.size());
+        f.feed(key(Key::Up));
+        CHECK(cp.code().popup()->selected == 0);
+        const std::string first = cp.code().popup()->labels[0];
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(cp.completionOpen());
+        CHECK_FALSE(cp.code().popup());
+        CHECK(cp.code().buffer().line(3) == "  ctx." + first);
+        CHECK(cp.text() == cp.code().text()); // 넣은 글도 보낼 글
+        CHECK(cp.dirty());
+
+        // Ctrl+Space — 이름 완성, 줄을 눌러 넣기
+        f.feed(key(Key::Enter));
+        f.feed(typed(U"cou"));
+        f.feed(key(Key::Space, Modifiers::kCtrl));
+        CHECK(cp.code().buffer().line(4) == "  cou"); // Ctrl+Space 는 빈칸을 넣지 않는다
+        client::runGuiScriptAnalysis(cp, host, 1.1);
+        REQUIRE(cp.completionOpen());
+        f.frame();
+        REQUIRE(cp.code().popup());
+        const auto& names = cp.code().popup()->labels;
+        const auto at = std::ranges::find(names, "counter");
+        REQUIRE(at != names.end());
+        const usize index = static_cast<usize>(at - names.begin());
+        REQUIRE(index < editor::gui::CodeEditor::kPopupRows);
+        const auto pr = cp.code().popupRect();
+        REQUIRE(pr);
+        const gui::LayoutRect code = boxOf(cp.codeHandle());
+        const Vec2 rowPos{static_cast<f32>(code.x + pr->x + 20),
+                          static_cast<f32>(code.y + pr->y + 2 + (static_cast<double>(index) + 0.5) * cp.code().lineHeight())};
+        f.feed(std::vector<PlatformEvent>{MouseMove{rowPos, {}}, MouseButtonDown{MouseButton::Left, rowPos, 1},
+                                          MouseButtonUp{MouseButton::Left, rowPos}});
+        CHECK_FALSE(cp.completionOpen());
+        CHECK(cp.code().buffer().line(4) == "  counter");
+
+        // Esc = 목록만 닫는다 (글 · 고친 것은 그대로)
+        f.feed(key(Key::Enter));
+        f.feed(typed(U"ctx."));
+        client::runGuiScriptAnalysis(cp, host, 1.2);
+        REQUIRE(cp.completionOpen());
+        const std::string kept = cp.code().text();
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(cp.completionOpen());
+        CHECK_FALSE(cp.code().popup());
+        CHECK(cp.code().text() == kept);
+        // 이름 밖 글자 → 닫는다
+        client::runGuiScriptAnalysis(cp, host, 1.3);
+        f.feed(key(Key::Backspace));
+        f.feed(typed(U"."));
+        client::runGuiScriptAnalysis(cp, host, 1.4);
+        REQUIRE(cp.completionOpen());
+        f.feed(typed(U"("));
+        CHECK_FALSE(cp.completionOpen());
+        std::filesystem::remove_all(root, ec);
+    }
+
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
         Fixture f;
         DockWorkspace& d = f.dock();

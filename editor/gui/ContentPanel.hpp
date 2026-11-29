@@ -10,6 +10,9 @@
 //   실시간 진단 (스크립트 — ADR-0204) ImGui 편집기와 같은 ScriptAssist: 입력이 300 ms 멈추면 (처음 · 다른 글이면 곧) 앱이 묻는다
 //            (scriptAnalysisDue → scriptWorkspace · analyzeScript → setScriptMarks — 콘텐츠 DB 는 앱의 것). 결과는 편집기 밑줄
 //            (CodeMark) 과 문제 칸의 "실시간 진단" 줄 — 누르면 그 자리로 캐럿 · 포커스
+//   완성 (스크립트 — ADR-0205) ImGui 편집기와 같은 ScriptAssist 세션: '.' 를 치거나 Ctrl+Space 면 앱에 묻고 (scriptCompletionDue →
+//            scriptWorkspace → openScriptCompletion), 편집기의 떠 있는 목록 (CodePopup) 에 보인다. 글 · 커서가 바뀌면 다시 거르고
+//            (접두가 짧아지면 다시 묻는다), ↑↓ = 고르기, Enter · Tab · 누르기 = 넣기 (스니펫 들여쓰기는 서비스), Esc = 닫기
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -19,6 +22,7 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,6 +68,11 @@ struct ContentIssueLine {
     bool operator==(const ContentIssueLine&) const = default;
 };
 
+struct ScriptCompletionRequest { // 앱이 완성 후보를 물을 작업 공간 (ADR-0205)
+    std::string id;   // 스크립트 id
+    std::string text; // 지금 글 (커서는 패널이 안다)
+};
+
 struct ScriptAnalysisRequest { // 앱이 검사기를 돌릴 것 (ADR-0204)
     u64 version = 0;  // ScriptAssist 편집 번호 — 결과와 함께 돌려준다 (그사이 고쳤으면 버린다)
     std::string id;   // 스크립트 id (scriptWorkspace 의 overlayId)
@@ -95,6 +104,11 @@ public:
     void setScriptMarks(u64 version, std::vector<ScriptMark> marks);
     [[nodiscard]] const std::vector<ScriptMark>& scriptMarks() const noexcept { return m_assist.marks(); }
     [[nodiscard]] bool scriptMarksStale() const noexcept { return m_assist.marksStale(); }
+    // 완성 (ADR-0205) — 묻는 것이 있으면 한 번 돌려준다 (앱이 같은 frame 에 openScriptCompletion 으로 답한다)
+    [[nodiscard]] std::optional<ScriptCompletionRequest> scriptCompletionDue();
+    void openScriptCompletion(const ScriptWorkspace& ws);
+    [[nodiscard]] bool completionOpen() const noexcept { return m_assist.completionOpen(); }
+    [[nodiscard]] std::span<const script::CompletionItem> completionItems() const noexcept { return m_assist.completionItems(); }
 
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
@@ -182,6 +196,11 @@ private:
     [[nodiscard]] bool scriptEditing() const; // 스크립트 항목을 편집기로 — 실시간 진단을 한다
     void showMarks();                         // ScriptMark (글 바이트) → 편집기 밑줄 (줄 · 바이트)
     [[nodiscard]] CodePos markPos(usize offset) const; // m_text 의 바이트 → 편집기 자리
+    [[nodiscard]] usize offsetOf(CodePos pos) const;    // 편집기 자리 → m_text 의 바이트
+    [[nodiscard]] usize caretOffset() const { return offsetOf(m_code.buffer().selection().caret); }
+    void updatePopup();                                 // ScriptAssist 의 완성 세션 → 편집기의 떠 있는 목록
+    void acceptCompletion();
+    bool completionKeys(const gui::KeyEvent& k);
 
     PanelContext& m_ctx;
     TextField m_filter, m_newId, m_value, m_addName;
@@ -192,6 +211,7 @@ private:
     ScriptAssist m_assist;      // 실시간 진단의 때 · 편집 번호 (ImGui 편집기와 같다)
     std::string m_assistFor;    // 그 진단의 항목 (종류 + id — 바뀌면 reset)
     f64 m_now = 0.0;            // 마지막으로 앱이 알려 준 때
+    bool m_completionWanted = false; // '.' · Ctrl+Space — 앱에 물을 것
     struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단
         bool live = false;
         std::optional<usize> mark;

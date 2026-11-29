@@ -76,10 +76,46 @@ Expected<void> CodeEditor::mount(uihost::UiHost& host, gui::ComponentHandle hand
             return;
         }
         m_buffer.insert(utf8, true);
+        m_lastTyped = std::string(utf8);
         edited();
+        m_lastTyped.clear();
     };
     target.caret = [this]() -> std::optional<gui::LayoutRect> { return caretRect(); };
     return host.setTextTarget(handle, std::move(target));
+}
+
+void CodeEditor::replace(CodePos begin, CodePos end, std::string_view text) {
+    if (m_readOnly) {
+        return;
+    }
+    m_buffer.setSelection({begin, end});
+    m_buffer.insert(text, false);
+    edited();
+}
+
+usize CodeEditor::popupFirst() const {
+    if (!m_popup || m_popup->labels.size() <= kPopupRows) {
+        return 0;
+    }
+    const usize sel = std::min(m_popup->selected, m_popup->labels.size() - 1);
+    return std::min(sel >= kPopupRows - 1 ? sel - (kPopupRows - 1) : 0, m_popup->labels.size() - kPopupRows);
+}
+
+std::optional<gui::LayoutRect> CodeEditor::popupRect() const {
+    if (!m_popup || m_popup->labels.empty()) {
+        return std::nullopt;
+    }
+    const double lh = lineHeight();
+    const double rows = static_cast<double>(std::min(m_popup->labels.size(), kPopupRows));
+    const double h = rows * lh + 4;
+    const double w = std::clamp(m_bounds.width * 0.6, std::min(240.0, m_bounds.width), std::max(240.0, std::min(520.0, m_bounds.width)));
+    double x = textLeft() + xOf(m_popup->anchor) - m_scrollX;
+    double y = static_cast<double>(m_popup->anchor.line + 1) * lh - m_scrollY;
+    if (y + h > m_bounds.height && y - lh - h >= 0.0) {
+        y = y - lh - h; // 칸 아래가 모자라면 글자 줄 위로
+    }
+    x = std::clamp(x, 0.0, std::max(0.0, m_bounds.width - w));
+    return gui::LayoutRect{x, y, w, h};
 }
 
 void CodeEditor::setText(std::string_view text) {
@@ -208,6 +244,9 @@ void CodeEditor::moveVertical(long lines, bool extend) {
 }
 
 bool CodeEditor::onKey(const gui::KeyEvent& k) {
+    if (m_popup && m_popupKeys && m_popupKeys(k)) {
+        return true; // 떠 있는 목록이 먼저 (↑↓ · Enter · Esc …)
+    }
     const gui::KeyModifiers mods = k.chord.modifiers;
     const bool shift = has(mods, gui::KeyModifiers::shift);
     const bool primary = has(mods, gui::KeyModifiers::control) || has(mods, gui::KeyModifiers::meta); // macOS = Cmd
@@ -355,6 +394,14 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             return {};
         }
         (void)m_host->input().setFocus(m_handle);
+        if (const auto r = popupRect(); r && lx >= r->x && lx < r->x + r->width && ly >= r->y && ly < r->y + r->height) {
+            const auto row = static_cast<usize>(std::max(0.0, std::floor((ly - r->y - 2) / lineHeight())));
+            const usize index = popupFirst() + std::min(row, kPopupRows - 1);
+            if (m_popupPick && index < m_popup->labels.size()) {
+                m_popupPick(index);
+            }
+            return {true, true};
+        }
         if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기
             const CodePos at = posAt(textLeft(), ly);
             m_buffer.setSelection({{at.line, 0}, at.line + 1 < m_buffer.lineCount() ? CodePos{at.line + 1, 0}
@@ -485,6 +532,41 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
         const double nw = measure(num);
         d.push_back(gui::DrawText{{gutter - kGutterPad - nw, y + textY, nw + m_em, m_em * 1.25}, 1, m_em, num,
                                   i == sel.caret.line ? rc(c.text) : rc(c.muted)});
+    }
+    if (const auto r = popupRect()) {
+        // 떠 있는 목록 — 테두리 · 바탕 · 고른 줄 · 이름 | 서명 (흐리게)
+        d.push_back(gui::FillRect{{r->x - 1, r->y - 1, r->width + 2, r->height + 2}, rc(c.border)});
+        d.push_back(gui::FillRect{*r, rc(c.elevated)});
+        const usize firstRow = popupFirst();
+        const usize pastRow = std::min(m_popup->labels.size(), firstRow + kPopupRows);
+        for (usize i = firstRow; i < pastRow; ++i) {
+            const double y = r->y + 2 + static_cast<double>(i - firstRow) * lh;
+            if (i == m_popup->selected) {
+                d.push_back(gui::FillRect{{r->x, y, r->width, lh}, rc(c.header)});
+                d.push_back(gui::FillRect{{r->x, y, 2, lh}, rc(c.accent)});
+            }
+            const std::string& label = m_popup->labels[i];
+            const double lw = measure(label);
+            d.push_back(gui::DrawText{{r->x + 8, y + textY, lw + m_em, m_em * 1.25}, 1, m_em, label, rc(c.text)});
+            if (i < m_popup->details.size() && !m_popup->details[i].empty()) {
+                // 서명은 이름 뒤 남은 폭만큼 (넘치면 바이트 경계 앞에서 자르고 …)
+                std::string detail = m_popup->details[i];
+                const double room = r->width - lw - 32;
+                while (detail.size() > 1 && measure(detail) > room) {
+                    usize cut = detail.size() - 1;
+                    while (cut > 0 && (static_cast<unsigned char>(detail[cut]) & 0xC0) == 0x80) {
+                        --cut;
+                    }
+                    detail.resize(cut);
+                }
+                if (detail.size() < m_popup->details[i].size()) {
+                    detail += "…";
+                }
+                if (room > m_em) {
+                    d.push_back(gui::DrawText{{r->x + 8 + lw + 16, y + textY, room, m_em * 1.25}, 1, m_em * 0.92, detail, rc(c.muted)});
+                }
+            }
+        }
     }
     out.add(m_handle, std::move(d), true);
 }
