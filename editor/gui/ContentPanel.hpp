@@ -7,6 +7,9 @@
 //   그 밖    내용 (JSON · 스크립트 소스) 을 코드 편집 컨트롤 (CodeEditor — ADR-0202 · 0203) 로 고친다: 구문 색 (스크립트 = SandboxScript
 //            렉서, 그 밖 = JSON), 고친 글이 곧 m_text (검사 · 적용 · 버리기 단추가 그대로), 보기만 역할은 readOnly. 바깥에서 m_text 가
 //            바뀌면 (불러오기 · 받아들여짐 · 버리기) 편집기 글도 바꾼다 (되돌리기 기록은 비운다)
+//   실시간 진단 (스크립트 — ADR-0204) ImGui 편집기와 같은 ScriptAssist: 입력이 300 ms 멈추면 (처음 · 다른 글이면 곧) 앱이 묻는다
+//            (scriptAnalysisDue → scriptWorkspace · analyzeScript → setScriptMarks — 콘텐츠 DB 는 앱의 것). 결과는 편집기 밑줄
+//            (CodeMark) 과 문제 칸의 "실시간 진단" 줄 — 누르면 그 자리로 캐럿 · 포커스
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -25,6 +28,7 @@
 #include "editor/gui/StudioPanels.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/DataForm.hpp"
+#include "editor/services/ScriptAssist.hpp"
 
 namespace sbx::editor::gui {
 
@@ -60,6 +64,12 @@ struct ContentIssueLine {
     bool operator==(const ContentIssueLine&) const = default;
 };
 
+struct ScriptAnalysisRequest { // 앱이 검사기를 돌릴 것 (ADR-0204)
+    u64 version = 0;  // ScriptAssist 편집 번호 — 결과와 함께 돌려준다 (그사이 고쳤으면 버린다)
+    std::string id;   // 스크립트 id (scriptWorkspace 의 overlayId)
+    std::string text; // 지금 글
+};
+
 class ContentPanel final : public uihost::IUiScreen {
 public:
     static constexpr usize kKinds = 5;
@@ -80,6 +90,11 @@ public:
     void setResult(std::vector<ContentIssueLine> issues, bool sent);
     // 새 항목 (앱 — contentTemplate · 이미 있는 id 면 그 값)
     void openItem(std::string id, std::string text, bool isNew);
+    // 실시간 진단 (ADR-0204) — 앱이 frame 마다 (보일 때) 묻는다. now = 초 (앱의 벽시계 — 시뮬레이션과 무관)
+    [[nodiscard]] std::optional<ScriptAnalysisRequest> scriptAnalysisDue(f64 now);
+    void setScriptMarks(u64 version, std::vector<ScriptMark> marks);
+    [[nodiscard]] const std::vector<ScriptMark>& scriptMarks() const noexcept { return m_assist.marks(); }
+    [[nodiscard]] bool scriptMarksStale() const noexcept { return m_assist.marksStale(); }
 
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
@@ -134,8 +149,10 @@ public:
     [[nodiscard]] gui::ComponentHandle applyHandle() const noexcept { return m_applyNode; }
     [[nodiscard]] gui::ComponentHandle discardHandle() const noexcept { return m_discardNode; }
     [[nodiscard]] gui::ComponentHandle revertHandle() const noexcept { return m_revertNode; }
-    // 시험: 왼쪽 목록 · 오른쪽 줄의 목록 안 자리 (보이지 않으면 nullopt)
+    [[nodiscard]] gui::ComponentHandle issuesHandle() const noexcept { return m_issuesNode; }
+    // 시험: 왼쪽 목록 · 오른쪽 줄 · 문제 줄의 목록 안 자리 (보이지 않으면 nullopt)
     [[nodiscard]] std::optional<gui::LayoutRect> itemBounds(usize item) const;
+    [[nodiscard]] std::optional<gui::LayoutRect> issueBounds(usize line) const;
     [[nodiscard]] std::optional<gui::LayoutRect> rowBounds(usize row) const;
 
 private:
@@ -161,6 +178,10 @@ private:
     void syncCode();
     gui::EventReply itemEvent(const gui::RoutedEvent& ev);
     gui::EventReply rowEvent(const gui::RoutedEvent& ev);
+    gui::EventReply issueEvent(const gui::RoutedEvent& ev);
+    [[nodiscard]] bool scriptEditing() const; // 스크립트 항목을 편집기로 — 실시간 진단을 한다
+    void showMarks();                         // ScriptMark (글 바이트) → 편집기 밑줄 (줄 · 바이트)
+    [[nodiscard]] CodePos markPos(usize offset) const; // m_text 의 바이트 → 편집기 자리
 
     PanelContext& m_ctx;
     TextField m_filter, m_newId, m_value, m_addName;
@@ -168,6 +189,14 @@ private:
     SyntaxHighlighter m_syntax;
     std::string m_codeSynced;   // 편집기에 마지막으로 넣은 · 받은 글 (m_text 와 다르면 바깥에서 바뀌었다)
     bool m_codeShown = false;   // 편집기 칸이 보인다 (아니면 0 크기 · 포커스 못 받음)
+    ScriptAssist m_assist;      // 실시간 진단의 때 · 편집 번호 (ImGui 편집기와 같다)
+    std::string m_assistFor;    // 그 진단의 항목 (종류 + id — 바뀌면 reset)
+    f64 m_now = 0.0;            // 마지막으로 앱이 알려 준 때
+    struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단
+        bool live = false;
+        std::optional<usize> mark;
+    };
+    std::vector<IssueRef> m_issueRefs; // m_issueLines 와 같은 수
     ContentView m_view;
     // 편집 상태 (ImGui ContentPanelState 와 같은 뜻)
     content::ContentKind m_kind = content::ContentKind::Prefab;
@@ -203,7 +232,7 @@ private:
     std::array<std::unique_ptr<gui::Button>, kKinds> m_kindButtons;
     std::unique_ptr<gui::Button> m_new, m_set, m_reset, m_remove, m_add, m_check, m_apply, m_discard, m_revert;
     gui::ListView m_itemList, m_rowList, m_issueList;
-    gui::LayoutRect m_itemBounds, m_rowBounds;
+    gui::LayoutRect m_itemBounds, m_rowBounds, m_issueBounds;
 };
 
 } // namespace sbx::editor::gui

@@ -32,7 +32,7 @@
 | 11 | 콘텐츠 창 (`ContentPanel` — 1,317 줄) | TreeView · TextInput · 폼 | 어댑터 — **일부 (작업 공간의 "콘텐츠" — 목록 · 요약 · Prefab 폼 · 검사 · 적용 · 팩 값으로 · 새 항목 — ADR-0182, JSON · 스크립트는 코드 편집 컨트롤 — ADR-0203)** | UI-R3-05 |
 | 12 | 트리거 폼 (`TriggerForm`) | ComboBox · TextInput | 어댑터 | UI-R3-03 |
 | 13 | 트리거 캔버스 (`TriggerCanvas` — 노드 그래프) | 예제만 (game-editor Node Graph — Core 아님) | GUI 개선 (GUI-UP-06) 또는 Sandbox Custom Control | UI-R3 (후속) |
-| 14 | 스크립트 편집기 (`ScriptEditor`) | TextInput = 단일행 · 32 단계 실행 취소 | GUI 개선 (GUI-UP-04 코드 편집기) — **대신 Sandbox Custom Control `CodeEditor` (ADR-0202 — 컨트롤 ✅, 구문 색 · 콘텐츠 패널 연결 ✅ — ADR-0203, 접기 · 진단 · 완성은 다음)** | UI-R5-01 |
+| 14 | 스크립트 편집기 (`ScriptEditor`) | TextInput = 단일행 · 32 단계 실행 취소 | GUI 개선 (GUI-UP-04 코드 편집기) — **대신 Sandbox Custom Control `CodeEditor` (ADR-0202 — 컨트롤 ✅, 구문 색 · 콘텐츠 패널 연결 ✅ — ADR-0203, 실시간 진단 ✅ — ADR-0204, 접기 · 완성 · hover 는 다음)** | UI-R5-01 |
 | 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) | UI-R3-01 |
 | 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |

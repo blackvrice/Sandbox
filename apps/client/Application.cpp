@@ -2703,6 +2703,10 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
             ++m_guiContentViews;
             m_guiContentKey = std::move(key);
         }
+        if (ihost != nullptr) {
+            // 실시간 진단 (스크립트 — ADR-0204) — 입력이 멈추면 ImGui 편집기와 같은 검사기 (UI 스레드 · 한 번)
+            runGuiScriptAnalysis(ws.content(), *ihost, appSeconds());
+        }
     }
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     auto draw = ws.dock().frame({static_cast<double>(size.x), static_cast<double>(size.y)});

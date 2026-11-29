@@ -562,10 +562,56 @@ void ContentPanel::syncCode() {
     }
     m_syntax.setLanguage(m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json);
     m_code.setReadOnly(!m_view.editable);
-    if (m_text != m_codeSynced) { // 바깥에서 바뀌었다 (불러오기 · 받아들여짐 · 버리기 · 다른 항목)
-        m_code.setText(m_text);
-        m_codeSynced = m_text;
+    const std::string assistFor = std::format("{}:{}", static_cast<int>(m_kind), m_selected);
+    if (m_text != m_codeSynced || assistFor != m_assistFor) { // 바깥에서 바뀌었다 (불러오기 · 받아들여짐 · 버리기 · 다른 항목)
+        if (m_text != m_codeSynced) {
+            m_code.setText(m_text);
+            m_codeSynced = m_text;
+        }
+        m_assistFor = assistFor;
+        m_assist.reset(); // 진단을 지우고 곧 다시 (ImGui 편집기와 같다)
+        m_code.setMarks({});
     }
+}
+
+bool ContentPanel::scriptEditing() const {
+    return m_codeShown && m_kind == content::ContentKind::Script && m_view.kind == m_kind && m_view.selected == m_selected;
+}
+
+std::optional<ScriptAnalysisRequest> ContentPanel::scriptAnalysisDue(f64 now) {
+    m_now = now;
+    if (!scriptEditing() || m_text != m_codeSynced || !m_assist.analysisDue(now)) {
+        return std::nullopt;
+    }
+    return ScriptAnalysisRequest{m_assist.version(), m_selected, m_text};
+}
+
+void ContentPanel::setScriptMarks(u64 version, std::vector<ScriptMark> marks) {
+    if (m_assist.analyzed(version, std::move(marks))) {
+        showMarks();
+    }
+}
+
+CodePos ContentPanel::markPos(usize offset) const {
+    // 진단 자리는 m_text 의 바이트 — 편집기 줄은 "\n" 으로 나뉘고 줄 끝 CR 은 없다 (CR 을 가리키면 줄 끝으로 — clamp)
+    offset = std::min(offset, m_text.size());
+    usize line = 0;
+    usize start = 0;
+    for (usize i = 0; i < offset; ++i) {
+        if (m_text[i] == '\n') {
+            ++line;
+            start = i + 1;
+        }
+    }
+    return m_code.buffer().clamp({line, offset - start});
+}
+
+void ContentPanel::showMarks() {
+    std::vector<CodeMark> out;
+    for (const ScriptMark& m : m_assist.marks()) {
+        out.push_back({m.error ? CodeMark::Kind::Error : CodeMark::Kind::Warning, markPos(m.begin), markPos(m.end)});
+    }
+    m_code.setMarks(std::move(out));
 }
 
 void ContentPanel::emitContent(WorkspaceIntent::Kind kind) {
@@ -575,6 +621,26 @@ void ContentPanel::emitContent(WorkspaceIntent::Kind kind) {
     const bool matches = m_view.kind == m_kind && m_view.selected == m_selected;
     m_sendFrom = matches ? m_view.current.value_or(std::string()) : std::string();
     m_ctx.intent = std::move(i);
+}
+
+gui::EventReply ContentPanel::issueEvent(const gui::RoutedEvent& ev) {
+    const auto* p = std::get_if<gui::PointerEvent>(&ev.input);
+    if (ev.phase != gui::EventPhase::target || p == nullptr || p->action != gui::PointerAction::down ||
+        p->button != gui::PointerButton::primary) {
+        return {};
+    }
+    const auto row = m_issueList.hitTest({p->x - m_issueBounds.x, p->y - m_issueBounds.y});
+    if (!row || row->key >= m_issueRefs.size()) {
+        return {true, true};
+    }
+    const IssueRef& ref = m_issueRefs[static_cast<usize>(row->key)];
+    if (ref.mark && *ref.mark < m_assist.marks().size() && m_codeShown && !m_assist.marksStale()) {
+        // 그 진단 자리로 — 편집기 밑줄의 시작에 캐럿 · 포커스 (ImGui 창의 "누르면 그 자리로")
+        m_code.buffer().moveTo(markPos(m_assist.marks()[*ref.mark].begin), false);
+        m_code.revealCaret();
+        (void)m_host->input().setFocus(m_codeNode);
+    }
+    return {true, true};
 }
 
 gui::EventReply ContentPanel::itemEvent(const gui::RoutedEvent& ev) {
@@ -679,6 +745,10 @@ std::optional<gui::LayoutRect> ContentPanel::rowBounds(usize row) const {
     return boundsOf(m_rowList, m_rowKeys, row);
 }
 
+std::optional<gui::LayoutRect> ContentPanel::issueBounds(usize line) const {
+    return boundsOf(m_issueList, m_issueKeys, line);
+}
+
 // ---- 화면 ----
 
 Expected<void> ContentPanel::mount(uihost::UiHost& host) {
@@ -771,6 +841,9 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             m_text = m_code.text(); // 고친 글이 곧 보낼 글 (검사 · 적용)
             m_codeSynced = m_text;
             m_formError.clear();
+            if (m_kind == content::ContentKind::Script) {
+                m_assist.edited(m_now); // 입력이 멈추면 다시 검사 (밑줄은 그때까지 옛 자리)
+            }
             applyEnabled();
         });
         !r) {
@@ -860,6 +933,7 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
         (void)m_rowList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
         return true;
     });
+    (void)host.input().setHandler(m_issuesNode, [this](const gui::RoutedEvent& ev) { return issueEvent(ev); });
     (void)host.setWheelHandler(m_issuesNode, [this](f32, f32 dy) {
         (void)m_issueList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
         return true;
@@ -874,13 +948,15 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     }
     rebuildRows();
     syncCode();
-    // 검사 결과 줄 — 여러 줄 문제 ("고치는 법", 스크립트 줄) 는 줄마다, 끝에 Editor 의 콘텐츠 거절
+    // 검사 결과 줄 — 여러 줄 문제 ("고치는 법", 스크립트 줄) 는 줄마다, 끝에 Editor 의 콘텐츠 거절, 그 뒤 실시간 진단 (스크립트)
     m_issueLines.clear();
+    m_issueRefs.clear();
     const auto addLines = [this](const std::string& t, bool error) {
         std::string_view v = t;
         while (true) {
             const usize nl = v.find('\n');
             m_issueLines.push_back({error, std::string(v.substr(0, nl))});
+            m_issueRefs.push_back({});
             if (nl == std::string_view::npos) {
                 break;
             }
@@ -892,6 +968,19 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     }
     if (!m_view.message.empty()) {
         addLines(m_view.message, true);
+    }
+    if (scriptEditing()) {
+        const std::vector<ScriptMark>& marks = m_assist.marks();
+        const auto errors = static_cast<usize>(std::ranges::count_if(marks, [](const ScriptMark& m) { return m.error; }));
+        m_issueLines.push_back({false, m_assist.marksStale() ? std::string("실시간 진단 — 입력이 멈추면 다시 검사합니다")
+                                       : marks.empty()       ? std::string("실시간 진단 — 문제 없음")
+                                                             : std::format("실시간 진단 — 오류 {} · 경고 {} (누르면 그 자리로)", errors,
+                                                                           marks.size() - errors)});
+        m_issueRefs.push_back({true, std::nullopt});
+        for (usize i = 0; i < marks.size(); ++i) {
+            m_issueLines.push_back({marks[i].error, marks[i].text.substr(0, marks[i].text.find('\n'))});
+            m_issueRefs.push_back({true, i});
+        }
     }
     setKeys(m_issueList, m_issueKeys, m_issueLines.size());
     applyEnabled();
@@ -1111,6 +1200,7 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
             }
             out.add(box.component, std::move(d), true);
         } else if (box.component == m_issuesNode) {
+            m_issueBounds = box.bounds;
             (void)m_issueList.resize({w, h}, kRowH);
             std::vector<gui::DrawCommand> d;
             d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
@@ -1120,10 +1210,13 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                 if (!vr || vr->key >= m_issueLines.size()) {
                     continue;
                 }
-                const ContentIssueLine& line = m_issueLines[static_cast<usize>(vr->key)];
+                const usize li = static_cast<usize>(vr->key);
+                const ContentIssueLine& line = m_issueLines[li];
+                const IssueRef ref = li < m_issueRefs.size() ? m_issueRefs[li] : IssueRef{};
                 const gui::LayoutRect b = vr->bounds;
-                d.push_back(gui::DrawText{{b.x + 6, b.y + 2, fit(b.width - 12), 16}, kFont, 12.5, line.text,
-                                          line.error ? rc(c.error) : rc(c.success)});
+                // 실시간 진단 — 머리는 흐리게, 경고는 경고색 (검사 결과의 "통과" 초록과 가른다)
+                const services::Rgba8 col = line.error ? c.error : ref.live ? (ref.mark ? c.warning : c.muted) : c.success;
+                d.push_back(gui::DrawText{{b.x + 6, b.y + 2, fit(b.width - 12), 16}, kFont, 12.5, line.text, rc(col)});
             }
             out.add(box.component, std::move(d), true);
         }

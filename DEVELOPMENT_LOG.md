@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 편집의 실시간 진단 (ADR-0204)
+
+**무엇을**
+
+- `ContentPanel` — `ScriptAssist` 하나 (편집기가 고치면 edited, 다른 글 · 다른 항목이면 reset), `scriptAnalysisDue(now)` →
+  `ScriptAnalysisRequest` (편집 번호 · id · 글), `setScriptMarks` (번호가 다르면 버림). 진단 → 편집기 밑줄 (`markPos` — CRLF 의 CR 은 줄 끝),
+  문제 칸 끝에 "실시간 진단" 머리 · 진단 첫 줄 (오류색 · 경고색), 진단 줄을 누르면 그 자리로 캐럿 · 포커스. `CodeEditor::marks()`.
+- `runGuiScriptAnalysis` (apps/client/ui/GuiContentModel) — ImGui 편집기와 같은 scriptWorkspace · analyzeScript. Application 이 콘텐츠
+  패널이 보이는 frame 마다 (appSeconds).
+- ADR-0204, 문서: TASK_REGISTRY (R5-02 Planned → Partial — Partial 14) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 R5-02 첫 단계). 작업 공간의 스크립트 편집은 [검사] 를 눌러야 진단이 나왔다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "content panel (ADR-0204)" 둘: 패널 (JSON 은 묻지 않음, 처음은 곧, 밑줄 {1, 18} ~ {1, 21} · 진단 줄 첫 줄만 · 누르면 그
+  자리 · 포커스, 고치면 stale · 300 ms 뒤에야 · 늦은 답은 버림 · 버리기면 곧 다시), runGuiScriptAnalysis (ContentLoader 로 읽은 팩 · FakeHost
+  — 처음 문제 없음, 편집기로 틀린 줄을 쓰면 300 ms 뒤 그 줄에 오류 밑줄).
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 완성 · 서명 · hover (편집기 안의 떠 있는 칸 또는 GUI-UP-03), 정의로 가기 · 포맷, 접기 (R5-01).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-01 · R3-05 일부: 콘텐츠 패널의 JSON · 스크립트를 코드 편집 컨트롤로, 줄 단위 구문 색 (ADR-0203)
 
 **무엇을**

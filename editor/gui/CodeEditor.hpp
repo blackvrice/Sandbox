@@ -65,6 +65,7 @@ public:
     [[nodiscard]] const CodeBuffer& buffer() const noexcept { return m_buffer; }
     void setHighlighter(ICodeHighlighter* highlighter) noexcept { m_highlighter = highlighter; }
     void setMarks(std::vector<CodeMark> marks) { m_marks = std::move(marks); }
+    [[nodiscard]] const std::vector<CodeMark>& marks() const noexcept { return m_marks; }
     void setBreakpoints(std::vector<usize> lines) { m_breakpoints = std::move(lines); }
     void setCurrentLine(std::optional<usize> line) noexcept { m_currentLine = line; } // 디버거가 멈춘 줄
     void setReadOnly(bool readOnly) noexcept { m_readOnly = readOnly; }

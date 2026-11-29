@@ -11,6 +11,7 @@
 #include "editor/PackGroups.hpp"
 #include "editor/ui/ContentPanel.hpp"
 #include "editor/ui/TriggerForm.hpp"
+#include "editor/services/ScriptAssist.hpp"
 
 namespace sbx::client {
 
@@ -215,6 +216,21 @@ void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui
     default:
         return;
     }
+}
+
+void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEditorHost& host, f64 now) {
+    const std::optional<editor::gui::ScriptAnalysisRequest> req = panel.scriptAnalysisDue(now);
+    if (!req) {
+        return;
+    }
+    std::vector<editor::ScriptMark> marks;
+    if (const content::ContentDatabase* db = host.content()) {
+        // 팩을 읽지 않은 스크립트 (새 오버레이 파일 등) 면 작업 공간이 없다 — 진단 없음 (ImGui 편집기와 같다)
+        if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, req->id, req->text)) {
+            marks = editor::analyzeScript(*ws);
+        }
+    }
+    panel.setScriptMarks(req->version, std::move(marks));
 }
 
 } // namespace sbx::client

@@ -6,5 +6,6 @@
 - **언어 서비스는 분리한 채로**: SandboxScript 의 `script/lang/LanguageService` 와 GraphicsUI 의 GXML 언어 서비스는 서로 모른다.
 - 범용 코드 편집 컨트롤은 GraphicsUI 개선 (GUI-UP-04) — 단일행 TextInput 으로 대신하지 않는다. upstream 이 늦으면 Sandbox Custom
   Control (TextInput 의 그래핌 편집 엔진 위) 을 ADR 로 결정한다.
-- **R5-01 일부 (2026-11-29, ADR-0202)** — 업스트림 대신 Sandbox Custom Control: `editor/gui/CodeBuffer` (줄 버퍼 · 그래핌 · 되돌리기) · `editor/gui/CodeEditor` (가상 그리기 · 줄 번호 · 진단 밑줄 · 구문 색 구간 · 글자 대상 · 키 · 끌기). 10 만 줄 frame 0.037 ms (벤치 `gui.code_editor`). 구문 색 · 콘텐츠 패널 연결 (2026-11-29, ADR-0203 — 줄 단위 훑기, 바뀐 줄 뒤만). 남음: 접기, 진단 밑줄 · 완성 (R5-02).
+- **R5-01 일부 (2026-11-29, ADR-0202)** — 업스트림 대신 Sandbox Custom Control: `editor/gui/CodeBuffer` (줄 버퍼 · 그래핌 · 되돌리기) · `editor/gui/CodeEditor` (가상 그리기 · 줄 번호 · 진단 밑줄 · 구문 색 구간 · 글자 대상 · 키 · 끌기). 10 만 줄 frame 0.037 ms (벤치 `gui.code_editor`). 구문 색 · 콘텐츠 패널 연결 (2026-11-29, ADR-0203 — 줄 단위 훑기, 바뀐 줄 뒤만). 남음: 접기.
+- **R5-02 일부 (2026-11-29, ADR-0204)** — 실시간 진단: 패널이 ScriptAssist 로 때를 잡고 앱이 같은 검사기 (scriptWorkspace · analyzeScript) 로 답 — 밑줄 · "실시간 진단" 줄 · 누르면 그 자리. 남음: 완성 · 서명 · hover · 정의 · 포맷.
 - 완료 조건: 기존 unit_script · unit_editor 의 IDE 시험이 새 편집기로 통과, 대용량 문서 (10 만 줄) · 한국어 IME 실기 (QA Q-06).

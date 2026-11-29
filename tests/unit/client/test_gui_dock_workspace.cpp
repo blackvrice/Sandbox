@@ -3,6 +3,8 @@
 // 창 · GPU 없이 (HeadlessWindow + ImGuiLayer — 렌더러 없음).
 #include <doctest/doctest.h>
 
+#include "../editor/FakeEditorHost.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -20,12 +22,14 @@
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GuiInspectorModel.hpp"
 #include "apps/client/ui/GuiStatsModel.hpp"
 #include "apps/client/ui/GuiToolModel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
+#include "core/content/ContentLoader.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "editor/ContentItems.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
@@ -1607,6 +1611,172 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(click(paneCenter(d, kContent, cp.newHandle()))); // 새 항목 · 적용은 꺼짐
         f.feed(click(paneCenter(d, kContent, cp.applyHandle())));
         CHECK_FALSE(f.ws->takeIntent());
+    }
+
+    TEST_CASE("content panel (ADR-0204): 스크립트 실시간 진단 — 곧 · 입력 300 ms 멈춤 뒤 묻고, 밑줄 · 진단 줄, 누르면 그 자리, 늦은 결과는 버림") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        REQUIRE(groupOf(d, kContent).active == kContent);
+        const std::string source = "export function onTick() {\n  let a: number = \"x\";\n}\n";
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"eco · 프로젝트", {{"eco.brain", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "eco.brain") {
+                v.current = source;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto at = [&](gui::ComponentHandle listHandle, std::optional<gui::LayoutRect> r) {
+            REQUIRE(r);
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == listHandle) {
+                    list = b.bounds;
+                }
+            }
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        // 규칙 (JSON) 은 진단하지 않는다 — 스크립트 종류로
+        view(); // 보기가 있어야 종류 단추가 켜진다
+        CHECK_FALSE(cp.scriptAnalysisDue(0.0));
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        REQUIRE(cp.kind() == content::ContentKind::Script);
+        view();
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.codeMode());
+        REQUIRE(cp.code().text() == source);
+        CHECK(cp.syntax().language() == editor::SyntaxLanguage::SandboxScript);
+        // 처음 — 기다리지 않고 묻는다
+        auto req = cp.scriptAnalysisDue(10.0);
+        REQUIRE(req);
+        CHECK(req->id == "eco.brain");
+        CHECK(req->text == source);
+        // 앱의 답 — 둘째 줄의 "x" 에 오류
+        const usize bad = source.find("\"x\"");
+        cp.setScriptMarks(req->version, {editor::ScriptMark{bad, bad + 3, true, "S201", "2:19: 오류 S201 — 'string' 은 'number' 에 넣을 수 없다\n고치는 법: …"}});
+        f.frame();
+        REQUIRE(cp.code().marks().size() == 1);
+        CHECK(cp.code().marks()[0].kind == editor::gui::CodeMark::Kind::Error);
+        CHECK(cp.code().marks()[0].begin == editor::gui::CodePos{1, 18});
+        CHECK(cp.code().marks()[0].end == editor::gui::CodePos{1, 21});
+        REQUIRE(cp.issueLines().size() == 2);
+        CHECK(cp.issueLines()[0].text == "실시간 진단 — 오류 1 · 경고 0 (누르면 그 자리로)");
+        CHECK(cp.issueLines()[1].text == "2:19: 오류 S201 — 'string' 은 'number' 에 넣을 수 없다"); // 첫 줄만
+        // 진단 줄을 누르면 그 자리로 캐럿 · 포커스
+        f.feed(click(at(cp.issuesHandle(), cp.issueBounds(1))));
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{1, 18});
+        const auto focus = d.paneHost(kContent)->input().focus();
+        REQUIRE(focus);
+        CHECK(*focus == cp.codeHandle());
+
+        // 고치면 — 밑줄은 옛 것 (stale), 입력이 300 ms 멈춘 뒤에야 묻는다
+        f.feed(typed(U"1"));
+        CHECK(cp.dirty());
+        CHECK(cp.scriptMarksStale());
+        f.frame();
+        CHECK(cp.issueLines()[0].text == "실시간 진단 — 입력이 멈추면 다시 검사합니다"); // 옛 진단은 그 아래 그대로 (ImGui 창과 같다)
+        CHECK(cp.issueLines().size() == 2);
+        CHECK_FALSE(cp.scriptAnalysisDue(10.1));
+        // 그때 frame 의 시계로 편집 때를 잡는다 — 10.1 에 고쳤다고 보고 0.3 초 뒤
+        f.feed(typed(U"2"));
+        CHECK_FALSE(cp.scriptAnalysisDue(10.3));
+        req = cp.scriptAnalysisDue(10.45);
+        REQUIRE(req);
+        CHECK(req->text == cp.code().text());
+        const u64 version = req->version;
+        // 그사이 또 고쳤다 — 늦은 답은 버린다
+        f.feed(typed(U"3"));
+        cp.setScriptMarks(version, {});
+        CHECK(cp.scriptMarksStale());
+        req = cp.scriptAnalysisDue(11.0);
+        REQUIRE(req);
+        cp.setScriptMarks(req->version, {});
+        f.frame();
+        CHECK_FALSE(cp.scriptMarksStale());
+        CHECK(cp.code().marks().empty());
+        CHECK(cp.issueLines().back().text == "실시간 진단 — 문제 없음");
+        // 버리기 — 다른 글 → 진단을 지우고 곧 다시
+        f.feed(click(paneCenter(d, kContent, cp.discardHandle())));
+        f.frame();
+        CHECK(cp.code().text() == source);
+        CHECK(cp.scriptAnalysisDue(11.0));
+    }
+
+    TEST_CASE("content panel (ADR-0204): 앱의 runGuiScriptAnalysis — 팩 스크립트를 ImGui 편집기와 같은 검사기로, 고친 글의 오류가 밑줄") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        // 팩 하나 · 스크립트 하나 (검사를 통과하는 글)
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-analysis";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        const std::string good = "export function twice(x: number): number { return x * 2 }\n";
+        std::ofstream(root / "rpg" / "scripts" / "util.ts", std::ios::binary) << good;
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "rpg.util") {
+                v.current = good;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        const gui::DockGroupBox g = groupOf(d, kContent);
+        gui::LayoutRect list{};
+        for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+            if (b.component == cp.itemListHandle()) {
+                list = b.bounds;
+            }
+        }
+        const auto r = cp.itemBounds(0);
+        REQUIRE(r);
+        f.feed(click(center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height})));
+        view();
+        view();
+        REQUIRE(cp.codeMode());
+        // 처음 — 곧 검사, 문제 없음
+        client::runGuiScriptAnalysis(cp, host, 1.0);
+        CHECK_FALSE(cp.scriptMarksStale());
+        CHECK(cp.scriptMarks().empty());
+        // 끝에 틀린 줄을 쓴다 — 입력이 멈춘 뒤 검사기가 그 줄에 오류
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::End, Modifiers::kCtrl));
+        f.feed(typed(U"export const y: number = \"s\""));
+        client::runGuiScriptAnalysis(cp, host, 1.1); // 아직 300 ms 가 안 됐다
+        CHECK(cp.scriptMarksStale());
+        client::runGuiScriptAnalysis(cp, host, 2.0);
+        CHECK_FALSE(cp.scriptMarksStale());
+        REQUIRE_FALSE(cp.scriptMarks().empty());
+        CHECK(cp.scriptMarks().front().error);
+        f.frame();
+        REQUIRE_FALSE(cp.code().marks().empty());
+        CHECK(cp.code().marks().front().begin.line == 1); // 고친 줄
+        CHECK(cp.issueLines().front().text.starts_with("실시간 진단 — 오류 "));
+        std::filesystem::remove_all(root, ec);
     }
 
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
