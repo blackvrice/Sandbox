@@ -48,6 +48,7 @@ add_library(SandboxStudioGui STATIC
     gui/StudioSettingsScreen.cpp
     gui/PanelKit.hpp
     gui/TextField.hpp
+    gui/UiPaintRenderer.hpp
     gui/TextField.cpp
     gui/DockWorkspace.hpp
     gui/DockWorkspace.cpp
@@ -58,6 +59,8 @@ add_library(SandboxStudioGui STATIC
     gui/StudioWorkspace.hpp
     gui/GamePanel.hpp
     gui/GamePanel.cpp
+    gui/GameUiDesignerPanel.hpp
+    gui/GameUiDesignerPanel.cpp
     gui/KeyBindingsPanel.hpp
     gui/KeyBindingsPanel.cpp
     gui/HierarchyPanel.hpp

@@ -28,9 +28,13 @@
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
+#include "editor/gui/UiPaintRenderer.hpp"
 #include "editor/services/AutosaveService.hpp"
+#include "editor/services/DocumentService.hpp"
 #include "editor/services/LayoutService.hpp"
 #include "editor/services/ProjectHome.hpp"
+#include "editor/services/UiDesignService.hpp"
+#include "editor/services/UndoService.hpp"
 #include "editor/ui/StudioTheme.hpp"
 #include "foundation/log/Log.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -64,6 +68,7 @@ constexpr gui::DockPaneId kWorld = StudioWorkspace::kWorld;
 constexpr gui::DockPaneId kGame = StudioWorkspace::kGame;
 constexpr gui::DockPaneId kNotices = StudioWorkspace::kNotices;
 constexpr gui::DockPaneId kKeys = StudioWorkspace::kKeys;
+constexpr gui::DockPaneId kUiDesigner = StudioWorkspace::kUiDesigner;
 
 bool sameGroup(const DockWorkspace& d, gui::DockPaneId a, gui::DockPaneId b);
 
@@ -233,7 +238,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, onInfoTab});
         CHECK_FALSE(d.dragging());
         CHECK(d.lastFrame()->groups.size() == 4); // 목록 · 장면 · 도구 + 콘솔 · 빌드 + 테스트
-        CHECK(d.lastFrame()->tabs.size() == 18);
+        CHECK(d.lastFrame()->tabs.size() == 19);
         CHECK(sameGroup(d, kBuild, kTest));
         CHECK(d.focusedPane() == kConsole);
         CHECK(sameGroup(d, kConsole, kInfo));
@@ -2222,6 +2227,216 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(groupOf(d, kNotices).active == kNotices);
     }
 
+    TEST_CASE("ui paint renderer (ADR-0196): game UI draw calls become GraphicsUI rects and text — zoom, origin, clip") {
+        using editor::gui::UiPaintRenderer;
+        const ui::UiColor col{10, 20, 30, 255};
+        UiPaintRenderer p(10, 20, 0.5, gui::FontId{});
+        p.fillRect({0, 0, 100, 40}, col, {0, 0, 50, 100}); // clip 이 자른다
+        p.fillRect({0, 0, 10, 10}, col, {20, 20, 5, 5});   // clip 밖 — 없음
+        p.strokeRect({0, 0, 40, 20}, col, 2.f, {0, 0, 1000, 1000});
+        p.text({0, 0, 100, 20}, "hi", 16.f, col, {0, 0, 60, 100});
+        p.text({0, 0, 100, 20}, "x", 16.f, col, {200, 200, 10, 10}); // clip 밖
+        p.image({0, 0, 20, 20}, "eco/rabbit", {0, 0, 1000, 1000});
+        const auto& cmds = p.commands();
+        REQUIRE(cmds.size() == 7); // 채움 1 · 테두리 4 · 글자 1 · 이미지 1
+        const auto* f0 = std::get_if<gui::FillRect>(&cmds[0]);
+        REQUIRE(f0 != nullptr);
+        CHECK(f0->bounds == gui::LayoutRect{10, 20, 25, 20});
+        CHECK(f0->color == gui::RenderColor{10, 20, 30, 255});
+        const auto* top = std::get_if<gui::FillRect>(&cmds[1]);
+        REQUIRE(top != nullptr);
+        CHECK(top->bounds == gui::LayoutRect{10, 20, 20, 1}); // 위 테두리 — 두께 2 × 0.5
+        const auto* t = std::get_if<gui::DrawText>(&cmds[5]);
+        REQUIRE(t != nullptr);
+        CHECK(t->utf8 == "hi");
+        CHECK(t->em_size == doctest::Approx(8.0));
+        CHECK(t->bounds == gui::LayoutRect{10, 20, 30, 10}); // 너비는 clip 까지
+        const auto* img = std::get_if<gui::FillRect>(&cmds[6]);
+        REQUIRE(img != nullptr);
+        CHECK(img->color == gui::RenderColor{90, 100, 120, 255}); // 텍스처 경로 전 — 대체 색
+    }
+
+    TEST_CASE("ui designer panel (UI-R6-03, ADR-0196): open a game UI document, preview like the game, pick · drag · edit properties · add · move · remove · save") {
+        namespace fs = std::filesystem;
+        using editor::gui::GameUiDesignerPanel;
+        using P = GameUiDesignerPanel::Part;
+        using editor::services::UiNodePath;
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        GameUiDesignerPanel& ui = f.ws->uiDesigner();
+        CHECK(sameGroup(d, kUiDesigner, kContent)); // 장면 그룹 — 콘텐츠 뒤 탭
+        CHECK(tabOf(d, kUiDesigner).bounds.x > tabOf(d, kContent).bounds.x);
+
+        // 프로젝트 하나 — 예제 rabbit_guard 의 hud · styles 를 복사
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_uidesigner_{}", std::random_device{}());
+        const fs::path dir = root / "content" / "ecosystem" / "presentation" / "ui";
+        fs::create_directories(dir);
+        const fs::path src = fs::path(SBX_SAMPLES_DIR) / "rabbit_guard" / "content" / "ecosystem" / "presentation" / "ui";
+        fs::copy_file(src / "hud.json", dir / "hud.json");
+        fs::copy_file(src / "styles.json", dir / "styles.json");
+        editor::services::UndoService undo;
+        editor::services::DocumentService docs(&undo);
+        editor::services::UiDesignService design(docs);
+        ui.setService(&design);
+        ui.setFiles(editor::services::uiDocumentFiles(root));
+        REQUIRE(ui.files().size() == 1); // styles.json 은 문서가 아니다
+        f.show(kUiDesigner);
+        CHECK(ui.file().empty());
+        CHECK(ui.previewCommands() == 0);
+        const auto press = [&](P part) { f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(part)))); };
+
+        // 문서 › — 열고 게임과 같은 그리기 (스타일 포함), 뿌리를 고른 채
+        press(P::DocNext);
+        REQUIRE(ui.file() == dir / "hud.json");
+        REQUIRE(design.isOpen());
+        CHECK(ui.status() == "열었다");
+        CHECK_FALSE(design.styles().empty());
+        CHECK(ui.previewCommands() > 0);
+        CHECK(ui.selected().empty());
+        CHECK(ui.issueLines().empty());
+        const auto hasProp = [&](std::string_view k) {
+            return std::ranges::any_of(ui.properties(), [&](const auto& kv) { return kv.first == k; });
+        };
+        CHECK(hasProp("kind"));
+        CHECK(hasProp("gap"));
+        CHECK_FALSE(hasProp("children")); // 자식은 계층에서
+
+        // 계층 — 둘째 줄 = 첫 자식, ↓ · ↑
+        const auto rowIn = [&](P list, std::optional<gui::LayoutRect> row) {
+            REQUIRE(row);
+            const gui::DockGroupBox g = groupOf(d, kUiDesigner);
+            gui::LayoutRect lb{};
+            for (const gui::LayoutBox& b : d.paneHost(kUiDesigner)->lastLayout()->boxes()) {
+                if (b.component == ui.handleOf(list)) {
+                    lb = b.bounds;
+                }
+            }
+            return center({g.content.x + lb.x + row->x, g.content.y + lb.y + row->y, row->width, row->height}, d.scale());
+        };
+        f.feed(click(rowIn(P::Tree, ui.treeRowBounds(1))));
+        CHECK(ui.selected() == UiNodePath{0});
+        f.feed(key(Key::Down));
+        CHECK(ui.selected() == UiNodePath{1});
+        f.feed(key(Key::Up));
+        f.feed(key(Key::Up));
+        CHECK(ui.selected().empty()); // 뿌리
+        // 뿌리는 옮기거나 지우지 못한다
+        press(P::Remove);
+        CHECK(design.nodes().size() == 8);
+
+        // 미리보기 — 해상도 점 ↔ 창 좌표 (마지막 맞춤), 막대의 오른쪽 끝 (자식 없음) 을 누르면 뿌리, 끌면 오프셋
+        const gui::DockGroupBox g = groupOf(d, kUiDesigner);
+        gui::LayoutRect cb{};
+        for (const gui::LayoutBox& b : d.paneHost(kUiDesigner)->lastLayout()->boxes()) {
+            if (b.component == ui.handleOf(P::Canvas)) {
+                cb = b.bounds;
+            }
+        }
+        const auto p0 = ui.canvasPoint(0, 0);
+        const auto p1 = ui.canvasPoint(1, 0);
+        const f32 zoom = 1.f / (p1[0] - p0[0]);
+        const auto screenOf = [&](f32 x, f32 y) {
+            return Vec2{static_cast<f32>((g.content.x + cb.x + (x - p0[0]) * zoom) * d.scale()),
+                        static_cast<f32>((g.content.y + cb.y + (y - p0[1]) * zoom) * d.scale())};
+        };
+        // 첫 자식 (image 24 × 24) 의 가운데 — 패널과 같은 배치 (서비스의 layout)
+        Vec2 imageAt{};
+        for (const editor::services::UiDesignRect& r : design.layout(1280, 720, 1.f)) {
+            if (r.path == UiNodePath{0}) {
+                imageAt = screenOf(static_cast<f32>(r.rect.x + r.rect.w / 2), static_cast<f32>(r.rect.y + r.rect.h / 2));
+            }
+        }
+        f.feed(click(imageAt));
+        CHECK(ui.selected() == UiNodePath{0});
+        f.feed(drag(screenOf(1262, 28), screenOf(1262 + 40, 28 + 20)));
+        CHECK(ui.selected().empty());
+        const auto rootNode = design.node({});
+        REQUIRE(rootNode);
+        // 끈 거리 (해상도 좌표) 를 반올림 — 미리보기가 줄여 그려 한 화면 픽셀이 해상도 몇 픽셀이다
+        const f32 ox = (*rootNode)["offset"][0].get<f32>() - 8.f;
+        const f32 oy = (*rootNode)["offset"][1].get<f32>() - 8.f;
+        CHECK(ox == doctest::Approx(40).epsilon(0.1));
+        CHECK(oy == doctest::Approx(20).epsilon(0.15));
+        CHECK((*rootNode)["offset"][2].get<f32>() == doctest::Approx(-8.f + ox)); // 네 칸이 같이 (크기 그대로)
+        CHECK(ui.status().starts_with("옮겼다"));
+
+        // 속성 — gap 줄을 누르면 키 · 값 칸, 값을 고쳐 Enter = setProperty
+        usize gapRow = 0;
+        for (usize i = 0; i < ui.properties().size(); ++i) {
+            if (ui.properties()[i].first == "gap") {
+                gapRow = i;
+            }
+        }
+        f.feed(click(rowIn(P::Props, ui.propRowBounds(gapRow))));
+        CHECK(ui.propertyKey() == "gap");
+        CHECK(ui.propertyValue() == "8");
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::Value))));
+        f.feed(key(Key::End));
+        f.feed(key(Key::Backspace));
+        f.feed(typed(U"12"));
+        f.feed(key(Key::Enter));
+        CHECK((*design.node({}))["gap"] == 12);
+        CHECK(ui.status() == "gap 를 고쳤다");
+        // JSON 이 아닌 값은 거절 (문서 그대로)
+        f.feed(typed(U"x"));
+        f.feed(key(Key::Enter));
+        CHECK(ui.status().starts_with("값이 JSON 이 아니다"));
+        CHECK((*design.node({}))["gap"] == 12);
+        // kind 는 지우지 못하고, align 은 지운다
+        usize alignRow = 0, kindRow = 0;
+        for (usize i = 0; i < ui.properties().size(); ++i) {
+            alignRow = ui.properties()[i].first == "align" ? i : alignRow;
+            kindRow = ui.properties()[i].first == "kind" ? i : kindRow;
+        }
+        f.feed(click(rowIn(P::Props, ui.propRowBounds(kindRow))));
+        press(P::RemoveKey);
+        CHECK(design.node({})->contains("kind"));
+        f.feed(click(rowIn(P::Props, ui.propRowBounds(alignRow))));
+        CHECK(ui.propertyKey() == "align");
+        press(P::RemoveKey);
+        CHECK_FALSE(design.node({})->contains("align"));
+        CHECK(ui.propertyKey().empty());
+
+        // 요소 더하기 — 뿌리 (panel) 안에 ‹ 종류 › 의 기본값, 위로 · 지우기
+        CHECK(ui.kind() == "panel");
+        press(P::KindNext);
+        CHECK(ui.kind() == "text");
+        press(P::Add);
+        CHECK(ui.selected() == UiNodePath{7});
+        CHECK((*design.node({7}))["kind"] == "text");
+        CHECK(ui.status() == "text 를 더했다");
+        press(P::Up);
+        CHECK(ui.selected() == UiNodePath{6});
+        // text 를 고르면 더하기는 꺼짐 (panel · scroll 만)
+        press(P::Add);
+        CHECK(design.nodes().size() == 9);
+        press(P::Remove);
+        CHECK(ui.selected().empty());
+        CHECK(design.nodes().size() == 8);
+
+        // 해상도 · 배율
+        press(P::SizeNext);
+        CHECK(ui.sizeIndex() == 1);
+        press(P::ScaleUp);
+        CHECK(ui.scale() == doctest::Approx(1.25f));
+        CHECK(ui.previewCommands() > 0);
+
+        // 저장 — 검사를 통과한 글 (gap 12 · align 없음 · 옮긴 오프셋)
+        press(P::Save);
+        CHECK(ui.status() == "저장했다");
+        std::ifstream in(dir / "hud.json");
+        const nlohmann::ordered_json saved = nlohmann::ordered_json::parse(in);
+        CHECK(saved["root"]["gap"] == 12);
+        CHECK_FALSE(saved["root"].contains("align"));
+        // 되돌리기 (DocumentService — 한 줄) 를 패널이 본다
+        REQUIRE(undo.undo()); // 지우기 되돌림 — 더한 text 가 돌아온다
+        f.frame();
+        CHECK(design.nodes().size() == 9);
+        ui.setService(nullptr);
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("input split (ADR-0187): the pane under the press owns the pointer until release, Esc returns keys to the scene") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -2681,6 +2896,63 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK((!left || left->clean || !left->hasWorld)); // 지웠다 (못 지웠으면 깨끗하다고 적었다)
         std::error_code ec;
         fs::remove_all(root, ec);
+    }
+
+    TEST_CASE("app (local server, --ui graphicsui): UI 디자이너 패널 — 프로젝트의 게임 UI 문서를 ImGui 창과 같은 서비스로 연다 (UI-R6-03, ADR-0196)") {
+        namespace fs = std::filesystem;
+        const fs::path project = fs::temp_directory_path() / std::format("sbx_gui_ws_uidesigner_{}", std::random_device{}());
+        const fs::path dir = project / "content" / "ttt" / "presentation" / "ui";
+        fs::create_directories(dir);
+        fs::copy_file(fs::path(SBX_SAMPLES_DIR) / "tictactoe" / "content" / "ttt" / "presentation" / "ui" / "hud.json", dir / "hud.json");
+        render::MaterialLibrary mats;
+        NetworkSessionDesc nd;
+        nd.world = "ecosystem_small";
+        nd.contentRoot = SBX_CONTENT_DIR;
+        nd.inlineServer = true;
+        auto session = NetworkSession::create(nd, mats);
+        REQUIRE_MESSAGE(session.has_value(), session.error().describe());
+        auto ns = std::move(*session);
+        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
+        ImGuiLayer imgui(window);
+        NullAudioBackend audio;
+        audio.init({});
+        AppConfig cfg;
+        cfg.world = ns.get();
+        cfg.fixedDt = 1.0 / 60.0;
+        cfg.ui = &imgui;
+        cfg.engineVersion = "0.8.0";
+        cfg.graphicsUiHome = true;
+        cfg.projectDir = project;
+        auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
+        REQUIRE(map.has_value());
+        Application app(window, std::move(*map), audio, cfg);
+        for (int i = 0; i < 200 && app.state() != AppState::InWorld; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(app.state() == AppState::InWorld);
+        REQUIRE(app.frame());
+        REQUIRE(app.guiWorldActive());
+        StudioWorkspace* ws = app.graphicsUiWorkspace();
+        REQUIRE(ws != nullptr);
+        const auto inject = [&](const std::vector<PlatformEvent>& events) {
+            for (const PlatformEvent& e : events) {
+                window.inject(e);
+            }
+            REQUIRE(app.frame());
+            REQUIRE(app.frame());
+        };
+        editor::gui::GameUiDesignerPanel& ui = ws->uiDesigner();
+        CHECK(ui.files().empty()); // 숨은 탭은 모델을 만들지 않는다 (ADR-0191)
+        inject(click(center(tabOf(ws->dock(), kUiDesigner).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), kUiDesigner).active == kUiDesigner);
+        REQUIRE(ui.files().size() == 1);
+        inject(click(paneCenter(ws->dock(), kUiDesigner, ui.handleOf(editor::gui::GameUiDesignerPanel::Part::DocNext))));
+        CHECK(ui.file() == dir / "hud.json");
+        CHECK(ui.status() == "열었다");
+        CHECK(ui.previewCommands() > 0);
+        CHECK(ui.issueLines().empty());
+        std::error_code ec;
+        fs::remove_all(project, ec);
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): 작업 공간 배치를 지금 레이아웃 이름으로 저장하고 다음 실행에 되살린다 (UI-R2-07)") {

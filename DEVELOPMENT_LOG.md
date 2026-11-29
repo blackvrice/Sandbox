@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R6-03 🟡: 작업 공간 "UI 디자이너" 패널 (ADR-0197)
+
+**무엇을**
+
+- `editor/gui/GameUiDesignerPanel` (pane `kUiDesigner` = 19 — 장면 그룹의 콘텐츠 뒤 탭, 세 프리셋): 문서 ‹ › · 해상도 ‹ › · 배율 − + · 저장 · 결과 줄,
+  계층 (누르기 · ↑↓) · 위로 · 아래로 · 지우기 · ‹ 종류 › 더하기 (panel · scroll 안), 미리보기 (게임과 같은 그리기 + 노드 테두리 · 고른 노드 강조 ·
+  누르면 고르기 · 끌면 오프셋), 속성 (키 — 값 JSON 목록 · 키 칸 · 값 칸 · 적용 / Enter · 키 지우기), 검사 줄. ImGui 창과 같은 UiDesignService 를 직접.
+- `editor/gui/UiPaintRenderer.hpp` — ui::IUiRenderer → GraphicsUI FillRect · DrawText (zoom · origin · clip, 테두리 넷, 이미지 대체 색) — ADR-0196 의 이음매.
+- `UiDesignService::drawPreview` (layout() 과 같은 배치 → ui::drawLayout, 문서 옆 styles.json 을 열 때 읽음) · 도우미 (uiDocumentFiles · kUiPreviewSizes ·
+  fitPreview · pickNode · dragOffset) 를 ImGui 파일에서 Editor Services 로 옮김 (동작 그대로 — ImGui 창은 using).
+- 앱: 보일 때만 서비스 · 문서 목록 (2 초쯤마다). 헤드리스 시험 "그룹 4 · 패널 19".
+- ADR-0197, 문서: TASK_REGISTRY (R6-03 Partial) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). ADR-0196 이 디자이너를 작업 공간 C++ 패널로 정했고, 끌어다 놓기 말고는 막힌 것이 없었다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "graphics ui dock workspace" 30 케이스 (3710 단언): ui paint renderer (zoom · origin · clip · 테두리 · 글자 상자 · 이미지 대체 색) /
+  ui designer panel (rabbit_guard hud · styles — 열기 · 스타일 · 그리기 명령, 계층 누르기 · ↑↓, 뿌리 지우기 없음, 미리보기 누르기 = 첫 자식 · 끌기 = 오프셋 네 칸,
+  gap 12 · JSON 아닌 값 거절 · kind 못 지움 · align 지우기, text 더하기 · 위로 · 더하기 꺼짐 · 지우기, 해상도 · 배율, 저장한 글, 되돌리기) / app (로컬
+  서버 · 프로젝트의 tictactoe hud — 숨은 탭은 목록 없음, 탭 → 문서 › → 열기 · 그리기 · 검사 문제 없음). `unit_editor` ui designer 7 케이스.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10), R6-04 (스타일 · 이벤트 · 바인딩 편집), 실제 창에서 끌어 보기 (QA).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R6-02 ✅: 게임 UI 문서 왕복 시험 — 변환기 대신 (ADR-0196)
 
 **무엇을**

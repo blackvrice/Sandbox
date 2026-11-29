@@ -2673,6 +2673,15 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         // 편집 (툴 — ADR-0181) — ImGui "편집" 창과 같은 원천 (Editor 의 툴 · 설정 · 기록, 역할, 콘텐츠의 Prefab · 머티리얼)
         ws.tools().setView(ihost != nullptr ? makeGuiToolView(m_editor, *ihost) : editor::gui::ToolPanelView{});
     }
+    if (shown(StudioWorkspace::kUiDesigner)) {
+        // UI 디자이너 (UI-R6-03, ADR-0196) — ImGui "UI 디자이너" 창과 같은 서비스 · 같은 문서 목록 (폴더 목록은 2 초쯤마다)
+        if (m_uiDocsProject != m_projectDir || m_uiDocsAge++ % 120 == 0) {
+            m_uiDocsProject = m_projectDir;
+            m_uiDocs = m_projectDir.empty() ? std::vector<std::filesystem::path>{} : editor::uiDocumentFiles(m_projectDir);
+        }
+        ws.uiDesigner().setService(&m_uiDesign);
+        ws.uiDesigner().setFiles(m_uiDocs);
+    }
     if (shown(StudioWorkspace::kKeys)) {
         // 키 (ADR-0194) — ImGui "키" 창과 같은 보기 · 상태 (KeyBindingEditor · 게임 키 맵 · 바꾸는 중)
         KeysView kv = buildKeysView(m_keys, m_playKeys.map);

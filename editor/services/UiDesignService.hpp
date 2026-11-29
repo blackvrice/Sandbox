@@ -29,6 +29,7 @@
 #include "foundation/types/Error.hpp"
 #include "ui/layout/UiLayout.hpp"
 #include "ui/model/UiDocument.hpp"
+#include "ui/render/UiDraw.hpp"
 
 namespace sbx::editor::services {
 
@@ -55,6 +56,34 @@ inline constexpr std::array<std::string_view, 13> kUiLibrary{"panel",     "text"
 
 // 자식을 가질 수 있는 요소 (panel · scroll · list (항목 틀 하나) · tabs)
 [[nodiscard]] bool uiKindHasChildren(std::string_view kind) noexcept;
+
+// ---- UI 와 무관한 디자이너 도우미 (ImGui 창 · GraphicsUI 패널이 같이 쓴다 — UI-R6-03, ADR-0196) ----
+
+// 프로젝트의 UI 문서 — content/<팩>/presentation/ui/*.json 중 styles.json 이 아닌 것 (팩 · 이름 순)
+[[nodiscard]] std::vector<std::filesystem::path> uiDocumentFiles(const std::filesystem::path& projectDir);
+
+// 미리보기 해상도
+struct UiPreviewSize {
+    const char* name;
+    i32 width;
+    i32 height;
+};
+inline constexpr std::array<UiPreviewSize, 4> kUiPreviewSizes{
+    {{"1280 × 720", 1280, 720}, {"1920 × 1080", 1920, 1080}, {"800 × 600", 800, 600}, {"390 × 844 (세로)", 390, 844}}};
+
+// 화면 (canvasW × canvasH) 에 해상도를 맞춘 비율과 왼쪽 위 (가운데 맞춤 — 비율 < 1 이면 줄인다)
+struct UiPreviewFit {
+    f32 zoom = 1;
+    f32 x = 0;
+    f32 y = 0;
+};
+[[nodiscard]] UiPreviewFit fitPreview(f32 canvasW, f32 canvasH, i32 width, i32 height);
+
+// 미리보기 점 (해상도 좌표) 아래의 가장 깊은 노드 — 같으면 나중 (위에 그려진) 것. 없으면 nullopt
+[[nodiscard]] std::optional<UiNodePath> pickNode(const std::vector<UiDesignRect>& rects, f32 x, f32 y);
+
+// 끌기 (해상도 좌표 dx · dy, 배율) → 새 오프셋 — 네 칸을 같이 옮긴다 (크기 그대로). 반올림
+[[nodiscard]] std::array<f32, 4> dragOffset(const std::array<f32, 4>& offset, f32 dx, f32 dy, f32 scale);
 
 class UiDesignService {
 public:
@@ -89,6 +118,10 @@ public:
 
     // 미리보기 배치 (문서 검사에 U1 · U3 · U7 오류가 있으면 빈 목록). 앞 순서 — list 항목은 항목마다 같은 경로
     [[nodiscard]] std::vector<UiDesignRect> layout(i32 width, i32 height, f32 scale);
+    // 미리보기 그리기 (UI-R6-03, ADR-0196) — layout 과 같은 배치 (고정 폭 글자 재기) 를 게임과 같은 그리기 (ui::drawLayout ·
+    // 문서 옆 styles.json 의 스타일 — 열 때 읽는다) 로 renderer 에. 바인딩 · 목록 항목은 풀지 않는다 (글자 원문 · 목록 0 개)
+    void drawPreview(i32 width, i32 height, f32 scale, sbx::ui::IUiRenderer& renderer);
+    [[nodiscard]] const sbx::ui::UiStyleTable& styles() const noexcept { return m_styles; }
 
     // 오류가 있으면 쓰지 않는다 (ValidationFailed — 첫 오류를 메시지에)
     Expected<void> save(bool force = false);
@@ -106,6 +139,7 @@ private:
     std::vector<UiDesignNode> m_nodes;
     std::vector<sbx::ui::UiIssue> m_issues;
     std::string m_parseError;
+    sbx::ui::UiStyleTable m_styles; // 문서 옆 styles.json (열 때 — 없거나 깨졌으면 비움)
 };
 
 } // namespace sbx::editor::services

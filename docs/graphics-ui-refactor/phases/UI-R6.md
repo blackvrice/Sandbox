@@ -35,3 +35,10 @@ Designer 캔버스 · 계층 · 속성 · 드래그 · 앵커 · 화면 비율 P
 편집과 시각 편집 동기화. GraphicsUI 의 Designer 는 VS Code 확장 (P8-08) 이라 Core 에 없다 — Sandbox 안의 Designer 는 지금의
 UiDesignerPanel 기능 동등부터. 자리 (ADR-0196): 작업 공간의 C++ 패널 (`editor/gui`) + UiDesignService (같은 JSON · 검사 · 되돌리기),
 미리보기는 ui/ 배치 엔진 → IUiRenderer 어댑터 → 패널 PaintList.
+
+R6-03 🟡 (2026-11-29, [ADR-0197](../../adr/0197-workspace-ui-designer-panel.md)) — `GameUiDesignerPanel` (작업 공간 "UI 디자이너", 장면 그룹의 콘텐츠
+뒤 탭): 문서 ‹ › · 해상도 ‹ › · 배율 − + · 저장 · 결과 줄, 계층 (누르기 · ↑↓) · 위로 · 아래로 · 지우기 · ‹ 종류 › 더하기 (panel · scroll 안), 미리보기 =
+게임과 같은 그리기 (`UiDesignService::drawPreview` → `UiPaintRenderer`, 문서 옆 styles.json) + 노드 테두리 · 고른 노드 강조 · 누르면 고르기 · 끌면
+오프셋, 속성 (키 — 값 JSON 목록 · 키 칸 · 값 칸 · 적용 · 키 지우기 — 여러 줄 JSON 칸 대신), 검사 줄. ImGui 창과 같은 UiDesignService 를 쓴다
+(도우미는 Editor Services 로 옮겼다). 남음: 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10). R6-04 (화면 비율 Preview · 스타일 편집 · 이벤트 ·
+바인딩) 는 이 패널 위에서.
