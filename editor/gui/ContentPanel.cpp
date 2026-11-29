@@ -573,8 +573,11 @@ void ContentPanel::syncCode() {
             m_codeSynced = m_text;
         }
         m_assistFor = assistFor;
-        m_assist.reset(); // 진단을 지우고 곧 다시 (ImGui 편집기와 같다) — 완성도 닫는다
+        m_assist.reset(); // 진단을 지우고 곧 다시 (ImGui 편집기와 같다) — 완성 · hover 기억도 지운다
         m_completionWanted = false;
+        m_hoverWanted.reset();
+        m_hoverAt.reset();
+        closeSignature();
         m_code.setMarks({});
         updatePopup();
     }
@@ -588,6 +591,114 @@ void ContentPanel::syncCode() {
         }
         updatePopup();
     }
+    updateTip();
+}
+
+void ContentPanel::closeSignature() {
+    m_signatureParen.reset();
+    m_signatureInfo.reset();
+    if (m_hoverForSignature) {
+        m_hoverWanted.reset();
+        m_hoverForSignature = false;
+    }
+}
+
+void ContentPanel::updateTip() {
+    using Tone = CodeTip::Line::Tone;
+    const auto focus = m_host->input().focus();
+    const bool focused = focus && *focus == m_codeNode;
+    // 서명 — 캐럿이 같은 줄 · '(' 뒤에 있는 동안 (편집기가 포커스를 잃으면 닫는다)
+    if (m_signatureParen) {
+        const CodePos caret = m_code.buffer().selection().caret;
+        if (!scriptEditing() || !focused || caret.line != m_signatureLine || caretOffset() <= *m_signatureParen) {
+            closeSignature();
+        }
+    }
+    if (m_signatureParen && m_signatureInfo) {
+        CodeTip tip;
+        tip.anchor = markPos(*m_signatureParen);
+        tip.above = true;
+        tip.lines.push_back({m_signatureInfo->title, Tone::Text});
+        if (!m_signatureInfo->doc.empty()) {
+            tip.lines.push_back({m_signatureInfo->doc, Tone::Muted});
+        }
+        m_code.setTip(std::move(tip));
+        return;
+    }
+    // hover — 글 위에 멈춘 마우스 (완성 목록이 열린 동안은 없다)
+    const std::optional<CodePos> at = m_code.hoverPos();
+    if (!scriptEditing() || !at || m_assist.completionOpen()) {
+        m_hoverAt.reset();
+        m_code.setTip(std::nullopt);
+        return;
+    }
+    if (at != m_hoverAt) {
+        m_hoverAt = at;
+        m_hoverSince = m_now;
+        m_code.setTip(std::nullopt);
+        return;
+    }
+    if (m_now - m_hoverSince < kHoverDelay) {
+        return;
+    }
+    const usize offset = offsetOf(*at);
+    const ScriptMark* mark = m_assist.marksStale() ? nullptr : m_assist.markAt(offset);
+    const std::optional<script::HoverInfo>* info = m_assist.cachedHover(offset);
+    if (info == nullptr && !m_hoverWanted) {
+        m_hoverWanted = offset; // 앱에 묻는다 — 답이 오면 다음 frame 에
+        m_hoverForSignature = false;
+    }
+    CodeTip tip;
+    tip.anchor = *at;
+    if (mark != nullptr) {
+        std::string_view t = mark->text;
+        while (!t.empty()) {
+            const usize nl = t.find('\n');
+            tip.lines.push_back({std::string(t.substr(0, nl)), mark->error ? Tone::Error : Tone::Warning});
+            t = nl == std::string_view::npos ? std::string_view() : t.substr(nl + 1);
+        }
+    }
+    if (info != nullptr && info->has_value()) {
+        tip.lines.push_back({(*info)->title, Tone::Text});
+        if (!(*info)->doc.empty()) {
+            tip.lines.push_back({(*info)->doc, Tone::Muted});
+        }
+    }
+    if (tip.lines.empty()) {
+        m_code.setTip(std::nullopt);
+    } else {
+        m_code.setTip(std::move(tip));
+    }
+}
+
+std::optional<ScriptHoverRequest> ContentPanel::scriptHoverDue() {
+    if (!m_hoverWanted || !scriptEditing() || m_text != m_codeSynced) {
+        return std::nullopt;
+    }
+    if (m_hoverForSignature && m_signatureParen) {
+        // 치는 중인 호출은 아직 닫히지 않았다 — 캐럿에 ')' 를 넣은 글로 묻는다 (편집기 글은 그대로, 물은 자리는 '(' 앞이라 같다)
+        std::string text = m_text;
+        text.insert(std::min(caretOffset(), text.size()), ")");
+        return ScriptHoverRequest{m_selected, std::move(text), *m_hoverWanted};
+    }
+    return ScriptHoverRequest{m_selected, m_text, *m_hoverWanted};
+}
+
+void ContentPanel::setScriptHover(usize offset, std::optional<script::HoverInfo> info) {
+    if (!m_hoverWanted || *m_hoverWanted != offset) {
+        return; // 그사이 다른 것을 묻게 됐다
+    }
+    m_hoverWanted.reset();
+    if (m_hoverForSignature) {
+        m_hoverForSignature = false;
+        if (!info) {
+            closeSignature(); // 이름이 아니다 — 서명 없음
+        } else {
+            m_signatureInfo = std::move(info);
+        }
+        return;
+    }
+    m_assist.storeHover(offset, std::move(info));
 }
 
 usize ContentPanel::offsetOf(CodePos pos) const {
@@ -940,7 +1051,26 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             m_formError.clear();
             if (m_kind == content::ContentKind::Script) {
                 m_assist.edited(m_now); // 입력이 멈추면 다시 검사 (밑줄은 그때까지 옛 자리)
-                if (m_code.lastTyped() == ".") {
+                // 한 묶음으로 온 글자 (붙여 친 IME · 빠른 입력) 는 마지막 글자로 본다
+                const char last = m_code.lastTyped().empty() ? '\0' : m_code.lastTyped().back();
+                if (last == '(') {
+                    // 서명 — '(' 바로 앞이 이름이면 그 이름의 hover (같은 언어 서비스) 를 그 줄 위에
+                    const usize paren = caretOffset() - 1;
+                    const auto nameChar = [](char c) {
+                        return static_cast<unsigned char>(c) >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                               (c >= '0' && c <= '9') || c == '_' || c == '$';
+                    };
+                    closeSignature();
+                    if (paren > 0 && paren < m_text.size() && nameChar(m_text[paren - 1])) {
+                        m_signatureParen = paren;
+                        m_signatureLine = m_code.buffer().selection().caret.line;
+                        m_hoverWanted = paren - 1;
+                        m_hoverForSignature = true;
+                    }
+                } else if (last == ')') {
+                    closeSignature();
+                }
+                if (last == '.') {
                     m_completionWanted = true; // 멤버 완성 (ImGui 편집기와 같다)
                 } else if (m_assist.completionOpen() && m_assist.refreshCompletion(m_text, caretOffset())) {
                     m_completionWanted = true;
@@ -953,6 +1083,11 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             const bool primary = k.chord.modifiers == gui::KeyModifiers::control || k.chord.modifiers == gui::KeyModifiers::meta;
             if (primary && k.chord.key == gui::space_key && scriptEditing()) {
                 m_completionWanted = true; // Ctrl+Space — 이름 완성
+                return true;
+            }
+            if (k.chord.key == gui::escape_key && k.chord.modifiers == gui::KeyModifiers::none && m_signatureParen) {
+                closeSignature(); // 서명만 닫는다 (완성 목록이 열려 있으면 그쪽이 먼저 받는다)
+                m_code.setTip(std::nullopt);
                 return true;
             }
             return false;

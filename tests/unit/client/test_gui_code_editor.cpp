@@ -646,4 +646,56 @@ TEST_SUITE("client") {
         REQUIRE(r2);
         CHECK(r2->y + r2->height <= 8 * e2.lineHeight() + 0.01); // 8 줄 위에서 끝난다
     }
+
+    TEST_CASE("code editor tip (ADR-0206): 떠 있는 설명 — 낱말 단위로 감기 · 위 / 아래 자리, hoverPos 는 글 위에서만") {
+        Fixture f("alpha beta\nx\n\nlast line here");
+        CodeEditor& ed = f.screen.ed;
+        // hover 자리 — 글 위 · 줄 끝 너머 아님 · 줄 번호 칸 아님 · 문서 끝 아래 아님
+        const auto move = [&](Vec2 v) { f.feed(std::array<PlatformEvent, 1>{MouseMove{v, {}}}); };
+        move(f.at(0, 7));
+        REQUIRE(ed.hoverPos());
+        CHECK(*ed.hoverPos() == CodePos{0, 7});
+        move(f.at(1, 6)); // "x" 줄 끝 너머
+        CHECK_FALSE(ed.hoverPos());
+        move({static_cast<f32>(f.box().x + 4), f.at(0, 0).y}); // 줄 번호 칸
+        CHECK_FALSE(ed.hoverPos());
+        move(f.at(10, 1)); // 문서 끝 아래
+        CHECK_FALSE(ed.hoverPos());
+        move(f.at(3, 2));
+        CHECK(ed.hoverPos() == std::optional<CodePos>(CodePos{3, 2}));
+
+        // 아래 (hover) — 긴 줄은 최대 폭 안으로 감는다
+        editor::gui::CodeTip tip;
+        tip.anchor = {0, 6};
+        tip.lines.push_back({"read(e: Entity, c: ComponentRef<T>): T | null", editor::gui::CodeTip::Line::Tone::Text});
+        std::string doc;
+        for (int i = 0; i < 30; ++i) {
+            doc += "word ";
+        }
+        tip.lines.push_back({doc, editor::gui::CodeTip::Line::Tone::Muted});
+        ed.setTip(tip);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        auto r = ed.tipRect();
+        REQUIRE(r);
+        CHECK(r->width <= 480.0 + 0.01);
+        CHECK(r->y == doctest::Approx(ed.lineHeight() + 2)); // 0 줄 아래
+        CHECK(r->height > 3 * ed.lineHeight());             // 설명이 여러 줄로 감겼다
+        // 위 (서명) — 첫 줄이면 위가 모자라 아래로, 아래 줄이면 그 줄 위
+        tip.above = true;
+        ed.setTip(tip);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        r = ed.tipRect();
+        REQUIRE(r);
+        CHECK(r->y >= ed.lineHeight());
+        tip.anchor = {3, 0};
+        tip.lines.resize(1);
+        ed.setTip(tip);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        r = ed.tipRect();
+        REQUIRE(r);
+        CHECK(r->y + r->height <= 3 * ed.lineHeight() + 0.01);
+        ed.setTip(std::nullopt);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        CHECK_FALSE(ed.tipRect());
+    }
 }

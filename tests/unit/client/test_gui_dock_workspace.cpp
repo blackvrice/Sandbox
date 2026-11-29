@@ -1914,6 +1914,129 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("content panel (ADR-0206): hover — 0.35 초 멈추면 진단 + script::hover, 서명 — '(' 뒤 그 줄 위, ')' · Esc · 다른 줄이면 닫힘") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-hover";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        const std::string source = "import { defineSystem } from \"sandbox\"\nexport default defineSystem({ id: \"rpg.tick\", "
+                                   "onTick(ctx) {\n  const counter = 1\n} })\n";
+        std::ofstream(root / "rpg" / "scripts" / "tick.ts", std::ios::binary) << source;
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "rpg.tick") {
+                v.current = source;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto boxOf = [&](gui::ComponentHandle h) {
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == h) {
+                    return gui::LayoutRect{g.content.x + b.bounds.x, g.content.y + b.bounds.y, b.bounds.width, b.bounds.height};
+                }
+            }
+            FAIL("상자가 없다");
+            return gui::LayoutRect{};
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        const auto r = cp.itemBounds(0);
+        REQUIRE(r);
+        const gui::LayoutRect list = boxOf(cp.itemListHandle());
+        f.feed(click(center({list.x + r->x, list.y + r->y, r->width, r->height})));
+        view();
+        view();
+        REQUIRE(cp.codeMode());
+        f64 now = 1.0;
+        const auto tick = [&](f64 dt) { // 앱의 차례 — 시계 · 답, 그리고 frame
+            now += dt;
+            client::runGuiScriptAnalysis(cp, host, now);
+            f.frame();
+        };
+        tick(0);
+        // hover — "  const counter = 1" 의 counter 위 (2 줄, 9 바이트)
+        const editor::gui::CodeEditor& ed = cp.code();
+        const gui::LayoutRect code = boxOf(cp.codeHandle());
+        const auto charAt = [&](usize line, usize col) {
+            const double x = code.x + ed.gutterWidth() + 6.0 + static_cast<double>(col) * 13.0 * 0.55 + 2.0;
+            const double y = code.y + (static_cast<double>(line) + 0.5) * ed.lineHeight() - ed.scrollY();
+            return Vec2{static_cast<f32>(x), static_cast<f32>(y)};
+        };
+        f.feed(std::vector<PlatformEvent>{MouseMove{charAt(2, 9), {}}});
+        REQUIRE(ed.hoverPos());
+        CHECK(ed.hoverPos()->line == 2);
+        tick(0.1);
+        CHECK_FALSE(ed.tip()); // 아직 0.35 초가 안 됐다
+        tick(0.3);             // 멈춘 지 0.4 — 묻는다
+        tick(0.01);            // 앱이 답했다
+        REQUIRE(ed.tip());
+        CHECK_FALSE(ed.tip()->above);
+        REQUIRE_FALSE(ed.tip()->lines.empty());
+        CHECK(ed.tip()->lines.front().text.find("counter") != std::string::npos);
+        CHECK(ed.tipRect());
+        // 마우스가 옮기면 닫고 다시 센다
+        f.feed(std::vector<PlatformEvent>{MouseMove{charAt(0, 2), {}}});
+        tick(0.01);
+        CHECK_FALSE(ed.tip());
+
+        // 서명 — "ctx.read(" 를 치면 read 의 hover 를 그 줄 위에
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::Home, Modifiers::kCtrl));
+        f.feed(key(Key::Down));
+        f.feed(key(Key::Down));
+        f.feed(key(Key::End));
+        f.feed(key(Key::Enter));
+        f.feed(typed(U"ctx.read("));
+        CHECK(cp.signatureOpen());
+        tick(0.01); // 앱이 답했다
+        REQUIRE(ed.tip());
+        CHECK(ed.tip()->above);
+        CHECK(ed.tip()->lines.front().text.find("read(") != std::string::npos);
+        // 인자를 치는 동안 그대로 · ')' 면 닫힘
+        f.feed(typed(U"e"));
+        tick(0.01);
+        CHECK(cp.signatureOpen());
+        f.feed(typed(U")"));
+        tick(0.01);
+        CHECK_FALSE(cp.signatureOpen());
+        CHECK_FALSE(ed.tip());
+        // Esc 로 닫기 · 다른 줄로 가면 닫기
+        f.feed(typed(U";ctx.read("));
+        tick(0.01);
+        REQUIRE(cp.signatureOpen());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(cp.signatureOpen());
+        f.feed(typed(U");ctx.read("));
+        tick(0.01);
+        REQUIRE(cp.signatureOpen());
+        f.feed(key(Key::Up));
+        tick(0.01);
+        CHECK_FALSE(cp.signatureOpen());
+        // 이름이 아닌 것 뒤의 '(' 는 서명이 없다
+        f.feed(key(Key::Down));
+        f.feed(key(Key::End));
+        f.feed(typed(U" + ("));
+        CHECK_FALSE(cp.signatureOpen());
+        std::filesystem::remove_all(root, ec);
+    }
+
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
         Fixture f;
         DockWorkspace& d = f.dock();

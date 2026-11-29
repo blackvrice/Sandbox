@@ -226,6 +226,15 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
             }
         }
     }
+    if (const std::optional<editor::gui::ScriptHoverRequest> h = panel.scriptHoverDue()) {
+        std::optional<script::HoverInfo> info;
+        if (const content::ContentDatabase* db = host.content()) {
+            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, h->id, h->text)) {
+                info = script::hover(ws->query(h->offset));
+            }
+        }
+        panel.setScriptHover(h->offset, std::move(info));
+    }
     const std::optional<editor::gui::ScriptAnalysisRequest> req = panel.scriptAnalysisDue(now);
     if (!req) {
         return;

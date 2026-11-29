@@ -13,6 +13,9 @@
 //   완성 (스크립트 — ADR-0205) ImGui 편집기와 같은 ScriptAssist 세션: '.' 를 치거나 Ctrl+Space 면 앱에 묻고 (scriptCompletionDue →
 //            scriptWorkspace → openScriptCompletion), 편집기의 떠 있는 목록 (CodePopup) 에 보인다. 글 · 커서가 바뀌면 다시 거르고
 //            (접두가 짧아지면 다시 묻는다), ↑↓ = 고르기, Enter · Tab · 누르기 = 넣기 (스니펫 들여쓰기는 서비스), Esc = 닫기
+//   hover · 서명 (스크립트 — ADR-0206) 마우스가 글 위에 0.35 초 멈추면 그 자리의 진단 + hover (ImGui 편집기와 같은 script::hover —
+//            ScriptAssist 의 기억), '(' 를 치면 앞 이름의 hover 를 그 줄 위에 (서명 — ')' · Esc · 다른 줄 · '(' 앞으로 가면 닫는다).
+//            물음은 scriptHoverDue → 앱 → setScriptHover. 편집기의 떠 있는 설명 (CodeTip) 으로 보인다
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -73,6 +76,12 @@ struct ScriptCompletionRequest { // 앱이 완성 후보를 물을 작업 공간
     std::string text; // 지금 글 (커서는 패널이 안다)
 };
 
+struct ScriptHoverRequest { // 앱이 script::hover 를 물을 자리 (ADR-0206)
+    std::string id;
+    std::string text;
+    usize offset = 0; // 글 바이트
+};
+
 struct ScriptAnalysisRequest { // 앱이 검사기를 돌릴 것 (ADR-0204)
     u64 version = 0;  // ScriptAssist 편집 번호 — 결과와 함께 돌려준다 (그사이 고쳤으면 버린다)
     std::string id;   // 스크립트 id (scriptWorkspace 의 overlayId)
@@ -109,6 +118,12 @@ public:
     void openScriptCompletion(const ScriptWorkspace& ws);
     [[nodiscard]] bool completionOpen() const noexcept { return m_assist.completionOpen(); }
     [[nodiscard]] std::span<const script::CompletionItem> completionItems() const noexcept { return m_assist.completionItems(); }
+    // hover · 서명 (ADR-0206) — 물을 자리가 있으면 한 번 돌려준다, 앱은 답을 setScriptHover 로 (없으면 nullopt — 같은 자리를 다시 묻지
+    // 않게 반드시 답한다)
+    static constexpr f64 kHoverDelay = 0.35; // 초 — ImGui 편집기와 같다
+    [[nodiscard]] std::optional<ScriptHoverRequest> scriptHoverDue();
+    void setScriptHover(usize offset, std::optional<script::HoverInfo> info);
+    [[nodiscard]] bool signatureOpen() const noexcept { return m_signatureParen.has_value(); }
 
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
@@ -201,6 +216,8 @@ private:
     void updatePopup();                                 // ScriptAssist 의 완성 세션 → 편집기의 떠 있는 목록
     void acceptCompletion();
     bool completionKeys(const gui::KeyEvent& k);
+    void updateTip();      // 서명 · hover → 편집기의 떠 있는 설명 (layout 마다)
+    void closeSignature();
 
     PanelContext& m_ctx;
     TextField m_filter, m_newId, m_value, m_addName;
@@ -212,6 +229,14 @@ private:
     std::string m_assistFor;    // 그 진단의 항목 (종류 + id — 바뀌면 reset)
     f64 m_now = 0.0;            // 마지막으로 앱이 알려 준 때
     bool m_completionWanted = false; // '.' · Ctrl+Space — 앱에 물을 것
+    // hover · 서명 (ADR-0206)
+    std::optional<CodePos> m_hoverAt; // 마우스가 멈춘 글자 자리 (바뀌면 다시 센다)
+    f64 m_hoverSince = 0.0;
+    std::optional<usize> m_hoverWanted;   // 앱에 물을 자리 (글 바이트)
+    bool m_hoverForSignature = false;     // 그 물음이 서명의 것
+    std::optional<usize> m_signatureParen; // 연 '(' 의 글 바이트 — 열린 동안
+    usize m_signatureLine = 0;
+    std::optional<script::HoverInfo> m_signatureInfo;
     struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단
         bool live = false;
         std::optional<usize> mark;

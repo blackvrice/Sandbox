@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 hover · 서명 안내 (ADR-0206)
+
+**무엇을**
+
+- `CodeEditor` — `CodeTip` (위/아래 · 색 갈래 줄 · 최대 480 폭 낱말 감기 · 자리가 모자라면 반대쪽), `hoverPos()` (글 위일 때만, 포인터가 떠나면
+  없음), `tipRect()`.
+- `ContentPanel` — hover: 같은 자리 0.35 초 → 진단 (markAt) + 기억한 hover, 없으면 `scriptHoverDue` 로 묻고 `setScriptHover` (storeHover).
+  서명: 확정 글자 묶음의 마지막이 '(' 이고 앞이 이름이면 그 이름의 hover 를 그 줄 위에 (캐럿에 ')' 를 넣은 글로 묻는다), ')' · Esc · 다른 줄 ·
+  '(' 앞 · 포커스 잃음 · 답 없음이면 닫는다. '.' · '(' · ')' 판단을 묶음의 마지막 글자로 (호스트가 연속 글자를 한 묶음으로 준다).
+- `runGuiScriptAnalysis` 가 hover 물음도 (작업 공간이 없어도 nullopt 로 답).
+- ADR-0206, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 서명 · hover). 서명 도움 API 가 없어 hover 제목을 '(' 에 보인다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "code editor tip (ADR-0206)" — hoverPos 규칙 (글 위 · 줄 끝 너머 · 줄 번호 칸 · 문서 끝 아래), 감기 · 최대 폭, 위 / 아래 바꿈.
+- `unit_client` "content panel (ADR-0206)" — ContentLoader 로 읽은 팩 · 실제 언어 서비스: counter 위 0.35 초 뒤 "const counter: number" · 옮기면
+  닫힘, "ctx.read(" 서명 (그 줄 위) · 인자 치는 동안 그대로 · ')' · Esc · 다른 줄이면 닫힘 · " + (" 는 없음. 처음엔 닫히지 않은 호출이라 hover
+  가 없어 실패 → ')' 를 넣은 글로 묻게 고쳤다.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 정의로 가기 · 포맷 (R5-02), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 완성 — 편집기 안의 떠 있는 목록 (ADR-0205)
 
 **무엇을**

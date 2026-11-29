@@ -39,7 +39,8 @@ void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui
                          editor::IEditorHost& host);
 
 // 실시간 진단 (ADR-0204) — 패널이 물으면 (입력이 300 ms 멈춤 · 처음) ImGui 편집기와 같은 scriptWorkspace · analyzeScript 로 답한다.
-// 완성 (ADR-0205) 도 — '.' · Ctrl+Space 로 물으면 같은 scriptWorkspace 로 openScriptCompletion. now = 앱의 벽시계 (초)
+// 완성 (ADR-0205) 도 — '.' · Ctrl+Space 로 물으면 같은 scriptWorkspace 로 openScriptCompletion. hover · 서명 (ADR-0206) 도 — 물은
+// 자리의 script::hover 를 setScriptHover (작업 공간이 없어도 nullopt 로 답한다). now = 앱의 벽시계 (초)
 void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEditorHost& host, f64 now);
 
 } // namespace sbx::client

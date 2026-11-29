@@ -421,6 +421,18 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             revealCaret(); // 칸 밖으로 끌면 따라 스크롤
             return {true, true};
         }
+        {
+            // hover — 글 위일 때만 (줄 번호 칸 · 줄 끝 너머 · 문서 끝 아래는 아니다)
+            m_hoverPos.reset();
+            const double row = std::floor((ly + m_scrollY) / lineHeight());
+            if (lx >= gutterWidth() && row >= 0.0 && static_cast<usize>(row) < m_buffer.lineCount()) {
+                const CodePos at = posAt(lx, ly);
+                const double x = lx - textLeft() + m_scrollX;
+                if (x <= xOf({at.line, m_buffer.line(at.line).size()}) + m_em * 0.3) {
+                    m_hoverPos = at;
+                }
+            }
+        }
         return {};
     case gui::PointerAction::up:
         if (m_dragging) {
@@ -442,6 +454,9 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
                        uihost::PaintList& out) {
     m_bounds = box.bounds;
     clampScroll();
+    if (host.pointerHit() != std::optional<gui::ComponentHandle>(m_handle)) {
+        m_hoverPos.reset(); // 포인터가 편집기를 떠났다
+    }
     const double w = box.bounds.width;
     const double h = box.bounds.height;
     const double lh = lineHeight();
@@ -566,6 +581,72 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
                     d.push_back(gui::DrawText{{r->x + 8 + lw + 16, y + textY, room, m_em * 1.25}, 1, m_em * 0.92, detail, rc(c.muted)});
                 }
             }
+        }
+    }
+    m_tipRect.reset();
+    if (m_tip && !m_tip->lines.empty()) {
+        // 떠 있는 설명 — 폭 (최대 480) 에 맞춰 낱말 단위로 감는다. 넘치는 낱말은 UTF-8 경계에서 자른다
+        const double maxW = std::max(120.0, std::min(480.0, w - 16));
+        const double pad = 8;
+        struct Wrapped {
+            std::string text;
+            CodeTip::Line::Tone tone;
+        };
+        std::vector<Wrapped> wrapped;
+        double widest = 0;
+        for (const CodeTip::Line& line : m_tip->lines) {
+            std::string_view rest = line.text;
+            do {
+                usize take = rest.size();
+                if (measure(rest) > maxW - 2 * pad) {
+                    // 가장 긴 앞부분 — 빈칸에서 끊는다 (없으면 글자 경계)
+                    usize lo = 0;
+                    for (usize i = 1; i <= rest.size(); ++i) {
+                        if (i < rest.size() && (static_cast<unsigned char>(rest[i]) & 0xC0) == 0x80) {
+                            continue;
+                        }
+                        if (measure(rest.substr(0, i)) > maxW - 2 * pad) {
+                            break;
+                        }
+                        lo = i;
+                    }
+                    take = std::max<usize>(lo, 1);
+                    const usize space = rest.substr(0, take).rfind(' ');
+                    if (space != std::string_view::npos && space > 0 && take < rest.size()) {
+                        take = space + 1;
+                    }
+                }
+                std::string piece(rest.substr(0, take));
+                while (!piece.empty() && piece.back() == ' ') {
+                    piece.pop_back();
+                }
+                widest = std::max(widest, measure(piece));
+                wrapped.push_back({std::move(piece), line.tone});
+                rest.remove_prefix(take);
+            } while (!rest.empty());
+        }
+        const double tw = std::min(maxW, widest + 2 * pad);
+        const double th = static_cast<double>(wrapped.size()) * lh + 2 * 4;
+        double tx = textLeft() + xOf(m_tip->anchor) - m_scrollX;
+        const double lineTop = static_cast<double>(m_tip->anchor.line) * lh - m_scrollY;
+        double ty = m_tip->above ? lineTop - th - 2 : lineTop + lh + 2;
+        if (m_tip->above && ty < 0) {
+            ty = lineTop + lh + 2; // 위가 모자라면 아래
+        } else if (!m_tip->above && ty + th > h && lineTop - th - 2 >= 0) {
+            ty = lineTop - th - 2;
+        }
+        tx = std::clamp(tx, 0.0, std::max(0.0, w - tw));
+        m_tipRect = gui::LayoutRect{tx, ty, tw, th};
+        d.push_back(gui::FillRect{{tx - 1, ty - 1, tw + 2, th + 2}, rc(c.border)});
+        d.push_back(gui::FillRect{{tx, ty, tw, th}, rc(c.elevated)});
+        for (usize i = 0; i < wrapped.size(); ++i) {
+            const Wrapped& l = wrapped[i];
+            const services::Rgba8 col = l.tone == CodeTip::Line::Tone::Error     ? c.error
+                                        : l.tone == CodeTip::Line::Tone::Warning ? c.warning
+                                        : l.tone == CodeTip::Line::Tone::Muted   ? c.muted
+                                                                                 : c.text;
+            d.push_back(gui::DrawText{{tx + pad, ty + 4 + static_cast<double>(i) * lh + textY, tw - 2 * pad + m_em, m_em * 1.25}, 1, m_em,
+                                      l.text, rc(col)});
         }
     }
     out.add(m_handle, std::move(d), true);

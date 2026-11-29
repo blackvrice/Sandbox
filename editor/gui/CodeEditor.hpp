@@ -11,6 +11,8 @@
 //            Esc · F 키 · 처리하지 않은 Ctrl 조합은 화면의 KeyHook 으로 (패널 단축키)
 //   떠 있는 목록 (ADR-0205) CodePopup — 소비자 (완성) 가 채우는 목록을 글자 자리 아래 (칸 끝이면 위) 에 편집기 안에서 그린다 (GraphicsUI
 //            팝업 없이 — GUI-UP-03). 열린 동안 키는 PopupKeys 가 먼저, 줄을 누르면 PopupPick
+//   떠 있는 설명 (ADR-0206) CodeTip — 글 줄 (색 갈래 · 폭에 맞춰 낱말 단위로 감음) 을 글자 자리 아래 · 위에. hover · 서명 안내.
+//            마우스가 멈춘 글자 자리는 hoverPos (글 위일 때만 — 줄 끝 너머 · 줄 번호 칸 · 칸 밖이면 nullopt)
 //   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <functional>
@@ -51,6 +53,17 @@ struct CodePopup { // 떠 있는 목록 (완성 후보)
     usize selected = 0;
 };
 
+struct CodeTip { // 떠 있는 설명 (hover · 서명)
+    struct Line {
+        enum class Tone : u8 { Text, Muted, Error, Warning };
+        std::string text;
+        Tone tone = Tone::Text;
+    };
+    CodePos anchor;     // 붙는 글자 자리
+    bool above = false; // true = 그 줄 위 (서명 — 치는 줄을 가리지 않게), false = 아래 (hover)
+    std::vector<Line> lines;
+};
+
 struct CodeMark { // 진단 밑줄
     enum class Kind : u8 { Error, Warning, Info };
     Kind kind = Kind::Error;
@@ -88,6 +101,10 @@ public:
         m_popupPick = std::move(pick);
     }
     [[nodiscard]] std::optional<gui::LayoutRect> popupRect() const; // 컴포넌트 기준 (마지막 그리기 크기로)
+    void setTip(std::optional<CodeTip> tip) { m_tip = std::move(tip); }
+    [[nodiscard]] const std::optional<CodeTip>& tip() const noexcept { return m_tip; }
+    [[nodiscard]] std::optional<gui::LayoutRect> tipRect() const noexcept { return m_tipRect; } // 마지막 그리기 (컴포넌트 기준)
+    [[nodiscard]] std::optional<CodePos> hoverPos() const noexcept { return m_hoverPos; }
     // 바깥이 하는 편집 (완성 넣기 등) — 한 되돌리기 단계, Changed 를 부른다. readOnly 면 하지 않는다
     void replace(CodePos begin, CodePos end, std::string_view text);
     // 마지막 확정 글자 묶음 (글자 대상으로 온 것 — 다른 편집이면 비운다). '.' 완성 같은 것
@@ -144,6 +161,9 @@ private:
     KeyHook m_popupKeys;
     PopupPick m_popupPick;
     std::string m_lastTyped;
+    std::optional<CodeTip> m_tip;
+    std::optional<gui::LayoutRect> m_tipRect;
+    std::optional<CodePos> m_hoverPos;
     std::vector<CodeSpan> m_spans; // 그리기 임시
 };
 
