@@ -49,5 +49,10 @@ toggle · theme, game start · restart · abort) · 대상 칸 · 값 칸 (click
 styles.json 의 테마 · none) · 적용 → `UiDesignService::setEvent` (검사와 같은 모양 — 틀리면 거절, 문서 그대로). 바인딩: 값 칸 목록 (`uiBindingSlots` —
 text · button 의 args (+ 끝 다음 칸), progress value · max, list items, 입력 컨트롤 value (var: 만), disabled) · ‹ 출처 › (고정 · var · session ·
 component — 칸이 받는 것만) · 식 칸 · 적용 → `setBinding` (식은 `ui::checkBinding`) · 빼기 → `removeBinding` (꼭 있어야 하는 칸은 거절). 화면 비율:
-해상도 6 (1024 × 768 4:3 · 2560 × 1080 21:9 더함) · 위 막대 "모두" = 해상도 전부를 칸마다 (칸을 누르면 그 해상도로). 남음: 스타일 편집
-(styles.json).
+해상도 6 (1024 × 768 4:3 · 2560 × 1080 21:9 더함) · 위 막대 "모두" = 해상도 전부를 칸마다 (칸을 누르면 그 해상도로).
+
+R6-04 ✅ 스타일 (2026-11-29, [ADR-0199](../../adr/0199-ui-designer-style-editing-same-undo.md)) — "스타일" 탭. 문서 옆 styles.json 을 같은
+DocumentService 로 연다 (되돌리기 같은 줄 · 미리보기 표는 그 문서의 지금 글). 스타일 목록 (● = 고른 노드의 것) · 노드에 쓰기 · 노드에서 빼기
+(`style` 키) · ‹ 칸 › (color · border · fontSize · padding) · 값 칸 → `setStyleField` (그 칸 하나만 가진 표를 parseUiStyles 에 — 검사와 같은
+규칙 · 틀리면 거절) · 칸 빼기 · 새 이름 + 더하기 → `addStyle` (팩 접두, styles.json 이 없으면 만든다). 저장은 UI 문서 · 스타일 문서를 모두 검사한
+뒤 둘 다. 스타일 지우기 · 이름 바꾸기 · 테마 편집은 글 편집기로 (부르는 노드가 깨진다).

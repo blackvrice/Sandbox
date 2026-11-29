@@ -2620,6 +2620,106 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::remove_all(root, ec);
     }
 
+    TEST_CASE("ui designer panel (UI-R6-04): style tab — the node's style, edit one field (refusals keep the file), use · clear on the node, add a style, save both") {
+        namespace fs = std::filesystem;
+        using editor::gui::GameUiDesignerPanel;
+        using P = GameUiDesignerPanel::Part;
+        using Json = nlohmann::ordered_json;
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        GameUiDesignerPanel& ui = f.ws->uiDesigner();
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_uidesigner5_{}", std::random_device{}());
+        const fs::path dir = root / "content" / "ecosystem" / "presentation" / "ui";
+        fs::create_directories(dir);
+        const fs::path src = fs::path(SBX_SAMPLES_DIR) / "rabbit_guard" / "content" / "ecosystem" / "presentation" / "ui";
+        fs::copy_file(src / "hud.json", dir / "hud.json");
+        fs::copy_file(src / "styles.json", dir / "styles.json");
+        editor::services::UndoService undo;
+        editor::services::DocumentService docs(&undo);
+        editor::services::UiDesignService design(docs);
+        ui.setService(&design);
+        ui.setFiles(editor::services::uiDocumentFiles(root));
+        f.show(kUiDesigner);
+        const auto press = [&](P part) { f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(part)))); };
+        const auto rowIn = [&](P list, std::optional<gui::LayoutRect> row) {
+            REQUIRE(row);
+            const gui::DockGroupBox g = groupOf(d, kUiDesigner);
+            gui::LayoutRect lb{};
+            for (const gui::LayoutBox& b : d.paneHost(kUiDesigner)->lastLayout()->boxes()) {
+                if (b.component == ui.handleOf(list)) {
+                    lb = b.bounds;
+                }
+            }
+            return center({g.content.x + lb.x + row->x, g.content.y + lb.y + row->y, row->width, row->height}, d.scale());
+        };
+        press(P::DocNext);
+        REQUIRE(design.isOpen());
+        press(P::TabStyle);
+        CHECK(ui.edit() == GameUiDesignerPanel::Edit::Style);
+        // 뿌리 (style eco.bar) — 그 줄 · color 칸의 값
+        REQUIRE(ui.styleNames() == std::vector<std::string>{"eco.bar", "eco.meter", "eco.button"});
+        CHECK(ui.styleRow() == 0u);
+        CHECK(ui.styleField() == "color");
+        CHECK(ui.styleValue() == "[20,28,22,200]");
+        // border 고치기 (Enter)
+        press(P::FieldNext);
+        CHECK(ui.styleField() == "border");
+        CHECK(ui.styleValue().empty());
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::StyleValue))));
+        f.feed(typed(UR"({"color":[255,0,0,255],"width":2})"));
+        f.feed(key(Key::Enter));
+        CHECK(ui.status() == "eco.bar · border 를 고쳤다");
+        CHECK((*design.style("eco.bar"))["border"]["width"] == 2);
+        CHECK(design.styles().at("eco.bar").borderWidth == doctest::Approx(2.f));
+        CHECK(ui.previewCommands() > 0);
+        // fontSize 0 — 거절 (문서 그대로)
+        press(P::FieldNext);
+        CHECK(ui.styleField() == "fontSize");
+        const std::string before = docs.text(*design.stylesDocument());
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::StyleValue))));
+        f.feed(typed(U"0"));
+        f.feed(key(Key::Enter));
+        CHECK(ui.status().find("U1") != std::string::npos);
+        CHECK(docs.text(*design.stylesDocument()) == before);
+        // padding 빼기
+        press(P::FieldNext);
+        CHECK(ui.styleField() == "padding");
+        CHECK(ui.styleValue() == "4");
+        press(P::StyleRemoveField);
+        CHECK_FALSE(design.style("eco.bar")->contains("padding"));
+        // 노드에서 빼기 · 다른 스타일을 노드에 쓰기
+        press(P::ClearStyle);
+        CHECK_FALSE(design.node({})->contains("style"));
+        f.feed(click(rowIn(P::Styles, ui.styleRowBounds(1))));
+        CHECK(ui.styleRow() == 1u);
+        press(P::UseStyle);
+        CHECK((*design.node({}))["style"] == "eco.meter");
+        CHECK(ui.status() == "스타일 eco.meter 를 썼다");
+        // 새 스타일 — 이름 칸 + 더하기 → 그 줄
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::StyleName))));
+        f.feed(typed(U"title"));
+        press(P::StyleAdd);
+        CHECK(ui.status() == "eco.title 를 더했다");
+        REQUIRE(ui.styleNames().size() == 4);
+        CHECK(ui.styleRow() == 3u);
+        CHECK(ui.issueLines().empty());
+        // 저장 — 둘 다
+        press(P::Save);
+        CHECK(ui.status() == "저장했다");
+        std::ifstream sin(dir / "styles.json");
+        const Json savedStyles = Json::parse(sin);
+        sin.close();
+        CHECK(savedStyles["styles"].contains("eco.title"));
+        CHECK(savedStyles["styles"]["eco.bar"]["border"]["width"] == 2);
+        std::ifstream hin(dir / "hud.json");
+        const Json savedHud = Json::parse(hin);
+        hin.close();
+        CHECK(savedHud["root"]["style"] == "eco.meter");
+        ui.setService(nullptr);
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("input split (ADR-0187): the pane under the press owns the pointer until release, Esc returns keys to the scene") {
         Fixture f;
         DockWorkspace& d = f.dock();

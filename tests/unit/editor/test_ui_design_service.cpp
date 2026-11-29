@@ -412,4 +412,90 @@ TEST_SUITE("editor") {
         REQUIRE(design.setEvent({5}, {UiEventSpec::Kind::Ui, "eco.night", "theme", std::nullopt}).has_value());
         CHECK_FALSE(hasError(design.issues()));
     }
+
+    TEST_CASE("ui designer (UI-R6-04): 스타일 편집 — 문서 옆 styles.json 을 같은 되돌리기로, 칸 하나씩 (틀리면 거절), 미리보기 표가 따라옴, 저장은 둘 다") {
+        TempDir t("styles");
+        const fs::path dir = t.path / "presentation" / "ui";
+        fs::create_directories(dir);
+        const fs::path src = fs::path(SBX_SAMPLES_DIR) / "rabbit_guard" / "content" / "ecosystem" / "presentation" / "ui";
+        fs::copy_file(src / "hud.json", dir / "hud.json");
+        fs::copy_file(src / "styles.json", dir / "styles.json");
+        const std::string hudOriginal = *io::readFile(dir / "hud.json");
+        UndoService undo;
+        DocumentService docs(&undo);
+        UiDesignService design(docs);
+        REQUIRE(design.open(dir / "hud.json").has_value());
+        REQUIRE(design.stylesDocument().has_value());
+        CHECK(design.packId() == "eco");
+        CHECK(design.styleNames() == std::vector<std::string>{"eco.bar", "eco.meter", "eco.button"});
+        CHECK((*design.style("eco.bar"))["padding"] == 4);
+        CHECK(design.styles().at("eco.bar").color == std::array<u8, 4>{20, 28, 22, 200});
+        CHECK(design.styleIssues().empty());
+
+        // 칸 고치기 — 미리보기 표가 지금 글을 따른다
+        REQUIRE(design.setStyleField("eco.bar", "color", Json::array({1, 2, 3, 4})).has_value());
+        CHECK(design.styles().at("eco.bar").color == std::array<u8, 4>{1, 2, 3, 4});
+        REQUIRE(design.setStyleField("eco.bar", "border", Json{{"color", {255, 0, 0, 255}}, {"width", 2}}).has_value());
+        CHECK(design.styles().at("eco.bar").borderWidth == doctest::Approx(2.f));
+        // 틀린 것 — 문서 그대로
+        const std::string before = docs.text(*design.stylesDocument());
+        const auto badColor = design.setStyleField("eco.bar", "color", Json::array({1, 2, 3}));
+        REQUIRE_FALSE(badColor.has_value());
+        CHECK(badColor.error().message.find("U1") != std::string::npos);
+        CHECK_FALSE(design.setStyleField("eco.bar", "fontSize", 0).has_value());
+        CHECK_FALSE(design.setStyleField("eco.bar", "shadow", 1).has_value());
+        CHECK(design.setStyleField("eco.nope", "padding", 1).error().code == ErrorCode::NotFound);
+        CHECK(docs.text(*design.stylesDocument()) == before);
+        REQUIRE(design.removeStyleField("eco.bar", "padding").has_value());
+        CHECK_FALSE(design.style("eco.bar")->contains("padding"));
+
+        // 새 스타일 — 팩 접두, 이미 있는 이름 · 틀린 이름 거절, 되돌리기 (같은 줄)
+        const auto made = design.addStyle("title");
+        REQUIRE(made.has_value());
+        CHECK(*made == "eco.title");
+        CHECK(design.styleNames().back() == "eco.title");
+        CHECK_FALSE(design.addStyle("eco.title").has_value());
+        CHECK_FALSE(design.addStyle("Bad Name").has_value());
+        REQUIRE(undo.undo());
+        CHECK(design.styleNames().size() == 3);
+        REQUIRE(undo.redo());
+        REQUIRE(design.setStyleField("eco.title", "fontSize", 20).has_value());
+
+        // 저장 — UI 문서는 그대로 (고치지 않았다), styles.json 은 고친 글
+        REQUIRE(design.save().has_value());
+        CHECK(*io::readFile(dir / "hud.json") == hudOriginal);
+        const Json savedStyles = Json::parse(*io::readFile(dir / "styles.json"));
+        CHECK(savedStyles["styles"]["eco.title"]["fontSize"] == 20);
+        CHECK(savedStyles["styles"]["eco.bar"]["border"]["width"] == 2);
+        CHECK(savedStyles.contains("themes")); // 다른 것은 그대로
+        // 스타일 문서에 오류 — 저장 거절 (둘 다 쓰지 않는다)
+        REQUIRE(docs.setText(*design.stylesDocument(), R"({"styles": {"other.x": {}}})").has_value());
+        CHECK_FALSE(design.styleIssues().empty());
+        const auto refused = design.save();
+        REQUIRE_FALSE(refused.has_value());
+        CHECK(refused.error().message.find("styles.json") != std::string::npos);
+        CHECK(Json::parse(*io::readFile(dir / "styles.json"))["styles"].contains("eco.title"));
+    }
+
+    TEST_CASE("ui designer (UI-R6-04): styles.json 이 없는 팩 — 스타일 편집은 거절, 새 스타일이 표를 만든다") {
+        TempDir t("nostyles");
+        const fs::path file = copyHud(t);
+        UndoService undo;
+        DocumentService docs(&undo);
+        UiDesignService design(docs);
+        REQUIRE(design.open(file).has_value());
+        CHECK_FALSE(design.stylesDocument().has_value());
+        CHECK(design.styleNames().empty());
+        CHECK(design.setStyleField("ttt.cell", "padding", 2).error().code == ErrorCode::NotFound);
+        const auto made = design.addStyle("cell");
+        REQUIRE(made.has_value());
+        CHECK(*made == "ttt.cell");
+        CHECK(fs::is_regular_file(file.parent_path() / "styles.json"));
+        CHECK(design.styleNames() == std::vector<std::string>{"ttt.cell"});
+        REQUIRE(design.setStyleField("ttt.cell", "padding", 2).has_value());
+        REQUIRE(design.setProperty({1, 0}, "style", "ttt.cell").has_value());
+        CHECK_FALSE(hasError(design.issues()));
+        REQUIRE(design.save().has_value());
+        CHECK(Json::parse(*io::readFile(file.parent_path() / "styles.json"))["styles"]["ttt.cell"]["padding"] == 2);
+    }
 }

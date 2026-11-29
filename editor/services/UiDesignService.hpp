@@ -14,9 +14,11 @@
 //               move (형제 사이) · setPlacement (앵커 · 오프셋 — 미리보기의 끌기가 값으로)
 //   이벤트      setEvent (button 의 on.click · 입력 컨트롤의 on.change — 모양을 맞춰 쓴다, UI-R6-04)
 //   바인딩      setBinding · removeBinding (값 칸 — 고정 수 · var · session · component, 식은 checkBinding 으로 본다)
+//   스타일      문서 옆 styles.json 을 같은 DocumentService 로 연다 (되돌리기 같은 줄) — addStyle · setStyleField ·
+//               removeStyleField (칸 하나씩, 값은 parseUiStyles 로 본다). 미리보기는 그 문서의 지금 글 (UI-R6-04)
 //   미리보기    layout (해상도 · 배율 — ui/ 배치 엔진 그대로, 글자 재기는 고정 폭) → 노드 경로마다 사각형
 //   저장        문서 검사 (parseUiDocument — 오류가 있으면 쓰지 않는다) → DocumentService::save (바깥 변경 거절 ·
-//   원자적 쓰기)
+//   원자적 쓰기). 스타일 문서를 고쳤으면 그것도 (parseUiStyles 오류면 둘 다 쓰지 않는다)
 
 #include <array>
 #include <filesystem>
@@ -132,6 +134,9 @@ struct UiBindingSpec {
 // 노드 JSON 의 값 칸 (없으면 고정 · 빈 글자)
 [[nodiscard]] UiBindingSpec uiBindingOf(const nlohmann::ordered_json& node, std::string_view slot);
 
+// 스타일 칸 (styles.json — color [r,g,b,a] · border {color, width} · fontSize · padding)
+inline constexpr std::array<std::string_view, 4> kUiStyleFields{"color", "border", "fontSize", "padding"};
+
 class UiDesignService {
 public:
     explicit UiDesignService(DocumentService& documents);
@@ -141,7 +146,10 @@ public:
     // UI 문서를 연다 (이미 열린 문서면 그것 — DocumentService 가 같은 경로를 한 번만 연다). 앞에 연 것은 놓는다 (닫지
     // 않는다)
     Expected<void> open(const std::filesystem::path& file);
-    void release() noexcept { m_doc.reset(); }
+    void release() noexcept {
+        m_doc.reset();
+        m_stylesDoc.reset();
+    }
     [[nodiscard]] bool isOpen() const noexcept { return m_doc.has_value(); }
     [[nodiscard]] std::optional<DocId> document() const noexcept { return m_doc; }
 
@@ -172,14 +180,28 @@ public:
     // ui 이벤트의 대상 후보 — 이 문서의 "<문서 id>.<노드 id>" (id 있는 노드, 문서 차례) · 테마 후보 (문서 옆 styles.json 의 themes
     // — 열 때 읽는다 — 와 "none")
     [[nodiscard]] std::vector<std::string> targetCandidates();
-    [[nodiscard]] std::vector<std::string> themeCandidates() const;
+    [[nodiscard]] std::vector<std::string> themeCandidates();
 
     // 미리보기 배치 (문서 검사에 U1 · U3 · U7 오류가 있으면 빈 목록). 앞 순서 — list 항목은 항목마다 같은 경로
     [[nodiscard]] std::vector<UiDesignRect> layout(i32 width, i32 height, f32 scale);
     // 미리보기 그리기 (UI-R6-03, ADR-0196) — layout 과 같은 배치 (고정 폭 글자 재기) 를 게임과 같은 그리기 (ui::drawLayout ·
     // 문서 옆 styles.json 의 스타일 — 열 때 읽는다) 로 renderer 에. 바인딩 · 목록 항목은 풀지 않는다 (글자 원문 · 목록 0 개)
     void drawPreview(i32 width, i32 height, f32 scale, sbx::ui::IUiRenderer& renderer);
-    [[nodiscard]] const sbx::ui::UiStyleTable& styles() const noexcept { return m_styles; }
+    // 스타일 표 — 스타일 문서의 지금 글 (되돌리기 · 다른 편집기의 편집도 본다 — 틀린 칸은 빠진다)
+    [[nodiscard]] const sbx::ui::UiStyleTable& styles();
+
+    // ---- 스타일 편집 (UI-R6-04) ----
+    [[nodiscard]] std::optional<DocId> stylesDocument() const noexcept { return m_stylesDoc; }
+    [[nodiscard]] const std::string& packId() const noexcept { return m_pack; } // 문서 id 의 "<팩>"
+    [[nodiscard]] const std::vector<std::string>& styleNames(); // styles 의 이름 (파일 차례 — 글이 바뀔 때만 다시)
+    [[nodiscard]] std::optional<nlohmann::ordered_json> style(std::string_view name);
+    [[nodiscard]] const std::vector<sbx::ui::UiIssue>& styleIssues(); // styles.json 검사 (U1 · U2 · U3)
+    // 새 스타일 (빈 객체) — name 은 "<이름>" (팩 접두를 붙인다) 또는 "<팩>.<이름>". styles.json 이 없으면 {"styles": {}} 로 만든다.
+    // 돌려준 것 = 전체 이름. 이미 있거나 이름이 틀리면 거절
+    Expected<std::string> addStyle(std::string_view name);
+    // 칸 하나 (kUiStyleFields) — 값은 styles.json 검사로 본다 (틀리면 거절, 문서 그대로)
+    Expected<void> setStyleField(std::string_view name, std::string_view field, nlohmann::ordered_json value);
+    Expected<void> removeStyleField(std::string_view name, std::string_view field);
 
     // 오류가 있으면 쓰지 않는다 (ValidationFailed — 첫 오류를 메시지에)
     Expected<void> save(bool force = false);
@@ -189,6 +211,9 @@ private:
     Expected<nlohmann::ordered_json> current() const;
     Expected<void> commit(const nlohmann::ordered_json& root, std::string label);
     [[nodiscard]] std::string stem() const;
+    void refreshStyles();
+    Expected<nlohmann::ordered_json> currentStyles() const;
+    Expected<void> commitStyles(const nlohmann::ordered_json& root, std::string label);
 
     DocumentService& m_docs;
     std::optional<DocId> m_doc;
@@ -197,8 +222,14 @@ private:
     std::vector<UiDesignNode> m_nodes;
     std::vector<sbx::ui::UiIssue> m_issues;
     std::string m_parseError;
-    sbx::ui::UiStyleTable m_styles;   // 문서 옆 styles.json (열 때 — 없거나 깨졌으면 비움)
+    std::optional<DocId> m_stylesDoc;  // 문서 옆 styles.json (없으면 비움 — addStyle 이 만든다)
+    std::string m_pack;
+    std::string m_stylesSeen;          // m_styles · m_themes · m_styleIssues 를 만든 글
+    bool m_stylesFresh = false;
+    sbx::ui::UiStyleTable m_styles;    // 스타일 문서의 지금 글 (없거나 깨졌으면 비움)
     std::vector<std::string> m_themes; // 그 파일의 themes 이름
+    std::vector<sbx::ui::UiIssue> m_styleIssues;
+    std::vector<std::string> m_styleNames;
 };
 
 } // namespace sbx::editor::services

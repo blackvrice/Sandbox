@@ -325,21 +325,22 @@ Expected<void> UiDesignService::open(const fs::path& file) {
     }
     m_doc = *id;
     m_fresh = false;
-    // 미리보기 스타일 — 문서 옆 styles.json (팩 id = 문서 id 에서 ".<파일 이름>" 을 뗀 것). 없거나 깨졌으면 기본 색
+    // 스타일 — 문서 옆 styles.json 을 같은 DocumentService 로 (팩 id = 문서 id 에서 ".<파일 이름>" 을 뗀 것). 없으면 기본 색
+    m_stylesDoc.reset();
+    m_pack.clear();
+    m_stylesFresh = false;
     m_styles.clear();
     m_themes.clear();
+    m_styleIssues.clear();
     const ui::UiParseResult parsed = ui::parseUiDocument(stem(), m_docs.text(*m_doc), ui::UiCheckContext{});
     const std::string tail = "." + stem();
     if (parsed.document && parsed.document->id.ends_with(tail)) {
-        const std::string pack = parsed.document->id.substr(0, parsed.document->id.size() - tail.size());
-        if (const Expected<std::string> text = io::readFile(file.parent_path() / "styles.json")) {
-            ui::UiStylesResult styles = ui::parseUiStyles(*text, pack);
-            if (styles.ok()) {
-                m_styles = std::move(styles.styles);
-                for (const auto& entry : styles.themes) {
-                    m_themes.push_back(entry.first);
-                }
-            }
+        m_pack = parsed.document->id.substr(0, parsed.document->id.size() - tail.size());
+    }
+    std::error_code ec;
+    if (const fs::path styles = file.parent_path() / "styles.json"; fs::is_regular_file(styles, ec)) {
+        if (auto sid = m_docs.open(styles)) {
+            m_stylesDoc = *sid;
         }
     }
     return {};
@@ -760,7 +761,8 @@ std::vector<std::string> UiDesignService::targetCandidates() {
     return out;
 }
 
-std::vector<std::string> UiDesignService::themeCandidates() const {
+std::vector<std::string> UiDesignService::themeCandidates() {
+    refreshStyles();
     std::vector<std::string> out = m_themes;
     out.emplace_back(ui::kNoTheme);
     return out;
@@ -815,7 +817,7 @@ void UiDesignService::drawPreview(i32 width, i32 height, f32 scale, ui::IUiRende
     const ui::FixedTextMeasure measure;
     const std::vector<ui::UiLayoutNode> nodes = ui::layoutDocument(*parsed.document, options, measure);
     ui::UiDrawOptions draw;
-    draw.styles = &m_styles;
+    draw.styles = &styles();
     draw.scale = scale;
     ui::drawLayout(nodes, draw, renderer);
 }
@@ -833,7 +835,169 @@ Expected<void> UiDesignService::save(bool force) {
                 m_docs.path(*m_doc).string());
         }
     }
-    return m_docs.save(*m_doc, force);
+    // 고친 스타일 문서도 — 둘 다 검사를 통과해야 쓴다 (하나만 써서 서로 어긋나지 않게)
+    const bool stylesDirty = m_stylesDoc && m_docs.isOpen(*m_stylesDoc) && m_docs.dirty(*m_stylesDoc);
+    if (stylesDirty) {
+        for (const ui::UiIssue& i : styleIssues()) {
+            if (i.severity == ui::UiIssue::Severity::Error) {
+                return makeError(
+                    ErrorCode::ValidationFailed,
+                    std::format("styles.json 에 오류가 있어 저장하지 않았다 — {} {}: {}", i.rule, i.pointer, i.message),
+                    m_docs.path(*m_stylesDoc).string());
+            }
+        }
+    }
+    if (auto r = m_docs.save(*m_doc, force); !r) {
+        return r;
+    }
+    return stylesDirty ? m_docs.save(*m_stylesDoc, force) : Expected<void>{};
+}
+
+void UiDesignService::refreshStyles() {
+    if (!m_stylesDoc || !m_docs.isOpen(*m_stylesDoc)) {
+        if (m_stylesFresh) {
+            m_styles.clear();
+            m_themes.clear();
+            m_styleIssues.clear();
+            m_styleNames.clear();
+            m_stylesFresh = false;
+        }
+        return;
+    }
+    const std::string& text = m_docs.text(*m_stylesDoc);
+    if (m_stylesFresh && text == m_stylesSeen) {
+        return;
+    }
+    m_stylesSeen = text;
+    m_stylesFresh = true;
+    ui::UiStylesResult r = ui::parseUiStyles(text, m_pack);
+    m_styles = std::move(r.styles); // 틀린 칸이 있는 스타일은 빠진다 — 나머지는 그린다
+    m_themes.clear();
+    for (const auto& entry : r.themes) {
+        m_themes.push_back(entry.first);
+    }
+    m_styleIssues = std::move(r.issues);
+    m_styleNames.clear();
+    const Json j = Json::parse(text, nullptr, false);
+    if (!j.is_discarded() && j.is_object() && j.contains("styles") && j["styles"].is_object()) {
+        for (const auto& entry : j["styles"].items()) {
+            m_styleNames.push_back(entry.key());
+        }
+    }
+}
+
+const ui::UiStyleTable& UiDesignService::styles() {
+    refreshStyles();
+    return m_styles;
+}
+
+const std::vector<ui::UiIssue>& UiDesignService::styleIssues() {
+    refreshStyles();
+    return m_styleIssues;
+}
+
+Expected<Json> UiDesignService::currentStyles() const {
+    if (!m_stylesDoc || !m_docs.isOpen(*m_stylesDoc)) {
+        return makeError(ErrorCode::NotFound, "styles.json 이 없다 — 새 스타일을 더하면 만든다");
+    }
+    Json j = Json::parse(m_docs.text(*m_stylesDoc), nullptr, false);
+    if (j.is_discarded() || !j.is_object() || !j.contains("styles") || !j["styles"].is_object()) {
+        return makeError(ErrorCode::ParseError, "styles.json 이 {\"styles\": {…}} 가 아니다 — 글로 고친 뒤 다시",
+                         m_docs.path(*m_stylesDoc).string());
+    }
+    return j;
+}
+
+Expected<void> UiDesignService::commitStyles(const Json& root, std::string label) {
+    return m_docs.setText(*m_stylesDoc, root.dump(2) + "\n", std::move(label));
+}
+
+const std::vector<std::string>& UiDesignService::styleNames() {
+    refreshStyles();
+    return m_styleNames;
+}
+
+std::optional<Json> UiDesignService::style(std::string_view name) {
+    const auto j = currentStyles();
+    if (!j) {
+        return std::nullopt;
+    }
+    const auto it = (*j)["styles"].find(std::string(name));
+    return it != (*j)["styles"].end() ? std::optional<Json>(*it) : std::nullopt;
+}
+
+Expected<std::string> UiDesignService::addStyle(std::string_view name) {
+    if (!m_doc || m_pack.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "열린 UI 문서가 없거나 문서 id 에서 팩을 알 수 없다");
+    }
+    const std::string trimmedName = trimmed(name);
+    const std::string full = trimmedName.starts_with(m_pack + ".") ? trimmedName : m_pack + "." + trimmedName;
+    if (trimmedName.empty() || !ui::isUiKey(full)) {
+        return makeError(ErrorCode::InvalidArgument, std::format("스타일 이름 '{}' — \"{}.<이름>\" (a-z 0-9 _ -)", full, m_pack));
+    }
+    if (!m_stylesDoc) {
+        // 팩에 스타일 표가 없다 — 빈 표를 만들고 연다 (파일 하나 — 되돌리기는 그 뒤의 편집부터)
+        const fs::path file = m_docs.path(*m_doc).parent_path() / "styles.json";
+        if (auto w = io::writeFileAtomic(file, "{\n  \"styles\": {}\n}\n"); !w) {
+            return std::unexpected(w.error());
+        }
+        auto sid = m_docs.open(file);
+        if (!sid) {
+            return std::unexpected(sid.error());
+        }
+        m_stylesDoc = *sid;
+    }
+    auto j = currentStyles();
+    if (!j) {
+        return std::unexpected(j.error());
+    }
+    if ((*j)["styles"].contains(full)) {
+        return makeError(ErrorCode::InvalidArgument, std::format("스타일 '{}' 이 이미 있다", full));
+    }
+    (*j)["styles"][full] = Json::object();
+    if (auto r = commitStyles(*j, std::format("스타일 {} 더하기", full)); !r) {
+        return std::unexpected(r.error());
+    }
+    return full;
+}
+
+Expected<void> UiDesignService::setStyleField(std::string_view name, std::string_view field, Json value) {
+    if (std::ranges::find(kUiStyleFields, field) == kUiStyleFields.end()) {
+        return makeError(ErrorCode::InvalidArgument, std::format("'{}' — color · border · fontSize · padding", field));
+    }
+    auto j = currentStyles();
+    if (!j) {
+        return std::unexpected(j.error());
+    }
+    const auto it = (*j)["styles"].find(std::string(name));
+    if (it == (*j)["styles"].end() || !it->is_object()) {
+        return makeError(ErrorCode::NotFound, std::format("스타일 '{}' 이 없다", name));
+    }
+    // 값의 모양 — 그 칸 하나만 가진 표를 styles.json 검사에 (같은 규칙 · 같은 메시지)
+    Json probe = Json::object();
+    probe["styles"][std::string(name)][std::string(field)] = value;
+    const ui::UiStylesResult checked = ui::parseUiStyles(probe.dump(), m_pack);
+    if (!checked.issues.empty()) {
+        const ui::UiIssue& i = checked.issues.front();
+        return makeError(ErrorCode::InvalidArgument, std::format("{} {}: {}", i.rule, i.pointer, i.message));
+    }
+    (*it)[std::string(field)] = std::move(value);
+    return commitStyles(*j, std::format("스타일 {} · {}", name, field));
+}
+
+Expected<void> UiDesignService::removeStyleField(std::string_view name, std::string_view field) {
+    auto j = currentStyles();
+    if (!j) {
+        return std::unexpected(j.error());
+    }
+    const auto it = (*j)["styles"].find(std::string(name));
+    if (it == (*j)["styles"].end() || !it->is_object()) {
+        return makeError(ErrorCode::NotFound, std::format("스타일 '{}' 이 없다", name));
+    }
+    if (it->erase(std::string(field)) == 0) {
+        return {};
+    }
+    return commitStyles(*j, std::format("스타일 {} · {} 빼기", name, field));
 }
 
 } // namespace sbx::editor::services

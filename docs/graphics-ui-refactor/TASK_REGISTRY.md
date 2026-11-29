@@ -16,12 +16,12 @@
 | UI-R3 편집 패널 | 12 | 3 | 5 | 3 | R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅, R3-02 목록 · 03 인스펙터 · 05 콘텐츠 · 07 빌드 · 08 테스트 일부 |
 | UI-R4 Viewport | 6 | 2 | 2 | 1 | R4-03 장면 칸 편집 도구 · R4-04 입력 나누기 ✅, R4-01 과도기 (통과 장면), R4-06 월드 패널 (테스트 플레이 · 멈춤) |
 | UI-R5 Script IDE | 5 | 0 | 0 | 1 | |
-| UI-R6 Game UI Designer | 4 | 2 | 2 | 0 | R6-01 형식 결정 ✅ (ADR-0196 — Sandbox 형식 유지) · R6-02 왕복 시험 ✅ · R6-03 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 일부 (ADR-0198) |
+| UI-R6 Game UI Designer | 4 | 3 | 1 | 0 | R6-01 형식 결정 ✅ (ADR-0196 — Sandbox 형식 유지) · R6-02 왕복 시험 ✅ · R6-03 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) |
 | UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 0 | 1 | 0 | R9-03 대량 목록 (목록 패널 — 벤치 · 6 배) |
 | UI-R10 기존 UI 제거 | 5 | 0 | 0 | 5 | 기능 동등 · GUI-UP-01 뒤 |
-| **합계** | **81** | **35 (43 %)** | 14 | 19 | |
+| **합계** | **81** | **36 (44 %)** | 13 | 19 | |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -91,7 +91,7 @@
 | UI-R6-01 | GXML · GCSS 와 Sandbox 게임 UI 문서 (ui/) 비교 · 통합 방식 ADR | Done | R2-02 | ui/ · docs | ADR-0196 — (b) Sandbox 형식 유지 (노드 13 · 앵커 배치 · 바인딩 · U1 ~ U8 · 런타임 로드 — GXML Core 노드 8 · AOT 는 덮지 못한다), GraphicsUI 는 그리기 (`IUiRenderer` 어댑터) · 입력 · 디자이너 화면. 기존 데이터 변경 없음 |
 | UI-R6-02 | 마이그레이션 경로 (변환기 · 왕복 시험) | Done | R6-01 | tests · editor/services | 형식을 바꾸지 않아 변환기 없음 (ADR-0196) — 왕복 시험 `unit_editor` "ui designer (UI-R6-02)": samples · content 의 presentation/ui 문서 전부 — 편집 없는 저장 = 바이트 그대로, 디자이너가 다시 쓰고 · 옮겼다 되돌린 글 = 같은 JSON 값 · 같은 모델 (id · layer · 노드 수) · 같은 검사 결과 · 같은 배치, 되돌리기 끝 = 원래 글 |
 | UI-R6-03 | Designer 캔버스 · 계층 · 속성 · 소스 동기화 | Partial | R6-01 · R2-05 | editor/gui · editor/services | `GameUiDesignerPanel` (작업 공간 "UI 디자이너" — 콘텐츠 뒤 탭, ADR-0197): 문서 ‹ › · 해상도 · 배율 · 저장, 계층 (↑↓) · 위로 · 아래로 · 지우기 · 요소 더하기, 미리보기 = 게임과 같은 그리기 (drawPreview → `UiPaintRenderer`) + 테두리 · 누르면 고르기 · 끌면 오프셋, 속성 키 하나씩 (적용 · 키 지우기), 검사. ImGui 창과 같은 UiDesignService. 남음: 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10) |
-| UI-R6-04 | 화면 비율별 Preview · 스타일 편집 · 이벤트 · 바인딩 | Partial | R6-03 | editor/gui · editor/services | 디자이너 패널의 [속성 · 이벤트 · 바인딩] 탭 (ADR-0198): 이벤트 = ‹ 종류 › · ‹ op › · 대상 · 값 · 후보 › (이 문서의 노드 · styles.json 의 테마) → `setEvent`, 바인딩 = 값 칸 목록 · ‹ 출처 › · 식 → `setBinding` (checkBinding) · `removeBinding`. 해상도 6 (4:3 · 21:9) · "모두" (칸마다 미리보기). 남음: 스타일 편집 (styles.json) |
+| UI-R6-04 | 화면 비율별 Preview · 스타일 편집 · 이벤트 · 바인딩 | Done | R6-03 | editor/gui · editor/services | 디자이너 패널의 [속성 · 이벤트 · 바인딩] 탭 (ADR-0198): 이벤트 = ‹ 종류 › · ‹ op › · 대상 · 값 · 후보 › (이 문서의 노드 · styles.json 의 테마) → `setEvent`, 바인딩 = 값 칸 목록 · ‹ 출처 › · 식 → `setBinding` (checkBinding) · `removeBinding`. 해상도 6 (4:3 · 21:9) · "모두" (칸마다 미리보기). 스타일 탭 (ADR-0199): 문서 옆 styles.json 을 같은 DocumentService — 목록 (● 노드의 것) · 노드에 쓰기 · 빼기 · ‹ 칸 › · 값 → `setStyleField` (parseUiStyles 로 검사) · 칸 빼기 · `addStyle` (표가 없으면 만든다), 저장은 둘 다 |
 | UI-R7-01 | 게임 UI 렌더러 어댑터 (ui/ IUiRenderer → GraphicsUI 렌더) | Blocked | P9-07 · R1-10 | apps/client | |
 | UI-R7-02 | 권한 · 자원 한도 (노드 · 텍스처 · 이벤트 · 바인딩 평가량) | Blocked | P9-07 | ui/ · uihost | 사용자 UI 는 Native · 파일 · 네트워크 · C++ 없음 |
 | UI-R7-03 | 게임패드 · 게임 Action 연결 | Blocked | P9-07 | apps/client | |

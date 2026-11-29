@@ -151,9 +151,13 @@ void GameUiDesignerPanel::refresh() {
         m_slots.clear();
         m_slot.reset();
         m_eventName.clear();
+        m_styleNames.clear();
+        m_styleRow.reset();
+        m_styleFor.clear();
         kit::setIndexKeys(m_tree, m_treeKeys, 0);
         kit::setIndexKeys(m_propsList, m_propKeys, 0);
         kit::setIndexKeys(m_slotsList, m_slotKeys, 0);
+        kit::setIndexKeys(m_stylesList, m_styleKeys, 0);
         applyEnabled();
         return;
     }
@@ -169,7 +173,8 @@ void GameUiDesignerPanel::refresh() {
         key += std::format("{}.", i);
     }
     key += "|" + (n ? n->dump() : std::string());
-    if (key != m_propsFor) {
+    const bool changed = key != m_propsFor;
+    if (changed) {
         m_propsFor = std::move(key);
         m_props.clear();
         if (n && n->is_object()) {
@@ -189,7 +194,71 @@ void GameUiDesignerPanel::refresh() {
         loadEvent(node);
         loadBinding(node);
     }
+    refreshStyles(n ? *n : Json::object(), changed);
     applyEnabled();
+}
+
+void GameUiDesignerPanel::refreshStyles(const Json& node, bool nodeChanged) {
+    const std::vector<std::string>& names = m_design->styleNames();
+    if (names != m_styleNames) {
+        m_styleNames = names;
+        kit::setIndexKeys(m_stylesList, m_styleKeys, m_styleNames.size());
+    }
+    m_nodeStyle = node.is_object() && node.contains("style") && node["style"].is_string() ? node["style"].get<std::string>()
+                                                                                             : std::string();
+    if (nodeChanged) { // 고른 노드의 스타일 줄로
+        if (const auto it = std::ranges::find(m_styleNames, m_nodeStyle); it != m_styleNames.end()) {
+            m_styleRow = static_cast<usize>(it - m_styleNames.begin());
+        }
+    }
+    if (m_styleRow && *m_styleRow >= m_styleNames.size()) {
+        m_styleRow.reset();
+    }
+    if (!m_styleRow && !m_styleNames.empty()) {
+        m_styleRow = 0;
+    }
+    if (m_edit != Edit::Style) { // 값 칸 · 안내는 스타일 모드에서만 (스타일 JSON 읽기)
+        return;
+    }
+    const std::string_view field = services::kUiStyleFields[m_styleField];
+    std::optional<Json> st;
+    std::string key;
+    if (m_styleRow) {
+        st = m_design->style(m_styleNames[*m_styleRow]);
+        key = std::format("{}|{}|{}", m_styleNames[*m_styleRow], field, st ? st->dump() : std::string());
+    }
+    m_styleJson = st ? st->dump() : std::string();
+    m_styleHasField = st && st->is_object() && st->contains(std::string(field));
+    if (key != m_styleFor) {
+        m_styleFor = std::move(key);
+        if (!editing(m_styleValue)) {
+            m_styleValue.setValue(m_styleHasField ? (*st)[std::string(field)].dump() : std::string());
+        }
+    }
+}
+
+void GameUiDesignerPanel::selectStyle(usize row) {
+    if (row < m_styleNames.size()) {
+        m_styleRow = row;
+        m_styleFor.clear();
+        refresh();
+    }
+}
+
+void GameUiDesignerPanel::applyStyleField() {
+    if (m_design == nullptr || !m_design->isOpen() || !m_styleRow) {
+        return;
+    }
+    const Json v = Json::parse(m_styleValue.value(), nullptr, false);
+    if (v.is_discarded()) {
+        m_status = "값이 JSON 이 아니다";
+        return;
+    }
+    const std::string name = m_styleNames[*m_styleRow];
+    const std::string_view field = services::kUiStyleFields[m_styleField];
+    report(m_design->setStyleField(name, field, v), std::format("{} · {} 를 고쳤다", name, field));
+    m_styleFor.clear();
+    refresh();
 }
 
 void GameUiDesignerPanel::loadEvent(const Json& node) {
@@ -280,9 +349,23 @@ void GameUiDesignerPanel::applyEnabled() {
     m_bindText.setEnabled(bind);
     (void)m_bindApply->setEnabled(bind);
     (void)m_bindRemove->setEnabled(bind && !slot->required && slot->present);
+    // 스타일
+    const bool style = open && m_edit == Edit::Style;
+    const bool row = style && m_styleRow.has_value();
+    (void)m_tabStyle->setEnabled(open);
+    (void)m_use->setEnabled(row && m_styleNames[*m_styleRow] != m_nodeStyle);
+    (void)m_clear->setEnabled(style && !m_nodeStyle.empty());
+    (void)m_fieldPrev->setEnabled(row);
+    (void)m_fieldNext->setEnabled(row);
+    m_styleValue.setEnabled(row);
+    (void)m_styleApply->setEnabled(row);
+    (void)m_styleRemove->setEnabled(row && m_styleHasField);
+    m_styleName.setEnabled(style && !m_design->packId().empty());
+    (void)m_styleAdd->setEnabled(style && !m_design->packId().empty() && !m_styleName.value().empty());
     if (m_host != nullptr) { // 보이지 않는 목록은 포커스 차례에서 뺀다
         (void)m_host->input().setFocusable(m_propsNode, m_edit == Edit::Props);
         (void)m_host->input().setFocusable(m_slotsNode, m_edit == Edit::Binding);
+        (void)m_host->input().setFocusable(m_stylesNode, m_edit == Edit::Style);
     }
 }
 
@@ -319,7 +402,8 @@ void GameUiDesignerPanel::selectSlot(usize row) {
 
 void GameUiDesignerPanel::setEdit(Edit edit) {
     m_edit = edit;
-    applyEnabled();
+    m_styleFor.clear();
+    refresh();
 }
 
 void GameUiDesignerPanel::applyProperty() {
@@ -444,6 +528,17 @@ gui::ComponentHandle GameUiDesignerPanel::handleOf(Part part) const noexcept {
     case Part::BindText: return m_bindText.handle();
     case Part::BindApply: return m_bindApplyNode;
     case Part::BindRemove: return m_bindRemoveNode;
+    case Part::TabStyle: return m_tabStyleNode;
+    case Part::Styles: return m_stylesNode;
+    case Part::UseStyle: return m_useNode;
+    case Part::ClearStyle: return m_clearNode;
+    case Part::FieldPrev: return m_fieldPrevNode;
+    case Part::FieldNext: return m_fieldNextNode;
+    case Part::StyleValue: return m_styleValue.handle();
+    case Part::StyleApply: return m_styleApplyNode;
+    case Part::StyleRemoveField: return m_styleRemoveNode;
+    case Part::StyleName: return m_styleName.handle();
+    case Part::StyleAdd: return m_styleAddNode;
     }
     return {};
 }
@@ -475,6 +570,10 @@ std::optional<gui::LayoutRect> GameUiDesignerPanel::propRowBounds(usize row) con
 
 std::optional<gui::LayoutRect> GameUiDesignerPanel::slotRowBounds(usize row) const {
     return rowBounds(m_slotsList, m_slotKeys, row);
+}
+
+std::optional<gui::LayoutRect> GameUiDesignerPanel::styleRowBounds(usize row) const {
+    return rowBounds(m_stylesList, m_styleKeys, row);
 }
 
 gui::EventReply GameUiDesignerPanel::treeEvent(const gui::RoutedEvent& ev) {
@@ -543,6 +642,30 @@ gui::EventReply GameUiDesignerPanel::slotsEvent(const gui::RoutedEvent& ev) {
     if ((up || down) && !m_slots.empty()) {
         const usize at = m_slot.value_or(0);
         selectSlot(up ? (at > 0 ? at - 1 : 0) : std::min(at + 1, m_slots.size() - 1));
+        return {true, true};
+    }
+    return {};
+}
+
+gui::EventReply GameUiDesignerPanel::stylesEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            (void)m_host->input().setFocus(m_stylesNode);
+            if (const auto r = m_stylesList.hitTest({p->x - m_stylesBounds.x, p->y - m_stylesBounds.y});
+                r && r->key < m_styleNames.size()) {
+                selectStyle(static_cast<usize>(r->key));
+            }
+            return {true, true};
+        }
+        return {};
+    }
+    const bool up = kit::keyDown(ev, gui::up_key), down = kit::keyDown(ev, gui::down_key);
+    if ((up || down) && !m_styleNames.empty()) {
+        const usize at = m_styleRow.value_or(0);
+        selectStyle(up ? (at > 0 ? at - 1 : 0) : std::min(at + 1, m_styleNames.size() - 1));
         return {true, true};
     }
     return {};
@@ -666,6 +789,7 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     const usize tabProps = add(tabBar, 4, 1);
     const usize tabEvent = add(tabBar, 4, 2);
     const usize tabBinding = add(tabBar, 4, 3);
+    const usize tabStyle = add(tabBar, 4, 4);
     // 속성
     const usize propsGroup = add(right, 7, 2);
     const usize props = add(propsGroup, 5, 1);
@@ -702,6 +826,24 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     const usize bindBar = add(bindGroup, 3, 5);
     const usize bindApply = add(bindBar, 4, 1);
     const usize bindRemove = add(bindBar, 4, 2);
+    // 스타일
+    const usize styleGroup = add(right, 7, 5);
+    const usize stylesList = add(styleGroup, 5, 1);
+    const usize useBar = add(styleGroup, 3, 2);
+    const usize use = add(useBar, 4, 1);
+    const usize clear = add(useBar, 4, 2);
+    const usize fieldBar = add(styleGroup, 3, 3);
+    const usize fieldPrev = add(fieldBar, 4, 1);
+    const usize fieldLabel = add(fieldBar, 2, 2);
+    const usize fieldNext = add(fieldBar, 4, 3);
+    const usize styleValue = add(styleGroup, 6, 4);
+    const usize styleHint = add(styleGroup, 2, 5);
+    const usize styleEditBar = add(styleGroup, 3, 6);
+    const usize styleApply = add(styleEditBar, 4, 1);
+    const usize styleRemove = add(styleEditBar, 4, 2);
+    const usize newBar = add(styleGroup, 3, 7);
+    const usize styleName = add(newBar, 6, 1);
+    const usize styleAdd = add(newBar, 4, 2);
     const usize issues = add(root, 2, 4);
     auto h = kit::commitTree(host, specs);
     if (!h) {
@@ -768,6 +910,22 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     m_bindBar = H[bindBar];
     m_bindApplyNode = H[bindApply];
     m_bindRemoveNode = H[bindRemove];
+    m_tabStyleNode = H[tabStyle];
+    m_styleGroup = H[styleGroup];
+    m_stylesNode = H[stylesList];
+    m_useBar = H[useBar];
+    m_useNode = H[use];
+    m_clearNode = H[clear];
+    m_fieldBar = H[fieldBar];
+    m_fieldPrevNode = H[fieldPrev];
+    m_fieldLabel = H[fieldLabel];
+    m_fieldNextNode = H[fieldNext];
+    m_styleHint = H[styleHint];
+    m_styleEditBar = H[styleEditBar];
+    m_styleApplyNode = H[styleApply];
+    m_styleRemoveNode = H[styleRemove];
+    m_newBar = H[newBar];
+    m_styleAddNode = H[styleAdd];
     m_issuesNode = H[issues];
 
     const auto stepFile = [this](int d) {
@@ -887,6 +1045,58 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
             refresh();
         }
     });
+    // 스타일 — 노드에 쓰기 · 빼기, ‹ 칸 ›, 적용 · 칸 빼기, 더하기
+    m_tabStyle = kit::bindButton(host, m_tabStyleNode, [this] { setEdit(Edit::Style); });
+    m_use = kit::bindButton(host, m_useNode, [this] {
+        if (m_design != nullptr && m_styleRow) {
+            const std::string name = m_styleNames[*m_styleRow];
+            report(m_design->setProperty(m_selected, "style", name), std::format("스타일 {} 를 썼다", name));
+            m_propsFor.clear();
+            refresh();
+        }
+    });
+    m_clear = kit::bindButton(host, m_clearNode, [this] {
+        if (m_design != nullptr) {
+            report(m_design->removeProperty(m_selected, "style"), "style 를 뺐다");
+            m_propsFor.clear();
+            refresh();
+        }
+    });
+    const auto stepField = [this](int d) {
+        const usize n = services::kUiStyleFields.size();
+        m_styleField = (m_styleField + n + static_cast<usize>(d + static_cast<int>(n))) % n;
+        m_styleFor.clear();
+        refresh();
+    };
+    m_fieldPrev = kit::bindButton(host, m_fieldPrevNode, [stepField] { stepField(-1); });
+    m_fieldNext = kit::bindButton(host, m_fieldNextNode, [stepField] { stepField(+1); });
+    m_styleApply = kit::bindButton(host, m_styleApplyNode, [this] { applyStyleField(); });
+    m_styleRemove = kit::bindButton(host, m_styleRemoveNode, [this] {
+        if (m_design != nullptr && m_styleRow) {
+            const std::string name = m_styleNames[*m_styleRow];
+            const std::string_view field = services::kUiStyleFields[m_styleField];
+            report(m_design->removeStyleField(name, field), std::format("{} · {} 를 뺐다", name, field));
+            m_styleFor.clear();
+            refresh();
+        }
+    });
+    const auto addStyle = [this] {
+        if (m_design == nullptr || m_styleName.value().empty()) {
+            return;
+        }
+        const auto made = m_design->addStyle(m_styleName.value());
+        if (!made) {
+            m_status = made.error().describe();
+            return;
+        }
+        m_status = std::format("{} 를 더했다", *made);
+        m_styleName.setValue({});
+        refresh();
+        if (const auto it = std::ranges::find(m_styleNames, *made); it != m_styleNames.end()) {
+            selectStyle(static_cast<usize>(it - m_styleNames.begin()));
+        }
+    };
+    m_styleAdd = kit::bindButton(host, m_styleAddNode, addStyle);
     const auto enterKey = [](const gui::KeyEvent& k) {
         return k.action == gui::KeyAction::down && k.chord.key == gui::enter_key && k.chord.modifiers == gui::KeyModifiers::none;
     };
@@ -915,6 +1125,12 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     if (auto r = m_bindText.mount(host, H[bindText], {}, onEnter([this] { applyBinding(); })); !r) {
         return r;
     }
+    if (auto r = m_styleValue.mount(host, H[styleValue], {}, onEnter([this] { applyStyleField(); })); !r) {
+        return r;
+    }
+    if (auto r = m_styleName.mount(host, H[styleName], [this](const std::string&) { applyEnabled(); }, onEnter(addStyle)); !r) {
+        return r;
+    }
     (void)host.input().setFocusable(m_treeNode, true);
     (void)host.input().setHandler(m_treeNode, [this](const gui::RoutedEvent& ev) { return treeEvent(ev); });
     (void)host.setWheelHandler(m_treeNode, [this](f32, f32 dy) {
@@ -930,6 +1146,11 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     (void)host.input().setHandler(m_slotsNode, [this](const gui::RoutedEvent& ev) { return slotsEvent(ev); });
     (void)host.setWheelHandler(m_slotsNode, [this](f32, f32 dy) {
         (void)m_slotsList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
+        return true;
+    });
+    (void)host.input().setHandler(m_stylesNode, [this](const gui::RoutedEvent& ev) { return stylesEvent(ev); });
+    (void)host.setWheelHandler(m_stylesNode, [this](f32, f32 dy) {
+        (void)m_stylesList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
         return true;
     });
     (void)host.input().setFocusable(m_canvasNode, true);
@@ -1009,9 +1230,11 @@ Expected<void> GameUiDesignerPanel::layout(uihost::UiHost& host, const gui::Comp
     rightNode.style.kind = gui::LayoutKind::column;
     out.push_back(rightNode);
     box(m_tabBar, gui::LayoutKind::row);
-    leaf(m_tabPropsNode, third, kLine);
-    leaf(m_tabEventNode, third, kLine);
-    leaf(m_tabBindingNode, third, kLine);
+    const double quarter = fit((side - 3 * kGap) / 4);
+    leaf(m_tabPropsNode, quarter, kLine);
+    leaf(m_tabEventNode, quarter, kLine);
+    leaf(m_tabBindingNode, quarter, kLine);
+    leaf(m_tabStyleNode, quarter, kLine);
     const double rest = bodyH - kLine - kGap; // 모드 막대 아래
     const double half = fit((side - kGap) / 2);
     const double stepLabel = fit(side - 2 * kStep - 2 * kGap);
@@ -1055,6 +1278,24 @@ Expected<void> GameUiDesignerPanel::layout(uihost::UiHost& host, const gui::Comp
         box(m_bindBar, gui::LayoutKind::row, on);
         leaf(m_bindApplyNode, on ? half : 0, on ? kLine : 0);
         leaf(m_bindRemoveNode, on ? half : 0, on ? kLine : 0);
+    }
+    {
+        const bool on = m_edit == Edit::Style;
+        const double hintH = kHintLines * kTextH;
+        box(m_styleGroup, gui::LayoutKind::column, on, kGap);
+        leaf(m_stylesNode, on ? side : 0, on ? rest - 5 * kLine - hintH - 6 * kGap : 0);
+        box(m_useBar, gui::LayoutKind::row, on);
+        leaf(m_useNode, on ? half : 0, on ? kLine : 0);
+        leaf(m_clearNode, on ? half : 0, on ? kLine : 0);
+        stepper(m_fieldBar, m_fieldPrevNode, m_fieldLabel, m_fieldNextNode, on);
+        leaf(m_styleValue.handle(), on ? side : 0, on ? kLine : 0);
+        leaf(m_styleHint, on ? side : 0, on ? hintH : 0);
+        box(m_styleEditBar, gui::LayoutKind::row, on);
+        leaf(m_styleApplyNode, on ? half : 0, on ? kLine : 0);
+        leaf(m_styleRemoveNode, on ? half : 0, on ? kLine : 0);
+        box(m_newBar, gui::LayoutKind::row, on);
+        leaf(m_styleName.handle(), on ? side - 52 - kGap : 0, on ? kLine : 0);
+        leaf(m_styleAddNode, on ? 52 : 0, on ? kLine : 0);
     }
     leaf(m_issuesNode, inner, issuesH);
     return {};
@@ -1265,6 +1506,63 @@ Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::Layou
             btn(b, *m_tabEvent, "이벤트", m_edit == Edit::Event);
         } else if (b.component == m_tabBindingNode) {
             btn(b, *m_tabBinding, "바인딩", m_edit == Edit::Binding);
+        } else if (b.component == m_tabStyleNode) {
+            btn(b, *m_tabStyle, "스타일", m_edit == Edit::Style);
+        } else if (b.component == m_stylesNode) {
+            m_stylesBounds = b.bounds;
+            (void)m_stylesList.resize({w, h}, kRowH);
+            std::vector<gui::DrawCommand> d;
+            d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
+            const gui::ListRange range = m_stylesList.visibleRange();
+            for (usize i = range.first; i < range.past; ++i) {
+                const auto vr = m_stylesList.visibleRow(i);
+                if (!vr || vr->key >= m_styleNames.size()) {
+                    continue;
+                }
+                const std::string& name = m_styleNames[static_cast<usize>(vr->key)];
+                const gui::LayoutRect r = vr->bounds;
+                if (m_styleRow && *m_styleRow == static_cast<usize>(vr->key)) {
+                    d.push_back(gui::FillRect{r, focused(m_stylesNode) ? rc(c.header) : rc(c.headerHover)});
+                    d.push_back(gui::FillRect{{r.x, r.y, 3, r.height}, rc(c.accent)});
+                }
+                d.push_back(gui::DrawText{{r.x + 6, r.y + 2, fit(r.width - 10), 16}, kFont, kEm,
+                                          name == m_nodeStyle ? "● " + name : "   " + name, rc(c.text)});
+            }
+            if (open && m_styleNames.empty()) {
+                d.push_back(gui::DrawText{{6, 6, fit(w - 12), 16}, kFont, kEm,
+                                          m_design->stylesDocument() ? "스타일이 없다" : "styles.json 이 없다 — 더하면 만든다",
+                                          rc(c.muted)});
+            }
+            out.add(b.component, std::move(d), true);
+        } else if (b.component == m_useNode) {
+            btn(b, *m_use, "노드에 쓰기");
+        } else if (b.component == m_clearNode) {
+            btn(b, *m_clear, "노드에서 빼기");
+        } else if (b.component == m_fieldPrevNode) {
+            btn(b, *m_fieldPrev, "‹");
+        } else if (b.component == m_fieldNextNode) {
+            btn(b, *m_fieldNext, "›");
+        } else if (b.component == m_fieldLabel) {
+            label(b, std::string(styleField()), m_fieldPrev->enabled() ? rc(c.text) : rc(c.muted), true);
+        } else if (b.component == m_styleValue.handle()) {
+            m_styleValue.paint(host, b, focused(b.component), c, out);
+        } else if (b.component == m_styleHint) {
+            static constexpr std::array<std::string_view, 4> kFieldHint{"[r, g, b, a] (0 ~ 255)", R"({"color": [r, g, b, a], "width": 0 ~ 64})",
+                                                                       "1 ~ 256", "0 ~ 4096"};
+            std::vector<std::string> hint;
+            if (m_styleRow) {
+                hint.push_back(m_styleJson.empty() ? m_styleNames[*m_styleRow] : m_styleJson);
+                hint.emplace_back(kFieldHint[m_styleField % kFieldHint.size()]);
+            }
+            lines(b, hint, rc(c.muted));
+        } else if (b.component == m_styleApplyNode) {
+            btn(b, *m_styleApply, "적용");
+        } else if (b.component == m_styleRemoveNode) {
+            btn(b, *m_styleRemove, "칸 빼기");
+        } else if (b.component == m_styleName.handle()) {
+            m_styleName.paint(host, b, focused(b.component), c, out);
+        } else if (b.component == m_styleAddNode) {
+            btn(b, *m_styleAdd, "더하기");
         } else if (b.component == m_propsNode) {
             m_propsBounds = b.bounds;
             (void)m_propsList.resize({w, h}, kRowH);

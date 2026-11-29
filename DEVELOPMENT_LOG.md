@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R6-04 ✅: UI 디자이너 스타일 편집 (ADR-0199)
+
+**무엇을**
+
+- `UiDesignService`: 문서 옆 styles.json 을 같은 DocumentService 로 연다 (되돌리기 같은 줄). `styles()` (미리보기 표) 는 그 문서의 지금 글에서 (글이
+  바뀔 때만 다시), `styleNames` · `style` · `styleIssues` · `addStyle` (팩 접두 · 겹침 · 이름 거절, 표가 없으면 `{"styles": {}}` 를 만든다) ·
+  `setStyleField` (그 칸 하나만 가진 표를 parseUiStyles 에 — 틀리면 거절, 문서 그대로) · `removeStyleField`. `save` 는 UI 문서 · 고친 스타일 문서를 모두
+  검사한 뒤 둘 다 쓴다 (하나라도 오류면 아무것도 쓰지 않는다).
+- `GameUiDesignerPanel`: "스타일" 탭 — 스타일 목록 (● = 고른 노드의 것, 노드를 고르면 그 줄) · 노드에 쓰기 · 노드에서 빼기 · ‹ 칸 › · 값 칸 (Enter) ·
+  안내 둘 · 적용 · 칸 빼기 · 새 이름 + 더하기.
+- ADR-0199, 문서: TASK_REGISTRY (R6-04 Done — 36 / 81) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R6-04 의 남은 것. 스타일은 열 때 한 번 읽어 미리보기에만 썼다 — 고칠 수 없었고 다른 편집기의 편집을 몰랐다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_editor` "ui designer (UI-R6-04)" 스타일 2 케이스 (rabbit_guard — 미리보기 표가 고친 글을 따름, 틀린 색 · fontSize 0 · 모르는 칸 · 없는 스타일
+  거절 (문서 그대로), 칸 빼기, 더하기 · 겹침 · 틀린 이름, 되돌리기 · 다시, 저장 (UI 문서 바이트 그대로 · themes 그대로), 스타일 문서 오류면 저장 거절 /
+  tictactoe — 표 없음: 편집 거절, 더하기가 styles.json 을 만든다 · 노드에 쓰기 · 저장) + `unit_client` dock "style tab" (뿌리의 eco.bar · color 값, border
+  고치기, fontSize 0 거절, padding 빼기, 노드에서 빼기 · eco.meter 쓰기, title 더하기, 저장 둘 다). R6-04 6 케이스 521 단언, dock 32 케이스.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10), 실제 창 확인 (QA). 스타일 지우기 · 이름 바꾸기 · 테마 편집은 글 편집기로.
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R6-04 🟡: UI 디자이너 이벤트 · 바인딩 탭 · 화면 비율 "모두" (ADR-0198)
 
 **무엇을**
