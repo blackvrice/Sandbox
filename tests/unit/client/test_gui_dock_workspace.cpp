@@ -28,7 +28,9 @@
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
+#include "editor/services/AutosaveService.hpp"
 #include "editor/services/LayoutService.hpp"
+#include "editor/services/ProjectHome.hpp"
 #include "editor/ui/StudioTheme.hpp"
 #include "foundation/log/Log.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -2124,6 +2126,102 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(joined == "가나다라마바사아자차카타파하");
     }
 
+    TEST_CASE("recovery card (UI-R8-06, ADR-0195): notices panel shows the same text as the recovery window, restore · discard intents") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::NoticesPanel& np = f.ws->notices();
+        editor::gui::StatusBar& bar = f.ws->statusBar();
+        CHECK(np.recoveryLines().empty());
+        // 카드가 없으면 단추는 크기 0 · 꺼짐 (눌러도 의도 없음)
+        f.show(kNotices);
+        for (const gui::LayoutBox& b : d.paneHost(kNotices)->lastLayout()->boxes()) {
+            if (b.component == np.restoreHandle() || b.component == np.discardHandle()) {
+                CHECK(b.bounds.width == doctest::Approx(0.0));
+            }
+        }
+        f.show(kConsole);
+
+        // 제안이 생기면 알림 탭을 앞으로 (출력 그룹) — ImGui "복구" 창과 같은 글
+        editor::gui::RecoveryOffer offer;
+        offer.savedAt = "2026-11-28 10:15";
+        offer.tick = 420;
+        offer.hasWorld = true;
+        offer.documents = {"scripts/a.ss — 글은 /cfg/recovery/x/documents/0.txt 에 남아 있다"};
+        f.ws->setRecovery(offer);
+        f.frame();
+        CHECK(groupOf(d, kNotices).active == kNotices);
+        const std::vector<std::string> lines = np.recoveryLines();
+        REQUIRE(lines.size() == 3);
+        CHECK(lines[0] == "앞 실행이 비정상으로 끝났다. 자동 저장 시각 2026-11-28 10:15.");
+        CHECK(lines[1] == "월드 tick 420 — 복구하면 worlds/recovered-<n> 로 옮겨 연다 (프로젝트의 것은 그대로)");
+        CHECK(lines[2].starts_with("저장하지 않은 문서 scripts/a.ss"));
+        CHECK(lines[2].ends_with("(화면 복구는 아직 없다)"));
+        // 같은 제안을 다시 넣어도 (매 frame) 탭을 다시 빼앗지 않는다
+        f.show(kConsole);
+        f.ws->setRecovery(offer);
+        f.frame();
+        CHECK(groupOf(d, kConsole).active == kConsole);
+        f.show(kNotices);
+        // 알림 줄은 카드 아래 목록 그대로
+        f.ws->setNotices({"설정 파일이 깨져 옮겼습니다"});
+        f.frame();
+        REQUIRE_FALSE(np.wrapped().empty());
+        gui::LayoutRect list{};
+        for (const gui::LayoutBox& b : d.paneHost(kNotices)->lastLayout()->boxes()) {
+            if (b.component == np.listHandle()) {
+                list = b.bounds;
+            }
+        }
+        CHECK(list.y > 60); // 카드 · 단추 아래
+
+        // 복구 · 버리기 → 의도 (앱이 restoreRecovery · discard)
+        f.feed(click(paneCenter(d, kNotices, np.restoreHandle())));
+        auto i = f.ws->takeIntent();
+        REQUIRE(i);
+        CHECK(i->kind == WorkspaceIntent::Kind::Recovery);
+        CHECK(i->value == 1);
+        f.feed(click(paneCenter(d, kNotices, np.discardHandle())));
+        i = f.ws->takeIntent();
+        REQUIRE(i);
+        CHECK(i->kind == WorkspaceIntent::Kind::Recovery);
+        CHECK(i->value == 0);
+
+        // 상태 표시줄 — 알림 단추가 "복구" 를 붙인다 (알림이 없어도 단추)
+        editor::gui::StatusBarModel m;
+        m.inWorld = true;
+        m.noticesPane = kNotices;
+        m.recovery = true;
+        bar.setModel(m);
+        CHECK(bar.noticesLabel() == "복구");
+        m.notices = 2;
+        bar.setModel(m);
+        CHECK(bar.noticesLabel() == "복구 · 알림 2");
+
+        // 월드 복구본이 없으면 — 경고 줄, 복구는 꺼짐 (버리기만)
+        offer.hasWorld = false;
+        offer.documents.clear();
+        f.ws->setRecovery(offer);
+        f.frame();
+        REQUIRE(np.recoveryLines().size() == 2);
+        CHECK(np.recoveryLines()[1] == "월드 복구본이 없다 — 복구할 수 없다");
+        f.feed(click(paneCenter(d, kNotices, np.restoreHandle())));
+        CHECK_FALSE(f.ws->takeIntent());
+        f.feed(click(paneCenter(d, kNotices, np.discardHandle())));
+        i = f.ws->takeIntent();
+        REQUIRE(i);
+        CHECK(i->value == 0);
+
+        // 제안이 사라지면 카드도 — 다음 제안은 다시 탭을 앞으로
+        f.ws->setRecovery(std::nullopt);
+        f.frame();
+        CHECK(np.recoveryLines().empty());
+        f.show(kConsole);
+        offer.hasWorld = true;
+        f.ws->setRecovery(offer);
+        f.frame();
+        CHECK(groupOf(d, kNotices).active == kNotices);
+    }
+
     TEST_CASE("input split (ADR-0187): the pane under the press owns the pointer until release, Esc returns keys to the scene") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -2484,6 +2582,107 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(kp.selected().empty());
     }
 
+    TEST_CASE("app (local server, --ui graphicsui): 비정상 종료 뒤 복구 제안이 알림 패널의 카드로 — 복구 · 버리기 (UI-R8-06, ADR-0195)") {
+        namespace fs = std::filesystem;
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_ws_recovery_{}", std::random_device{}());
+        const fs::path project = root / "Proj";
+        const fs::path recovery = root / "recovery";
+        fs::create_directories(project);
+        const auto utf8 = [](const fs::path& p) {
+            const std::u8string u = p.generic_u8string();
+            return std::string(u.begin(), u.end());
+        };
+        // 앞 실행이 자동 저장 뒤 죽었다 — 깨끗하지 않은 복구본 (세이브 world.json 의 tick · 문서 하나)
+        const auto crashed = [&] {
+            const fs::path folder = editor::services::AutosaveService::folderFor(recovery, project);
+            fs::create_directories(folder / "world");
+            fs::create_directories(folder / "documents");
+            std::ofstream(folder / "world" / "world.json", std::ios::trunc) << R"({"tick": 420, "worldHash": "0x00000000000000ab"})";
+            std::ofstream(folder / "documents" / "0.txt", std::ios::trunc) << "fn main() {}";
+            std::ofstream(folder / "recovery.json", std::ios::trunc)
+                << std::format(R"({{"project": "{}", "savedAt": "2026-11-28T01:02:03Z", "clean": false, "documents": [{{"path": "scripts/a.ss", "file": "documents/0.txt"}}]}})",
+                               utf8(project));
+        };
+        crashed();
+        editor::services::AutosaveService autosave(recovery, 0.0);
+        render::MaterialLibrary mats;
+        NetworkSessionDesc nd;
+        nd.world = "ecosystem_small";
+        nd.contentRoot = SBX_CONTENT_DIR;
+        nd.inlineServer = true;
+        auto session = NetworkSession::create(nd, mats);
+        REQUIRE_MESSAGE(session.has_value(), session.error().describe());
+        auto ns = std::move(*session);
+        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
+        ImGuiLayer imgui(window);
+        NullAudioBackend audio;
+        audio.init({});
+        AppConfig cfg;
+        cfg.world = ns.get();
+        cfg.fixedDt = 1.0 / 60.0;
+        cfg.ui = &imgui;
+        cfg.engineVersion = "0.8.0";
+        cfg.graphicsUiHome = true;
+        cfg.projectDir = project;
+        cfg.autosave = &autosave;
+        auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
+        REQUIRE(map.has_value());
+        Application app(window, std::move(*map), audio, cfg);
+        for (int i = 0; i < 200 && app.state() != AppState::InWorld; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(app.state() == AppState::InWorld);
+        REQUIRE(app.frame());
+        REQUIRE(app.frame());
+        REQUIRE(app.guiWorldActive());
+        StudioWorkspace* ws = app.graphicsUiWorkspace();
+        REQUIRE(ws != nullptr);
+        const auto inject = [&](const std::vector<PlatformEvent>& events) {
+            for (const PlatformEvent& e : events) {
+                window.inject(e);
+            }
+            REQUIRE(app.frame());
+            REQUIRE(app.frame());
+        };
+
+        // 제안 — 알림 탭이 앞으로, ImGui "복구" 창과 같은 원천 (AutosaveService::pending) · 같은 글, 상태 표시줄 단추 = "복구"
+        REQUIRE(autosave.pending());
+        editor::gui::NoticesPanel& np = ws->notices();
+        REQUIRE(np.recovery());
+        CHECK(groupOf(ws->dock(), kNotices).active == kNotices);
+        CHECK(np.recovery()->tick == 420);
+        CHECK(np.recovery()->hasWorld);
+        CHECK(np.recovery()->savedAt == editor::services::displayTime("2026-11-28T01:02:03Z"));
+        REQUIRE(np.recovery()->documents.size() == 1);
+        CHECK(np.recovery()->documents[0].starts_with("scripts/a.ss — 글은 "));
+        CHECK(ws->statusBar().model().recovery);
+        CHECK(ws->statusBar().noticesLabel().starts_with("복구"));
+
+        // 복구 → 복구본 세이브를 프로젝트의 worlds/recovered-1 로 (ImGui 창과 같은 restoreRecovery), 제안 · 카드가 사라진다
+        inject(click(paneCenter(ws->dock(), kNotices, np.restoreHandle())));
+        CHECK_FALSE(autosave.pending());
+        CHECK(fs::exists(project / "worlds" / "recovered-1" / "world.json"));
+        CHECK_FALSE(np.recovery());
+        CHECK_FALSE(ws->statusBar().model().recovery);
+
+        // 다시 죽었다고 치고 (다음 시작 = begin) — 버리기 → 복구본 폴더를 지운다, 새 세이브는 만들지 않는다
+        crashed();
+        autosave.begin(project, 0.0);
+        REQUIRE(autosave.pending());
+        REQUIRE(ws->dock().layout().select(kConsole));
+        REQUIRE(app.frame());
+        REQUIRE(np.recovery());
+        CHECK(groupOf(ws->dock(), kNotices).active == kNotices); // 새 제안 — 다시 앞으로
+        inject(click(paneCenter(ws->dock(), kNotices, np.discardHandle())));
+        CHECK_FALSE(autosave.pending());
+        CHECK_FALSE(np.recovery());
+        CHECK_FALSE(fs::exists(project / "worlds" / "recovered-2"));
+        const auto left = autosave.read();
+        CHECK((!left || left->clean || !left->hasWorld)); // 지웠다 (못 지웠으면 깨끗하다고 적었다)
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("app (--ui graphicsui, 헤드리스): 작업 공간 배치를 지금 레이아웃 이름으로 저장하고 다음 실행에 되살린다 (UI-R2-07)") {
         namespace fs = std::filesystem;
         const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_ws_layout_{}", std::random_device{}());
@@ -2552,10 +2751,14 @@ TEST_SUITE("graphics ui dock workspace") {
             inject(app, window, {MouseButtonUp{MouseButton::Left, {onInfoTab.x * d.scale(), onInfoTab.y * d.scale()}}});
             CHECK(sameGroup(d, kConsole, kInfo));
             CHECK(fs::exists(folder / "default.guidock")); // 놓은 뒤 저장
+            // 비정상 종료 흉내 (UI-R8-06) — 지금 (끝내기 전) 의 파일을 떠 둔다 → 아래 다음 실행 전에 되돌려 놓는다
+            fs::copy_file(folder / "default.guidock", root / "crash.guidock", fs::copy_options::overwrite_existing);
             inject(app, window, click(center(tabOf(d, kInfo).bounds, d.scale()))); // 그 그룹의 앞 탭 = 콘솔 → 정보로
             inject(app, window, click(paneCenter(d, kInfo, ws.info().homeHandle())));
             CHECK(app.graphicsUiWorkspace() == nullptr);
         });
+        // 끝낼 때 쓴 것이 아니라 작업 중에 쓴 파일로 (비정상 종료 — 끝내기 저장 없음, UI-R8-06 · ADR-0195)
+        fs::copy_file(root / "crash.guidock", folder / "default.guidock", fs::copy_options::overwrite_existing);
         run([&](Application&, HeadlessWindow&, StudioWorkspace& ws) {
             CHECK(sameGroup(ws.dock(), kConsole, kInfo)); // 다음 실행 — 되살렸다
         });

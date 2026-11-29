@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R8-06 ✅: 작업 공간의 비정상 종료 복구 — 알림 패널의 복구 카드 (ADR-0195)
+
+**무엇을**
+
+- `NoticesPanel` (editor/gui/StatusBar) — `RecoveryOffer` 가 있으면 알림 목록 위에 복구 카드: 머리 "비정상 종료 뒤 남은 작업" (경고색 띠) ·
+  ImGui "복구" 창 (`drawRecoveryPrompt`) 과 같은 글 · 복구 (월드 복구본이 없으면 꺼짐) · 버리기. 의도 `WorkspaceIntent::Recovery` (1 = 복구, 0 = 버리기).
+- `StudioWorkspace::setRecovery` — 처음 생기면 알림 탭을 앞으로 (같은 제안은 다시 빼앗지 않음, 사라졌다 새로 생기면 다시). 상태 표시줄 알림 단추 =
+  "복구" (· 알림 n), 강조색 (`StatusBarModel::recovery`).
+- 앱: 월드 안이면 `AutosaveService::pending` → `makeGuiRecoveryOffer` (apps/client/ui/GuiStatsModel), 의도 → ImGui 창과 같은 `restoreRecovery` ·
+  `discard`. 작업 공간이 보이는 동안 ImGui "복구" 창은 그리지 않는다 (두 UI 를 겹쳐 그리지 않는다).
+- 배치 (.guidock) 는 ADR-0178 그대로 (놓을 때마다 `writeFileAtomic`) — UI-R2-07 app 시험이 끝내기 전에 뜬 파일로 다음 실행을 되살리는 것을 확인.
+- ADR-0195, 문서: TASK_REGISTRY (R8-06 Done — 33 / 81) · UI-R8 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). 프로젝트 안 작업 공간에서도 ImGui "복구" 창이 위에 떠 그려졌다 (ADR-0179 규칙 위반). 떠 있는 창
+(GUI-UP-03) 없이 알림 패널에 둘 수 있어 막히지 않았다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "graphics ui dock workspace" 27 케이스 (3498 단언): recovery card — 글 셋 (시각 · tick · 문서), 탭 앞으로 · 다시 빼앗지 않음, 복구 /
+  버리기 의도, 상태 표시줄 "복구" · "복구 · 알림 2", 월드 없으면 경고 줄 · 복구 꺼짐, 사라지면 다음 제안에 다시 / app (로컬 서버 · 깨끗하지 않은
+  복구본 — 카드 = pending 값, 복구 → worlds/recovered-1 · 제안 사라짐, 다시 죽었다고 치고 버리기 → 복구본 지움) / UI-R2-07 app — 끝내기 전 .guidock 로 복원.
+  (그 단위 시험의 서버는 세이브 폴더가 없어 recovered-1 불러오기는 거절 — 실제 불러오기 · WorldHash 확인은 `studio_recovery`.)
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — 저장하지 않은 문서 글을 화면으로 되살리기 (코드 편집기 — UI-R5-01), 실제 창에서 죽여 보기 (QA).
+
 ## 2026-11-28 — GraphicsUI 통합 UI-R2-08 🟡: 작업 공간 "키" 패널 — 키 다시 묶기 · 겹침 표시 (ADR-0194)
 
 **무엇을**

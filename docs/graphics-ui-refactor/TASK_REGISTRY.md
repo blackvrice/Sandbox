@@ -18,10 +18,10 @@
 | UI-R5 Script IDE | 5 | 0 | 0 | 1 | |
 | UI-R6 Game UI Designer | 4 | 0 | 0 | 0 | |
 | UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
-| UI-R8 플랫폼 · 안정성 | 6 | 0 | 0 | 0 | |
+| UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 0 | 1 | 0 | R9-03 대량 목록 (목록 패널 — 벤치 · 6 배) |
 | UI-R10 기존 UI 제거 | 5 | 0 | 0 | 5 | 기능 동등 · GUI-UP-01 뒤 |
-| **합계** | **81** | **32 (40 %)** | 12 | 19 | |
+| **합계** | **81** | **33 (41 %)** | 12 | 19 | |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -102,7 +102,7 @@
 | UI-R8-03 | macOS Metal 실기 매트릭스 | Planned | R2 | — | |
 | UI-R8-04 | 장치 손실 · 종료 · 자원 해제 | Planned | R1-11 | — | |
 | UI-R8-05 | 반복 resize · 도킹 · 메모리 추세 | Planned | R2-06 | — | 고정 Viewport 시험으로 대신하지 않는다 |
-| UI-R8-06 | 비정상 종료 복구 (자동 저장 · 레이아웃) | Planned | R2-07 | — | AutosaveService 그대로 |
+| UI-R8-06 | 비정상 종료 복구 (자동 저장 · 레이아웃) | Done | R2-07 | editor/gui · apps/client | AutosaveService 그대로 — 복구 제안은 알림 패널의 카드 (`NoticesPanel` — ImGui "복구" 창과 같은 글 · 복구 · 버리기, 처음 생기면 알림 탭을 앞으로, 상태 표시줄 "복구" — ADR-0195). 배치는 놓을 때마다 원자적으로 (ADR-0178) — 끝내기 전에 쓴 파일로 되살리는 시험. 실제 창에서 죽여 보기는 QA |
 | UI-R9-01 | 같은 조건 비교 — 시작 · 로딩 · FPS · 1 % Low · P50/95/99 | Planned | R2 | bench | PERFORMANCE_BASELINE 의 같은 장면 |
 | UI-R9-02 | CPU · GPU · RAM · VRAM · draw call · upload | Planned | R1-10 | bench | |
 | UI-R9-03 | 배치 · 바인딩 · 대량 목록 비용 | Partial | R3-02 | bench · editor/gui | 벤치 `gui.workspace_hierarchy` (작업 공간 한 frame · 목록 패널 개체 0 / 1k / 10k / 100k, 창 · GPU 없이) + 목록 패널 고침 (글은 보이는 줄만 · 줄 찾기는 목록 번호 — ADR-0188): 10 만 개체 29.6 → 4.7 ms (RelWithDebInfo). 다른 목록 — 벤치 `gui.workspace_list` (콘텐츠 · 월드 · 프로파일 × 1k · 10k · 100k, 모델 비용 따로) · 목록 검색어 (`query`), 콘텐츠 줄은 보기를 빌리고 차례 키는 줄 수가 바뀔 때만 (ADR-0192): 콘텐츠 패널 쪽 10 만 18.7 → 3.6 ms. 남은 것: GXML 바인딩 비용, 앱의 콘텐츠 보기 만들기 (판 번호가 없어 frame 마다) |

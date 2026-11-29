@@ -1168,7 +1168,8 @@ bool Application::frame() {
                     m_shell.view.content = true;
                 }
             }
-            if (m_config.autosave != nullptr && m_config.autosave->pending()) { // v0.8 M6-T7 복구 제안
+            // v0.8 M6-T7 복구 제안 — GraphicsUI 작업 공간이면 알림 패널의 복구 카드 (ADR-0195 — 두 UI 를 겹쳐 그리지 않는다)
+            if (m_config.autosave != nullptr && m_config.autosave->pending() && !guiWorldUi) {
                 if (const auto choice = drawRecoveryPrompt(*m_config.autosave->pending())) {
                     if (*choice) {
                         restoreRecovery();
@@ -2557,6 +2558,12 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     ws.setCompact(m_shell.density == editor::theme::Density::Compact);
     ws.setScale(scale);
     ws.setNotices(m_config.notices); // 처음 생기면 알림 탭을 앞으로 — 아래 보이는 패널 세기 전에
+    // 복구 제안 (ADR-0195) — 월드 안에서만 (ImGui "복구" 창과 같다 — 복구 = 월드를 연다). 처음 생기면 알림 탭을 앞으로
+    if (inWorld && m_config.autosave != nullptr && m_config.autosave->pending()) {
+        ws.setRecovery(makeGuiRecoveryOffer(*m_config.autosave->pending()));
+    } else {
+        ws.setRecovery(std::nullopt);
+    }
     // 입력 먼저 (UI-R3-12, ADR-0191) — 패널은 지난 frame 에 그린 모델로 누른 자리를 찾고, 탭을 바꾼 것은 아래 보이는 패널에 든다
     ws.dock().feed(m_events.events());
     ws.refreshShown();
@@ -2633,6 +2640,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         editor::gui::StatusBarModel status = makeGuiStatusModel(
             sin, inWorld, m_config.notices.size(), testsRunning,
             {StudioWorkspace::kNotices, StudioWorkspace::kBuild, StudioWorkspace::kTest});
+        status.recovery = ws.notices().recovery().has_value(); // 알림 단추 = "복구" (ADR-0195)
         // 장면 칸의 모드 띠 (ADR-0193) — ImGui 셸의 modeBand 와 같은 글 (상태 표시줄의 배지와 같은 값)
         ws.scene().setMode(status.mode, status.live);
         ws.statusBar().setModel(std::move(status));
@@ -2873,6 +2881,18 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         }
         return std::nullopt;
     }
+    case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — ImGui "복구" 창의 복구 · 버리기와 같은 길
+        if (m_config.autosave != nullptr && m_config.autosave->pending() && m_config.world != nullptr) {
+            if (intent->value == 1) {
+                if (m_config.autosave->pending()->hasWorld) {
+                    restoreRecovery();
+                }
+            } else {
+                m_config.autosave->discard(appSeconds());
+                log::info("studio", "복구본을 버렸다");
+            }
+        }
+        return std::nullopt;
     case K::ShowPane: // 작업 공간이 처리한다 (takeIntent 가 꺼내지 않는다)
         return std::nullopt;
     case K::TestPlan:

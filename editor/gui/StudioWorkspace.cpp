@@ -212,6 +212,15 @@ void StudioWorkspace::setNotices(std::vector<std::string> notices) {
     }
 }
 
+void StudioWorkspace::setRecovery(std::optional<RecoveryOffer> offer) {
+    const bool any = offer.has_value();
+    m_notices->setRecovery(std::move(offer));
+    if (any && !m_recoveryShown) {
+        (void)m_dock->layout().select(kNotices); // 놓치지 않게 — ImGui 는 떠 있는 창이었다
+    }
+    m_recoveryShown = any;
+}
+
 void StudioWorkspace::refreshShown() {
     m_shown = 0;
     for (const gui::DockPaneId id : m_dock->shownPanes()) {

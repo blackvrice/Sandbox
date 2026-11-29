@@ -1,5 +1,6 @@
 #include "apps/client/ui/GuiStatsModel.hpp"
 
+#include <filesystem>
 #include <format>
 
 #include "apps/client/Application.hpp"
@@ -8,6 +9,7 @@
 #include "apps/client/ui/PlayersPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
 #include "core/simulation/SimConstants.hpp"
+#include "editor/services/ProjectHome.hpp"
 #include "network/protocol/Messages.hpp"
 
 namespace sbx::client {
@@ -326,6 +328,21 @@ editor::gui::KeyBindingsModel makeGuiKeysModel(const KeysView& view, const KeysP
     m.capturing = state.capturing;
     m.status = state.status;
     return m;
+}
+
+editor::gui::RecoveryOffer makeGuiRecoveryOffer(const editor::services::RecoveryInfo& info) {
+    const auto utf8 = [](const std::filesystem::path& p) {
+        const std::u8string u = p.generic_u8string();
+        return std::string(u.begin(), u.end());
+    };
+    editor::gui::RecoveryOffer o;
+    o.savedAt = editor::services::displayTime(info.savedAt);
+    o.tick = info.tick;
+    o.hasWorld = info.hasWorld;
+    for (const editor::services::RecoveredDocument& d : info.documents) {
+        o.documents.push_back(std::format("{} — 글은 {} 에 남아 있다", utf8(d.path), utf8(d.file)));
+    }
+    return o;
 }
 
 } // namespace sbx::client

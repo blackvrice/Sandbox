@@ -68,6 +68,9 @@ std::string StatusBar::busyLabel() const {
 }
 
 std::string StatusBar::noticesLabel() const {
+    if (m_model.recovery) {
+        return m_model.notices == 0 ? std::string("복구") : std::format("복구 · 알림 {}", m_model.notices);
+    }
     return m_model.notices == 0 ? std::string() : std::format("알림 {}", m_model.notices);
 }
 
@@ -91,7 +94,7 @@ Expected<void> StatusBar::mount(uihost::UiHost& host) {
         }
     });
     m_notices = kit::bindButton(host, m_noticesNode, [this] {
-        if (m_model.notices > 0 && m_model.noticesPane != 0) {
+        if ((m_model.notices > 0 || m_model.recovery) && m_model.noticesPane != 0) {
             m_ctx.intent = WorkspaceIntent::of(WorkspaceIntent::Kind::ShowPane, {}, static_cast<int>(m_model.noticesPane));
         }
     });
@@ -165,7 +168,9 @@ Expected<void> StatusBar::paint(uihost::UiHost& host, const gui::LayoutFrame& fr
             }
         } else if (box.component == m_noticesNode) {
             if (w > 0) {
-                out.add(box.component, kit::button(host, box, kit::visualOf(*m_notices, host), noticesLabel(), kEm, false, c));
+                // 복구 제안이 있으면 강조 (ImGui 는 떠 있는 창이었다 — 놓치지 않게)
+                out.add(box.component,
+                        kit::button(host, box, kit::visualOf(*m_notices, host), noticesLabel(), kEm, m_model.recovery, c));
             }
         } else if (box.component == m_mode) {
             if (w > 0) {
@@ -238,13 +243,35 @@ std::vector<std::string> NoticesPanel::wrap(const uihost::ITextMeasure& text, st
 }
 
 Expected<void> NoticesPanel::mount(uihost::UiHost& host) {
-    const std::array<gui::ComponentSpec, 2> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}}};
+    // 뿌리 · 복구 카드 (글) · 막대 (복구 · 버리기) · 목록 (종류: 1 뿌리 · 2 글 · 3 줄 · 4 단추)
+    const std::array<gui::ComponentSpec, 6> specs{{{std::nullopt, 1, 0, true},
+                                                   {0, 2, 1, true},
+                                                   {0, 3, 2, true},
+                                                   {2, 4, 1, true},
+                                                   {2, 4, 2, true},
+                                                   {0, 2, 3, true}}};
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
     }
     m_root = (*h)[0];
-    m_list = (*h)[1];
+    m_cardNode = (*h)[1];
+    m_bar = (*h)[2];
+    m_restoreNode = (*h)[3];
+    m_discardNode = (*h)[4];
+    m_list = (*h)[5];
+    m_restore = kit::bindButton(host, m_restoreNode, [this] {
+        if (m_recovery && m_recovery->hasWorld) {
+            m_ctx.intent = WorkspaceIntent::of(WorkspaceIntent::Kind::Recovery, {}, 1);
+        }
+    });
+    m_discard = kit::bindButton(host, m_discardNode, [this] {
+        if (m_recovery) {
+            m_ctx.intent = WorkspaceIntent::of(WorkspaceIntent::Kind::Recovery, {}, 0);
+        }
+    });
+    (void)m_restore->setEnabled(false);
+    (void)m_discard->setEnabled(false);
     (void)host.setWheelHandler(m_list, [this](f32, f32 dy) {
         const double content = static_cast<double>(m_wrapped.size()) * kLineH;
         m_scroll = std::clamp(m_scroll - static_cast<double>(dy) * kLineH * 3.0, 0.0, std::max(0.0, content - m_viewH));
@@ -253,10 +280,38 @@ Expected<void> NoticesPanel::mount(uihost::UiHost& host) {
     return {};
 }
 
+void NoticesPanel::setRecovery(std::optional<RecoveryOffer> offer) {
+    if (offer != m_recovery) {
+        m_recovery = std::move(offer);
+        m_wrapWidth = -1; // 카드를 다시 감싼다
+        if (m_restore) {
+            (void)m_restore->setEnabled(m_recovery && m_recovery->hasWorld);
+            (void)m_discard->setEnabled(m_recovery.has_value());
+        }
+    }
+}
+
+std::vector<std::string> NoticesPanel::recoveryLines() const {
+    std::vector<std::string> out;
+    if (!m_recovery) {
+        return out;
+    }
+    // ImGui "복구" 창 (drawRecoveryPrompt) 과 같은 글
+    out.push_back(std::format("앞 실행이 비정상으로 끝났다. 자동 저장 시각 {}.", m_recovery->savedAt));
+    out.push_back(m_recovery->hasWorld
+                      ? std::format("월드 tick {} — 복구하면 worlds/recovered-<n> 로 옮겨 연다 (프로젝트의 것은 그대로)",
+                                    m_recovery->tick)
+                      : std::string("월드 복구본이 없다 — 복구할 수 없다"));
+    for (const std::string& d : m_recovery->documents) {
+        out.push_back(std::format("저장하지 않은 문서 {} (화면 복구는 아직 없다)", d));
+    }
+    return out;
+}
+
 Expected<void> NoticesPanel::layout(uihost::UiHost& host, const gui::ComponentSnapshot&, std::vector<gui::LayoutNode>& out) {
     const gui::LayoutSize vp = host.viewport();
     const double width = fit(vp.width - 24);
-    if (width != m_wrapWidth) { // 폭 · 알림이 바뀐 때만 감싼다 (글꼴 측정)
+    if (width != m_wrapWidth) { // 폭 · 알림 · 복구 제안이 바뀐 때만 감싼다 (글꼴 측정)
         m_wrapWidth = width;
         m_wrapped.clear();
         const double bulletW = host.text().measure("• ", kNoticeEm).width;
@@ -266,29 +321,84 @@ Expected<void> NoticesPanel::layout(uihost::UiHost& host, const gui::ComponentSn
                 m_wrapped.push_back((i == 0 ? "• " : "  ") + lines[i]);
             }
         }
+        m_card.clear();
+        if (m_recovery) {
+            m_card.push_back({"비정상 종료 뒤 남은 작업", true});
+            const std::vector<std::string> lines = recoveryLines();
+            for (usize i = 0; i < lines.size(); ++i) {
+                const bool warn = i == 1 && !m_recovery->hasWorld;
+                for (std::string& w : wrap(host.text(), lines[i], kNoticeEm, fit(width - 16))) {
+                    m_card.push_back({std::move(w), warn});
+                }
+            }
+        }
     }
+    constexpr double kGapY = 8.0;
+    constexpr double kButtonH = 26.0;
+    const bool card = m_recovery.has_value();
+    const double cardH = card ? static_cast<double>(m_card.size()) * kLineH + 12 : 0.0;
+    const double barH = card ? kButtonH : 0.0;
     gui::LayoutNode root;
     root.component = m_root;
     root.style.kind = gui::LayoutKind::column;
     root.style.padding = {12, 10, 12, 10};
+    root.style.gap = card ? kGapY : 0.0;
     out.push_back(root);
-    gui::LayoutNode list;
-    list.component = m_list;
-    list.style.preferred_width = width;
-    list.style.preferred_height = fit(vp.height - 20);
-    out.push_back(list);
-    m_viewH = fit(vp.height - 20);
+    const auto leaf = [&out](gui::ComponentHandle c, double w, double hh) {
+        gui::LayoutNode n;
+        n.component = c;
+        n.style.preferred_width = w;
+        n.style.preferred_height = hh;
+        out.push_back(n);
+    };
+    leaf(m_cardNode, card ? width : 0.0, cardH);
+    gui::LayoutNode bar;
+    bar.component = m_bar;
+    bar.style.kind = gui::LayoutKind::row;
+    bar.style.gap = kGapY;
+    out.push_back(bar);
+    const double buttonW = card ? std::min(120.0, fit((width - kGapY) / 2)) : 0.0;
+    leaf(m_restoreNode, buttonW, barH);
+    leaf(m_discardNode, buttonW, barH);
+    const double listH = fit(vp.height - 20 - (card ? cardH + barH + 2 * kGapY : 0.0));
+    leaf(m_list, width, listH);
+    m_viewH = listH;
     m_scroll = std::clamp(m_scroll, 0.0, std::max(0.0, static_cast<double>(m_wrapped.size()) * kLineH - m_viewH));
     return {};
 }
 
-Expected<void> NoticesPanel::paint(uihost::UiHost&, const gui::LayoutFrame& frame, uihost::PaintList& out) {
+Expected<void> NoticesPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
     const services::StudioColors& c = services::studioColors(m_ctx.theme);
+    const auto btn = [&](const gui::LayoutBox& box, const gui::Button& b, const std::string& label, bool accent) {
+        out.add(box.component, b.enabled() ? kit::button(host, box, kit::visualOf(b, host), label, 13.0, accent, c)
+                                           : kit::disabledButton(host, box, label, 13.0, c));
+    };
     for (const gui::LayoutBox& box : frame.boxes()) {
         const double w = box.bounds.width;
         const double h = box.bounds.height;
         if (box.component == m_root) {
             out.add(box.component, {gui::FillRect{{0, 0, w, h}, rc(c.surface)}});
+        } else if (box.component == m_cardNode) {
+            if (w > 0 && h > 0) {
+                // 카드 — 올린 바탕 · 왼쪽 경고색 띠, 머리 · 월드 복구본이 없다는 줄은 경고색
+                std::vector<gui::DrawCommand> d;
+                d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.elevated)});
+                d.push_back(gui::FillRect{{0, 0, 3, h}, rc(c.warning)});
+                for (usize i = 0; i < m_card.size(); ++i) {
+                    const double y = 6 + static_cast<double>(i) * kLineH;
+                    d.push_back(gui::DrawText{{10, y, fit(w - 16), kNoticeEm * 1.25}, kFont, kNoticeEm, m_card[i].text,
+                                              m_card[i].warn ? rc(c.warning) : rc(c.text)});
+                }
+                out.add(box.component, std::move(d), true);
+            }
+        } else if (box.component == m_restoreNode) {
+            if (w > 0 && h > 0) {
+                btn(box, *m_restore, "복구", true);
+            }
+        } else if (box.component == m_discardNode) {
+            if (w > 0 && h > 0) {
+                btn(box, *m_discard, "버리기", false);
+            }
         } else if (box.component == m_list) {
             std::vector<gui::DrawCommand> d;
             if (m_wrapped.empty()) {

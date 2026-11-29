@@ -7,6 +7,7 @@
 #include "apps/client/ui/ActionPanel.hpp"
 #include "apps/client/studio/StudioShell.hpp"
 #include "apps/client/ui/DebugPanels.hpp"
+#include "editor/services/AutosaveService.hpp"
 #include "editor/gui/GamePanel.hpp"
 #include "editor/gui/KeyBindingsPanel.hpp"
 #include "editor/gui/RunPanels.hpp"
@@ -40,5 +41,8 @@ struct GuiStatusPanes {
 struct KeysView;
 struct KeysPanelState;
 [[nodiscard]] editor::gui::KeyBindingsModel makeGuiKeysModel(const KeysView& view, const KeysPanelState& state);
+
+// 복구 제안 (UI-R8-06, ADR-0195) — ImGui "복구" 창 (drawRecoveryPrompt) 과 같은 원천 (AutosaveService::pending) · 같은 글
+[[nodiscard]] editor::gui::RecoveryOffer makeGuiRecoveryOffer(const editor::services::RecoveryInfo& info);
 
 } // namespace sbx::client

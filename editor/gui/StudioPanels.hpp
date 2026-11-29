@@ -75,6 +75,8 @@ struct WorkspaceIntent {
         ShowPane,
         // 키 (ADR-0194) — 앱이 applyKeysRequest (value = KeysPanelRequest::Kind 차례, command = 액션)
         KeyBinding,
+        // 복구 (ADR-0195) — 알림 패널의 복구 카드: value 1 = 복구 (restoreRecovery), 0 = 버리기 (AutosaveService::discard)
+        Recovery,
     };
     Kind kind = Kind::Home;
     std::string command; // RunCommand · GroupSelection (그룹 이름) · ToggleGroup (그룹 이름)
