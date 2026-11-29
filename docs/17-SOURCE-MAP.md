@@ -292,7 +292,7 @@
 | `cmake/SbxGxml.cmake` · `external/graphics-ui/tools/` (gxmlc · gxml_schema · gxml_core · gcss_syntax · gcss_core · gxml_ir) | GXML · GCSS → C++ 헤더 (빌드 때 AOT — `sbx_gxml_core`, Python ≥ 3.11, UI-R2-02, ADR-0175) | — (함수) |
 | `uihost/DocumentView.{hpp,cpp}` | GXML 화면의 호스트 — DocumentSession + 포인터 · 키 · 배율 · 확정 글자 → 누른 TextBox · IME 자리 (UI-R2-02). 시험 `tests/unit/uihost/test_document_view.cpp` (문서 `tests/data/gxml/test_form.*`) | SandboxUiHost |
 | `apps/client/ui/GuiToolModel.{hpp,cpp}` | GraphicsUI 편집 (툴) 패널의 보기 (Editor 의 툴 · 설정 · 기록, 역할, groupByPack 묶음 · 머티리얼) · 설정 적용 (applyGuiToolSettings — 범위 자르기, ADR-0181) | SandboxClient |
-| `apps/client/ui/GuiContentModel.{hpp,cpp}` | GraphicsUI 콘텐츠 패널의 보기 (contentItems · groupByPack · 지금 값 · 요약 줄 · 역할) · 의도 처리 (checkContentEdit · Editor::editContent · contentTemplate — ImGui 창과 같은 함수, ADR-0182) | SandboxClient |
+| `apps/client/ui/GuiContentModel.{hpp,cpp}` | GraphicsUI 콘텐츠 패널의 보기 (contentItems · groupByPack · 지금 값 · 요약 줄 · 역할) · 의도 처리 (checkContentEdit · Editor::editContent · contentTemplate — ImGui 창과 같은 함수, ADR-0182), 보기 열쇠 GuiContentKey (판 번호 · 종류 · 항목 … — 바뀔 때만 만든다, ADR-0200) | SandboxClient |
 | `apps/client/ui/GuiInspectorModel.{hpp,cpp}` | GraphicsUI 인스펙터의 보기 — ImGui 인스펙터와 같은 원천 (components · prefabOverrides · 역할) 을 DataForm 섹션으로 (UI-R3-03) | SandboxClient |
 | `apps/client/ui/GuiStatsModel.{hpp,cpp}` | GraphicsUI 통계 · 실행 · 접속자 · 스크립트 프로파일 · 월드 · 게임 패널의 값 모델 — 진단 창 (DebugPanels · PlayersPanel) 과 같은 입력 · 같은 글 (UI-R3-09, ADR-0183) | SandboxClient |
 | `editor/gui/RunPanels.{hpp,cpp}` | 작업 공간 "시뮬레이션" (실행 제어 · 보기 · 선택 해제 — 의도 SimAction) · "접속자" (역할 표 · 역할 단추 — 의도 SetRole) · "스크립트 프로파일" (표들을 한 가상 목록, ADR-0184) 패널 (UI-R3-09, ADR-0183) | SandboxStudioGui |

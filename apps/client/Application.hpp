@@ -40,6 +40,7 @@
 #include "apps/client/ui/ActionPanel.hpp"
 #include "apps/client/ui/DebugPanels.hpp"
 #include "apps/client/ui/FontFallback.hpp"
+#include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
@@ -223,6 +224,8 @@ public:
     }
     // 프로젝트 안에서 GraphicsUI 작업 공간을 ImGui 셸 대신 그리나 (ADR-0179 — --ui graphicsui 의 기본, "기존 UI 로" · 명령으로 끈다)
     [[nodiscard]] bool guiWorldActive() const noexcept;
+    // 시험: 작업 공간 콘텐츠 패널에 보기를 만들어 준 수 (열쇠가 바뀔 때만 오른다 — ADR-0200)
+    [[nodiscard]] u64 guiContentViewsBuilt() const noexcept { return m_guiContentViews; }
     [[nodiscard]] editor::theme::Theme studioTheme() const noexcept { return m_shell.theme; }
     [[nodiscard]] bool developerPanels() const noexcept { return m_shell.developerPanels; }
     [[nodiscard]] const platform::InputSystem& input() const noexcept { return m_input; }
@@ -455,6 +458,8 @@ private:
     editor::services::UiDesignService m_uiDesign{m_documents};
     editor::UiDesignerPanelState m_uiDesigner;
     std::vector<std::filesystem::path> m_uiDocs;
+    GuiContentKey m_guiContentKey; // 콘텐츠 패널에 준 보기의 열쇠 (UI-R9-03, ADR-0200)
+    u64 m_guiContentViews = 0;     // 만든 콘텐츠 보기 수 (시험)
     std::filesystem::path m_uiDocsProject;
     u32 m_uiDocsAge = 0;
     editor::AssetBrowserState m_assetBrowser; // v0.10 ST-06-3 "에셋"

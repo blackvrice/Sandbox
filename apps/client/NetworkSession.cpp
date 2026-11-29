@@ -665,6 +665,7 @@ void NetworkSession::refreshOverlay(const net::ClientWorld& world) {
     }
     m_overlaySession = m_session.get();
     m_overlayRevision = m_session->overlayRevision();
+    ++m_contentRevision; // 아래의 모든 길이 m_overlaid (= content()) 를 바꾼다 — 비우기 · 실패 · 새 DB
     const content::ContentOverlay& overlay = m_session->overlay();
     if (overlay.empty()) {
         m_overlaid.reset();

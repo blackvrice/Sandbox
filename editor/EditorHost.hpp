@@ -94,6 +94,9 @@ public:
     [[nodiscard]] virtual std::vector<CommandOutcome> takeOutcomes() = 0;
     // 접속 전이면 null
     [[nodiscard]] virtual const content::ContentDatabase* content() const = 0;
+    // content() 의 판 번호 — 오버레이 · 세션이 바뀌어 content() 가 다른 것이 될 때마다 오른다 (UI-R9-03, ADR-0200). 0 = 모름 (쓰는
+    // 쪽이 매번 다시 만든다). 같은 판이면 content() 와 그 안의 값이 같다 — 포인터 · worldGeneration 과 함께 본다
+    [[nodiscard]] virtual u64 contentRevision() const { return 0; }
     [[nodiscard]] virtual const world::WorldGrid* grid() const = 0;
     // 그린 개체 고르기 (그린 위치 · 크기 — preview 포함). pickBox 는 netId 오름차순
     [[nodiscard]] virtual std::optional<NetEntityId> pickAt(Vec2 world) const = 0;

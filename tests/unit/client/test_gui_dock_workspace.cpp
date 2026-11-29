@@ -27,6 +27,7 @@
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
+#include "editor/ContentItems.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/gui/UiPaintRenderer.hpp"
 #include "editor/services/AutosaveService.hpp"
@@ -3236,6 +3237,84 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(ui.issueLines().empty());
         std::error_code ec;
         fs::remove_all(project, ec);
+    }
+
+    TEST_CASE("app (local server, --ui graphicsui): 콘텐츠 패널의 보기는 열쇠가 바뀔 때만 만든다 — 판 번호 · 종류 (UI-R9-03, ADR-0200)") {
+        render::MaterialLibrary mats;
+        NetworkSessionDesc nd;
+        nd.world = "ecosystem_small";
+        nd.contentRoot = SBX_CONTENT_DIR;
+        nd.inlineServer = true;
+        auto session = NetworkSession::create(nd, mats);
+        REQUIRE_MESSAGE(session.has_value(), session.error().describe());
+        auto ns = std::move(*session);
+        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
+        ImGuiLayer imgui(window);
+        NullAudioBackend audio;
+        audio.init({});
+        AppConfig cfg;
+        cfg.world = ns.get();
+        cfg.fixedDt = 1.0 / 60.0;
+        cfg.ui = &imgui;
+        cfg.engineVersion = "0.8.0";
+        cfg.graphicsUiHome = true;
+        auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
+        REQUIRE(map.has_value());
+        Application app(window, std::move(*map), audio, cfg);
+        for (int i = 0; i < 200 && app.state() != AppState::InWorld; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(app.state() == AppState::InWorld);
+        REQUIRE(app.frame());
+        StudioWorkspace* ws = app.graphicsUiWorkspace();
+        REQUIRE(ws != nullptr);
+        CHECK(ns->contentRevision() > 0);
+        const auto inject = [&](const std::vector<PlatformEvent>& events) {
+            for (const PlatformEvent& e : events) {
+                window.inject(e);
+            }
+            REQUIRE(app.frame());
+            REQUIRE(app.frame());
+        };
+        CHECK(app.guiContentViewsBuilt() == 0); // 숨은 탭 (ADR-0191)
+        inject(click(center(tabOf(ws->dock(), kContent).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), kContent).active == kContent);
+        const u64 shown = app.guiContentViewsBuilt();
+        CHECK(shown == 1);
+        CHECK(ws->content().view().available);
+        CHECK_FALSE(ws->content().view().groups.empty());
+        // 아무것도 바뀌지 않는 frame — 다시 만들지 않는다
+        for (int i = 0; i < 10; ++i) {
+            REQUIRE(app.frame());
+        }
+        CHECK(app.guiContentViewsBuilt() == shown);
+        // 다른 종류 — 한 번
+        inject(click(paneCenter(ws->dock(), kContent, ws->content().kindHandle(1))));
+        CHECK(ws->content().kind() == content::ContentKind::Behavior);
+        CHECK(ws->content().view().kind == content::ContentKind::Behavior);
+        CHECK(app.guiContentViewsBuilt() == shown + 1);
+        // 서버가 받아들인 오버레이 — 판 번호가 오르고 보기를 다시 (오버레이 1)
+        const content::ContentDatabase* db = ns->content();
+        REQUIRE(db != nullptr);
+        REQUIRE_FALSE(db->rules().empty());
+        const std::string ruleId = db->rules().front().id;
+        const std::optional<std::string> text = editor::currentContentText(*db, content::ContentKind::Rule, ruleId);
+        REQUIRE(text);
+        ecs::Json value = ecs::Json::parse(*text);
+        value["priority"] = value.value("priority", 0) + 1;
+        const u64 before = ns->contentRevision();
+        REQUIRE(app.editor().editContent(*ns, content::ContentKind::Rule, ruleId, value));
+        for (int i = 0; i < 300 && ns->contentRevision() == before; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(ns->contentRevision() != before);
+        REQUIRE(app.frame());
+        CHECK(app.guiContentViewsBuilt() == shown + 2);
+        CHECK(ws->content().view().overlayCount == 1);
+        for (int i = 0; i < 10; ++i) {
+            REQUIRE(app.frame());
+        }
+        CHECK(app.guiContentViewsBuilt() == shown + 2);
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): 작업 공간 배치를 지금 레이아웃 이름으로 저장하고 다음 실행에 되살린다 (UI-R2-07)") {

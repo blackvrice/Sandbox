@@ -13,6 +13,23 @@ namespace sbx::client {
 [[nodiscard]] editor::gui::ContentView makeGuiContentView(const editor::gui::ContentPanel& panel, const editor::Editor& editor,
                                                           editor::IEditorHost& host);
 
+// 보기가 기대는 것 전부 (UI-R9-03, ADR-0200) — 같으면 makeGuiContentView 가 같은 보기를 만든다 (frame 마다 항목 전부를 다시 만들지
+// 않게). host 의 contentRevision 이 0 (모름) 이면 known = false — 쓰는 쪽이 매번 만든다
+struct GuiContentKey {
+    bool known = false;
+    const void* db = nullptr;
+    u64 revision = 0;
+    u32 generation = 0;
+    content::ContentKind kind = content::ContentKind::Rule;
+    std::string selected;
+    bool editable = false;
+    const void* catalog = nullptr;
+    std::string message;
+    bool operator==(const GuiContentKey&) const = default;
+};
+[[nodiscard]] GuiContentKey guiContentKey(const editor::gui::ContentPanel& panel, const editor::Editor& editor,
+                                          const editor::IEditorHost& host);
+
 // 요약 줄 (ImGui 창의 요약과 같은 내용 — 트리 노드 대신 줄)
 [[nodiscard]] std::vector<std::string> contentSummaryLines(const content::ContentDatabase& db, content::ContentKind kind,
                                                            std::string_view id);

@@ -147,6 +147,23 @@ editor::gui::ContentView makeGuiContentView(const editor::gui::ContentPanel& pan
     return v;
 }
 
+GuiContentKey guiContentKey(const editor::gui::ContentPanel& panel, const editor::Editor& editor, const editor::IEditorHost& host) {
+    GuiContentKey k;
+    k.revision = host.contentRevision();
+    k.known = k.revision != 0;
+    k.db = host.content();
+    k.generation = host.worldGeneration();
+    k.kind = panel.kind();
+    k.selected = panel.selected();
+    k.editable = host.permissions().content;
+    k.catalog = host.catalog();
+    // makeGuiContentView 와 같은 거름 — 콘텐츠 거절만 보기에 든다
+    if (editor.lastMessage().find("콘텐츠") != std::string::npos) {
+        k.message = editor.lastMessage();
+    }
+    return k;
+}
+
 void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui::ContentPanel& panel, editor::Editor& editor,
                          editor::IEditorHost& host) {
     using K = editor::gui::WorkspaceIntent::Kind;

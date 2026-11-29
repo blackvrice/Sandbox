@@ -135,6 +135,7 @@ public:
     void worldOp(WorldOp op, std::string name, u64 target = 0) override;
     [[nodiscard]] std::vector<WorldOpOutcome> takeWorldOpOutcomes() override;
     [[nodiscard]] u32 worldGeneration() const override { return m_session ? m_session->generation() : 0; }
+    [[nodiscard]] u64 contentRevision() const override { return m_contentRevision; }
     // ---- v0.2 M2-T3: 게임 진행 ----
     [[nodiscard]] std::optional<GameInfo> game() const override;
     [[nodiscard]] std::optional<CameraStart> cameraStart() const override;
@@ -278,6 +279,7 @@ private:
     std::shared_ptr<const content::ContentDatabase> m_overlaid;
     const net::ClientSession* m_overlaySession = nullptr;
     u64 m_overlayRevision = 0;
+    u64 m_contentRevision = 1; // refreshOverlay 가 오버레이 DB 를 바꿀 때마다 (0 은 "모름" 이라 1 부터)
     std::string m_overlayError;
     std::string m_roleMessage; // 가장 최근 역할 바꾸기 결과
     // 클라이언트 스크립트 (v0.3 M5-T3) — 콘텐츠에 client 시스템이 있을 때만

@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R9-03 ✅: 콘텐츠 판 번호 · 보기 열쇠, GXML 바인딩 벤치 (ADR-0200)
+
+**무엇을**
+
+- `IEditorHost::contentRevision()` (기본 0 = 모름) — `NetworkSession` 은 1 부터, `refreshOverlay` 가 오버레이 DB 를 바꾸는 모든 길에서 올린다.
+- `GuiContentKey` · `guiContentKey` (apps/client/ui/GuiContentModel) — makeGuiContentView 가 읽는 것 전부 (판 번호 · DB · worldGeneration · 종류 ·
+  고른 항목 · 역할 · 카탈로그 · 콘텐츠 거절 줄). 앱은 열쇠가 같으면 보기를 다시 만들지 않는다 (판 번호 0 이면 매번), 작업 공간을 새로 만들면 비운다.
+  시험용 `Application::guiContentViewsBuilt()`.
+- 벤치: `gui.workspace_list` 콘텐츠의 `cached` 변형, 새 `gui.gxml_binding` (Studio 설정 DocumentView — 필드 그대로 / frame 마다 바꿈).
+- ADR-0200, 문서: TASK_REGISTRY (R9-03 Done — 37 / 81) · UI-R9 · PERFORMANCE_BASELINE 3.4 · 14-PERFORMANCE · 17-SOURCE-MAP · CURRENT_STATUS ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R9-03 의 남은 둘: 앱이 콘텐츠 패널의 보기를 frame 마다 처음부터 만들었다 (판 번호가 없어서), GXML 바인딩
+비용을 재지 않았다. R5 (코드 편집기) 는 GUI-UP-04 에 막혀 있다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- app (로컬 서버) "콘텐츠 패널의 보기는 열쇠가 바뀔 때만" — 숨은 탭 0, 보이면 1, 10 frame 그대로, 종류 바꾸면 +1, 서버가 받아들인 오버레이 (판 번호 오름)
+  +1 (오버레이 수 1), 그 뒤 그대로.
+- `sbx_bench --only gui.workspace_list` (RelWithDebInfo, 1080p): 콘텐츠 1k 0.117 → 0.085, 10k 0.440 → 0.089, 100k 15.146 → 0.094 ms (frame 마다 새
+  보기 → cached). `--only gui.gxml_binding`: still 0.021 · changed 0.020 ms (필드 하나 바인딩은 잡음 안). 한 번 실행 — 같은 기계.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R9-01 · 02 · 04 (창 · GPU · 목표 렌더러 뒤). 바인딩이 많은 GXML 화면이 생기면 필드 수 축.
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R6-04 ✅: UI 디자이너 스타일 편집 (ADR-0199)
 
 **무엇을**

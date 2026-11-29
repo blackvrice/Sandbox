@@ -2526,6 +2526,7 @@ bool Application::ensureGuiWorkspace() {
             return false;
         }
         m_guiWorkspace = std::move(*made);
+        m_guiContentKey = {}; // 새 패널 — 보기를 다시 준다
         m_guiWorkspace->dock().setClipboard({[this] { return m_window.clipboardText(); },
                                              [this](std::string_view t) { m_window.setClipboardText(t); }});
     }
@@ -2690,7 +2691,18 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     }
     if (shown(StudioWorkspace::kContent)) {
         // 콘텐츠 (ADR-0182) — ImGui "콘텐츠" 창과 같은 원천 (패널이 고른 종류 · 항목으로)
-        ws.content().setView(ihost != nullptr ? makeGuiContentView(ws.content(), m_editor, *ihost) : editor::gui::ContentView{});
+        // 보기가 기대는 것 (콘텐츠 판 번호 · 고른 종류 · 항목 · 역할 …) 이 같으면 다시 만들지 않는다 (UI-R9-03, ADR-0200 — 항목 전부를
+        // frame 마다 모으지 않게). 판 번호를 모르는 호스트면 매번
+        if (ihost == nullptr) {
+            if (m_guiContentKey.known || ws.content().view().available) {
+                ws.content().setView({});
+            }
+            m_guiContentKey = {};
+        } else if (GuiContentKey key = guiContentKey(ws.content(), m_editor, *ihost); !key.known || key != m_guiContentKey) {
+            ws.content().setView(makeGuiContentView(ws.content(), m_editor, *ihost));
+            ++m_guiContentViews;
+            m_guiContentKey = std::move(key);
+        }
     }
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     auto draw = ws.dock().frame({static_cast<double>(size.x), static_cast<double>(size.y)});

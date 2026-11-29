@@ -5,7 +5,10 @@
 //                            → DockWorkspace::frame. shown=false (가장 큰 N) — scripting 프리셋에서 목록이 정보 뒤 탭 (ADR-0191).
 //                            query (가장 큰 N) — 검색 칸에 낱말 (글자 입력으로 — 사람처럼), 개체의 1/4 이 맞는다 (ADR-0192)
 //   gui.workspace_list       콘텐츠 (항목 N — 팩 10 개) · 월드 (세이브 · 리플레이 N) · 스크립트 프로파일 (시스템 줄 N) 패널을 앞 탭으로.
-//                            frame 마다 앱처럼 새 모델 (복사 포함 — 앱도 frame 마다 만든다) → frame (ADR-0192)
+//                            frame 마다 새 모델 (복사 포함) → frame (ADR-0192). 콘텐츠는 cached 도 — 앱은 열쇠 (콘텐츠 판 번호 ·
+//                            종류 · 항목 …) 가 같으면 보기를 다시 만들지 않는다 (ADR-0200): 모델은 한 번, frame 만
+//   gui.gxml_binding         GXML 화면 (Studio 설정 — DocumentView) 한 frame: 상태 필드를 그대로 / frame 마다 바꿔 (StateStore 쓰기 →
+//                            바인딩 → 배치 → DisplayList). 차이 = 필드 하나의 바인딩 비용 (GXML Core 에 목록이 없어 필드 수 축은 없다)
 #include <array>
 #include <functional>
 #include <optional>
@@ -14,6 +17,7 @@
 #include <vector>
 
 #include "BenchUtil.hpp"
+#include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/services/CommandService.hpp"
 #include "editor/services/HierarchyService.hpp"
@@ -256,12 +260,61 @@ void runLists(Context& ctx) {
             const double ms = perFrame(ctx, frame);
             const double modelMs = perFrame(ctx, [&] { setModel(false); }); // 그중 모델 만들기 (앱 쪽 비용)
             ctx.results.push_back({{"scenario", "gui.workspace_list"},
-                                   {"params", {{"panel", panel}, {"items", n}, {"width", kSize.width}, {"height", kSize.height}}},
+                                   {"params", {{"panel", panel}, {"items", n}, {"cached", false}, {"width", kSize.width},
+                                               {"height", kSize.height}}},
                                    {"metrics", {{"frame_ms", ms}, {"model_ms", modelMs}}}});
             std::printf("  gui.workspace_list  panel=%-7.*s  items=%-6u  frame %.3f ms (모델 만들기 %.3f)\n",
                         static_cast<int>(panel.size()), panel.data(), n, ms, modelMs);
+            if (panel == "content") { // 앱의 지금 차례 (ADR-0200) — 보기는 한 번, frame 마다는 그리기만
+                setModel(true);
+                const double cached = perFrame(ctx, [&] {
+                    ws.refreshShown();
+                    const auto d = ws.dock().frame(kSize);
+                    doNotOptimize(d);
+                });
+                ctx.results.push_back({{"scenario", "gui.workspace_list"},
+                                       {"params", {{"panel", panel}, {"items", n}, {"cached", true}, {"width", kSize.width},
+                                                   {"height", kSize.height}}},
+                                       {"metrics", {{"frame_ms", cached}}}});
+                std::printf("  gui.workspace_list  panel=%-7.*s  items=%-6u  frame %.3f ms (cached — 보기 한 번)\n",
+                            static_cast<int>(panel.size()), panel.data(), n, cached);
+            }
         }
     }
+}
+
+void runGxmlBinding(Context& ctx) {
+    auto made = editor::gui::StudioSettingsScreen::create();
+    if (!made) { // GXML 이 빠진 빌드 (Python ≥ 3.11 없음 — ADR-0175)
+        std::printf("  gui.gxml_binding  건너뜀: %s\n", made.error().message.c_str());
+        return;
+    }
+    editor::gui::StudioSettingsScreen& screen = **made;
+    editor::gui::StudioSettingsState state{"dark", false, false};
+    screen.setState(state);
+    const auto draw = [&] {
+        const auto d = screen.view().frame(kSize);
+        doNotOptimize(d);
+    };
+    draw();
+    const double still = perFrame(ctx, [&] {
+        screen.setState(state); // 같은 값 — 쓰지 않는다
+        draw();
+    });
+    bool flip = false;
+    const double changed = perFrame(ctx, [&] {
+        flip = !flip;
+        state.compact = flip; // 상태 줄이 바뀐다 — StateStore 쓰기 → 바인딩
+        screen.setState(state);
+        draw();
+    });
+    for (const auto& [mode, ms] : {std::pair<const char*, double>{"still", still}, std::pair<const char*, double>{"changed", changed}}) {
+        ctx.results.push_back({{"scenario", "gui.gxml_binding"},
+                               {"params", {{"document", "studio_settings"}, {"state", mode}, {"width", kSize.width}, {"height", kSize.height}}},
+                               {"metrics", {{"frame_ms", ms}}}});
+    }
+    std::printf("  gui.gxml_binding  studio_settings  still %.3f ms  changed %.3f ms  (필드 하나 바인딩 %.3f ms)\n", still, changed,
+                changed - still);
 }
 
 } // namespace
@@ -272,6 +325,9 @@ void runGuiBenchmarks(Context& ctx) {
     }
     if (wants(ctx, "gui.workspace_list")) {
         runLists(ctx);
+    }
+    if (wants(ctx, "gui.gxml_binding")) {
+        runGxmlBinding(ctx);
     }
 }
 
