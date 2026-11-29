@@ -409,14 +409,10 @@ void stashScriptDraft(ContentPanelState& st) {
     }
 }
 
-// 작업 공간의 파일 → 스크립트 오버레이 id (의존 팩 파일 "@inv/scripts/a.ts" 도)
+// 작업 공간의 파일 → 스크립트 오버레이 id — 서비스 (작업 공간 콘텐츠 패널과 같은 규칙, ADR-0207)
 [[nodiscard]] std::optional<std::string> idOfWorkspaceFile(const ScriptWorkspace& ws, usize file,
                                                            std::string_view ownPack) {
-    const std::string_view path = ws.files[file].path;
-    if (const std::string_view pack = script::foreignPackOf(path); !pack.empty()) {
-        return content::scriptOverlayId(pack, path.substr(pack.size() + 2));
-    }
-    return content::scriptOverlayId(ownPack, path);
+    return scriptIdOfWorkspaceFile(ws, file, ownPack);
 }
 
 [[nodiscard]] std::optional<ScriptWorkspace> workspaceOf(const ContentPanelState& st,

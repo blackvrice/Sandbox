@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "foundation/types/Types.hpp"
+#include "script/lang/LanguageIndex.hpp" // 정의 · 참조 · 빠른 수정 — 작업 공간 패널도 이 헤더로 (ADR-0207)
 #include "script/lang/LanguageService.hpp"
 
 namespace sbx::content {
@@ -49,6 +50,10 @@ using ScriptDrafts = std::map<std::string, std::string, std::less<>>;
 [[nodiscard]] std::optional<ScriptWorkspace> scriptWorkspace(const content::ContentDatabase& db,
                                                              std::string_view overlayId, std::string_view text,
                                                              const ScriptDrafts* drafts = nullptr);
+
+// 작업 공간의 파일 → 스크립트 오버레이 id (의존 팩 파일 "@inv/scripts/a.ts" 도). ownPack = 편집 중인 스크립트의 팩. 오버레이 id 로 쓸 수
+// 없는 경로면 nullopt — ImGui 콘텐츠 창 · 작업 공간 콘텐츠 패널이 같이 (정의로 · 참조 · 이름 바꾸기, ADR-0207)
+[[nodiscard]] std::optional<std::string> scriptIdOfWorkspaceFile(const ScriptWorkspace& ws, usize file, std::string_view ownPack);
 
 struct ScriptMark {
     usize begin = 0; // 밑줄 [begin, end) — 바이트

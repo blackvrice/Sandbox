@@ -578,8 +578,19 @@ void ContentPanel::syncCode() {
         m_hoverWanted.reset();
         m_hoverAt.reset();
         closeSignature();
+        m_navWanted.reset();
+        m_fixes.clear();
+        if (m_kind != content::ContentKind::Script) {
+            m_references.clear(); // 참조 목록은 다른 스크립트로 옮겨 가도 남긴다 (누르면 그 파일로) — 종류가 바뀌면 지운다
+        }
         m_code.setMarks({});
         updatePopup();
+        if (m_pendingCaret) { // F12 · 참조로 다른 스크립트를 열었다 — 그 자리로
+            m_code.buffer().moveTo(markPos(*m_pendingCaret), false);
+            m_code.revealCaret();
+            (void)m_host->input().setFocus(m_codeNode);
+            m_pendingCaret.reset();
+        }
     }
     // 완성이 열린 동안 — 편집기가 포커스를 잃으면 닫고, 아니면 글 · 커서로 다시 거른다 (ImGui 편집기와 같다)
     if (m_assist.completionOpen()) {
@@ -671,6 +682,82 @@ void ContentPanel::updateTip() {
     }
 }
 
+std::optional<ScriptNavRequest> ContentPanel::scriptNavDue() {
+    if (!m_navWanted) {
+        return std::nullopt;
+    }
+    std::optional<ScriptNavRequest> r = std::move(m_navWanted);
+    m_navWanted.reset();
+    if (!scriptEditing() || m_text != m_codeSynced) {
+        return std::nullopt;
+    }
+    return r;
+}
+
+void ContentPanel::navigateTo(const std::string& id, usize offset) {
+    if (id == m_selected && scriptEditing()) {
+        m_code.buffer().moveTo(markPos(offset), false);
+        m_code.revealCaret();
+        (void)m_host->input().setFocus(m_codeNode);
+        return;
+    }
+    if (dirty()) { // 고친 글을 잃지 않게 (ImGui 창은 drafts 에 남긴다 — 작업 공간은 아직 없다)
+        m_formError = std::format("'{}' 는 다른 스크립트 — 지금 고친 것을 적용하거나 버린 뒤 다시", id);
+        return;
+    }
+    m_selected = id;
+    m_isNew = false;
+    m_needLoad = true; // 다음 보기에서 그 글 → syncCode 가 m_pendingCaret 로
+    m_pendingFrom.reset();
+    m_text.clear();
+    m_loaded.clear();
+    m_issues.clear();
+    m_formError.clear();
+    m_pendingCaret = offset;
+}
+
+void ContentPanel::setReferences(std::string of, std::vector<ScriptReference> refs) {
+    m_referencesOf = std::move(of);
+    m_references = std::move(refs);
+    m_revealRefs = true;
+    if (m_references.empty()) {
+        m_formError = "참조 — 커서가 이름 위가 아니거나 찾지 못했다";
+    }
+}
+
+void ContentPanel::setQuickFixes(std::vector<script::QuickFix> fixes) {
+    m_fixes = std::move(fixes);
+    m_fixSelected = 0;
+    if (m_fixes.empty()) {
+        m_formError = "빠른 수정 — 이 자리에는 없다";
+        return;
+    }
+    m_assist.closeCompletion();
+    m_popupMode = PopupMode::QuickFix;
+    updatePopup();
+}
+
+void ContentPanel::setNavMessage(std::string message) {
+    m_formError = std::move(message);
+}
+
+void ContentPanel::applyQuickFix(usize index) {
+    if (index >= m_fixes.size()) {
+        return;
+    }
+    // 이 파일의 편집만 (앱이 거른다) — 뒤에서부터 넣어 앞 자리가 그대로이게
+    std::vector<script::FileEdit> edits = m_fixes[index].edits;
+    std::ranges::sort(edits, [](const script::FileEdit& a, const script::FileEdit& b) { return a.begin > b.begin; });
+    m_fixes.clear();
+    m_popupMode = PopupMode::None;
+    m_code.setPopup(std::nullopt);
+    for (const script::FileEdit& e : edits) {
+        if (e.begin <= e.end && e.end <= m_text.size()) {
+            m_code.replace(markPos(e.begin), markPos(e.end), e.text);
+        }
+    }
+}
+
 std::optional<ScriptHoverRequest> ContentPanel::scriptHoverDue() {
     if (!m_hoverWanted || !scriptEditing() || m_text != m_codeSynced) {
         return std::nullopt;
@@ -719,10 +806,27 @@ usize ContentPanel::offsetOf(CodePos pos) const {
 }
 
 void ContentPanel::updatePopup() {
+    if (m_popupMode == PopupMode::QuickFix) {
+        if (m_fixes.empty()) {
+            m_popupMode = PopupMode::None;
+        } else {
+            CodePopup p; // 빠른 수정 — 캐럿 자리에
+            p.anchor = m_code.buffer().selection().caret;
+            for (const script::QuickFix& f : m_fixes) {
+                p.labels.push_back(f.title);
+                p.details.emplace_back();
+            }
+            p.selected = std::min(m_fixSelected, m_fixes.size() - 1);
+            m_code.setPopup(std::move(p));
+            return;
+        }
+    }
     if (!m_assist.completionOpen() || m_assist.completionItems().empty()) {
+        m_popupMode = PopupMode::None;
         m_code.setPopup(std::nullopt);
         return;
     }
+    m_popupMode = PopupMode::Completion;
     CodePopup p;
     p.anchor = markPos(m_assist.completionAnchor());
     for (const script::CompletionItem& c : m_assist.completionItems()) {
@@ -760,6 +864,27 @@ void ContentPanel::acceptCompletion() {
 }
 
 bool ContentPanel::completionKeys(const gui::KeyEvent& k) {
+    if (m_popupMode == PopupMode::QuickFix && k.chord.modifiers == gui::KeyModifiers::none) {
+        switch (k.chord.key) {
+        case gui::up_key:
+        case gui::down_key: // 끝에서 돌아간다 (완성과 같다)
+            m_fixSelected = (m_fixSelected + (k.chord.key == gui::up_key ? m_fixes.size() - 1 : 1)) % m_fixes.size();
+            updatePopup();
+            return true;
+        case gui::enter_key:
+        case 0x09:
+            applyQuickFix(m_fixSelected);
+            return true;
+        case gui::escape_key:
+            m_fixes.clear();
+            updatePopup();
+            return true;
+        default:
+            m_fixes.clear(); // 다른 키 — 목록을 닫고 편집기로
+            updatePopup();
+            return false;
+        }
+    }
     if (!m_assist.completionOpen() || k.chord.modifiers != gui::KeyModifiers::none) {
         return false;
     }
@@ -842,6 +967,11 @@ gui::EventReply ContentPanel::issueEvent(const gui::RoutedEvent& ev) {
         return {true, true};
     }
     const IssueRef& ref = m_issueRefs[static_cast<usize>(row->key)];
+    if (ref.reference && *ref.reference < m_references.size()) {
+        const ScriptReference r = m_references[*ref.reference]; // 복사 — navigateTo 가 목록을 건드릴 수 있다
+        navigateTo(r.id, r.offset);
+        return {true, true};
+    }
     if (ref.mark && *ref.mark < m_assist.marks().size() && m_codeShown && !m_assist.marksStale()) {
         // 그 진단 자리로 — 편집기 밑줄의 시작에 캐럿 · 포커스 (ImGui 창의 "누르면 그 자리로")
         m_code.buffer().moveTo(markPos(m_assist.marks()[*ref.mark].begin), false);
@@ -1051,6 +1181,9 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             m_formError.clear();
             if (m_kind == content::ContentKind::Script) {
                 m_assist.edited(m_now); // 입력이 멈추면 다시 검사 (밑줄은 그때까지 옛 자리)
+                if (m_popupMode == PopupMode::QuickFix) {
+                    m_fixes.clear(); // 고쳤다 — 빠른 수정 자리가 어긋난다
+                }
                 // 한 묶음으로 온 글자 (붙여 친 IME · 빠른 입력) 는 마지막 글자로 본다
                 const char last = m_code.lastTyped().empty() ? '\0' : m_code.lastTyped().back();
                 if (last == '(') {
@@ -1085,6 +1218,23 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
                 m_completionWanted = true; // Ctrl+Space — 이름 완성
                 return true;
             }
+            constexpr gui::KeyCode kF12 = 0x7B;
+            constexpr gui::KeyCode kPeriod = 0xBE; // uihost::toGuiKey (VK_OEM_PERIOD)
+            const auto nav = [this](ScriptNavRequest::Kind kind) {
+                if (scriptEditing() && m_view.editable) {
+                    m_navWanted = ScriptNavRequest{kind, m_selected, m_text, caretOffset()};
+                }
+                return true;
+            };
+            if (k.chord.key == kF12 && k.chord.modifiers == gui::KeyModifiers::none) {
+                return nav(ScriptNavRequest::Kind::Definition);
+            }
+            if (k.chord.key == kF12 && k.chord.modifiers == gui::KeyModifiers::shift) {
+                return nav(ScriptNavRequest::Kind::References);
+            }
+            if (primary && k.chord.key == kPeriod) {
+                return nav(ScriptNavRequest::Kind::QuickFix);
+            }
             if (k.chord.key == gui::escape_key && k.chord.modifiers == gui::KeyModifiers::none && m_signatureParen) {
                 closeSignature(); // 서명만 닫는다 (완성 목록이 열려 있으면 그쪽이 먼저 받는다)
                 m_code.setTip(std::nullopt);
@@ -1097,6 +1247,10 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
     }
     m_code.setPopupHandlers([this](const gui::KeyEvent& k) { return completionKeys(k); },
                             [this](usize index) {
+                                if (m_popupMode == PopupMode::QuickFix) {
+                                    applyQuickFix(index);
+                                    return;
+                                }
                                 if (!m_assist.completionOpen() || index >= m_assist.completionItems().size()) {
                                     return;
                                 }
@@ -1230,13 +1384,29 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
                                        : marks.empty()       ? std::string("실시간 진단 — 문제 없음")
                                                              : std::format("실시간 진단 — 오류 {} · 경고 {} (누르면 그 자리로)", errors,
                                                                            marks.size() - errors)});
-        m_issueRefs.push_back({true, std::nullopt});
+        m_issueRefs.push_back({true, std::nullopt, std::nullopt});
         for (usize i = 0; i < marks.size(); ++i) {
             m_issueLines.push_back({marks[i].error, marks[i].text.substr(0, marks[i].text.find('\n'))});
-            m_issueRefs.push_back({true, i});
+            m_issueRefs.push_back({true, i, std::nullopt});
+        }
+    }
+    std::optional<usize> refsHead;
+    if (!m_references.empty() && m_kind == content::ContentKind::Script) {
+        refsHead = m_issueLines.size();
+        m_issueLines.push_back({false, std::format("참조 '{}' — {} 곳 (누르면 그 자리로)", m_referencesOf, m_references.size())});
+        m_issueRefs.push_back({true, std::nullopt, std::nullopt});
+        for (usize i = 0; i < m_references.size(); ++i) {
+            const ScriptReference& r = m_references[i];
+            m_issueLines.push_back({false, std::format("{}:{}  {}", r.path, r.line, r.preview)});
+            m_issueRefs.push_back({false, std::nullopt, i});
         }
     }
     setKeys(m_issueList, m_issueKeys, m_issueLines.size());
+    if (m_revealRefs && refsHead) { // 새 참조 — 끝 줄을 보이고 머리를 보인다 (칸이 작아도 머리부터 보이게)
+        (void)m_issueList.reveal(m_issueKeys.back());
+        (void)m_issueList.reveal(m_issueKeys[*refsHead]);
+    }
+    m_revealRefs = false;
     applyEnabled();
     const gui::LayoutSize vp = host.viewport();
     const double inner = fit(vp.width - 16);
@@ -1469,7 +1639,10 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                 const IssueRef ref = li < m_issueRefs.size() ? m_issueRefs[li] : IssueRef{};
                 const gui::LayoutRect b = vr->bounds;
                 // 실시간 진단 — 머리는 흐리게, 경고는 경고색 (검사 결과의 "통과" 초록과 가른다)
-                const services::Rgba8 col = line.error ? c.error : ref.live ? (ref.mark ? c.warning : c.muted) : c.success;
+                const services::Rgba8 col = line.error       ? c.error
+                                            : ref.reference  ? c.text
+                                            : ref.live       ? (ref.mark ? c.warning : c.muted)
+                                                             : c.success;
                 d.push_back(gui::DrawText{{b.x + 6, b.y + 2, fit(b.width - 12), 16}, kFont, 12.5, line.text, rc(col)});
             }
             out.add(box.component, std::move(d), true);

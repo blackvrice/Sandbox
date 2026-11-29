@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 색인 — F12 · Shift+F12 · Ctrl+. (ADR-0207)
+
+**무엇을**
+
+- `scriptIdOfWorkspaceFile` (editor/services/ScriptAssist) — ImGui 콘텐츠 창의 숨은 idOfWorkspaceFile 을 옮겼다 (ImGui 창도 이것을).
+  `ScriptAssist.hpp` 가 `script/lang/LanguageIndex.hpp` 를 같이 낸다.
+- `ContentPanel` — F12 · Shift+F12 · Ctrl+. (편집기 KeyHook) → `scriptNavDue` → 앱 → `navigateTo` (이 항목 = 캐럿, 다른 스크립트 = 고친 것이
+  없을 때 열고 그 자리 · 있으면 알림) · `setReferences` (문제 칸 "참조 'x' — n 곳" · "path:줄 미리보기" — 새 참조면 스크롤, 누르면 그 자리) ·
+  `setQuickFixes` (떠 있는 목록 — ↑↓ · Enter/Tab · 누르기 · Esc) · `setNavMessage`.
+- `runGuiScriptAnalysis` — ImGui 와 같은 findDefinition · findReferences · quickFixes (이 파일만).
+- ADR-0207, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 정의로 가기). F2 이름 바꾸기는 새 이름 칸 · 다른 파일의 고친 글 보관 (drafts)
+이 먼저라 [계획] 으로 남겼다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "content panel (ADR-0207)" — ContentLoader 로 읽은 팩 두 파일 (util 의 twice 를 tick 이 import): F12 같은 파일, Shift+F12
+  참조 둘 · 미리보기 · 줄 누르기 (처음엔 60 px 문제 칸 밖이라 못 눌렀다 → 새 참조면 스크롤하게 고쳤다), F12 다른 스크립트 (rpg.util 을 그 자리로),
+  고친 것이 있으면 알림, Ctrl+. "twcie" → "twice" 수정 · Enter, 없는 자리는 안내.
+- ImGui 쪽 script assist · navigation 시험 그대로 (54 케이스 — 관련 묶음). Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외),
+  check_includes · check_docs.
+
+**남은 일** — F2 이름 바꾸기 · 포맷 (R5-02), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 hover · 서명 안내 (ADR-0206)
 
 **무엇을**

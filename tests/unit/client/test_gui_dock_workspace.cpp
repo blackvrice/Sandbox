@@ -2037,6 +2037,166 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("content panel (ADR-0207): F12 정의로 (이 파일 · 다른 스크립트 · 고친 것이 있으면 알림), Shift+F12 참조 · 누르기, Ctrl+. 빠른 수정") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-nav";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        std::map<std::string, std::string, std::less<>> store;
+        store["rpg.util"] = "export function twice(x: number): number { return x * 2 }\n";
+        store["rpg.tick"] = "import { defineSystem } from \"sandbox\"\nimport { twice } from \"./util\"\n"
+                            "export default defineSystem({ id: \"rpg.tick\", onTick(ctx) {\n  const counter = twice(1)\n"
+                            "  const other = counter + 1\n} })\n";
+        std::ofstream(root / "rpg" / "scripts" / "util.ts", std::ios::binary) << store["rpg.util"];
+        std::ofstream(root / "rpg" / "scripts" / "tick.ts", std::ios::binary) << store["rpg.tick"];
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}, {"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (const auto it = store.find(v.selected); it != store.end()) {
+                v.current = it->second;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto boxOf = [&](gui::ComponentHandle h) {
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == h) {
+                    return gui::LayoutRect{g.content.x + b.bounds.x, g.content.y + b.bounds.y, b.bounds.width, b.bounds.height};
+                }
+            }
+            FAIL("상자가 없다");
+            return gui::LayoutRect{};
+        };
+        const auto at = [&](gui::ComponentHandle listHandle, std::optional<gui::LayoutRect> r) {
+            REQUIRE(r);
+            const gui::LayoutRect list = boxOf(listHandle);
+            return center({list.x + r->x, list.y + r->y, r->width, r->height});
+        };
+        f64 now = 1.0;
+        const auto tick = [&] { // 앱의 차례 — 답하고 보기를 다시 (다른 항목을 열었으면 그 글)
+            now += 0.01;
+            client::runGuiScriptAnalysis(cp, host, now);
+            view();
+        };
+        const auto caretTo = [&](usize line, usize byte) {
+            f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+            f.feed(key(Key::Home, Modifiers::kCtrl));
+            for (usize i = 0; i < line; ++i) {
+                f.feed(key(Key::Down));
+            }
+            f.feed(key(Key::Home));
+            if (cp.code().buffer().selection().caret.byte != 0) {
+                f.feed(key(Key::Home)); // 빈칸 뒤 ↔ 처음
+            }
+            for (usize i = 0; i < byte; ++i) {
+                f.feed(key(Key::Right));
+            }
+            REQUIRE(cp.code().buffer().selection().caret == editor::gui::CodePos{line, byte});
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        REQUIRE(cp.codeMode());
+
+        // F12 — "other = counter + 1" 의 counter → 같은 파일의 선언 (3 줄 8)
+        caretTo(4, 17);
+        f.feed(key(Key::F12));
+        tick();
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{3, 8});
+        // Shift+F12 — 참조 둘 (선언 · 쓰임), 문제 칸의 줄을 누르면 그 자리
+        f.feed(key(Key::F12, Modifiers::kShift));
+        tick();
+        REQUIRE(cp.references().size() == 2);
+        CHECK(cp.references()[0].line == 4);
+        CHECK(cp.references()[1].line == 5);
+        CHECK(cp.references()[1].preview == "const other = counter + 1");
+        const auto& lines = cp.issueLines();
+        const auto head = std::ranges::find_if(lines, [](const editor::gui::ContentIssueLine& l) { return l.text.starts_with("참조 'counter' — 2 곳"); });
+        REQUIRE(head != lines.end());
+        const usize headAt = static_cast<usize>(head - lines.begin());
+        CHECK(lines[headAt + 2].text == "scripts/tick.ts:5  const other = counter + 1");
+        f.feed(click(at(cp.issuesHandle(), cp.issueBounds(headAt + 2))));
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{4, 16});
+
+        // F12 — twice (3 줄 18) → 다른 스크립트 rpg.util 을 그 자리로 연다
+        caretTo(3, 18);
+        f.feed(key(Key::F12));
+        tick();
+        tick();
+        CHECK(cp.selected() == "rpg.util");
+        REQUIRE(cp.codeMode());
+        CHECK(cp.code().text() == store["rpg.util"]);
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{0, 16}); // export function twice
+        // 참조 목록은 남는다 — 누르면 rpg.tick 으로
+        REQUIRE(cp.references().size() == 2);
+
+        // 고친 것이 있으면 다른 스크립트로 가지 않고 알린다
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        caretTo(3, 18);
+        f.feed(typed(U"x"));
+        f.feed(key(Key::Backspace)); // 글은 같지만 — 한 번 더 고쳐 다르게
+        f.feed(key(Key::End));
+        f.feed(typed(U" "));
+        REQUIRE(cp.dirty());
+        caretTo(3, 18);
+        f.feed(key(Key::F12));
+        tick();
+        CHECK(cp.selected() == "rpg.tick");
+        CHECK(cp.message().find("다른 스크립트") != std::string::npos);
+
+        // Ctrl+. — 없는 이름 "twcie" 의 빠른 수정 → 떠 있는 목록 · Enter 로 넣기
+        f.feed(key(Key::Down));
+        f.feed(key(Key::End));
+        f.feed(key(Key::Enter));
+        f.feed(typed(U"const z = twcie(2)"));
+        f.feed(key(Key::Left));
+        f.feed(key(Key::Left));
+        f.feed(key(Key::Left));
+        f.feed(key(Key::Left)); // twcie 안
+        f.feed(key(Key::Period, Modifiers::kCtrl));
+        tick();
+        REQUIRE(cp.quickFixOpen());
+        REQUIRE(cp.code().popup());
+        const auto& fixes = cp.code().popup()->labels;
+        const auto fix = std::ranges::find_if(fixes, [](const std::string& t) { return t.find("twice") != std::string::npos; });
+        REQUIRE(fix != fixes.end());
+        while (cp.code().popup()->labels[cp.code().popup()->selected].find("twice") == std::string::npos) {
+            f.feed(key(Key::Down));
+        }
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(cp.quickFixOpen());
+        CHECK(cp.code().buffer().line(5) == "  const z = twice(2)");
+        CHECK(cp.text() == cp.code().text());
+        // 빠른 수정이 없는 자리
+        caretTo(0, 0);
+        f.feed(key(Key::Period, Modifiers::kCtrl));
+        tick();
+        CHECK_FALSE(cp.quickFixOpen());
+        CHECK(cp.message().starts_with("빠른 수정"));
+        std::filesystem::remove_all(root, ec);
+    }
+
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
         Fixture f;
         DockWorkspace& d = f.dock();

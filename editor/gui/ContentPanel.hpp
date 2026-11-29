@@ -16,6 +16,10 @@
 //   hover · 서명 (스크립트 — ADR-0206) 마우스가 글 위에 0.35 초 멈추면 그 자리의 진단 + hover (ImGui 편집기와 같은 script::hover —
 //            ScriptAssist 의 기억), '(' 를 치면 앞 이름의 hover 를 그 줄 위에 (서명 — ')' · Esc · 다른 줄 · '(' 앞으로 가면 닫는다).
 //            물음은 scriptHoverDue → 앱 → setScriptHover. 편집기의 떠 있는 설명 (CodeTip) 으로 보인다
+//   색인 (스크립트 — ADR-0207) ImGui 창과 같은 언어 색인: F12 = 정의로 (이 항목이면 캐럿, 다른 스크립트면 그 항목을 그 자리로 연다 —
+//            고친 것이 있으면 열지 않고 알린다), Shift+F12 = 참조 (문제 칸에 "path:줄 미리보기" — 누르면 그 자리), Ctrl+. = 빠른 수정
+//            (편집기의 떠 있는 목록 — 이 파일만 고치는 것). 물음은 scriptNavDue → 앱 (findDefinition · findReferences · quickFixes) →
+//            navigateTo · setReferences · setQuickFixes · setNavMessage. [계획] F2 이름 바꾸기 (새 이름 칸 · 다른 파일의 고친 글 보관)
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -82,6 +86,22 @@ struct ScriptHoverRequest { // 앱이 script::hover 를 물을 자리 (ADR-0206)
     usize offset = 0; // 글 바이트
 };
 
+struct ScriptNavRequest { // 색인 물음 (ADR-0207)
+    enum class Kind : u8 { Definition, References, QuickFix };
+    Kind kind = Kind::Definition;
+    std::string id;
+    std::string text;
+    usize offset = 0;
+};
+
+struct ScriptReference { // 참조 한 곳 (ImGui 창의 참조 목록과 같은 내용)
+    std::string id;      // 그 파일의 스크립트 id
+    std::string path;    // 작업 공간 경로 ("scripts/a.ts" · "@inv/scripts/b.ts")
+    usize offset = 0;    // 그 파일 글의 바이트
+    u32 line = 0;        // 1 부터
+    std::string preview; // 그 줄 (앞 빈칸 없이)
+};
+
 struct ScriptAnalysisRequest { // 앱이 검사기를 돌릴 것 (ADR-0204)
     u64 version = 0;  // ScriptAssist 편집 번호 — 결과와 함께 돌려준다 (그사이 고쳤으면 버린다)
     std::string id;   // 스크립트 id (scriptWorkspace 의 overlayId)
@@ -124,6 +144,15 @@ public:
     [[nodiscard]] std::optional<ScriptHoverRequest> scriptHoverDue();
     void setScriptHover(usize offset, std::optional<script::HoverInfo> info);
     [[nodiscard]] bool signatureOpen() const noexcept { return m_signatureParen.has_value(); }
+    // 색인 (ADR-0207)
+    [[nodiscard]] std::optional<ScriptNavRequest> scriptNavDue();
+    // 정의 · 참조의 자리로 — 이 항목이면 캐럿 · 포커스, 다른 스크립트면 (고친 것이 없을 때) 그 항목을 열고 그 자리로
+    void navigateTo(const std::string& id, usize offset);
+    void setReferences(std::string of, std::vector<ScriptReference> refs);
+    void setQuickFixes(std::vector<script::QuickFix> fixes);
+    void setNavMessage(std::string message); // "정의를 찾지 못했다" 같은 것 (안내 줄 — 고치면 지운다)
+    [[nodiscard]] const std::vector<ScriptReference>& references() const noexcept { return m_references; }
+    [[nodiscard]] bool quickFixOpen() const noexcept { return m_popupMode == PopupMode::QuickFix; }
 
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
@@ -217,6 +246,7 @@ private:
     void acceptCompletion();
     bool completionKeys(const gui::KeyEvent& k);
     void updateTip();      // 서명 · hover → 편집기의 떠 있는 설명 (layout 마다)
+    void applyQuickFix(usize index);
     void closeSignature();
 
     PanelContext& m_ctx;
@@ -237,9 +267,20 @@ private:
     std::optional<usize> m_signatureParen; // 연 '(' 의 글 바이트 — 열린 동안
     usize m_signatureLine = 0;
     std::optional<script::HoverInfo> m_signatureInfo;
-    struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단
+    // 색인 (ADR-0207)
+    std::optional<ScriptNavRequest> m_navWanted;
+    std::optional<usize> m_pendingCaret; // 다른 항목을 연 뒤 글이 오면 그 바이트로
+    std::string m_referencesOf;
+    std::vector<ScriptReference> m_references;
+    bool m_revealRefs = false; // 새 참조 — 문제 칸을 그쪽으로 스크롤
+    enum class PopupMode : u8 { None, Completion, QuickFix };
+    PopupMode m_popupMode = PopupMode::None;
+    std::vector<script::QuickFix> m_fixes;
+    usize m_fixSelected = 0;
+    struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단 · 참조
         bool live = false;
         std::optional<usize> mark;
+        std::optional<usize> reference;
     };
     std::vector<IssueRef> m_issueRefs; // m_issueLines 와 같은 수
     ContentView m_view;

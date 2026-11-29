@@ -12,6 +12,8 @@
 #include "editor/ui/ContentPanel.hpp"
 #include "editor/ui/TriggerForm.hpp"
 #include "editor/services/ScriptAssist.hpp"
+#include "foundation/text/TextPosition.hpp"
+#include "script/lang/LanguageIndex.hpp"
 
 namespace sbx::client {
 
@@ -224,6 +226,51 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
             if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, c->id, c->text)) {
                 panel.openScriptCompletion(*ws);
             }
+        }
+    }
+    if (const std::optional<editor::gui::ScriptNavRequest> n = panel.scriptNavDue()) {
+        // 색인 (ADR-0207) — ImGui 콘텐츠 창의 goToDefinition · findScriptReferences · scriptQuickFixes 와 같은 언어 색인
+        using Kind = editor::gui::ScriptNavRequest::Kind;
+        const content::ContentDatabase* db = host.content();
+        const std::optional<editor::ScriptWorkspace> ws = db != nullptr ? editor::scriptWorkspace(*db, n->id, n->text) : std::nullopt;
+        const auto own = content::scriptOverlayPath(n->id);
+        if (!ws || !own) {
+            panel.setNavMessage("이 스크립트는 팩을 읽은 작업 공간이 없어 색인을 쓸 수 없다");
+        } else if (n->kind == Kind::Definition) {
+            const std::optional<script::SourceRange> def = script::findDefinition(ws->query(n->offset));
+            const std::optional<std::string> id =
+                !def ? std::nullopt : def->file == ws->file ? std::optional<std::string>(n->id) : editor::scriptIdOfWorkspaceFile(*ws, def->file, own->pack);
+            if (def && id) {
+                panel.navigateTo(*id, def->begin);
+            } else {
+                panel.setNavMessage("F12 — 정의를 찾지 못했다 (이름 위에서)");
+            }
+        } else if (n->kind == Kind::References) {
+            std::string of;
+            std::vector<editor::gui::ScriptReference> refs;
+            for (const script::SourceRange& r : script::findReferences(ws->query(n->offset))) {
+                const std::string& fileText = ws->files[r.file].text;
+                if (of.empty()) {
+                    of = fileText.substr(r.begin, r.end - r.begin);
+                }
+                const std::optional<std::string> id =
+                    r.file == ws->file ? std::optional<std::string>(n->id) : editor::scriptIdOfWorkspaceFile(*ws, r.file, own->pack);
+                if (!id) {
+                    continue;
+                }
+                const u32 line = text::lineColAt(fileText, r.begin).line;
+                std::string preview(text::lineAt(fileText, line));
+                const usize first = preview.find_first_not_of(" 	");
+                preview = first == std::string::npos ? std::string() : preview.substr(first);
+                refs.push_back({*id, ws->files[r.file].path, r.begin, line, std::move(preview)});
+            }
+            panel.setReferences(std::move(of), std::move(refs));
+        } else {
+            std::vector<script::QuickFix> fixes = script::quickFixes(ws->query(n->offset));
+            std::erase_if(fixes, [&](const script::QuickFix& f) { // 이 파일만 고치는 것 (ImGui 창과 같다)
+                return std::ranges::any_of(f.edits, [&](const script::FileEdit& e) { return e.file != ws->file; });
+            });
+            panel.setQuickFixes(std::move(fixes));
         }
     }
     if (const std::optional<editor::gui::ScriptHoverRequest> h = panel.scriptHoverDue()) {

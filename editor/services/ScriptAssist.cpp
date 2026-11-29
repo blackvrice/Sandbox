@@ -17,6 +17,17 @@
 
 namespace sbx::editor {
 
+std::optional<std::string> scriptIdOfWorkspaceFile(const ScriptWorkspace& ws, usize file, std::string_view ownPack) {
+    if (file >= ws.files.size()) {
+        return std::nullopt;
+    }
+    const std::string_view path = ws.files[file].path;
+    if (const std::string_view pack = script::foreignPackOf(path); !pack.empty()) {
+        return content::scriptOverlayId(pack, path.substr(pack.size() + 2));
+    }
+    return content::scriptOverlayId(ownPack, path);
+}
+
 namespace {
 
 [[nodiscard]] bool identByte(char c) noexcept {
