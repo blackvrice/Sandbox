@@ -4,6 +4,8 @@
 #include <array>
 #include <format>
 
+#include "editor/services/PrefabIds.hpp"
+
 namespace sbx::editor {
 
 namespace {
@@ -12,26 +14,13 @@ namespace {
 constexpr std::array<std::string_view, 5> kInstanceOnly = {"core.prefab", "persist.persistence", "core.contacts",
                                                           "core.velocity", "core.tags"};
 
-bool idChar(char c) noexcept {
-    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
-}
-
 } // namespace
 
 std::optional<std::string> checkNewPrefabId(const content::ContentDatabase& db, std::string_view id) {
-    const usize dot = id.find('.');
-    if (id.empty() || dot == std::string_view::npos || dot == 0 || dot + 1 >= id.size() || id.back() == '.' ||
-        !std::ranges::all_of(id, idChar) || id.find("..") != std::string_view::npos) {
-        return std::format("'{}' — Prefab id 는 \"<팩>.<이름>\" (소문자 · 숫자 · '_', 예: game.enemy_fast)", id);
-    }
-    const std::string_view pack = id.substr(0, dot);
-    if (std::ranges::none_of(db.packs(), [&](const content::PackInfo& p) { return p.id == pack; })) {
-        return std::format("팩 '{}' 은 이 월드가 읽은 팩이 아니다", pack);
-    }
-    if (db.findPrefab(id) != nullptr) {
-        return std::format("Prefab '{}' 가 이미 있다", id);
-    }
-    return std::nullopt;
+    // 규칙은 서비스 (GraphicsUI 인스펙터와 같은 글 — ADR-0201), 원천은 이 DB
+    return checkNewPrefabId(
+        id, [&](std::string_view pack) { return std::ranges::any_of(db.packs(), [&](const content::PackInfo& p) { return p.id == pack; }); },
+        [&](std::string_view prefab) { return db.findPrefab(prefab) != nullptr; });
 }
 
 ecs::Json prefabFromComponents(std::string_view id, const content::Prefab* base,

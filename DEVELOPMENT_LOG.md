@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R3-03 일부: 작업 공간 인스펙터의 "Prefab 으로 만들기" (ADR-0201)
+
+**무엇을**
+
+- `editor/services/PrefabIds` — 새 Prefab id 규칙 `checkNewPrefabId(id, packLoaded, prefabExists)` (꼴 · 읽은 팩 · 이미 있음과 그 글). ImGui 쪽
+  `editor::checkNewPrefabId(db, id)` (PrefabFromEntity) 는 DB 로 이것을 부른다 — 글 · 규칙 그대로.
+- `InspectorView` 에 `canMakePrefab` · `suggestedPrefab` · `packs` (`makeGuiInspectorView` — ImGui 창과 같은 조건 · `suggestPrefabId`).
+- `InspectorPanel` 맨 아래 줄 — 새 id 칸 (개체가 바뀌면 제안, 손대지 않은 칸은 새 제안을 따라감) · [만들기] / Enter, 칸에 포커스면 안내 줄 =
+  검사 글. 의도 `WorkspaceIntent::Kind::MakePrefab` (command = id, entities = {개체}) → `Application` 이 `Editor::prefabFromEntity`.
+- ADR-0201, 문서: TASK_REGISTRY (R3-03 그대로 Partial) · UI-R3 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R3-03 의 남은 것 중 업스트림 (GUI-UP-03) 없이 되는 유일한 것. 검사 함수가 SandboxEditor 에 있어 패널이
+부를 수 없었다 — 다시 쓰면 두 UI 가 갈라진다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "inspector panel (ADR-0201)" — 제안 · 따라가기 · 쓴 칸은 그대로 · 다른 개체 · 검사 글 셋 · 역할 꺼짐 · 선택 없음 · 의도 (102 단언).
+- app (로컬 서버, ADR-0179 시나리오에 단계 추가) — 토끼에서 제안 id 그대로 [만들기] → 서버 오버레이에 `eco.rabbit_variant` · 토끼의 core.prefab
+  이 그것 · 제목 · 제안 `eco.rabbit_variant_variant`, 목록 포커스 Ctrl+Z 한 번에 Prefab · 잇기 둘 다 되돌림.
+- `unit_editor` prefab from entity 그대로. Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R3-03: 콤보 · 슬라이더 끌기 · 개체 참조 고르기 (GUI-UP-03).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R9-03 ✅: 콘텐츠 판 번호 · 보기 열쇠, GXML 바인딩 벤치 (ADR-0200)
 
 **무엇을**

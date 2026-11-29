@@ -6,6 +6,7 @@
 #include "core/content/ContentDatabase.hpp"
 #include "core/content/PrefabDiff.hpp"
 #include "editor/Editor.hpp"
+#include "editor/PrefabFromEntity.hpp"
 
 namespace sbx::client {
 
@@ -17,6 +18,9 @@ editor::gui::InspectorView makeGuiInspectorView(editor::IEditorHost& host) {
     if (const content::ContentDatabase* db = host.content()) {
         for (const content::Prefab& p : db->prefabs()) {
             v.prefabs.push_back(p.id);
+        }
+        for (const content::PackInfo& p : db->packs()) {
+            v.packs.push_back(p.id);
         }
     }
     const auto selection = host.selection();
@@ -30,10 +34,19 @@ editor::gui::InspectorView makeGuiInspectorView(editor::IEditorHost& host) {
     // 이름 차례 (ImGui 창과 같다 — stableId 차례는 사람에게 아무렇게나 보인다)
     std::ranges::sort(comps, {}, &editor::ComponentState::name);
     v.title = std::format("#{}", id);
+    const content::Prefab* base = nullptr;
     for (const editor::ComponentState& s : comps) {
         if (s.name == "core.prefab" && s.value.is_object() && s.value.contains("id") && s.value["id"].is_string()) {
             v.title = std::format("{} #{}", s.value["id"].get<std::string>(), id);
+            if (host.content() != nullptr) {
+                base = host.content()->findPrefab(s.value["id"].get<std::string>());
+            }
         }
+    }
+    // Prefab 으로 만들기 — ImGui 창과 같은 조건 · 같은 제안 (ADR-0167 · 0201)
+    if (const content::ContentDatabase* db = host.content()) {
+        v.canMakePrefab = host.permissions().content && host.permissions().entities;
+        v.suggestedPrefab = editor::suggestPrefabId(*db, base);
     }
     const std::vector<content::ComponentOverride> overrides = editor::Editor::prefabOverrides(host, id);
     for (const content::ComponentOverride& o : overrides) {

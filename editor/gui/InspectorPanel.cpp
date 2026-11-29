@@ -8,6 +8,7 @@
 #include <numbers>
 
 #include "editor/gui/PanelKit.hpp"
+#include "editor/services/PrefabIds.hpp"
 
 namespace sbx::editor::gui {
 
@@ -253,9 +254,29 @@ std::vector<std::string> InspectorPanel::addMatches() const {
     return out;
 }
 
+std::optional<std::string> InspectorPanel::prefabIssue() const {
+    if (!m_view.canMakePrefab) {
+        return "지금 역할 (콘텐츠 · 개체) 이나 콘텐츠가 없어 Prefab 을 만들 수 없다";
+    }
+    if (m_view.entity == kInvalidNetEntityId) {
+        return "고른 개체가 없다";
+    }
+    // ImGui 창과 같은 규칙 · 같은 글 (서비스) — 원천은 보기 (읽은 팩 · 지금 Prefab id)
+    return checkNewPrefabId(
+        trim(m_prefabName.value()),
+        [&](std::string_view pack) { return std::ranges::find(m_view.packs, pack) != m_view.packs.end(); },
+        [&](std::string_view id) { return std::ranges::find(m_view.prefabs, id) != m_view.prefabs.end(); });
+}
+
 std::string InspectorPanel::message() const {
     if (!m_error.empty()) {
         return m_error;
+    }
+    if (m_host != nullptr) {
+        if (const auto focus = m_host->input().focus(); focus && *focus == m_prefabName.handle()) {
+            const std::optional<std::string> bad = prefabIssue();
+            return bad ? *bad : "지금 값 (위치 빼고) 으로 Prefab 을 만들고 이 개체를 잇는다 (Enter) — 편집 패널의 Prefab 목록에서 배치";
+        }
     }
     if (!trim(m_addName.value()).empty()) {
         const std::vector<std::string> m = addMatches();
@@ -350,6 +371,7 @@ void InspectorPanel::rebuild() {
             }
         }
     }
+    syncPrefabName();
     kit::setIndexKeys(m_list, m_keys, m_rows.size()); // 줄 차례 — 줄 수가 같으면 그대로 (스크롤 유지)
     // 고른 줄을 이름으로 다시 찾는다 (컴포넌트가 빠졌으면 없음)
     const std::optional<usize> before = m_selRow;
@@ -400,6 +422,21 @@ void InspectorPanel::applyEnabled() {
     (void)m_add->setEnabled(m_view.editable && m_view.catalog != nullptr && m_view.entity != kInvalidNetEntityId &&
                             addMatches().size() == 1);
     m_addName.setEnabled(m_view.editable && m_view.entity != kInvalidNetEntityId);
+    m_prefabName.setEnabled(m_view.canMakePrefab && m_view.entity != kInvalidNetEntityId);
+    (void)m_make->setEnabled(!prefabIssue().has_value());
+}
+
+void InspectorPanel::syncPrefabName() {
+    // 개체가 바뀌면 제안 id 로 (ImGui 창과 같다). 사람이 손대지 않은 칸은 새 제안을 따라간다 — 만든 뒤 오버레이가 오면 "_2"
+    const std::string& suggested = m_view.suggestedPrefab;
+    if (m_view.entity != m_prefabFor) {
+        m_prefabFor = m_view.entity;
+        m_prefabSuggested = suggested;
+        m_prefabName.setValue(suggested);
+    } else if (suggested != m_prefabSuggested && m_prefabName.value() == m_prefabSuggested) {
+        m_prefabSuggested = suggested;
+        m_prefabName.setValue(suggested);
+    }
 }
 
 void InspectorPanel::selectRow(std::optional<usize> row) {
@@ -481,6 +518,16 @@ void InspectorPanel::addComponent() {
     i.component = info->stableId;
     m_ctx.intent = std::move(i);
     m_addName.setValue({});
+}
+
+void InspectorPanel::makePrefab() {
+    if (prefabIssue().has_value()) {
+        return;
+    }
+    WorkspaceIntent i = WorkspaceIntent::of(WorkspaceIntent::Kind::MakePrefab, std::string(trim(m_prefabName.value())));
+    i.entities = {static_cast<u32>(m_view.entity)};
+    m_ctx.intent = std::move(i);
+    m_error.clear();
 }
 
 void InspectorPanel::clickRow(usize row) {
@@ -583,8 +630,9 @@ gui::EventReply InspectorPanel::listEvent(const gui::RoutedEvent& ev) {
 
 Expected<void> InspectorPanel::mount(uihost::UiHost& host) {
     m_host = &host;
-    // 뿌리 · 제목 · 목록 · 안내 · 값 줄 (값 · 적용) · 컴포넌트 줄 (빼기 · 되돌리기) · 더하기 줄 (이름 · 더하기)
-    const std::array<gui::ComponentSpec, 13> specs{{{std::nullopt, 1, 0, true},
+    // 뿌리 · 제목 · 목록 · 안내 · 값 줄 (값 · 적용) · 컴포넌트 줄 (빼기 · 되돌리기) · 더하기 줄 (이름 · 더하기) ·
+    // Prefab 줄 (새 id · 만들기)
+    const std::array<gui::ComponentSpec, 16> specs{{{std::nullopt, 1, 0, true},
                                                     {0, 2, 1, true},
                                                     {0, 3, 2, true},
                                                     {0, 4, 3, true},
@@ -596,7 +644,10 @@ Expected<void> InspectorPanel::mount(uihost::UiHost& host) {
                                                     {7, 7, 2, true},
                                                     {0, 5, 6, true},
                                                     {10, 6, 1, true},
-                                                    {10, 7, 2, true}}};
+                                                    {10, 7, 2, true},
+                                                    {0, 5, 7, true},
+                                                    {13, 6, 1, true},
+                                                    {13, 7, 2, true}}};
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
@@ -612,6 +663,8 @@ Expected<void> InspectorPanel::mount(uihost::UiHost& host) {
     m_revertNode = (*h)[9];
     m_addRow = (*h)[10];
     m_addNode = (*h)[12];
+    m_prefabRow = (*h)[13];
+    m_makeNode = (*h)[15];
     const auto valueKeys = [this](const gui::KeyEvent& k) {
         if (k.action != gui::KeyAction::down || k.chord.modifiers != gui::KeyModifiers::none) {
             return false;
@@ -641,6 +694,17 @@ Expected<void> InspectorPanel::mount(uihost::UiHost& host) {
         !r) {
         return r;
     }
+    const auto prefabKeys = [this](const gui::KeyEvent& k) {
+        if (k.action == gui::KeyAction::down && k.chord.key == gui::enter_key && k.chord.modifiers == gui::KeyModifiers::none) {
+            makePrefab();
+            return true;
+        }
+        return false;
+    };
+    if (auto r = m_prefabName.mount(host, (*h)[14], [this](const std::string&) { m_error.clear(); applyEnabled(); }, prefabKeys);
+        !r) {
+        return r;
+    }
     m_apply = kit::bindButton(host, m_applyNode, [this] { apply(); });
     m_remove = kit::bindButton(host, m_removeNode, [this] {
         if (const InspectorSection* s = selectedSection(); s != nullptr && m_view.editable) {
@@ -657,6 +721,7 @@ Expected<void> InspectorPanel::mount(uihost::UiHost& host) {
         }
     });
     m_add = kit::bindButton(host, m_addNode, [this] { addComponent(); });
+    m_make = kit::bindButton(host, m_makeNode, [this] { makePrefab(); });
     applyEnabled();
     (void)host.input().setFocusable(m_listNode, true);
     (void)host.input().setHandler(m_listNode, [this](const gui::RoutedEvent& ev) { return listEvent(ev); });
@@ -693,8 +758,8 @@ Expected<void> InspectorPanel::layout(uihost::UiHost& host, const gui::Component
         out.push_back(n);
     };
     leaf(m_title, inner, 16);
-    // 고정 높이: 여백 16 · 제목 16 · 안내 16 · 줄 3 개 · 사이 5 개
-    leaf(m_listNode, inner, fit(vp.height - 16 - 16 - 16 - 3 * kLine - 5 * 6));
+    // 고정 높이: 여백 16 · 제목 16 · 안내 16 · 줄 4 개 · 사이 6 개
+    leaf(m_listNode, inner, fit(vp.height - 16 - 16 - 16 - 4 * kLine - 6 * 6));
     leaf(m_label, inner, 16);
     const double field = std::max(60.0, inner - kBtnW - 6);
     row(m_valueRow);
@@ -707,6 +772,9 @@ Expected<void> InspectorPanel::layout(uihost::UiHost& host, const gui::Component
     row(m_addRow);
     leaf(m_addName.handle(), field, kLine);
     leaf(m_addNode, kBtnW, kLine);
+    row(m_prefabRow);
+    leaf(m_prefabName.handle(), field, kLine);
+    leaf(m_makeNode, kBtnW, kLine);
     return {};
 }
 
@@ -734,6 +802,10 @@ Expected<void> InspectorPanel::paint(uihost::UiHost& host, const gui::LayoutFram
             m_value.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_addName.handle()) {
             m_addName.paint(host, box, focus && *focus == box.component, c, out);
+        } else if (box.component == m_prefabName.handle()) {
+            m_prefabName.paint(host, box, focus && *focus == box.component, c, out);
+        } else if (box.component == m_makeNode) {
+            btn(box, *m_make, "만들기");
         } else if (box.component == m_applyNode) {
             btn(box, *m_apply, "적용");
         } else if (box.component == m_removeNode) {

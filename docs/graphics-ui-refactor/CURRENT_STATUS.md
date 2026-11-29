@@ -72,6 +72,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 부분 갱신 (2026-11-28, ADR-0191) | /WX 빌드 · 전체 CTest, `unit_client` dock 24 케이스 (3124 단언 — 보이는 · 숨은 패널, 탭을 누른 feed 뒤 세기, 알림 · 프리셋, 앱에서 숨은 편집 탭은 모델 없음 → 누른 frame 에 생김), 벤치 shown=false | 같은 명령 · `sbx_bench --only gui.` |
 | 진행 표시 (2026-11-28, ADR-0190) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (3081 단언 — 빌드 · 테스트 글 · 누르면 그 패널 · 다 끝나면 칸 0) | 같은 명령 |
 | 상태 표시줄 · 알림 (2026-11-28, ADR-0189) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (띠 자리 · ImGui 와 같은 글 · 일시정지 · 배속 · 알림 처음 한 번 · 단추 → 알림 탭 · 포커스 그대로 · 감싸기 · 앱 월드의 모델), 헤드리스 "그룹 4 · 패널 17" | 같은 명령 |
+| 인스펙터 Prefab 으로 만들기 (2026-11-29, ADR-0201) | /WX 빌드 · 전체 CTest, `unit_client` "inspector panel (ADR-0201)" (제안 · 따라가기 · 검사 글 · 역할 · 의도), app (로컬 서버) 토끼 → `eco.rabbit_variant` (서버 오버레이 · 잇기 · 제안 따라감 · Ctrl+Z 한 번에), `unit_editor` prefab from entity | 같은 명령 |
 | 콘텐츠 보기 열쇠 · GXML 바인딩 (2026-11-29, ADR-0200) | /WX 빌드 · 전체 CTest, app (로컬 서버) 콘텐츠 보기 만든 수 (숨김 0 · 보임 1 · 그대로 · 종류 1 · 오버레이 1), `sbx_bench --only gui.workspace_list` · `gui.gxml_binding` (RelWithDebInfo) | 같은 명령 |
 | UI 디자이너 스타일 (2026-11-29, ADR-0199) | /WX 빌드 · 전체 CTest, `unit_editor` ui designer (UI-R6-04) 스타일 둘 (같은 되돌리기 · 거절 · 표 만들기 · 저장 둘 다 · 오류면 저장 거절), `unit_client` dock — ui designer panel (UI-R6-04): style tab | 같은 명령 |
 | UI 디자이너 이벤트 · 바인딩 (2026-11-29, ADR-0198) | /WX 빌드 · 전체 CTest, `unit_editor` ui designer (UI-R6-04) 둘 (이벤트 · 바인딩 모양 · 거절 · 후보), `unit_client` dock — ui designer panel (UI-R6-04) (탭 · 후보 › · 정수 아닌 값 · 틀린 식 거절 · 빼기 · "모두" 6 칸 → 해상도) | 같은 명령 |

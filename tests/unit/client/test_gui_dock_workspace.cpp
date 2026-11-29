@@ -1084,6 +1084,82 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(in.status().starts_with("선택 없음"));
     }
 
+    TEST_CASE("inspector panel (ADR-0201): Prefab 으로 만들기 — 제안 id 를 따라가고, ImGui 창과 같은 검사, MakePrefab 의도") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::InspectorPanel& in = f.ws->inspector();
+        REQUIRE(groupOf(d, kInspector).active == kInspector);
+        ecs::ComponentCatalog catalog;
+        REQUIRE(comp::registerCoreComponents(catalog));
+        const auto view = [&](NetEntityId entity, std::string suggested, bool can, std::vector<std::string> prefabs) {
+            editor::gui::InspectorView v;
+            v.available = true;
+            v.entity = entity;
+            v.selected = entity != kInvalidNetEntityId ? 1 : 0;
+            v.title = std::format("eco.rabbit #{}", entity);
+            v.editable = true;
+            v.catalog = &catalog;
+            v.prefabs = std::move(prefabs);
+            v.packs = {"core", "eco"};
+            v.canMakePrefab = can;
+            v.suggestedPrefab = std::move(suggested);
+            in.setView(std::move(v));
+            f.frame();
+        };
+        view(42, "eco.rabbit_variant", true, {"eco.rabbit"});
+        // 개체를 고르면 제안 id — 바로 만들 수 있다
+        CHECK(in.prefabText() == "eco.rabbit_variant");
+        CHECK_FALSE(in.prefabIssue().has_value());
+        f.feed(click(paneCenter(d, kInspector, in.makePrefabHandle())));
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::MakePrefab);
+        CHECK(intent->command == "eco.rabbit_variant");
+        CHECK(intent->entities == std::vector<u32>{42});
+        // 오버레이가 오면 제안이 바뀐다 — 손대지 않은 칸은 따라간다
+        view(42, "eco.rabbit_variant_2", true, {"eco.rabbit", "eco.rabbit_variant"});
+        CHECK(in.prefabText() == "eco.rabbit_variant_2");
+
+        // 칸에 쓰기 — 안내 줄은 ImGui 창과 같은 글 (checkNewPrefabId — 서비스)
+        const auto write = [&](std::u32string_view text) {
+            f.feed(click(paneCenter(d, kInspector, in.prefabNameHandle())));
+            f.feed(key(Key::A, Modifiers::kCtrl));
+            f.feed(typed(text));
+        };
+        write(U"Bad");
+        CHECK(in.message().find("Prefab id 는 \"<팩>.<이름>\"") != std::string::npos);
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(f.ws->takeIntent());
+        write(U"zoo.cat");
+        CHECK(in.message() == "팩 'zoo' 은 이 월드가 읽은 팩이 아니다");
+        write(U"eco.rabbit");
+        CHECK(in.message() == "Prefab 'eco.rabbit' 가 이미 있다");
+        f.feed(click(paneCenter(d, kInspector, in.makePrefabHandle())));
+        CHECK_FALSE(f.ws->takeIntent());
+        write(U"eco.fast_rabbit");
+        f.feed(click(paneCenter(d, kInspector, in.prefabNameHandle()))); // 포커스를 칸에 (단추를 누르면 옮겨 간다)
+        CHECK(in.message().starts_with("지금 값 (위치 빼고) 으로 Prefab 을 만들고"));
+        f.feed(key(Key::Enter));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::MakePrefab);
+        CHECK(intent->command == "eco.fast_rabbit");
+        // 사람이 쓴 칸은 새 제안이 덮지 않는다 · 다른 개체를 고르면 그 개체의 제안
+        view(42, "eco.rabbit_variant_3", true, {"eco.rabbit"});
+        CHECK(in.prefabText() == "eco.fast_rabbit");
+        view(7, "eco.wolf_variant", true, {"eco.rabbit"});
+        CHECK(in.prefabText() == "eco.wolf_variant");
+
+        // 역할 (콘텐츠 · 개체) 이 없으면 꺼진다
+        view(7, "eco.wolf_variant", false, {"eco.rabbit"});
+        CHECK(in.prefabIssue().has_value());
+        f.feed(click(paneCenter(d, kInspector, in.makePrefabHandle())));
+        CHECK_FALSE(f.ws->takeIntent());
+        // 선택 없음
+        view(kInvalidNetEntityId, "", true, {"eco.rabbit"});
+        CHECK(in.prefabIssue() == std::optional<std::string>("고른 개체가 없다"));
+    }
+
     TEST_CASE("tool panel (ADR-0181): tool buttons by role, prefab groups and filter, steppers clamp, toggles, undo · redo intents") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -3592,6 +3668,41 @@ TEST_SUITE("graphics ui dock workspace") {
             REQUIRE(app.frame());
         }
         CHECK(maxSpeed() == doctest::Approx(before));
+
+        // Prefab 으로 만들기 (ADR-0201) — 제안 id 그대로 만들기 → 서버 오버레이에 새 Prefab · 토끼가 그것에 이어진다 (Editor::prefabFromEntity
+        // — ImGui 창과 같은 함수), 제안은 새 바탕을 따라간다, Ctrl+Z = 한 되돌리기 단위 (Prefab · 잇기 둘 다)
+        const content::ContentDatabase* pdb = eh.content();
+        REQUIRE(pdb != nullptr);
+        REQUIRE(in.prefabText() == "eco.rabbit_variant");
+        REQUIRE(pdb->findPrefab("eco.rabbit_variant") == nullptr);
+        const auto prefabOf = [&] {
+            for (const editor::ComponentState& c : eh.components(rabbit)) {
+                if (c.name == "core.prefab" && c.value.contains("id")) {
+                    return c.value["id"].get<std::string>();
+                }
+            }
+            return std::string();
+        };
+        injectAll(click(paneCenter(d, kInspector, in.makePrefabHandle())));
+        for (int i = 0; i < 120 && (eh.content()->findPrefab("eco.rabbit_variant") == nullptr || prefabOf() != "eco.rabbit_variant");
+             ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(eh.content()->findPrefab("eco.rabbit_variant") != nullptr);
+        CHECK(prefabOf() == "eco.rabbit_variant");
+        REQUIRE(app.frame());
+        CHECK(in.status() == std::format("eco.rabbit_variant #{}", rabbit));
+        CHECK(in.prefabText() == "eco.rabbit_variant_variant");
+        for (int i = 0; i < 60 && !app.editor().idle(); ++i) {
+            REQUIRE(app.frame());
+        }
+        focusList();
+        injectAll({key(Key::Z, Modifiers::kCtrl)});
+        for (int i = 0; i < 120 && (eh.content()->findPrefab("eco.rabbit_variant") != nullptr || prefabOf() != "eco.rabbit"); ++i) {
+            REQUIRE(app.frame());
+        }
+        CHECK(eh.content()->findPrefab("eco.rabbit_variant") == nullptr);
+        CHECK(prefabOf() == "eco.rabbit");
 
         // 편집 (툴 — ADR-0181) — 툴 단추 → Editor::setTool, Prefab 줄 → settings().prefab, 간격 + → placeSpacing (ImGui 창과 같은 상태)
         editor::gui::ToolPanel& tp = ws->tools();

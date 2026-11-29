@@ -2813,6 +2813,14 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         }
         return std::nullopt;
     }
+    case K::MakePrefab: {
+        // Prefab 으로 만들기 (ADR-0201) — ImGui "인스펙터" 창과 같은 Editor::prefabFromEntity (역할 · id 검사 · 한 되돌리기 단위)
+        editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr;
+        if (host != nullptr && intent->entities.size() == 1) {
+            (void)m_editor.prefabFromEntity(*host, static_cast<NetEntityId>(intent->entities.front()), intent->command);
+        }
+        return std::nullopt;
+    }
     case K::SelectTool:
     case K::ToolSettings: {
         // 편집 (툴) 패널 — ImGui 셸의 툴바 · "편집" 창과 같은 Editor 상태 (툴 · 설정은 이 클라이언트의 것 — 월드는 툴이 명령으로)

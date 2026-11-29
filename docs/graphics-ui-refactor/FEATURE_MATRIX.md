@@ -27,7 +27,7 @@
 | 6 | 단축키 표 (`CommandPalette`) | TableView (정렬 · 거르기) | 즉시 — **일부 (작업 공간의 단축키 패널 — ListView · 검색 · Enter = 실행)** | UI-R2-08 |
 | 7 | 알림 (`Application::drawNotices`) | ListView · Button | 즉시 — **완료 (작업 공간의 알림 패널 — 낱말 감싸기 · 휠 · 처음 한 번 보이게, 상태 표시줄의 알림 단추, ADR-0189)** | UI-R2-10 |
 | 8 | 목록 · Hierarchy (`EditorPanel` · HierarchyService) | TreeView (가상 · 펼침 · 거르기 · 선택 보존) | 즉시 (다중 선택은 GUI 개선 — TreeView 는 단일 선택) — **일부 (작업 공간의 목록 패널 — 같은 서비스 · 검색 · 그룹 · 선택 · 두 번 누르기, 맥락 메뉴는 GUI-UP-03)** | UI-R3-02 |
-| 9 | 인스펙터 (`InspectorPanel` · DataForm) | Slider · Toggle · ComboBox · TextInput | 어댑터 (속성 편집 Custom Control) — **일부 (작업 공간의 인스펙터 — 속성 표 + 편집 줄, DataForm 검사, 빼기 · 더하기 · Prefab 값으로 · 되돌리기, 콤보 · 끌기는 GUI-UP-03 — ADR-0180)** | UI-R3-03 |
+| 9 | 인스펙터 (`InspectorPanel` · DataForm) | Slider · Toggle · ComboBox · TextInput | 어댑터 (속성 편집 Custom Control) — **일부 (작업 공간의 인스펙터 — 속성 표 + 편집 줄, DataForm 검사, 빼기 · 더하기 · Prefab 값으로 · 되돌리기, Prefab 으로 만들기 — ADR-0201, 콤보 · 끌기는 GUI-UP-03 — ADR-0180)** | UI-R3-03 |
 | 10 | 편집 (툴) 패널 (`EditorPanel`) | Toggle · Button | 즉시 — **일부 (작업 공간의 "편집" — 툴 단추 · 배치 Prefab · 간격 · 격자 · 머티리얼 · 붓 · 되돌리기, 슬라이더는 − + — ADR-0181)** | UI-R3-03 |
 | 11 | 콘텐츠 창 (`ContentPanel` — 1,317 줄) | TreeView · TextInput · 폼 | 어댑터 — **일부 (작업 공간의 "콘텐츠" — 목록 · 요약 · Prefab 폼 · 검사 · 적용 · 팩 값으로 · 새 항목, 그 밖은 읽기만 — ADR-0182)** | UI-R3-05 |
 | 12 | 트리거 폼 (`TriggerForm`) | ComboBox · TextInput | 어댑터 | UI-R3-03 |

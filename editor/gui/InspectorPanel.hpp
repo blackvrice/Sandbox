@@ -11,7 +11,8 @@
 //          SetField (앱이 Editor::setField — 선택한 개체 중 그 컴포넌트가 있는 것 전부, 되돌리기 기록도 거기서). 틀리면 오류 줄
 //   키     ↑↓ = 줄, Enter = 값 칸으로 (머리 = 접기), Space · 두 번 누르기 = 켜기 끄기 (bool), Esc (값 칸) = 되돌림,
 //          Ctrl+Z · Ctrl+Y = 편집 되돌리기 · 다시 (명령 edit.undo · edit.redo — 툴바와 같은 길)
-//   못 하는 것  Prefab 으로 만들기 (Object → Prefab) — "기존 UI 로" (후속)
+//   Prefab 으로 만들기 (ADR-0201) — 새 id 칸 (개체가 바뀌면 제안 id, 손대지 않은 칸은 제안을 따라간다) · 만들기. 검사는 ImGui 창과
+//          같은 checkNewPrefabId (서비스 — 원천은 보기의 팩 · Prefab id), 일은 의도 MakePrefab → Editor::prefabFromEntity
 
 #include <optional>
 #include <string>
@@ -48,6 +49,10 @@ struct InspectorView {
     std::vector<InspectorRemoved> removed;
     std::vector<std::string> addable;           // 더할 수 있는 EditorVisible 컴포넌트 (이름 차례)
     std::vector<std::string> prefabs;           // 콘텐츠의 Prefab id (PrefabRef 검사 · 후보 — ImGui 창의 콤보와 같은 목록)
+    // Prefab 으로 만들기 (ADR-0167 · 0201) — 역할 (content · entities) 과 콘텐츠가 있을 때만
+    bool canMakePrefab = false;
+    std::string suggestedPrefab;                // suggestPrefabId (바탕 Prefab 이 있으면 "<그 id>_variant")
+    std::vector<std::string> packs;             // 읽은 팩 id (새 id 검사)
 };
 
 class InspectorPanel final : public uihost::IUiScreen {
@@ -55,7 +60,8 @@ public:
     static constexpr u64 kDoubleClickFrames = 20; // 목록 패널과 같다 (호스트 frame 차례)
 
     explicit InspectorPanel(PanelContext& ctx)
-        : m_ctx(ctx), m_value("값", 13.0), m_addName("컴포넌트 더하기 (이름)", 13.0) {}
+        : m_ctx(ctx), m_value("값", 13.0), m_addName("컴포넌트 더하기 (이름)", 13.0),
+          m_prefabName("Prefab 으로 만들기 (새 id)", 13.0) {}
 
     void setView(InspectorView view);
 
@@ -87,7 +93,12 @@ public:
     [[nodiscard]] gui::ComponentHandle revertHandle() const noexcept { return m_revertNode; }
     [[nodiscard]] gui::ComponentHandle addNameHandle() const noexcept { return m_addName.handle(); }
     [[nodiscard]] gui::ComponentHandle addHandle() const noexcept { return m_addNode; }
+    [[nodiscard]] gui::ComponentHandle prefabNameHandle() const noexcept { return m_prefabName.handle(); }
+    [[nodiscard]] gui::ComponentHandle makePrefabHandle() const noexcept { return m_makeNode; }
     [[nodiscard]] const std::string& valueText() const noexcept { return m_value.value(); }
+    [[nodiscard]] const std::string& prefabText() const noexcept { return m_prefabName.value(); }
+    // 새 Prefab id 를 쓸 수 없는 이유 (없으면 nullopt) — 만들 수 없는 역할 · 선택 없음 · checkNewPrefabId
+    [[nodiscard]] std::optional<std::string> prefabIssue() const;
     [[nodiscard]] std::string revertLabel() const;
     // 시험: 그 줄의 목록 안 자리 (목록 상자 기준)
     [[nodiscard]] std::optional<gui::LayoutRect> rowBounds(usize row) const;
@@ -107,6 +118,8 @@ private:
     void apply();
     void toggleBool();
     void addComponent();
+    void makePrefab();
+    void syncPrefabName();
     [[nodiscard]] std::vector<std::string> addMatches() const;
     void clickRow(usize row);
     gui::EventReply listEvent(const gui::RoutedEvent& ev);
@@ -116,6 +129,9 @@ private:
     PanelContext& m_ctx;
     TextField m_value;
     TextField m_addName;
+    TextField m_prefabName;
+    NetEntityId m_prefabFor = kInvalidNetEntityId; // 새 id 칸을 채운 개체
+    std::string m_prefabSuggested;                 // 그때 넣은 제안 (칸이 그대로면 새 제안을 따라간다)
     InspectorView m_view;
     std::vector<Row> m_rows;
     std::vector<gui::ListItemKey> m_keys;
@@ -129,8 +145,8 @@ private:
     std::string m_error;
     uihost::UiHost* m_host = nullptr;
     gui::ComponentHandle m_root, m_title, m_listNode, m_label, m_valueRow, m_applyNode, m_compRow, m_removeNode,
-        m_revertNode, m_addRow, m_addNode;
-    std::unique_ptr<gui::Button> m_apply, m_remove, m_revert, m_add;
+        m_revertNode, m_addRow, m_addNode, m_prefabRow, m_makeNode;
+    std::unique_ptr<gui::Button> m_apply, m_remove, m_revert, m_add, m_make;
     gui::ListView m_list;
     gui::LayoutRect m_listBounds;
     std::optional<usize> m_lastClick;

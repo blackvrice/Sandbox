@@ -61,6 +61,8 @@ struct WorkspaceIntent {
         SelectEntities, FocusSelection, DeleteSelection, GroupSelection, UngroupSelection, ToggleGroup,
         // 인스펙터 (UI-R3-03) — 앱이 Editor::setField · addComponent · removeComponent · revertToPrefab
         SetField, AddComponent, RemoveComponent, RevertToPrefab,
+        // Prefab 으로 만들기 (ADR-0201) — 앱이 Editor::prefabFromEntity (command = 새 id, entities = {그 개체})
+        MakePrefab,
         // 편집 (툴) 패널 — 앱이 Editor::setTool (value = Tool 차례) · Editor::settings
         SelectTool, ToolSettings,
         // 콘텐츠 (ADR-0182) — 앱이 checkContentEdit · Editor::editContent · 새 항목 틀 (command = id, value = ContentKind)
