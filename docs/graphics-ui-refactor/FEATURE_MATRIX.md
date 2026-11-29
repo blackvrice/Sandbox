@@ -52,7 +52,7 @@
 
 | 기능 (소스) | 지금 | GraphicsUI 대응 | 분류 | 작업 |
 |---|---|---|---|---|
-| 게임 UI 문서 · 검사 (`ui/model/UiDocument` — JSON, U1 ~ U8) | Sandbox 자체 형식 (팩 · 프로젝트에 저장됨) | GXML · GCSS · Document IR | **유지 — Sandbox 형식이 정본 (ADR-0196)**, 기존 데이터 변경 없음 · 왕복 시험 (R6-02) | UI-R6-01 ✅ · 02 |
+| 게임 UI 문서 · 검사 (`ui/model/UiDocument` — JSON, U1 ~ U8) | Sandbox 자체 형식 (팩 · 프로젝트에 저장됨) | GXML · GCSS · Document IR | **유지 — Sandbox 형식이 정본 (ADR-0196)**, 기존 데이터 변경 없음 · 디자이너 왕복 시험 (R6-02 ✅) | UI-R6-01 ✅ · 02 ✅ |
 | 배치 (`ui/layout` — 앵커 · 쌓기 · wrap · list · scroll) | 자체 | measureLayout (row · column · grid · flex) — 앵커 · 쌓기 모델이 다르다 | **유지 — ui/ 배치 그대로** (GraphicsUI 는 결과를 그리기만 — ADR-0196) | UI-R6 · R7 |
 | 그리기 (`ui/render/UiDraw` → `IUiRenderer` → `GameUiImGui`) | ImGui 로 그린다 | DisplayList | 보류 — P9-07 미진행 | UI-R7-01 |
 | 입력 · 포커스 · 글자 칸 (`ui/input`) | 자체 | InputDispatcher · TextInput | 보류 (P9-07) | UI-R7 |

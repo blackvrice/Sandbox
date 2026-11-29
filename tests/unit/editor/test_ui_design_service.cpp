@@ -5,11 +5,13 @@
 // 배치 없음, 깨진 JSON.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "editor/services/DocumentService.hpp"
 #include "editor/services/UiDesignService.hpp"
@@ -199,5 +201,90 @@ TEST_SUITE("editor") {
         CHECK(design.layout(800, 600, 1.0f).empty());
         REQUIRE(undo.undo());
         CHECK(design.nodes().size() == 14);
+    }
+    TEST_CASE("ui designer (UI-R6-02, ADR-0196): 예제 · 콘텐츠의 UI 문서 전부 — 다시 쓰고 · 옮겼다 되돌려도 같은 문서 (데이터를 잃지 않는다)") {
+        // 형식을 바꾸지 않으므로 (ADR-0196) 변환기 대신 — 디자이너 (UiDesignService) 가 문서를 다시 쓴 글을 다시 읽으면 같은 문서
+        std::vector<fs::path> files;
+        for (const fs::path base : {fs::path(SBX_SAMPLES_DIR), fs::path(SBX_CONTENT_DIR)}) {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator(base, ec); !ec && it != fs::recursive_directory_iterator();
+                 it.increment(ec)) {
+                const fs::path& f = it->path();
+                if (it->is_regular_file() && f.extension() == ".json" && f.stem() != "styles" &&
+                    f.parent_path().filename() == "ui" && f.parent_path().parent_path().filename() == "presentation") {
+                    files.push_back(f);
+                }
+            }
+        }
+        std::ranges::sort(files);
+        REQUIRE(files.size() >= 4); // 예제 campfire · omok · rabbit_guard · tictactoe
+        const auto summary = [](const ui::UiParseResult& r) {
+            std::vector<std::string> out;
+            for (const ui::UiIssue& i : r.issues) {
+                out.push_back(std::format("{} {} {}", i.rule, i.pointer, i.message));
+            }
+            return out;
+        };
+        usize reformatted = 0; // 다시 쓴 글이 원래 바이트와 다른 문서 수 (시험이 실제로 다시 쓴 글을 읽었다)
+        for (const fs::path& src : files) {
+            CAPTURE(src.generic_string());
+            TempDir t("roundtrip");
+            const fs::path file = t.path / "presentation" / "ui" / src.filename();
+            fs::create_directories(file.parent_path());
+            fs::copy_file(src, file);
+            const std::string original = *io::readFile(file);
+            const std::string stem = src.stem().string();
+            const ui::UiParseResult before = ui::parseUiDocument(stem, original, {});
+            REQUIRE(before.document);
+            CHECK(before.ok()); // 예제 문서는 형식 오류가 없다 (콘텐츠 표 없는 검사)
+
+            UndoService undo;
+            DocumentService docs(&undo);
+            UiDesignService design(docs);
+            REQUIRE(design.open(file));
+            CHECK(design.nodes().size() == before.document->nodeCount);
+            // 편집하지 않은 저장 = 바이트 그대로
+            REQUIRE(design.save(true));
+            CHECK(*io::readFile(file) == original);
+
+            // 다시 쓰기 (뿌리를 같은 값으로 — 문서 전체가 디자이너의 글이 된다) · 첫 자식을 옮겼다 되돌리기
+            const std::optional<Json> rootNode = design.node({});
+            REQUIRE(rootNode);
+            REQUIRE(design.setNode({}, *rootNode));
+            if (rootNode->contains("children") && (*rootNode)["children"].size() >= 2) {
+                const auto moved = design.move({0}, 1);
+                REQUIRE(moved);
+                CHECK(*moved == UiNodePath{1});
+                REQUIRE(design.move(*moved, -1));
+            }
+            REQUIRE(design.save(true));
+            const std::string rewritten = *io::readFile(file);
+            // 같은 문서: JSON 값이 같고 (키 차례 · 공백만 다를 수 있다), 다시 읽은 모델 · 검사 결과가 같다
+            CHECK(Json::parse(rewritten) == Json::parse(original));
+            reformatted += rewritten != original ? 1 : 0;
+            const ui::UiParseResult after = ui::parseUiDocument(stem, rewritten, {});
+            REQUIRE(after.document);
+            CHECK(after.document->id == before.document->id);
+            CHECK(after.document->layer == before.document->layer);
+            CHECK(after.document->visible == before.document->visible);
+            CHECK(after.document->nodeCount == before.document->nodeCount);
+            CHECK(summary(after) == summary(before));
+            // 같은 배치 (미리보기 — ui/ 배치 엔진)
+            const auto layoutOf = [](UiDesignService& d) {
+                std::vector<std::string> out;
+                for (const UiDesignRect& r : d.layout(1280, 720, 1.0f)) {
+                    out.push_back(std::format("{} {} {} {} {}", r.path.size(), r.rect.x, r.rect.y, r.rect.w, r.rect.h));
+                }
+                return out;
+            };
+            const std::vector<std::string> rewrittenLayout = layoutOf(design);
+            CHECK_FALSE(rewrittenLayout.empty());
+            // 되돌리기 끝까지 = 원래 글
+            while (undo.undo()) {
+            }
+            CHECK(docs.text(*design.document()) == original);
+            CHECK(layoutOf(design) == rewrittenLayout);
+        }
+        CHECK(reformatted > 0);
     }
 }

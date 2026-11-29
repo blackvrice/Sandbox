@@ -7,6 +7,24 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R6-02 ✅: 게임 UI 문서 왕복 시험 — 변환기 대신 (ADR-0196)
+
+**무엇을**
+
+- `tests/unit/editor/test_ui_design_service.cpp` "ui designer (UI-R6-02, ADR-0196)" — `samples/` · `content/` 의 `presentation/ui/*.json` 전부
+  (styles.json 제외 — 디자이너가 편집하지 않는다): 편집 없는 저장 = 바이트 그대로, 디자이너 (UiDesignService) 가 뿌리를 같은 값으로 다시 쓰고 첫
+  자식을 옮겼다 되돌린 뒤 저장한 글 = 같은 JSON 값 · 같은 모델 (id · layer · visible · 노드 수) · 같은 검사 결과 (U1 ~ U8 — 콘텐츠 표 없이) ·
+  같은 배치 (1280 × 720), 되돌리기 끝 = 원래 글. 다시 쓴 글이 원래 바이트와 다른 문서가 하나 이상 (시험이 실제로 다시 쓴 글을 읽었다).
+- 문서: TASK_REGISTRY (R6-02 Done — 35 / 81) · UI-R6 · FEATURE_MATRIX · CURRENT_STATUS.
+
+**왜** — ADR-0196 이 형식을 바꾸지 않기로 해 변환기가 필요 없다. 남은 조건 "기존 프로젝트의 UI 데이터를 잃지 않는다" 는 디자이너가 문서를 다시 쓸 때
+잃지 않는가로 바뀌었고, 지금까지는 tictactoe 한 문서만 바이트 그대로를 봤다.
+
+**검증** (Windows MSVC, 2026-11-29) — 새 시험 90 단언 통과 (예제 4 문서), Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_docs.
+
+**남은 일** — 사용자 프로젝트의 문서는 저장소에 없다 — 같은 규칙 (parseUiDocument → 디자이너) 이라 같은 보장이지만 실제 사용자 파일로 본 것은 아니다.
+UI-R6-03 디자이너 패널 · IUiRenderer 어댑터.
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R6-01 ✅: 게임 UI 문서 형식 — Sandbox 형식 유지 (ADR-0196)
 
 **무엇을**
