@@ -205,7 +205,7 @@ TEST_SUITE("editor") {
     TEST_CASE("ui designer (UI-R6-02, ADR-0196): 예제 · 콘텐츠의 UI 문서 전부 — 다시 쓰고 · 옮겼다 되돌려도 같은 문서 (데이터를 잃지 않는다)") {
         // 형식을 바꾸지 않으므로 (ADR-0196) 변환기 대신 — 디자이너 (UiDesignService) 가 문서를 다시 쓴 글을 다시 읽으면 같은 문서
         std::vector<fs::path> files;
-        for (const fs::path base : {fs::path(SBX_SAMPLES_DIR), fs::path(SBX_CONTENT_DIR)}) {
+        for (const fs::path& base : {fs::path(SBX_SAMPLES_DIR), fs::path(SBX_CONTENT_DIR)}) {
             std::error_code ec;
             for (auto it = fs::recursive_directory_iterator(base, ec); !ec && it != fs::recursive_directory_iterator();
                  it.increment(ec)) {
