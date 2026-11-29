@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R5-01 · R3-05 일부: 콘텐츠 패널의 JSON · 스크립트를 코드 편집 컨트롤로, 줄 단위 구문 색 (ADR-0203)
+
+**무엇을**
+
+- `ContentPanel` — Prefab 폼이 아닌 고른 항목 (규칙 · 행동 · 트리거 JSON, 스크립트 소스) 은 `CodeEditor` 로 고친다: 고친 글 = `m_text`
+  (검사 · 적용 · 버리기 · 팩 값으로 그대로), 바깥에서 바뀐 글은 편집기로, 보기만 역할은 readOnly, 숨은 동안 0 크기 · 포커스 못 받음.
+  읽기만 글 줄은 없앴다.
+- `editor/services/SyntaxTokens` — 줄 단위 훑기 `syntaxLine` (SandboxScript: 예약어 · 타입 · 숫자 · 문자열 · 템플릿 끼움 · 주석, JSON),
+  줄 처음 상태 (블록 주석 · 템플릿 · 끼움 깊이). 예약어는 컴파일러 렉서의 Kw* 와 시험으로 맞춘다.
+- `editor/gui/SyntaxHighlighter` — 줄 처음 상태 캐시, 편집하면 `CodeBuffer::firstChangedSince` (새 — 최근 64 편집의 첫 바뀐 줄) 뒤만 다시.
+- 벤치 `gui.code_editor` 에 `typing_highlight`.
+- ADR-0203, 문서: TASK_REGISTRY (R5-01 · R3-05 비고) · UI-R3 · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · PERFORMANCE_BASELINE 3.5 ·
+  14-PERFORMANCE · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 편집기 연결 · SandboxScript 구문 색). 처음엔 구문 색을 문서 전체 컴파일러
+렉서로 만들었는데 벤치에서 편집마다 1 000 줄 3.7 ms · 1 만 줄 50 ms 라 줄 단위 훑기로 바꿨다 (같은 커밋).
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` syntax tokens (주석 · 문자열 안의 // · 줄을 넘는 블록 주석 · 템플릿 끼움 · 줄 끝 상태 · 예약어 = 렉서 46 개 · JSON),
+  syntax highlighter (상태 잇기 · CRLF · 2 만 줄에서 18 990 줄 편집 뒤 10 줄만 · 그대로면 훑지 않음), content panel (규칙을 편집기로 고쳐 적용 =
+  편집기 글 · 버리기 · 보기만 readOnly).
+- `sbx_bench --only gui.code_editor` (RelWithDebInfo, 1080p, 한 번): typing_highlight 1k 0.096 · 10k 0.033 · 100k 0.032 ms.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 접기 (R5-01), 스크립트 진단 밑줄 · 완성 · hover (R5-02 — analyzeScript · LanguageService), 트리거 폼 · 그래프 (GUI-UP-03).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-01 일부: 여러 줄 코드 편집 컨트롤 (Sandbox Custom Control, ADR-0202)
 
 **무엇을**

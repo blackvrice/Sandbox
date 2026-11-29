@@ -4,7 +4,9 @@
 //
 //   Prefab   폼 (DataForm prefabForm — 인스펙터와 같은 "이름 | 값" 줄 + 편집 줄) 으로 고친다: 값 칸 → parseFieldText → setFormField
 //            (범위 · 반올림 · 검증), 기본값으로 (resetFormField), 컴포넌트 빼기 · 더하기 (removePrefabComponent · addPrefabComponent)
-//   그 밖    내용 (JSON · 스크립트 소스) 을 줄로 읽기만 — GraphicsUI 글 칸은 한 줄이라 여러 줄 고치기는 아직 "기존 UI 로"
+//   그 밖    내용 (JSON · 스크립트 소스) 을 코드 편집 컨트롤 (CodeEditor — ADR-0202 · 0203) 로 고친다: 구문 색 (스크립트 = SandboxScript
+//            렉서, 그 밖 = JSON), 고친 글이 곧 m_text (검사 · 적용 · 버리기 단추가 그대로), 보기만 역할은 readOnly. 바깥에서 m_text 가
+//            바뀌면 (불러오기 · 받아들여짐 · 버리기) 편집기 글도 바꾼다 (되돌리기 기록은 비운다)
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -19,7 +21,9 @@
 #include <vector>
 
 #include "core/content/ContentOverlay.hpp"
+#include "editor/gui/CodeEditor.hpp"
 #include "editor/gui/StudioPanels.hpp"
+#include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/DataForm.hpp"
 
 namespace sbx::editor::gui {
@@ -109,6 +113,10 @@ public:
     [[nodiscard]] std::string title() const;
     [[nodiscard]] std::string message() const; // 편집 줄 안내 (필드 종류 · 범위 / 오류)
     [[nodiscard]] bool formMode() const;        // Prefab 폼으로 고친다
+    [[nodiscard]] bool codeMode() const;        // 코드 편집 컨트롤로 고친다 (Prefab 폼이 아닌 고른 항목)
+    [[nodiscard]] const CodeEditor& code() const noexcept { return m_code; }
+    [[nodiscard]] const SyntaxHighlighter& syntax() const noexcept { return m_syntax; }
+    [[nodiscard]] gui::ComponentHandle codeHandle() const noexcept { return m_codeNode; }
 
     [[nodiscard]] gui::ComponentHandle kindHandle(usize i) const noexcept { return m_kindNodes[i]; }
     [[nodiscard]] gui::ComponentHandle filterHandle() const noexcept { return m_filter.handle(); }
@@ -150,11 +158,16 @@ private:
     void removeComponent();
     void addComponent();
     void emitContent(WorkspaceIntent::Kind kind);
+    void syncCode();
     gui::EventReply itemEvent(const gui::RoutedEvent& ev);
     gui::EventReply rowEvent(const gui::RoutedEvent& ev);
 
     PanelContext& m_ctx;
     TextField m_filter, m_newId, m_value, m_addName;
+    CodeEditor m_code{13.0};
+    SyntaxHighlighter m_syntax;
+    std::string m_codeSynced;   // 편집기에 마지막으로 넣은 · 받은 글 (m_text 와 다르면 바깥에서 바뀌었다)
+    bool m_codeShown = false;   // 편집기 칸이 보인다 (아니면 0 크기 · 포커스 못 받음)
     ContentView m_view;
     // 편집 상태 (ImGui ContentPanelState 와 같은 뜻)
     content::ContentKind m_kind = content::ContentKind::Prefab;
@@ -184,7 +197,7 @@ private:
     std::string m_appliedFilter;
     uihost::UiHost* m_host = nullptr;
     gui::ComponentHandle m_root, m_kindBar, m_overlayNode, m_body, m_left, m_itemsNode, m_newRow, m_newNode, m_right,
-        m_titleNode, m_rowsNode, m_label, m_editRow, m_setNode, m_resetNode, m_compRow, m_removeNode, m_addNode, m_actionRow,
+        m_titleNode, m_rowsNode, m_codeNode, m_label, m_editRow, m_setNode, m_resetNode, m_compRow, m_removeNode, m_addNode, m_actionRow,
         m_checkNode, m_applyNode, m_discardNode, m_revertNode, m_issuesNode;
     std::array<gui::ComponentHandle, kKinds> m_kindNodes{};
     std::array<std::unique_ptr<gui::Button>, kKinds> m_kindButtons;

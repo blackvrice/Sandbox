@@ -74,7 +74,7 @@ Phase 11 측정 (7.11): 바이트 ∝ 관심 엔티티 ✅, 새 접속(화면 �
 | `render.sprites`      | 1k/10k/50k                                                                                                                             | CPU ms, GPU ms, Draw 수                        |
 | `render.sprite_batch` | 10k/50k 스프라이트 SpriteBatcher(컬링 · 정렬 · 묶음) CPU — **Phase 8A 구현** (`--quick` 은 10k), GPU 없이 모든 OS                      | build ms, 묶음 수                              |
 | `gui.workspace_list` | GraphicsUI Studio 작업 공간 한 frame — 콘텐츠 (항목, 팩 10) · 월드 (세이브) · 스크립트 프로파일 (시스템 줄) 패널 × 1k / 10k / 100k (`--quick` 은 10k), 그중 모델 만들기 비용 따로 — **UI-R9-03 구현** (ADR-0192) + 콘텐츠 `cached` (보기 한 번 — 앱은 열쇠가 바뀔 때만, ADR-0200), 창 · GPU 없이 모든 OS | frame ms, model ms |
-| `gui.code_editor` | 코드 편집 컨트롤 (CodeEditor) 하나가 화면 전부, 문서 1k · 10k · 100k 줄 — load (setText) · still · typing (확정 글자) · newline (가운데 줄 넣기) — **UI-R5-01 구현** (ADR-0202) | frame ms |
+| `gui.code_editor` | 코드 편집 컨트롤 (CodeEditor) 하나가 화면 전부, 문서 1k · 10k · 100k 줄 — load (setText) · still · typing (확정 글자) · newline (가운데 줄 넣기) · typing_highlight (구문 색 — ADR-0203) — **UI-R5-01 구현** (ADR-0202) | frame ms |
 | `gui.gxml_binding` | GXML 화면 (Studio 설정 — DocumentView) 한 frame — 상태 필드 그대로 / frame 마다 바꿈 (바인딩 비용), GXML 이 빠진 빌드는 건너뜀 — **UI-R9-03 구현** (ADR-0200) | frame ms |
 | `gui.workspace_hierarchy` | GraphicsUI Studio 작업 공간 한 frame (1080p, 목록 패널 개체 0 / 1k / 10k / 100k, 그룹 10) — **UI-R9-03 구현** (`--quick` 은 10k, ADR-0188) + 가장 큰 N 의 `shown=false` (목록이 숨은 탭 — 보이는 패널만 모델, ADR-0191) · `query` (검색어 — ADR-0192), 창 · GPU 없이 모든 OS | frame ms, 줄 수 |
 | `save.world`          | 50k 저장/로드 — **Phase 4 구현** (컴포넌트 5~6개, 칠한 청크 약 260개)                                                                  | ms, 파일 크기                                  |

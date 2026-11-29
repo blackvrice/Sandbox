@@ -11,6 +11,9 @@
 
 #include "editor/gui/CodeBuffer.hpp"
 #include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/SyntaxHighlighter.hpp"
+#include "editor/services/SyntaxTokens.hpp"
+#include "script/lang/Lexer.hpp"
 #include "platform/common/PlatformEvent.hpp"
 
 using namespace sbx;
@@ -417,5 +420,137 @@ TEST_SUITE("client") {
         CHECK(ed.firstVisibleLine() == top - 3);
         // 한 frame 의 그리기 명령도 화면 높이만큼 (10 만 줄과 무관)
         CHECK(f.host->stats().commands < 400);
+    }
+
+    TEST_CASE("syntax tokens (ADR-0203): SandboxScript 줄 훑기 — 주석 · 문자열 · 템플릿 끼움 · 타입, 줄을 넘는 상태, JSON") {
+        using editor::SyntaxClass;
+        using editor::SyntaxLanguage;
+        const std::string src = "// hi\nconst x: number = 1; /* a\nb */ let s = \"//no\";\nFoo";
+        const auto t = editor::syntaxTokens(SyntaxLanguage::SandboxScript, src);
+        const auto text = [&](const editor::SyntaxToken& k) { return src.substr(k.begin, k.end - k.begin); };
+        REQUIRE(t.size() == 16);
+        CHECK(t[0].cls == SyntaxClass::Comment);
+        CHECK(text(t[0]) == "// hi");
+        CHECK(t[1].cls == SyntaxClass::Keyword); // const
+        CHECK(t[2].cls == SyntaxClass::Name);    // x
+        CHECK(t[3].cls == SyntaxClass::Punct);   // :
+        CHECK(t[4].cls == SyntaxClass::Type);    // number
+        CHECK(t[6].cls == SyntaxClass::Number);
+        CHECK(t[8].cls == SyntaxClass::Comment); // 블록 주석 — 줄마다 한 구간
+        CHECK(text(t[8]) == "/* a");
+        CHECK(t[9].cls == SyntaxClass::Comment);
+        CHECK(text(t[9]) == "b */");
+        CHECK(t[10].cls == SyntaxClass::Keyword); // let
+        CHECK(t[13].cls == SyntaxClass::String);  // 문자열 안의 // 는 주석이 아니다
+        CHECK(text(t[13]) == "\"//no\"");
+        CHECK(t[14].cls == SyntaxClass::Punct);
+        CHECK(t[15].cls == SyntaxClass::Type); // 대문자로 시작하는 이름
+        for (usize i = 1; i < t.size(); ++i) {
+            CHECK(t[i - 1].end <= t[i].begin); // 차례대로 · 겹치지 않는다
+        }
+
+        // 템플릿 — 끼움 안은 코드 (그 안의 { } 깊이를 따라간다), 줄을 넘는 템플릿
+        const std::string tpl = "let m = `a ${ {k: 1}.k } b\nc ${n}`; done";
+        const auto u = editor::syntaxTokens(SyntaxLanguage::SandboxScript, tpl);
+        const auto utext = [&](const editor::SyntaxToken& k) { return tpl.substr(k.begin, k.end - k.begin); };
+        std::vector<std::string> strings;
+        for (const auto& k : u) {
+            if (k.cls == SyntaxClass::String) {
+                strings.push_back(utext(k));
+            }
+        }
+        CHECK(strings == std::vector<std::string>{"`a ${", "} b", "c ${", "}`"});
+        CHECK(utext(u.back()) == "done");
+        CHECK(u.back().cls == SyntaxClass::Name);
+        // 줄 끝 상태
+        editor::SyntaxState st;
+        editor::syntaxLine(SyntaxLanguage::SandboxScript, "x = `open ${ f(", st, nullptr);
+        CHECK(st.mode == editor::SyntaxState::Mode::Code);
+        CHECK(st.braces == std::vector<u16>{0});
+        editor::syntaxLine(SyntaxLanguage::SandboxScript, ") } still", st, nullptr);
+        CHECK(st.mode == editor::SyntaxState::Mode::Template);
+        CHECK(st.braces.empty());
+
+        // 예약어 = 컴파일러 렉서의 Kw* (같은 수 · 렉서도 예약어로 본다)
+        const auto kws = editor::syntaxKeywords();
+        CHECK(kws.size() == static_cast<usize>(script::Tok::KwAwait) - static_cast<usize>(script::Tok::KwBreak) + 1);
+        for (const std::string_view w : kws) {
+            script::DiagnosticList diags;
+            const auto toks = script::tokenize(w, "<kw>", diags);
+            REQUIRE(!toks.empty());
+            CHECK_MESSAGE(script::isKeyword(toks.front().kind), w);
+        }
+
+        const std::string json = "{\n  \"id\": \"eco.eat\",\n  \"priority\": -2.5e1,\n  \"on\": [true, null]\n}";
+        const auto j = editor::syntaxTokens(SyntaxLanguage::Json, json);
+        std::vector<SyntaxClass> classes;
+        for (const auto& k : j) {
+            classes.push_back(k.cls);
+        }
+        CHECK(classes == std::vector<SyntaxClass>{SyntaxClass::Punct, SyntaxClass::Name, SyntaxClass::Punct, SyntaxClass::String,
+                                                  SyntaxClass::Punct, SyntaxClass::Name, SyntaxClass::Punct, SyntaxClass::Number,
+                                                  SyntaxClass::Punct, SyntaxClass::Name, SyntaxClass::Punct, SyntaxClass::Punct,
+                                                  SyntaxClass::Keyword, SyntaxClass::Punct, SyntaxClass::Keyword, SyntaxClass::Punct,
+                                                  SyntaxClass::Punct});
+    }
+
+    TEST_CASE("syntax highlighter (ADR-0203): 줄 처음 상태를 이어 훑고, 편집하면 바뀐 줄 뒤만 다시, CRLF 문서도 같은 자리") {
+        using editor::gui::CodeSpan;
+        using editor::gui::CodeTokenKind;
+        editor::gui::SyntaxHighlighter hl;
+        CodeBuffer b("let a = 1; /* one\r\ntwo */ a\r\n");
+        std::vector<CodeSpan> s;
+        hl.spans(b, 0, s);
+        REQUIRE(s.size() == 6);
+        CHECK(s[0].kind == CodeTokenKind::Keyword);
+        CHECK(s[5].kind == CodeTokenKind::Comment);
+        CHECK(s[5].begin == 11);
+        CHECK(s[5].end == b.line(0).size()); // 줄 끝까지 (CR 없이)
+        s.clear();
+        hl.spans(b, 1, s); // 앞 줄의 블록 주석이 이어진다
+        REQUIRE(s.size() == 2);
+        CHECK(s[0].kind == CodeTokenKind::Comment);
+        CHECK(s[0].begin == 0);
+        CHECK(s[0].end == 6); // "two */"
+        CHECK(s[1].kind == CodeTokenKind::Name);
+        CHECK(s[1].begin == 7);
+        CHECK(hl.scannedLines() == 1);
+        b.moveDocStart(false);
+        b.insert("// ");
+        s.clear();
+        hl.spans(b, 1, s);
+        REQUIRE(s.size() == 4); // 블록 주석이 줄 주석 안으로 — 둘째 줄은 코드 (two · "*" · "/" · a)
+        CHECK(s[0].kind == CodeTokenKind::Name);
+        CHECK(hl.scannedLines() == 2); // 0 줄만 다시 훑었다
+
+        // 큰 문서 — 아래쪽 편집은 위 줄의 상태를 버리지 않는다
+        std::string big;
+        for (int i = 0; i < 20000; ++i) {
+            big += std::format("const v{} = {}; // c\n", i, i);
+        }
+        CodeBuffer d(big);
+        editor::gui::SyntaxHighlighter h3;
+        s.clear();
+        h3.spans(d, 19000, s);
+        CHECK(h3.scannedLines() == 19000);
+        CHECK(h3.validStates() == 19001);
+        d.moveTo({18990, 0}, false);
+        d.insert("x");
+        s.clear();
+        h3.spans(d, 19000, s);
+        CHECK(h3.scannedLines() == 19000 + 10); // 18990 줄부터만
+        s.clear();
+        h3.spans(d, 100, s);
+        CHECK(h3.scannedLines() == 19010);
+
+        // 편집기에 걸면 보이는 줄만 묻는다
+        Fixture f("let a = 1;\nlet b = `x\ny`;");
+        editor::gui::SyntaxHighlighter h2;
+        f.screen.ed.setHighlighter(&h2);
+        REQUIRE(f.host->frame(f.host->viewport()));
+        const u64 scanned = h2.scannedLines();
+        REQUIRE(f.host->frame(f.host->viewport()));
+        CHECK(h2.scannedLines() == scanned); // 바뀐 것이 없으면 다시 훑지 않는다
+        CHECK(h2.validStates() == 3);
     }
 }

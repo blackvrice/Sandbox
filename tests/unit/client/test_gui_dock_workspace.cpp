@@ -1559,7 +1559,7 @@ TEST_SUITE("graphics ui dock workspace") {
         view();
         CHECK(cp.selected().empty()); // 콘텐츠에 없는 id = 놓는다
 
-        // 규칙 — 읽기만 (글 줄), 편집 줄은 꺼짐
+        // 규칙 — 코드 편집 컨트롤 (JSON 구문 색 — ADR-0203), 폼 편집 줄은 꺼짐
         f.feed(click(paneCenter(d, kContent, cp.kindHandle(0))));
         CHECK(cp.kind() == content::ContentKind::Rule);
         view();
@@ -1567,18 +1567,41 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
         view();
         CHECK_FALSE(cp.formMode());
-        CHECK(cp.message().starts_with("읽기만"));
-        REQUIRE(cp.rows().size() >= 2);
-        CHECK(cp.rows()[1].kind == Row::Kind::Text);
-        CHECK(cp.rows()[1].name == "{");
+        REQUIRE(cp.codeMode());
+        CHECK(cp.message().starts_with("JSON 를 고친다"));
+        CHECK(cp.code().text() == cp.text());
+        CHECK(cp.code().buffer().line(0) == "{");
+        CHECK(cp.syntax().language() == editor::SyntaxLanguage::Json);
+        CHECK(cp.syntax().validStates() >= 1); // 그렸다 — 구문 색
+        CHECK(std::ranges::none_of(cp.rows(), [](const Row& r) { return r.kind == Row::Kind::Text; })); // 글 줄은 편집기로
         f.feed(click(paneCenter(d, kContent, cp.setHandle())));
         f.feed(click(paneCenter(d, kContent, cp.applyHandle())));
-        CHECK_FALSE(f.ws->takeIntent());
+        CHECK_FALSE(f.ws->takeIntent()); // 고치지 않았다
+        // 편집기에 쓰면 고침 — 적용 = 편집기의 글
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::End, Modifiers::kCtrl));
+        f.feed(key(Key::Enter));
+        f.feed(typed(U" "));
+        CHECK(cp.dirty());
+        CHECK(cp.title().find(" · 고침") != std::string::npos);
+        f.feed(click(paneCenter(d, kContent, cp.applyHandle())));
+        const WorkspaceIntent applied = takeKind(WorkspaceIntent::Kind::ContentApply);
+        CHECK(applied.text == cp.code().text());
+        CHECK(applied.text.ends_with("}\n "));
+        // 버리기 — 편집기도 불러온 글로
+        f.feed(click(paneCenter(d, kContent, cp.discardHandle())));
+        CHECK_FALSE(cp.dirty());
+        CHECK(cp.code().text() == cp.text());
+        CHECK(cp.code().text().ends_with("}"));
 
-        // 보기만 (역할) — 검사만
+        // 보기만 (역할) — 검사만, 편집기는 readOnly
         editable = false;
         view();
         CHECK(cp.title().ends_with(" · 보기만"));
+        CHECK(cp.code().readOnly());
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(typed(U"x"));
+        CHECK_FALSE(cp.dirty());
         f.feed(click(paneCenter(d, kContent, cp.checkHandle())));
         CHECK(takeKind(WorkspaceIntent::Kind::ContentCheck).command == "eco.eat");
         f.feed(click(paneCenter(d, kContent, cp.newHandle()))); // 새 항목 · 적용은 꺼짐

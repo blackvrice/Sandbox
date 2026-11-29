@@ -107,6 +107,30 @@ void CodeBuffer::setText(std::string_view text) {
     m_redo.clear();
     m_merge = Merge::None;
     ++m_revision;
+    logChange(0);
+}
+
+void CodeBuffer::logChange(usize line) {
+    m_changes.push_back({m_revision, line});
+    if (m_changes.size() > kChangeLog) {
+        m_changes.erase(m_changes.begin());
+    }
+}
+
+std::optional<usize> CodeBuffer::firstChangedSince(u64 revision) const {
+    if (revision >= m_revision) {
+        return m_lines.size();
+    }
+    if (m_changes.empty() || m_changes.front().revision > revision + 1) {
+        return std::nullopt; // 기록이 그 번호까지 거슬러 가지 않는다
+    }
+    usize first = m_lines.size();
+    for (const Change& c : m_changes) {
+        if (c.revision > revision) {
+            first = std::min(first, c.line);
+        }
+    }
+    return first;
 }
 
 std::string CodeBuffer::text() const {
@@ -301,6 +325,7 @@ void CodeBuffer::moveEnd(bool extend) {
 
 CodePos CodeBuffer::replaceRaw(CodePos begin, CodePos end, std::string_view text) {
     ++m_revision;
+    logChange(begin.line);
     const usize nl = text.find('\n');
     if (nl == std::string_view::npos && begin.line == end.line) { // 한 줄 안 (치기 · 지우기의 대부분)
         m_lines[begin.line].replace(begin.byte, end.byte - begin.byte, text);

@@ -9,6 +9,7 @@
 //   줄 단위  Tab = 다음 탭 칸까지 빈칸 (여러 줄을 고르면 그 줄들 들여쓰기), Shift+Tab = 내어쓰기, Enter = 앞 줄의 들여쓰기를 잇는다
 
 #include <compare>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +37,7 @@ class CodeBuffer {
 public:
     static constexpr usize kUndoLimit = 1000;
     static constexpr usize kTabWidth = 4;
+    static constexpr usize kChangeLog = 64;
 
     explicit CodeBuffer(std::string_view text = {}) { setText(text); }
 
@@ -47,6 +49,9 @@ public:
     [[nodiscard]] std::string_view line(usize i) const noexcept { return i < m_lines.size() ? std::string_view(m_lines[i]) : std::string_view(); }
     // 편집마다 오른다 (되돌리기 포함) — 구문 색 · 진단의 캐시 열쇠
     [[nodiscard]] u64 revision() const noexcept { return m_revision; }
+    // 그 편집 번호 뒤에 바뀐 첫 줄 — 구문 색 같은 줄 캐시가 그 줄부터 다시 (앞 줄은 그대로). 기록 (최근 kChangeLog 편집) 밖이면
+    // nullopt = 전부. 바뀐 것이 없으면 lineCount()
+    [[nodiscard]] std::optional<usize> firstChangedSince(u64 revision) const;
 
     [[nodiscard]] const CodeSelection& selection() const noexcept { return m_sel; }
     // 줄 · 그래핌 경계로 맞춘다. 이어 치기를 끊는다
@@ -103,6 +108,12 @@ private:
     [[nodiscard]] CodePos leftOf(CodePos p) const;
     [[nodiscard]] CodePos rightOf(CodePos p) const;
     void breakMerge() noexcept { m_merge = Merge::None; }
+    void logChange(usize line);
+
+    struct Change {
+        u64 revision = 0;
+        usize line = 0;
+    };
 
     std::vector<std::string> m_lines{std::string()};
     CodeSelection m_sel;
@@ -111,6 +122,7 @@ private:
     std::vector<Edit> m_undo;
     std::vector<Edit> m_redo;
     Merge m_merge = Merge::None;
+    std::vector<Change> m_changes; // 최근 편집의 (번호, 첫 줄) — 오래된 것부터
 };
 
 } // namespace sbx::editor::gui

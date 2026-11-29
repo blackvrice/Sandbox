@@ -98,6 +98,10 @@ bool ContentPanel::formMode() const {
            !m_needLoad;
 }
 
+bool ContentPanel::codeMode() const {
+    return m_view.available && !m_selected.empty() && !m_needLoad && !formMode();
+}
+
 std::string ContentPanel::title() const {
     if (!m_view.available) {
         return "콘텐츠 — 프로젝트 안에서 쓴다";
@@ -139,8 +143,10 @@ std::string ContentPanel::message() const {
         return m_formError;
     }
     if (!formMode()) {
-        if (!m_selected.empty() && m_view.available) {
-            return "읽기만 — 여러 줄 고치기는 기존 UI 의 콘텐츠 창 (GraphicsUI 글 칸은 한 줄)";
+        if (codeMode()) {
+            return m_view.editable ? std::format("{} 를 고친다 — 검사 · 적용은 아래 단추 (Ctrl+Z 는 편집기 안)",
+                                                 m_kind == content::ContentKind::Script ? "스크립트 소스" : "JSON")
+                                   : std::string("보기만 — 지금 역할로는 고칠 수 없다 (옮기기 · 복사는 된다)");
         }
         return {};
     }
@@ -312,21 +318,8 @@ void ContentPanel::rebuildRows() {
                     m_rows.push_back(std::move(r));
                 }
             }
-        } else {
-            // 읽기만 — 내용 줄 (JSON dump(2) · 스크립트 소스)
-            std::string_view t = m_text;
-            while (!t.empty()) {
-                const usize nl = t.find('\n');
-                Row r;
-                r.kind = Row::Kind::Text;
-                r.name = std::string(t.substr(0, nl));
-                if (!r.name.empty() && r.name.back() == '\r') {
-                    r.name.pop_back();
-                }
-                m_rows.push_back(std::move(r));
-                t = nl == std::string_view::npos ? std::string_view() : t.substr(nl + 1);
-            }
         }
+        // 그 밖 (JSON · 스크립트 소스) 은 코드 편집 컨트롤 — syncCode
     }
     setKeys(m_rowList, m_rowKeys, m_rows.size());
     // 고른 줄을 이름으로 다시 찾는다 (폼의 머리 · 필드), 그 밖의 줄은 차례로
@@ -553,6 +546,28 @@ void ContentPanel::addComponent() {
     }
 }
 
+void ContentPanel::syncCode() {
+    const bool shown = codeMode();
+    if (shown != m_codeShown) {
+        m_codeShown = shown;
+        (void)m_host->input().setFocusable(m_codeNode, shown); // 숨은 칸은 Tab 순회에서 빠진다
+        if (!shown) {
+            if (const auto f = m_host->input().focus(); f && *f == m_codeNode) {
+                (void)m_host->input().setFocus(m_rowsNode);
+            }
+        }
+    }
+    if (!shown) {
+        return;
+    }
+    m_syntax.setLanguage(m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json);
+    m_code.setReadOnly(!m_view.editable);
+    if (m_text != m_codeSynced) { // 바깥에서 바뀌었다 (불러오기 · 받아들여짐 · 버리기 · 다른 항목)
+        m_code.setText(m_text);
+        m_codeSynced = m_text;
+    }
+}
+
 void ContentPanel::emitContent(WorkspaceIntent::Kind kind) {
     WorkspaceIntent i = WorkspaceIntent::of(kind, kind == WorkspaceIntent::Kind::ContentNew ? m_newId.value() : m_selected,
                                             static_cast<int>(m_kind));
@@ -691,21 +706,22 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
     const usize right = add(body, 7, 2);
     const usize title = add(right, 2, 1);
     const usize rows = add(right, 5, 2);
-    const usize label = add(right, 2, 3);
-    const usize editRow = add(right, 3, 4);
+    const usize code = add(right, 8, 3);
+    const usize label = add(right, 2, 4);
+    const usize editRow = add(right, 3, 5);
     const usize value = add(editRow, 6, 1);
     const usize setBtn = add(editRow, 4, 2);
     const usize resetBtn = add(editRow, 4, 3);
-    const usize compRow = add(right, 3, 5);
+    const usize compRow = add(right, 3, 6);
     const usize removeBtn = add(compRow, 4, 1);
     const usize addName = add(compRow, 6, 2);
     const usize addBtn = add(compRow, 4, 3);
-    const usize actionRow = add(right, 3, 6);
+    const usize actionRow = add(right, 3, 7);
     const usize check = add(actionRow, 4, 1);
     const usize apply = add(actionRow, 4, 2);
     const usize discard = add(actionRow, 4, 3);
     const usize revert = add(actionRow, 4, 4);
-    const usize issues = add(right, 5, 7);
+    const usize issues = add(right, 5, 8);
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
@@ -731,6 +747,7 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
     m_right = H[right];
     m_titleNode = H[title];
     m_rowsNode = H[rows];
+    m_codeNode = H[code];
     m_label = H[label];
     m_editRow = H[editRow];
     m_setNode = H[setBtn];
@@ -750,6 +767,17 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
     if (auto r = m_filter.mount(host, H[filter]); !r) {
         return r;
     }
+    if (auto r = m_code.mount(host, m_codeNode, [this] {
+            m_text = m_code.text(); // 고친 글이 곧 보낼 글 (검사 · 적용)
+            m_codeSynced = m_text;
+            m_formError.clear();
+            applyEnabled();
+        });
+        !r) {
+        return r;
+    }
+    m_code.setHighlighter(&m_syntax);
+    (void)host.input().setFocusable(m_codeNode, false); // 고른 항목이 생길 때까지 숨김
     const auto newKeys = [this, enterKey](const gui::KeyEvent& k) {
         if (enterKey(k)) {
             if (m_new->enabled()) {
@@ -845,6 +873,7 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
         rebuildItems(); // 거르기 · 종류가 바뀌었다 (보기가 바뀌면 setView 가 이미)
     }
     rebuildRows();
+    syncCode();
     // 검사 결과 줄 — 여러 줄 문제 ("고치는 법", 스크립트 줄) 는 줄마다, 끝에 Editor 의 콘텐츠 거절
     m_issueLines.clear();
     const auto addLines = [this](const std::string& t, bool error) {
@@ -910,7 +939,12 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     leaf(m_newNode, 64, kLine);
     box(m_right, gui::LayoutKind::column, kGap, rightW);
     leaf(m_titleNode, rightW, 16);
-    leaf(m_rowsNode, rightW, fit(body - 16 - 16 - 3 * kLine - kIssuesH - 6 * kGap));
+    // 내용 칸 = 줄 목록 (+ 편집기). 편집기가 보이면 줄 목록은 요약 줄만 (넉 줄까지), 나머지는 편집기 — 숨으면 0 크기 (그리지 않는다)
+    const double content = fit(body - 16 - 16 - 3 * kLine - kIssuesH - 7 * kGap);
+    const double rowsH = m_codeShown ? std::min(content * 0.4, static_cast<double>(std::min<usize>(m_rows.size(), 4)) * kRowH + 4)
+                                     : content;
+    leaf(m_rowsNode, rightW, rowsH);
+    leaf(m_codeNode, m_codeShown ? rightW : 0.0, m_codeShown ? fit(content - rowsH) : 0.0);
     leaf(m_label, rightW, 16);
     box(m_editRow, gui::LayoutKind::row, kGap);
     leaf(m_value.handle(), fit(rightW - 56 - 96 - 2 * kGap), kLine);
@@ -959,6 +993,10 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
             text(box, title(), 13.0, m_selected.empty() ? c.muted : c.text);
         } else if (box.component == m_label) {
             text(box, message(), 12.5, m_formError.empty() ? c.muted : c.error);
+        } else if (box.component == m_codeNode) {
+            if (m_codeShown && w >= 1 && h >= 1) {
+                m_code.paint(host, box, focus && *focus == m_codeNode, c, out);
+            }
         } else if (box.component == m_filter.handle()) {
             m_filter.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_newId.handle()) {

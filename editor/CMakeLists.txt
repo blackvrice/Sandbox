@@ -33,6 +33,8 @@ add_library(SandboxEditorServices STATIC
     services/UiDesignService.cpp
     services/PrefabIds.hpp
     services/PrefabIds.cpp
+    services/SyntaxTokens.hpp
+    services/SyntaxTokens.cpp
     services/ProjectHome.hpp
     services/ProjectHome.cpp
     services/StudioTokens.hpp
@@ -56,6 +58,8 @@ add_library(SandboxStudioGui STATIC
     gui/CodeBuffer.cpp
     gui/CodeEditor.hpp
     gui/CodeEditor.cpp
+    gui/SyntaxHighlighter.hpp
+    gui/SyntaxHighlighter.cpp
     gui/DockWorkspace.hpp
     gui/DockWorkspace.cpp
     gui/StudioPanels.hpp

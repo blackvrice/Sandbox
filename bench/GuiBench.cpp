@@ -10,7 +10,9 @@
 //   gui.gxml_binding         GXML 화면 (Studio 설정 — DocumentView) 한 frame: 상태 필드를 그대로 / frame 마다 바꿔 (StateStore 쓰기 →
 //                            바인딩 → 배치 → DisplayList). 차이 = 필드 하나의 바인딩 비용 (GXML Core 에 목록이 없어 필드 수 축은 없다)
 //   gui.code_editor          코드 편집기 (CodeEditor — UI-R5-01, ADR-0202) 하나가 화면 전부, 문서 N 줄: still (frame 만) · typing
-//                            (frame 마다 확정 글자 하나 → 편집 · 캐럿 보이기 → frame) · load (setText — 문서 읽기 한 번)
+//                            (frame 마다 확정 글자 하나 → 편집 · 캐럿 보이기 → frame) · load (setText — 문서 읽기 한 번) ·
+//                            typing_highlight (typing + SandboxScript 구문 색 — 줄 처음 상태를 이어 훑고 편집하면 바뀐 줄 뒤만 다시,
+//                            ADR-0203)
 #include <array>
 #include <functional>
 #include <optional>
@@ -20,6 +22,7 @@
 
 #include "BenchUtil.hpp"
 #include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/services/CommandService.hpp"
@@ -403,16 +406,25 @@ void runCodeEditor(Context& ctx) {
             host->feed(enter);
             frame();
         });
+        editor::gui::SyntaxHighlighter syntax;
+        screen.ed.setHighlighter(&syntax);
+        frame();
+        const double highlighted = perFrame(ctx, [&] {
+            host->feed(key);
+            frame();
+        });
         (void)host->setScreen(nullptr);
         for (const auto& [mode, ms] : {std::pair<const char*, double>{"load", load}, std::pair<const char*, double>{"still", still},
                                       std::pair<const char*, double>{"typing", typing},
-                                      std::pair<const char*, double>{"newline", newline}}) {
+                                      std::pair<const char*, double>{"newline", newline},
+                                      std::pair<const char*, double>{"typing_highlight", highlighted}}) {
             ctx.results.push_back({{"scenario", "gui.code_editor"},
                                    {"params", {{"lines", n}, {"mode", mode}, {"width", kSize.width}, {"height", kSize.height}}},
                                    {"metrics", {{"frame_ms", ms}}}});
         }
-        std::printf("  gui.code_editor  lines=%-6u  load %.3f ms  still %.3f  typing %.3f  newline %.3f ms (줄 %zu 그림)\n", n, load,
-                    still, typing, newline, screen.ed.linesPainted());
+        std::printf("  gui.code_editor  lines=%-6u  load %.3f ms  still %.3f  typing %.3f  newline %.3f  typing+구문 색 %.3f ms "
+                    "(줄 %zu 그림)\n",
+                    n, load, still, typing, newline, highlighted, screen.ed.linesPainted());
     }
 }
 
