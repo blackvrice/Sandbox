@@ -36,7 +36,7 @@
 | 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) | UI-R3-01 |
 | 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |
-| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197). 남음: 에셋 끌어 놓기 (GUI-UP-05) | UI-R6-03 |
+| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197; 이벤트 · 바인딩 탭 · 화면 비율 "모두" — ADR-0198). 남음: 스타일 편집, 에셋 끌어 놓기 (GUI-UP-05) | UI-R6-03 · 04 |
 | 19 | 콘솔 (`ConsolePanel`) | ListView (가상) · TextInput (거르기) | 즉시 — **완료 (작업 공간의 콘솔 패널 — 글자 · 수준 거르기 · 지우기 · 복사 · 따라가기, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-06 |
 | 20 | 빌드 (`BuildPanel`) | ComboBox · Button · ListView | 즉시 — **일부 (패널 · 같은 명령 · 보고 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-07 |
 | 21 | 테스트 (`TestPanel`) | Slider · Toggle · Button | 즉시 — **일부 (패널 · 같은 명령 · 프로세스 목록 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-08 |

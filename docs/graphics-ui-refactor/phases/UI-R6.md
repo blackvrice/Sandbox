@@ -42,3 +42,12 @@ R6-03 🟡 (2026-11-29, [ADR-0197](../../adr/0197-workspace-ui-designer-panel.md
 오프셋, 속성 (키 — 값 JSON 목록 · 키 칸 · 값 칸 · 적용 · 키 지우기 — 여러 줄 JSON 칸 대신), 검사 줄. ImGui 창과 같은 UiDesignService 를 쓴다
 (도우미는 Editor Services 로 옮겼다). 남음: 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10). R6-04 (화면 비율 Preview · 스타일 편집 · 이벤트 ·
 바인딩) 는 이 패널 위에서.
+
+R6-04 🟡 (2026-11-29, [ADR-0198](../../adr/0198-ui-designer-events-bindings-aspect-ratios.md)) — 오른쪽 칸 위 [속성 · 이벤트 · 바인딩] 탭. 이벤트:
+button 의 on.click · 입력 컨트롤의 on.change — ‹ 종류 › (없음 · signal · action · ui · game, change 는 없음 · signal) · ‹ op › (ui show · hide ·
+toggle · theme, game start · restart · abort) · 대상 칸 · 값 칸 (click 의 signal — 정수) · 후보 › (ui 대상 = 이 문서의 "<문서>.<노드>", theme = 문서 옆
+styles.json 의 테마 · none) · 적용 → `UiDesignService::setEvent` (검사와 같은 모양 — 틀리면 거절, 문서 그대로). 바인딩: 값 칸 목록 (`uiBindingSlots` —
+text · button 의 args (+ 끝 다음 칸), progress value · max, list items, 입력 컨트롤 value (var: 만), disabled) · ‹ 출처 › (고정 · var · session ·
+component — 칸이 받는 것만) · 식 칸 · 적용 → `setBinding` (식은 `ui::checkBinding`) · 빼기 → `removeBinding` (꼭 있어야 하는 칸은 거절). 화면 비율:
+해상도 6 (1024 × 768 4:3 · 2560 × 1080 21:9 더함) · 위 막대 "모두" = 해상도 전부를 칸마다 (칸을 누르면 그 해상도로). 남음: 스타일 편집
+(styles.json).

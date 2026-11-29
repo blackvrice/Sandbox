@@ -12,6 +12,8 @@
 //   편집        setProperty · removeProperty (노드의 키 하나) · addChild (요소 라이브러리의 기본값, 겹치지 않는 id) ·
 //   remove ·
 //               move (형제 사이) · setPlacement (앵커 · 오프셋 — 미리보기의 끌기가 값으로)
+//   이벤트      setEvent (button 의 on.click · 입력 컨트롤의 on.change — 모양을 맞춰 쓴다, UI-R6-04)
+//   바인딩      setBinding · removeBinding (값 칸 — 고정 수 · var · session · component, 식은 checkBinding 으로 본다)
 //   미리보기    layout (해상도 · 배율 — ui/ 배치 엔진 그대로, 글자 재기는 고정 폭) → 노드 경로마다 사각형
 //   저장        문서 검사 (parseUiDocument — 오류가 있으면 쓰지 않는다) → DocumentService::save (바깥 변경 거절 ·
 //   원자적 쓰기)
@@ -68,8 +70,13 @@ struct UiPreviewSize {
     i32 width;
     i32 height;
 };
-inline constexpr std::array<UiPreviewSize, 4> kUiPreviewSizes{
-    {{"1280 × 720", 1280, 720}, {"1920 × 1080", 1920, 1080}, {"800 × 600", 800, 600}, {"390 × 844 (세로)", 390, 844}}};
+// 화면 비율 (UI-R6-04): 16:9 둘 · 4:3 둘 · 세로 폰 · 21:9 — 앞 넷의 차례는 그대로 (ImGui 창의 고른 번호)
+inline constexpr std::array<UiPreviewSize, 6> kUiPreviewSizes{{{"1280 × 720", 1280, 720},
+                                                               {"1920 × 1080", 1920, 1080},
+                                                               {"800 × 600", 800, 600},
+                                                               {"390 × 844 (세로)", 390, 844},
+                                                               {"1024 × 768 (4:3)", 1024, 768},
+                                                               {"2560 × 1080 (21:9)", 2560, 1080}}};
 
 // 화면 (canvasW × canvasH) 에 해상도를 맞춘 비율과 왼쪽 위 (가운데 맞춤 — 비율 < 1 이면 줄인다)
 struct UiPreviewFit {
@@ -84,6 +91,46 @@ struct UiPreviewFit {
 
 // 끌기 (해상도 좌표 dx · dy, 배율) → 새 오프셋 — 네 칸을 같이 옮긴다 (크기 그대로). 반올림
 [[nodiscard]] std::array<f32, 4> dragOffset(const std::array<f32, 4>& offset, f32 dx, f32 dy, f32 scale);
+
+// ---- 이벤트 · 바인딩 편집 (UI-R6-04 — 모양은 ui/model 의 검사와 같다) ----
+
+// 노드의 이벤트 하나 — button 의 on.click (signal · action · ui · game), 입력 컨트롤의 on.change (signal 만 — 값은 컨트롤이)
+struct UiEventSpec {
+    enum class Kind : u8 { None, Signal, Action, Ui, Game };
+    Kind kind = Kind::None;
+    std::string target;       // signal · action id, ui 의 "<문서>.<노드>" (theme 이면 "<팩>.<테마>" · "none")
+    std::string op;           // ui: show · hide · toggle · theme, game: start · restart · abort
+    std::optional<i32> value; // signal 의 값 (click 만)
+    bool operator==(const UiEventSpec&) const = default;
+};
+inline constexpr std::array<std::string_view, 5> kUiEventKinds{"없음", "signal", "action", "ui", "game"};
+inline constexpr std::array<std::string_view, 4> kUiEventOps{"show", "hide", "toggle", "theme"};
+inline constexpr std::array<std::string_view, 3> kUiGameOps{"start", "restart", "abort"};
+// 요소의 이벤트 이름 — button = "click", 입력 컨트롤 = "change", 그 밖 = 빈 글자 (이벤트 없음)
+[[nodiscard]] std::string_view uiEventName(std::string_view kind) noexcept;
+// 노드 JSON 의 이벤트 (없거나 모양이 틀리면 None)
+[[nodiscard]] UiEventSpec uiEventOf(const nlohmann::ordered_json& node);
+
+// 값 칸 — 고정 수 또는 {"bind": "<식>"} 를 받는 키 (args 는 "args/<i>" — 끝 다음 칸은 더하기)
+struct UiBindingSlot {
+    std::string key;
+    bool required = false; // 지울 수 없다 (progress value · list items · 입력 컨트롤 value)
+    bool bindOnly = false; // 고정 수를 받지 않는다 (list items · 입력 컨트롤 value)
+    bool varOnly = false;  // var: 만 (입력 컨트롤 value — 컨트롤이 쓴다)
+    bool present = false;  // 문서에 있다
+    std::string current;   // 지금 값 (JSON 한 줄 — 없으면 빈 글자)
+};
+[[nodiscard]] std::vector<UiBindingSlot> uiBindingSlots(const nlohmann::ordered_json& node);
+
+enum class UiBindSource : u8 { Fixed, Var, Session, Component };
+inline constexpr std::array<std::string_view, 4> kUiBindSources{"고정", "var", "session", "component"};
+struct UiBindingSpec {
+    UiBindSource source = UiBindSource::Fixed;
+    std::string text; // 고정 = 수 (disabled 는 true · false 도), 그 밖 = 접두 ("var:" …) 뒤의 식
+    bool operator==(const UiBindingSpec&) const = default;
+};
+// 노드 JSON 의 값 칸 (없으면 고정 · 빈 글자)
+[[nodiscard]] UiBindingSpec uiBindingOf(const nlohmann::ordered_json& node, std::string_view slot);
 
 class UiDesignService {
 public:
@@ -115,6 +162,17 @@ public:
     Expected<UiNodePath> move(const UiNodePath& path, i32 delta);
     Expected<void> setPlacement(const UiNodePath& path, std::array<f32, 2> anchorMin, std::array<f32, 2> anchorMax,
                                 std::array<f32, 4> offset);
+    // 이벤트 (UI-R6-04) — None 이면 on 을 뺀다. 이벤트가 없는 요소 · 모양이 틀린 것 (빈 대상 · 모르는 op · change 의 signal 아닌
+    // 것) 은 거절 (InvalidArgument — 문서를 바꾸지 않는다)
+    Expected<void> setEvent(const UiNodePath& path, const UiEventSpec& event);
+    // 값 칸 (uiBindingSlots 의 key) — 고정 수가 아니면 식을 checkBinding 으로 보고 틀리면 거절. "args/<끝>" 은 더하기
+    Expected<void> setBinding(const UiNodePath& path, std::string_view slot, const UiBindingSpec& binding);
+    // 선택 칸만 (required 는 거절). "args/<i>" 는 배열에서 빼고 (뒤가 당겨진다) 비면 args 를 뺀다
+    Expected<void> removeBinding(const UiNodePath& path, std::string_view slot);
+    // ui 이벤트의 대상 후보 — 이 문서의 "<문서 id>.<노드 id>" (id 있는 노드, 문서 차례) · 테마 후보 (문서 옆 styles.json 의 themes
+    // — 열 때 읽는다 — 와 "none")
+    [[nodiscard]] std::vector<std::string> targetCandidates();
+    [[nodiscard]] std::vector<std::string> themeCandidates() const;
 
     // 미리보기 배치 (문서 검사에 U1 · U3 · U7 오류가 있으면 빈 목록). 앞 순서 — list 항목은 항목마다 같은 경로
     [[nodiscard]] std::vector<UiDesignRect> layout(i32 width, i32 height, f32 scale);
@@ -139,7 +197,8 @@ private:
     std::vector<UiDesignNode> m_nodes;
     std::vector<sbx::ui::UiIssue> m_issues;
     std::string m_parseError;
-    sbx::ui::UiStyleTable m_styles; // 문서 옆 styles.json (열 때 — 없거나 깨졌으면 비움)
+    sbx::ui::UiStyleTable m_styles;   // 문서 옆 styles.json (열 때 — 없거나 깨졌으면 비움)
+    std::vector<std::string> m_themes; // 그 파일의 themes 이름
 };
 
 } // namespace sbx::editor::services

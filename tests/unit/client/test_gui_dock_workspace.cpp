@@ -2437,6 +2437,189 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::remove_all(root, ec);
     }
 
+    TEST_CASE("ui designer panel (UI-R6-04): events · bindings tabs, target · theme candidates, refusals keep the document, all aspect ratios at once") {
+        namespace fs = std::filesystem;
+        using editor::gui::GameUiDesignerPanel;
+        using P = GameUiDesignerPanel::Part;
+        using editor::services::UiNodePath;
+        using Json = nlohmann::ordered_json;
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        GameUiDesignerPanel& ui = f.ws->uiDesigner();
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_uidesigner4_{}", std::random_device{}());
+        const fs::path dir = root / "content" / "ecosystem" / "presentation" / "ui";
+        fs::create_directories(dir);
+        const fs::path src = fs::path(SBX_SAMPLES_DIR) / "rabbit_guard" / "content" / "ecosystem" / "presentation" / "ui";
+        fs::copy_file(src / "hud.json", dir / "hud.json");
+        fs::copy_file(src / "styles.json", dir / "styles.json");
+        editor::services::UndoService undo;
+        editor::services::DocumentService docs(&undo);
+        editor::services::UiDesignService design(docs);
+        ui.setService(&design);
+        ui.setFiles(editor::services::uiDocumentFiles(root));
+        f.show(kUiDesigner);
+        const auto press = [&](P part) { f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(part)))); };
+        const auto boxOf = [&](P part) {
+            gui::LayoutRect lb{};
+            for (const gui::LayoutBox& b : d.paneHost(kUiDesigner)->lastLayout()->boxes()) {
+                if (b.component == ui.handleOf(part)) {
+                    lb = b.bounds;
+                }
+            }
+            return lb;
+        };
+        const auto rowIn = [&](P list, std::optional<gui::LayoutRect> row) {
+            REQUIRE(row);
+            const gui::DockGroupBox g = groupOf(d, kUiDesigner);
+            const gui::LayoutRect lb = boxOf(list);
+            return center({g.content.x + lb.x + row->x, g.content.y + lb.y + row->y, row->width, row->height}, d.scale());
+        };
+        press(P::DocNext);
+        REQUIRE(design.isOpen());
+        CHECK(ui.edit() == GameUiDesignerPanel::Edit::Props);
+        // 보이지 않는 모드의 칸은 크기 0 (누를 수 없다)
+        CHECK(boxOf(P::EventApply).width == 0);
+        CHECK(boxOf(P::Slots).height == 0);
+        CHECK(boxOf(P::Props).height > 0);
+
+        // ---- 이벤트 — 버튼 feed (action eco.feed) ----
+        f.feed(click(rowIn(P::Tree, ui.treeRowBounds(4))));
+        REQUIRE(ui.selected() == UiNodePath{3});
+        press(P::TabEvent);
+        CHECK(ui.edit() == GameUiDesignerPanel::Edit::Event);
+        CHECK(boxOf(P::Props).height == 0);
+        CHECK(boxOf(P::EventApply).width > 0);
+        CHECK(ui.eventName() == "click");
+        CHECK(ui.eventKind() == "action");
+        CHECK(ui.eventTarget() == "eco.feed");
+        // ui hide — 후보 › = 이 문서의 노드 (id 있는 것, 문서 차례)
+        press(P::EventKindNext);
+        CHECK(ui.eventKind() == "ui");
+        CHECK(ui.eventOp() == "show");
+        press(P::EventOpNext);
+        CHECK(ui.eventOp() == "hide");
+        press(P::EventPick);
+        CHECK(ui.eventTarget() == "eco.hud.top");
+        press(P::EventPick);
+        CHECK(ui.eventTarget() == "eco.hud.score");
+        press(P::EventApply);
+        CHECK(ui.status() == "on.click 를 고쳤다");
+        CHECK((*design.node({3}))["on"] == Json{{"click", {{"ui", "hide"}, {"target", "eco.hud.score"}}}});
+        // theme — 후보 = styles.json 의 테마 · none
+        press(P::EventOpNext);
+        press(P::EventOpNext);
+        CHECK(ui.eventOp() == "theme");
+        press(P::EventPick);
+        CHECK(ui.eventTarget() == "eco.night");
+        press(P::EventApply);
+        CHECK((*design.node({3}))["on"]["click"] == Json{{"ui", "theme"}, {"target", "eco.night"}});
+        CHECK(ui.issueLines().empty());
+        // game start (대상 칸 꺼짐) → 없음 (on 을 뺀다)
+        press(P::EventKindNext);
+        CHECK(ui.eventKind() == "game");
+        CHECK(ui.eventOp() == "start");
+        press(P::EventApply);
+        CHECK((*design.node({3}))["on"]["click"] == Json{{"game", "start"}});
+        press(P::EventKindNext);
+        CHECK(ui.eventKind() == "없음");
+        press(P::EventApply);
+        CHECK(ui.status() == "이벤트를 뺐다");
+        CHECK_FALSE(design.node({3})->contains("on"));
+        // signal — 대상 · 값 칸 (정수가 아니면 거절 — 문서 그대로)
+        press(P::EventKindNext);
+        CHECK(ui.eventKind() == "signal");
+        CHECK(ui.eventTarget().empty());
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::EventTarget))));
+        f.feed(typed(U"eco.ping"));
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::EventValue))));
+        f.feed(typed(U"x"));
+        f.feed(key(Key::Enter));
+        CHECK(ui.status().starts_with("신호의 값은 정수"));
+        CHECK_FALSE(design.node({3})->contains("on"));
+        f.feed(key(Key::Backspace));
+        f.feed(typed(U"7"));
+        f.feed(key(Key::Enter));
+        CHECK((*design.node({3}))["on"]["click"] == Json{{"signal", "eco.ping"}, {"value", 7}});
+        // 글 (text) — 이벤트가 없다: 적용 꺼짐
+        f.feed(click(rowIn(P::Tree, ui.treeRowBounds(7))));
+        CHECK(ui.eventName().empty());
+        const std::string beforeText = docs.text(*design.document());
+        press(P::EventApply);
+        CHECK(docs.text(*design.document()) == beforeText);
+
+        // ---- 바인딩 — 글 score (var · session 인자 둘) ----
+        press(P::TabBinding);
+        CHECK(ui.edit() == GameUiDesignerPanel::Edit::Binding);
+        f.feed(click(rowIn(P::Tree, ui.treeRowBounds(2))));
+        REQUIRE(ui.selected() == UiNodePath{1});
+        REQUIRE(ui.bindingSlots().size() == 3); // args/0 · args/1 · 끝 다음 args/2
+        CHECK(ui.bindingSlot() == 0u);
+        CHECK(ui.bindingSource() == "var");
+        CHECK(ui.bindingText() == "eco.rabbits");
+        // 끝 다음 칸 — 고정 수 5 (Enter)
+        f.feed(click(rowIn(P::Slots, ui.slotRowBounds(2))));
+        CHECK(ui.bindingSlot() == 2u);
+        CHECK(ui.bindingSource() == "고정");
+        CHECK(ui.bindingText().empty());
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(P::BindText))));
+        f.feed(typed(U"5"));
+        f.feed(key(Key::Enter));
+        CHECK(ui.status() == "args/2 를 고쳤다");
+        CHECK((*design.node({1}))["args"].size() == 3);
+        CHECK((*design.node({1}))["args"][2] == 5);
+        CHECK(ui.bindingSlots().size() == 4);
+        // session:score[0] → var 로 바꾸면 틀린 식 (var 키에 [ ] 없음) — 거절, 문서 그대로
+        f.feed(click(rowIn(P::Slots, ui.slotRowBounds(1))));
+        CHECK(ui.bindingSource() == "session");
+        CHECK(ui.bindingText() == "score[0]");
+        press(P::SourcePrev);
+        CHECK(ui.bindingSource() == "var");
+        const std::string beforeBad = docs.text(*design.document());
+        press(P::BindApply);
+        CHECK(ui.status().find("var:score[0]") != std::string::npos);
+        CHECK(docs.text(*design.document()) == beforeBad);
+        // 빼기 — 뒤 인자가 당겨진다
+        press(P::BindRemove);
+        CHECK(ui.status() == "args/1 를 뺐다");
+        CHECK((*design.node({1}))["args"] == Json::array({Json{{"bind", "var:eco.rabbits"}}, 5}));
+        // progress energy — value 는 꼭 (빼기 꺼짐), max 는 뺀다
+        f.feed(click(rowIn(P::Tree, ui.treeRowBounds(3))));
+        REQUIRE(ui.bindingSlots().size() == 2);
+        CHECK(ui.bindingSlots()[0].required);
+        CHECK(ui.bindingSource() == "component");
+        CHECK(ui.bindingText() == "life.energy.value@selected");
+        press(P::BindRemove);
+        CHECK(design.node({2})->contains("value"));
+        f.feed(click(rowIn(P::Slots, ui.slotRowBounds(1))));
+        press(P::BindRemove);
+        CHECK_FALSE(design.node({2})->contains("max"));
+        CHECK(ui.issueLines().empty());
+
+        // ---- 화면 비율 — 모두 (칸마다 미리보기), 칸을 누르면 그 해상도 하나로 ----
+        REQUIRE(editor::services::kUiPreviewSizes.size() == 6);
+        press(P::AllSizes);
+        CHECK(ui.allSizes());
+        REQUIRE(ui.sizeCells().size() == 6);
+        CHECK(ui.previewCommands() > 0);
+        f.feed(click(rowIn(P::Canvas, ui.sizeCells()[4])));
+        CHECK_FALSE(ui.allSizes());
+        CHECK(ui.sizeIndex() == 4);
+        CHECK(ui.status() == "해상도 1024 × 768 (4:3)");
+        CHECK(ui.previewCommands() > 0);
+
+        // 저장 — 고친 이벤트 · 바인딩이 검사를 통과한 글로
+        press(P::Save);
+        CHECK(ui.status() == "저장했다");
+        std::ifstream in(dir / "hud.json");
+        const Json saved = Json::parse(in);
+        CHECK(saved["root"]["children"][3]["on"]["click"]["signal"] == "eco.ping");
+        CHECK_FALSE(saved["root"]["children"][2].contains("max"));
+        in.close();
+        ui.setService(nullptr);
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("input split (ADR-0187): the pane under the press owns the pointer until release, Esc returns keys to the scene") {
         Fixture f;
         DockWorkspace& d = f.dock();

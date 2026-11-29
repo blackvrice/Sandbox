@@ -1,6 +1,7 @@
 #include "editor/gui/GameUiDesignerPanel.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <iterator>
@@ -14,6 +15,7 @@ using kit::fit;
 using kit::kFont;
 using kit::rc;
 using Json = nlohmann::ordered_json;
+using EventKind = services::UiEventSpec::Kind;
 
 namespace {
 
@@ -23,6 +25,7 @@ constexpr double kTextH = 18.0;
 constexpr double kGap = 6.0;
 constexpr double kEm = 12.5;
 constexpr usize kIssueLines = 3;
+constexpr usize kHintLines = 2;
 constexpr f32 kScaleMin = 0.75f, kScaleMax = 2.0f, kScaleStep = 0.25f;
 
 std::array<f32, 2> pairOf(const Json& node, const char* key, const char* sub) {
@@ -54,6 +57,25 @@ std::string scaleText(f32 s) {
     return std::format("×{:.2f}", static_cast<double>(s));
 }
 
+// 출처 ‹ › 가 고를 수 있는 것 — var 만 (입력 컨트롤 value) · 바인딩만 (list items) · 모두
+std::vector<usize> sourcesFor(const services::UiBindingSlot* slot) {
+    if (slot != nullptr && slot->varOnly) {
+        return {1};
+    }
+    if (slot != nullptr && slot->bindOnly) {
+        return {1, 2, 3};
+    }
+    return {0, 1, 2, 3};
+}
+
+usize stepIn(const std::vector<usize>& allowed, usize now, int d) {
+    const auto it = std::ranges::find(allowed, now);
+    const auto n = static_cast<std::ptrdiff_t>(allowed.size());
+    std::ptrdiff_t i = it == allowed.end() ? (d > 0 ? -1 : 0) : it - allowed.begin();
+    i = ((i + d) % n + n) % n;
+    return allowed[static_cast<usize>(i)];
+}
+
 } // namespace
 
 void GameUiDesignerPanel::setFiles(std::vector<std::filesystem::path> files) {
@@ -70,6 +92,7 @@ void GameUiDesignerPanel::openFile(const std::filesystem::path& file) {
     m_file = r ? file : std::filesystem::path();
     m_selected.clear();
     m_propsFor.clear();
+    m_slot.reset();
     m_key.setValue({});
     m_value.setValue({});
     m_dragging = false;
@@ -88,6 +111,22 @@ bool GameUiDesignerPanel::container() const {
     const auto n = m_design->node(m_selected);
     const std::string k = n ? n->value("kind", std::string()) : std::string();
     return k == "panel" || k == "scroll";
+}
+
+bool GameUiDesignerPanel::editing(const TextField& field) const {
+    if (m_host == nullptr) {
+        return false;
+    }
+    const auto focus = m_host->input().focus();
+    return focus && *focus && **focus == field.handle();
+}
+
+std::string_view GameUiDesignerPanel::eventOp() const noexcept {
+    switch (static_cast<EventKind>(m_evKind)) {
+    case EventKind::Ui: return services::kUiEventOps[m_evOp % services::kUiEventOps.size()];
+    case EventKind::Game: return services::kUiGameOps[m_evOp % services::kUiGameOps.size()];
+    default: return {};
+    }
 }
 
 std::vector<std::string> GameUiDesignerPanel::issueLines() const {
@@ -109,8 +148,12 @@ void GameUiDesignerPanel::refresh() {
         m_nodes.clear();
         m_props.clear();
         m_propsFor.clear();
+        m_slots.clear();
+        m_slot.reset();
+        m_eventName.clear();
         kit::setIndexKeys(m_tree, m_treeKeys, 0);
         kit::setIndexKeys(m_propsList, m_propKeys, 0);
+        kit::setIndexKeys(m_slotsList, m_slotKeys, 0);
         applyEnabled();
         return;
     }
@@ -138,17 +181,52 @@ void GameUiDesignerPanel::refresh() {
         }
         kit::setIndexKeys(m_propsList, m_propKeys, m_props.size());
         // 고친 키의 값 칸은 새 값으로 (쓰던 칸이 포커스면 그대로)
-        bool editing = false;
-        if (m_host != nullptr) {
-            const auto focus = m_host->input().focus();
-            editing = focus && *focus && (**focus == m_value.handle() || **focus == m_key.handle());
-        }
-        if (!editing) {
+        if (!editing(m_value) && !editing(m_key)) {
             const auto it = std::ranges::find(m_props, m_key.value(), &std::pair<std::string, std::string>::first);
             m_value.setValue(it != m_props.end() ? it->second : std::string());
         }
+        const Json node = n ? *n : Json::object();
+        loadEvent(node);
+        loadBinding(node);
     }
     applyEnabled();
+}
+
+void GameUiDesignerPanel::loadEvent(const Json& node) {
+    m_eventName = std::string(services::uiEventName(node.is_object() ? node.value("kind", std::string()) : std::string()));
+    const services::UiEventSpec e = services::uiEventOf(node);
+    m_evKind = static_cast<usize>(e.kind);
+    m_evOp = 0;
+    if (e.kind == EventKind::Ui) {
+        const auto it = std::ranges::find(services::kUiEventOps, std::string_view(e.op));
+        m_evOp = it != services::kUiEventOps.end() ? static_cast<usize>(it - services::kUiEventOps.begin()) : 0;
+    } else if (e.kind == EventKind::Game) {
+        const auto it = std::ranges::find(services::kUiGameOps, std::string_view(e.op));
+        m_evOp = it != services::kUiGameOps.end() ? static_cast<usize>(it - services::kUiGameOps.begin()) : 0;
+    }
+    if (!editing(m_evTarget)) {
+        m_evTarget.setValue(e.target);
+    }
+    if (!editing(m_evValue)) {
+        m_evValue.setValue(e.value ? std::format("{}", *e.value) : std::string());
+    }
+}
+
+void GameUiDesignerPanel::loadBinding(const Json& node) {
+    m_slots = services::uiBindingSlots(node);
+    kit::setIndexKeys(m_slotsList, m_slotKeys, m_slots.size());
+    if (m_slots.empty()) {
+        m_slot.reset();
+        return;
+    }
+    if (!m_slot || *m_slot >= m_slots.size()) {
+        m_slot = 0;
+    }
+    const services::UiBindingSpec b = services::uiBindingOf(node, m_slots[*m_slot].key);
+    m_bindSource = static_cast<usize>(b.source);
+    if (!editing(m_bindText)) {
+        m_bindText.setValue(b.text);
+    }
 }
 
 void GameUiDesignerPanel::applyEnabled() {
@@ -161,6 +239,7 @@ void GameUiDesignerPanel::applyEnabled() {
     (void)m_docNext->setEnabled(any);
     (void)m_sizePrev->setEnabled(open);
     (void)m_sizeNext->setEnabled(open);
+    (void)m_all->setEnabled(open);
     (void)m_scaleDown->setEnabled(open && m_scale > kScaleMin + 1e-4f);
     (void)m_scaleUp->setEnabled(open && m_scale < kScaleMax - 1e-4f);
     (void)m_save->setEnabled(open);
@@ -171,12 +250,40 @@ void GameUiDesignerPanel::applyEnabled() {
     (void)m_kindPrev->setEnabled(open);
     (void)m_kindNext->setEnabled(open);
     (void)m_add->setEnabled(container());
-    m_key.setEnabled(open);
-    m_value.setEnabled(open);
-    (void)m_apply->setEnabled(open && !m_key.value().empty());
-    (void)m_removeKey->setEnabled(open && !m_key.value().empty() && m_key.value() != "kind" &&
+    (void)m_tabProps->setEnabled(open);
+    (void)m_tabEvent->setEnabled(open);
+    (void)m_tabBinding->setEnabled(open);
+    // 속성
+    const bool props = open && m_edit == Edit::Props;
+    m_key.setEnabled(props);
+    m_value.setEnabled(props);
+    (void)m_apply->setEnabled(props && !m_key.value().empty());
+    (void)m_removeKey->setEnabled(props && !m_key.value().empty() && m_key.value() != "kind" &&
                                   std::ranges::find(m_props, m_key.value(), &std::pair<std::string, std::string>::first) !=
                                       m_props.end());
+    // 이벤트 — 대상은 signal · action · ui, 값은 click 의 signal, op 는 ui · game, 후보는 ui
+    const bool ev = open && m_edit == Edit::Event && !m_eventName.empty();
+    const auto k = static_cast<EventKind>(m_evKind);
+    (void)m_evKindPrev->setEnabled(ev);
+    (void)m_evKindNext->setEnabled(ev);
+    (void)m_evOpPrev->setEnabled(ev && (k == EventKind::Ui || k == EventKind::Game));
+    (void)m_evOpNext->setEnabled(ev && (k == EventKind::Ui || k == EventKind::Game));
+    m_evTarget.setEnabled(ev && (k == EventKind::Signal || k == EventKind::Action || k == EventKind::Ui));
+    m_evValue.setEnabled(ev && k == EventKind::Signal && m_eventName == "click");
+    (void)m_evPick->setEnabled(ev && k == EventKind::Ui);
+    (void)m_evApply->setEnabled(ev);
+    // 바인딩
+    const bool bind = open && m_edit == Edit::Binding && m_slot.has_value();
+    const services::UiBindingSlot* slot = bind ? &m_slots[*m_slot] : nullptr;
+    (void)m_srcPrev->setEnabled(bind && sourcesFor(slot).size() > 1);
+    (void)m_srcNext->setEnabled(bind && sourcesFor(slot).size() > 1);
+    m_bindText.setEnabled(bind);
+    (void)m_bindApply->setEnabled(bind);
+    (void)m_bindRemove->setEnabled(bind && !slot->required && slot->present);
+    if (m_host != nullptr) { // 보이지 않는 목록은 포커스 차례에서 뺀다
+        (void)m_host->input().setFocusable(m_propsNode, m_edit == Edit::Props);
+        (void)m_host->input().setFocusable(m_slotsNode, m_edit == Edit::Binding);
+    }
 }
 
 void GameUiDesignerPanel::select(services::UiNodePath path) {
@@ -184,6 +291,8 @@ void GameUiDesignerPanel::select(services::UiNodePath path) {
         m_selected = std::move(path);
         m_key.setValue({});
         m_value.setValue({});
+        m_slot.reset();
+        m_pick = 0;
     }
     refresh();
 }
@@ -194,6 +303,23 @@ void GameUiDesignerPanel::selectProp(usize row) {
         m_value.setValue(m_props[row].second);
         applyEnabled();
     }
+}
+
+void GameUiDesignerPanel::selectSlot(usize row) {
+    if (row >= m_slots.size() || m_design == nullptr) {
+        return;
+    }
+    m_slot = row;
+    const auto n = m_design->node(m_selected);
+    const services::UiBindingSpec b = services::uiBindingOf(n ? *n : Json::object(), m_slots[row].key);
+    m_bindSource = static_cast<usize>(b.source);
+    m_bindText.setValue(b.text);
+    applyEnabled();
+}
+
+void GameUiDesignerPanel::setEdit(Edit edit) {
+    m_edit = edit;
+    applyEnabled();
 }
 
 void GameUiDesignerPanel::applyProperty() {
@@ -221,6 +347,58 @@ void GameUiDesignerPanel::removeProperty() {
     refresh();
 }
 
+void GameUiDesignerPanel::applyEvent() {
+    if (m_design == nullptr || !m_design->isOpen() || m_eventName.empty()) {
+        return;
+    }
+    services::UiEventSpec e;
+    e.kind = static_cast<EventKind>(m_evKind);
+    e.op = std::string(eventOp());
+    if (e.kind == EventKind::Signal || e.kind == EventKind::Action || e.kind == EventKind::Ui) {
+        e.target = m_evTarget.value();
+    }
+    if (e.kind == EventKind::Signal && m_eventName == "click" && !m_evValue.value().empty()) {
+        const std::string& s = m_evValue.value();
+        i32 v = 0;
+        const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+        if (ec != std::errc() || end != s.data() + s.size()) {
+            m_status = "신호의 값은 정수 (비우면 없음)";
+            return;
+        }
+        e.value = v;
+    }
+    report(m_design->setEvent(m_selected, e),
+           e.kind == EventKind::None ? std::string("이벤트를 뺐다") : std::format("on.{} 를 고쳤다", m_eventName));
+    m_propsFor.clear();
+    refresh();
+}
+
+void GameUiDesignerPanel::pickTarget() {
+    if (m_design == nullptr || static_cast<EventKind>(m_evKind) != EventKind::Ui) {
+        return;
+    }
+    // ui show · hide · toggle = 이 문서의 노드, theme = styles.json 의 테마 · none
+    const std::vector<std::string> c = eventOp() == "theme" ? m_design->themeCandidates() : m_design->targetCandidates();
+    if (c.empty()) {
+        m_status = "후보가 없다 — id 있는 노드가 없다";
+        return;
+    }
+    m_evTarget.setValue(c[m_pick % c.size()]);
+    m_status = std::format("후보 {} / {}", m_pick % c.size() + 1, c.size());
+    ++m_pick;
+}
+
+void GameUiDesignerPanel::applyBinding() {
+    if (m_design == nullptr || !m_design->isOpen() || !m_slot) {
+        return;
+    }
+    const std::string slot = m_slots[*m_slot].key;
+    const services::UiBindingSpec b{static_cast<services::UiBindSource>(m_bindSource), m_bindText.value()};
+    report(m_design->setBinding(m_selected, slot, b), std::format("{} 를 고쳤다", slot));
+    m_propsFor.clear();
+    refresh();
+}
+
 std::array<f32, 2> GameUiDesignerPanel::canvasPoint(f32 x, f32 y) const noexcept {
     const f32 z = m_fit.zoom > 0 ? m_fit.zoom : 1.f;
     return {(x - m_fit.x) / z, (y - m_fit.y) / z};
@@ -232,6 +410,7 @@ gui::ComponentHandle GameUiDesignerPanel::handleOf(Part part) const noexcept {
     case Part::DocNext: return m_docNextNode;
     case Part::SizePrev: return m_sizePrevNode;
     case Part::SizeNext: return m_sizeNextNode;
+    case Part::AllSizes: return m_allNode;
     case Part::ScaleDown: return m_scaleDownNode;
     case Part::ScaleUp: return m_scaleUpNode;
     case Part::Save: return m_saveNode;
@@ -243,11 +422,28 @@ gui::ComponentHandle GameUiDesignerPanel::handleOf(Part part) const noexcept {
     case Part::KindNext: return m_kindNextNode;
     case Part::Add: return m_addNode;
     case Part::Canvas: return m_canvasNode;
+    case Part::TabProps: return m_tabPropsNode;
+    case Part::TabEvent: return m_tabEventNode;
+    case Part::TabBinding: return m_tabBindingNode;
     case Part::Props: return m_propsNode;
     case Part::Key: return m_key.handle();
     case Part::Value: return m_value.handle();
     case Part::Apply: return m_applyNode;
     case Part::RemoveKey: return m_removeKeyNode;
+    case Part::EventKindPrev: return m_evKindPrevNode;
+    case Part::EventKindNext: return m_evKindNextNode;
+    case Part::EventOpPrev: return m_evOpPrevNode;
+    case Part::EventOpNext: return m_evOpNextNode;
+    case Part::EventTarget: return m_evTarget.handle();
+    case Part::EventValue: return m_evValue.handle();
+    case Part::EventPick: return m_evPickNode;
+    case Part::EventApply: return m_evApplyNode;
+    case Part::Slots: return m_slotsNode;
+    case Part::SourcePrev: return m_srcPrevNode;
+    case Part::SourceNext: return m_srcNextNode;
+    case Part::BindText: return m_bindText.handle();
+    case Part::BindApply: return m_bindApplyNode;
+    case Part::BindRemove: return m_bindRemoveNode;
     }
     return {};
 }
@@ -275,6 +471,10 @@ std::optional<gui::LayoutRect> GameUiDesignerPanel::treeRowBounds(usize row) con
 
 std::optional<gui::LayoutRect> GameUiDesignerPanel::propRowBounds(usize row) const {
     return rowBounds(m_propsList, m_propKeys, row);
+}
+
+std::optional<gui::LayoutRect> GameUiDesignerPanel::slotRowBounds(usize row) const {
+    return rowBounds(m_slotsList, m_slotKeys, row);
 }
 
 gui::EventReply GameUiDesignerPanel::treeEvent(const gui::RoutedEvent& ev) {
@@ -324,6 +524,30 @@ gui::EventReply GameUiDesignerPanel::propsEvent(const gui::RoutedEvent& ev) {
     return {};
 }
 
+gui::EventReply GameUiDesignerPanel::slotsEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            (void)m_host->input().setFocus(m_slotsNode);
+            if (const auto row = m_slotsList.hitTest({p->x - m_slotsBounds.x, p->y - m_slotsBounds.y});
+                row && row->key < m_slots.size()) {
+                selectSlot(static_cast<usize>(row->key));
+            }
+            return {true, true};
+        }
+        return {};
+    }
+    const bool up = kit::keyDown(ev, gui::up_key), down = kit::keyDown(ev, gui::down_key);
+    if ((up || down) && !m_slots.empty()) {
+        const usize at = m_slot.value_or(0);
+        selectSlot(up ? (at > 0 ? at - 1 : 0) : std::min(at + 1, m_slots.size() - 1));
+        return {true, true};
+    }
+    return {};
+}
+
 gui::EventReply GameUiDesignerPanel::canvasEvent(const gui::RoutedEvent& ev) {
     if (ev.phase != gui::EventPhase::target || m_design == nullptr || !m_design->isOpen()) {
         return {};
@@ -332,8 +556,25 @@ gui::EventReply GameUiDesignerPanel::canvasEvent(const gui::RoutedEvent& ev) {
     if (p == nullptr) {
         return {};
     }
-    const std::array<f32, 2> at =
-        canvasPoint(static_cast<f32>(p->x - m_canvasBounds.x), static_cast<f32>(p->y - m_canvasBounds.y));
+    const f32 lx = static_cast<f32>(p->x - m_canvasBounds.x);
+    const f32 ly = static_cast<f32>(p->y - m_canvasBounds.y);
+    if (m_allSizes) { // "모두" — 칸을 누르면 그 해상도 하나로 (끌기 없음)
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            (void)m_host->input().setFocus(m_canvasNode);
+            for (usize i = 0; i < m_cells.size(); ++i) {
+                const gui::LayoutRect& c = m_cells[i];
+                if (lx >= c.x && ly >= c.y && lx < c.x + c.width && ly < c.y + c.height) {
+                    m_size = i;
+                    m_allSizes = false;
+                    m_status = std::format("해상도 {}", services::kUiPreviewSizes[i].name);
+                    break;
+                }
+            }
+            return {true, true};
+        }
+        return {};
+    }
+    const std::array<f32, 2> at = canvasPoint(lx, ly);
     switch (p->action) {
     case gui::PointerAction::down: {
         if (p->button != gui::PointerButton::primary) {
@@ -401,10 +642,11 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     const usize sizePrev = add(bar, 4, 4);
     const usize sizeLabel = add(bar, 2, 5);
     const usize sizeNext = add(bar, 4, 6);
-    const usize scaleDown = add(bar, 4, 7);
-    const usize scaleLabel = add(bar, 2, 8);
-    const usize scaleUp = add(bar, 4, 9);
-    const usize save = add(bar, 4, 10);
+    const usize all = add(bar, 4, 7);
+    const usize scaleDown = add(bar, 4, 8);
+    const usize scaleLabel = add(bar, 2, 9);
+    const usize scaleUp = add(bar, 4, 10);
+    const usize save = add(bar, 4, 11);
     const usize status = add(root, 2, 2);
     const usize body = add(root, 3, 3);
     const usize left = add(body, 7, 1);
@@ -420,12 +662,46 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     const usize addBtn = add(addBar, 4, 4);
     const usize canvas = add(body, 8, 2);
     const usize right = add(body, 7, 3);
-    const usize props = add(right, 5, 1);
-    const usize key = add(right, 6, 2);
-    const usize value = add(right, 6, 3);
-    const usize propBar = add(right, 3, 4);
+    const usize tabBar = add(right, 3, 1);
+    const usize tabProps = add(tabBar, 4, 1);
+    const usize tabEvent = add(tabBar, 4, 2);
+    const usize tabBinding = add(tabBar, 4, 3);
+    // 속성
+    const usize propsGroup = add(right, 7, 2);
+    const usize props = add(propsGroup, 5, 1);
+    const usize key = add(propsGroup, 6, 2);
+    const usize value = add(propsGroup, 6, 3);
+    const usize propBar = add(propsGroup, 3, 4);
     const usize apply = add(propBar, 4, 1);
     const usize removeKey = add(propBar, 4, 2);
+    // 이벤트
+    const usize eventGroup = add(right, 7, 3);
+    const usize eventInfo = add(eventGroup, 2, 1);
+    const usize evKindBar = add(eventGroup, 3, 2);
+    const usize evKindPrev = add(evKindBar, 4, 1);
+    const usize evKindLabel = add(evKindBar, 2, 2);
+    const usize evKindNext = add(evKindBar, 4, 3);
+    const usize evOpBar = add(eventGroup, 3, 3);
+    const usize evOpPrev = add(evOpBar, 4, 1);
+    const usize evOpLabel = add(evOpBar, 2, 2);
+    const usize evOpNext = add(evOpBar, 4, 3);
+    const usize evTarget = add(eventGroup, 6, 4);
+    const usize evValue = add(eventGroup, 6, 5);
+    const usize evBar = add(eventGroup, 3, 6);
+    const usize evPick = add(evBar, 4, 1);
+    const usize evApply = add(evBar, 4, 2);
+    // 바인딩
+    const usize bindGroup = add(right, 7, 4);
+    const usize slots = add(bindGroup, 5, 1);
+    const usize srcBar = add(bindGroup, 3, 2);
+    const usize srcPrev = add(srcBar, 4, 1);
+    const usize srcLabel = add(srcBar, 2, 2);
+    const usize srcNext = add(srcBar, 4, 3);
+    const usize bindText = add(bindGroup, 6, 3);
+    const usize bindHint = add(bindGroup, 2, 4);
+    const usize bindBar = add(bindGroup, 3, 5);
+    const usize bindApply = add(bindBar, 4, 1);
+    const usize bindRemove = add(bindBar, 4, 2);
     const usize issues = add(root, 2, 4);
     auto h = kit::commitTree(host, specs);
     if (!h) {
@@ -440,6 +716,7 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     m_sizePrevNode = H[sizePrev];
     m_sizeLabel = H[sizeLabel];
     m_sizeNextNode = H[sizeNext];
+    m_allNode = H[all];
     m_scaleDownNode = H[scaleDown];
     m_scaleLabel = H[scaleLabel];
     m_scaleUpNode = H[scaleUp];
@@ -459,10 +736,38 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     m_addNode = H[addBtn];
     m_canvasNode = H[canvas];
     m_right = H[right];
+    m_tabBar = H[tabBar];
+    m_tabPropsNode = H[tabProps];
+    m_tabEventNode = H[tabEvent];
+    m_tabBindingNode = H[tabBinding];
+    m_propsGroup = H[propsGroup];
     m_propsNode = H[props];
     m_propBar = H[propBar];
     m_applyNode = H[apply];
     m_removeKeyNode = H[removeKey];
+    m_eventGroup = H[eventGroup];
+    m_eventInfo = H[eventInfo];
+    m_evKindBar = H[evKindBar];
+    m_evKindPrevNode = H[evKindPrev];
+    m_evKindLabel = H[evKindLabel];
+    m_evKindNextNode = H[evKindNext];
+    m_evOpBar = H[evOpBar];
+    m_evOpPrevNode = H[evOpPrev];
+    m_evOpLabel = H[evOpLabel];
+    m_evOpNextNode = H[evOpNext];
+    m_evBar = H[evBar];
+    m_evPickNode = H[evPick];
+    m_evApplyNode = H[evApply];
+    m_bindGroup = H[bindGroup];
+    m_slotsNode = H[slots];
+    m_srcBar = H[srcBar];
+    m_srcPrevNode = H[srcPrev];
+    m_srcLabel = H[srcLabel];
+    m_srcNextNode = H[srcNext];
+    m_bindHint = H[bindHint];
+    m_bindBar = H[bindBar];
+    m_bindApplyNode = H[bindApply];
+    m_bindRemoveNode = H[bindRemove];
     m_issuesNode = H[issues];
 
     const auto stepFile = [this](int d) {
@@ -481,6 +786,10 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
         m_size = (m_size + services::kUiPreviewSizes.size() - 1) % services::kUiPreviewSizes.size();
     });
     m_sizeNext = kit::bindButton(host, m_sizeNextNode, [this] { m_size = (m_size + 1) % services::kUiPreviewSizes.size(); });
+    m_all = kit::bindButton(host, m_allNode, [this] {
+        m_allSizes = !m_allSizes;
+        m_dragging = false;
+    });
     m_scaleDown = kit::bindButton(host, m_scaleDownNode, [this] {
         m_scale = std::max(kScaleMin, m_scale - kScaleStep);
         applyEnabled();
@@ -536,22 +845,74 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
             m_status = made.error().describe();
         }
     });
+    m_tabProps = kit::bindButton(host, m_tabPropsNode, [this] { setEdit(Edit::Props); });
+    m_tabEvent = kit::bindButton(host, m_tabEventNode, [this] { setEdit(Edit::Event); });
+    m_tabBinding = kit::bindButton(host, m_tabBindingNode, [this] { setEdit(Edit::Binding); });
     m_apply = kit::bindButton(host, m_applyNode, [this] { applyProperty(); });
     m_removeKey = kit::bindButton(host, m_removeKeyNode, [this] { removeProperty(); });
+    // 이벤트 — 종류 ‹ › (change 는 없음 · signal 만), op ‹ › (ui 넷 · game 셋)
+    const auto stepKind = [this](int d) {
+        const usize n = m_eventName == "change" ? 2 : services::kUiEventKinds.size();
+        m_evKind = (m_evKind % n + n + static_cast<usize>(d + static_cast<int>(n))) % n;
+        m_evOp = 0;
+        m_pick = 0;
+        applyEnabled();
+    };
+    m_evKindPrev = kit::bindButton(host, m_evKindPrevNode, [stepKind] { stepKind(-1); });
+    m_evKindNext = kit::bindButton(host, m_evKindNextNode, [stepKind] { stepKind(+1); });
+    const auto stepOp = [this](int d) {
+        const usize n = static_cast<EventKind>(m_evKind) == EventKind::Ui ? services::kUiEventOps.size() : services::kUiGameOps.size();
+        m_evOp = (m_evOp % n + n + static_cast<usize>(d + static_cast<int>(n))) % n;
+        m_pick = 0;
+    };
+    m_evOpPrev = kit::bindButton(host, m_evOpPrevNode, [stepOp] { stepOp(-1); });
+    m_evOpNext = kit::bindButton(host, m_evOpNextNode, [stepOp] { stepOp(+1); });
+    m_evPick = kit::bindButton(host, m_evPickNode, [this] { pickTarget(); });
+    m_evApply = kit::bindButton(host, m_evApplyNode, [this] { applyEvent(); });
+    // 바인딩 — 출처 ‹ › (칸이 받는 것만)
+    const auto stepSource = [this](int d) {
+        if (!m_slot) {
+            return;
+        }
+        m_bindSource = stepIn(sourcesFor(&m_slots[*m_slot]), m_bindSource, d);
+    };
+    m_srcPrev = kit::bindButton(host, m_srcPrevNode, [stepSource] { stepSource(-1); });
+    m_srcNext = kit::bindButton(host, m_srcNextNode, [stepSource] { stepSource(+1); });
+    m_bindApply = kit::bindButton(host, m_bindApplyNode, [this] { applyBinding(); });
+    m_bindRemove = kit::bindButton(host, m_bindRemoveNode, [this] {
+        if (m_design != nullptr && m_slot) {
+            const std::string slot = m_slots[*m_slot].key;
+            report(m_design->removeBinding(m_selected, slot), std::format("{} 를 뺐다", slot));
+            m_propsFor.clear();
+            refresh();
+        }
+    });
     const auto enterKey = [](const gui::KeyEvent& k) {
         return k.action == gui::KeyAction::down && k.chord.key == gui::enter_key && k.chord.modifiers == gui::KeyModifiers::none;
     };
-    const auto applyOnEnter = [this, enterKey](const gui::KeyEvent& k) {
-        if (enterKey(k)) {
-            applyProperty();
-            return true;
-        }
-        return false;
+    const auto onEnter = [enterKey](std::function<void()> f) {
+        return [enterKey, f = std::move(f)](const gui::KeyEvent& k) {
+            if (enterKey(k)) {
+                f();
+                return true;
+            }
+            return false;
+        };
     };
-    if (auto r = m_key.mount(host, H[key], [this](const std::string&) { applyEnabled(); }, applyOnEnter); !r) {
+    const auto applyProp = [this] { applyProperty(); };
+    if (auto r = m_key.mount(host, H[key], [this](const std::string&) { applyEnabled(); }, onEnter(applyProp)); !r) {
         return r;
     }
-    if (auto r = m_value.mount(host, H[value], {}, applyOnEnter); !r) {
+    if (auto r = m_value.mount(host, H[value], {}, onEnter(applyProp)); !r) {
+        return r;
+    }
+    if (auto r = m_evTarget.mount(host, H[evTarget], {}, onEnter([this] { applyEvent(); })); !r) {
+        return r;
+    }
+    if (auto r = m_evValue.mount(host, H[evValue], {}, onEnter([this] { applyEvent(); })); !r) {
+        return r;
+    }
+    if (auto r = m_bindText.mount(host, H[bindText], {}, onEnter([this] { applyBinding(); })); !r) {
         return r;
     }
     (void)host.input().setFocusable(m_treeNode, true);
@@ -564,6 +925,11 @@ Expected<void> GameUiDesignerPanel::mount(uihost::UiHost& host) {
     (void)host.input().setHandler(m_propsNode, [this](const gui::RoutedEvent& ev) { return propsEvent(ev); });
     (void)host.setWheelHandler(m_propsNode, [this](f32, f32 dy) {
         (void)m_propsList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
+        return true;
+    });
+    (void)host.input().setHandler(m_slotsNode, [this](const gui::RoutedEvent& ev) { return slotsEvent(ev); });
+    (void)host.setWheelHandler(m_slotsNode, [this](f32, f32 dy) {
+        (void)m_slotsList.scrollBy(-static_cast<double>(dy) * kRowH * 3.0);
         return true;
     });
     (void)host.input().setFocusable(m_canvasNode, true);
@@ -583,11 +949,15 @@ Expected<void> GameUiDesignerPanel::layout(uihost::UiHost& host, const gui::Comp
         n.style.preferred_height = fit(h);
         out.push_back(n);
     };
-    const auto box = [&](gui::ComponentHandle c, gui::LayoutKind kind) {
+    // on = false 면 크기 0 · 간격 0 (오른쪽의 보이지 않는 모드 — 상자는 있어야 한다: 트리의 모든 컴포넌트에 배치 하나)
+    const auto box = [&](gui::ComponentHandle c, gui::LayoutKind kind, bool on = true, double top = 0) {
         gui::LayoutNode n;
         n.component = c;
         n.style.kind = kind;
-        n.style.gap = kGap;
+        n.style.gap = on ? kGap : 0.0;
+        if (on && top > 0) {
+            n.style.padding = {0, top, 0, 0}; // left · top · right · bottom
+        }
         out.push_back(n);
     };
     gui::LayoutNode root;
@@ -596,24 +966,25 @@ Expected<void> GameUiDesignerPanel::layout(uihost::UiHost& host, const gui::Comp
     root.style.padding = {8, 8, 8, 8};
     root.style.gap = kGap;
     out.push_back(root);
-    // 위 막대: ‹ 문서 › · ‹ 해상도 › · − 배율 + · 저장
+    // 위 막대: ‹ 문서 › · ‹ 해상도 › · 모두 · − 배율 + · 저장
     box(m_bar, gui::LayoutKind::row);
     constexpr double kStep = 26.0;
-    const double saveW = 56;
-    const double sizeW = 120, scaleW = 52;
-    const double docW = fit(inner - 6 * kStep - sizeW - scaleW - saveW - 9 * kGap);
+    const double saveW = 56, allW = 52;
+    const double sizeW = 150, scaleW = 52;
+    const double docW = fit(inner - 6 * kStep - sizeW - allW - scaleW - saveW - 10 * kGap);
     leaf(m_docPrevNode, kStep, kLine);
     leaf(m_docLabel, docW, kLine);
     leaf(m_docNextNode, kStep, kLine);
     leaf(m_sizePrevNode, kStep, kLine);
     leaf(m_sizeLabel, sizeW, kLine);
     leaf(m_sizeNextNode, kStep, kLine);
+    leaf(m_allNode, allW, kLine);
     leaf(m_scaleDownNode, kStep, kLine);
     leaf(m_scaleLabel, scaleW, kLine);
     leaf(m_scaleUpNode, kStep, kLine);
     leaf(m_saveNode, saveW, kLine);
     leaf(m_statusNode, inner, kTextH);
-    // 몸통: 왼쪽 (계층 · 막대 둘) · 미리보기 · 오른쪽 (속성 · 칸 둘 · 막대)
+    // 몸통: 왼쪽 (계층 · 막대 둘) · 미리보기 · 오른쪽 (모드 막대 · 그 모드의 칸들)
     const double issuesH = kIssueLines * kTextH;
     const double bodyH = fit(vp.height - 16 - kLine - kTextH - issuesH - 3 * kGap);
     box(m_body, gui::LayoutKind::row);
@@ -632,16 +1003,88 @@ Expected<void> GameUiDesignerPanel::layout(uihost::UiHost& host, const gui::Comp
     leaf(m_kindNextNode, kStep, kLine);
     leaf(m_addNode, 52, kLine);
     leaf(m_canvasNode, canvasW, bodyH);
-    box(m_right, gui::LayoutKind::column);
-    leaf(m_propsNode, side, bodyH - 3 * kLine - 3 * kGap);
-    leaf(m_key.handle(), side, kLine);
-    leaf(m_value.handle(), side, kLine);
-    box(m_propBar, gui::LayoutKind::row);
+    // 오른쪽 — 모드 사이의 간격은 그룹의 위 여백 (보이지 않는 그룹은 0)
+    gui::LayoutNode rightNode;
+    rightNode.component = m_right;
+    rightNode.style.kind = gui::LayoutKind::column;
+    out.push_back(rightNode);
+    box(m_tabBar, gui::LayoutKind::row);
+    leaf(m_tabPropsNode, third, kLine);
+    leaf(m_tabEventNode, third, kLine);
+    leaf(m_tabBindingNode, third, kLine);
+    const double rest = bodyH - kLine - kGap; // 모드 막대 아래
     const double half = fit((side - kGap) / 2);
-    leaf(m_applyNode, half, kLine);
-    leaf(m_removeKeyNode, half, kLine);
+    const double stepLabel = fit(side - 2 * kStep - 2 * kGap);
+    const auto stepper = [&](gui::ComponentHandle bar, gui::ComponentHandle prev, gui::ComponentHandle label, gui::ComponentHandle next,
+                             bool on) {
+        box(bar, gui::LayoutKind::row, on);
+        leaf(prev, on ? kStep : 0, on ? kLine : 0);
+        leaf(label, on ? stepLabel : 0, on ? kLine : 0);
+        leaf(next, on ? kStep : 0, on ? kLine : 0);
+    };
+    {
+        const bool on = m_edit == Edit::Props;
+        box(m_propsGroup, gui::LayoutKind::column, on, kGap);
+        leaf(m_propsNode, on ? side : 0, on ? rest - 3 * kLine - 3 * kGap : 0);
+        leaf(m_key.handle(), on ? side : 0, on ? kLine : 0);
+        leaf(m_value.handle(), on ? side : 0, on ? kLine : 0);
+        box(m_propBar, gui::LayoutKind::row, on);
+        leaf(m_applyNode, on ? half : 0, on ? kLine : 0);
+        leaf(m_removeKeyNode, on ? half : 0, on ? kLine : 0);
+    }
+    {
+        const bool on = m_edit == Edit::Event;
+        box(m_eventGroup, gui::LayoutKind::column, on, kGap);
+        leaf(m_eventInfo, on ? side : 0, on ? rest - 5 * kLine - 5 * kGap : 0);
+        stepper(m_evKindBar, m_evKindPrevNode, m_evKindLabel, m_evKindNextNode, on);
+        stepper(m_evOpBar, m_evOpPrevNode, m_evOpLabel, m_evOpNextNode, on);
+        leaf(m_evTarget.handle(), on ? side : 0, on ? kLine : 0);
+        leaf(m_evValue.handle(), on ? side : 0, on ? kLine : 0);
+        box(m_evBar, gui::LayoutKind::row, on);
+        leaf(m_evPickNode, on ? half : 0, on ? kLine : 0);
+        leaf(m_evApplyNode, on ? half : 0, on ? kLine : 0);
+    }
+    {
+        const bool on = m_edit == Edit::Binding;
+        const double hintH = kHintLines * kTextH;
+        box(m_bindGroup, gui::LayoutKind::column, on, kGap);
+        leaf(m_slotsNode, on ? side : 0, on ? rest - 3 * kLine - hintH - 4 * kGap : 0);
+        stepper(m_srcBar, m_srcPrevNode, m_srcLabel, m_srcNextNode, on);
+        leaf(m_bindText.handle(), on ? side : 0, on ? kLine : 0);
+        leaf(m_bindHint, on ? side : 0, on ? hintH : 0);
+        box(m_bindBar, gui::LayoutKind::row, on);
+        leaf(m_bindApplyNode, on ? half : 0, on ? kLine : 0);
+        leaf(m_bindRemoveNode, on ? half : 0, on ? kLine : 0);
+    }
     leaf(m_issuesNode, inner, issuesH);
     return {};
+}
+
+std::vector<std::string> GameUiDesignerPanel::eventHints() const {
+    std::vector<std::string> out;
+    if (m_design == nullptr || !m_design->isOpen()) {
+        return out;
+    }
+    if (m_eventName.empty()) {
+        out.emplace_back("이 요소에는 이벤트가 없다");
+        out.emplace_back("button (on.click) · 입력 컨트롤 (on.change)");
+        return out;
+    }
+    const auto it = std::ranges::find(m_props, std::string("on"), &std::pair<std::string, std::string>::first);
+    out.push_back(std::format("on.{} — 지금 {}", m_eventName, it != m_props.end() ? it->second : std::string("없음")));
+    if (m_eventName == "change") {
+        out.emplace_back("바뀜은 signal 만 — 값은 컨트롤이");
+    }
+    switch (static_cast<EventKind>(m_evKind)) {
+    case EventKind::None: out.emplace_back("적용하면 이벤트를 뺀다"); break;
+    case EventKind::Signal: out.emplace_back("대상 = 신호 id (팩 signals.json)"); break;
+    case EventKind::Action: out.emplace_back("대상 = 행동 id (팩 actions.json)"); break;
+    case EventKind::Ui:
+        out.emplace_back(eventOp() == "theme" ? "대상 = <팩>.<테마> · none (후보 ›)" : "대상 = <문서>.<노드> (후보 ›)");
+        break;
+    case EventKind::Game: out.emplace_back("게임 진행 — 권한은 서버가"); break;
+    }
+    return out;
 }
 
 Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
@@ -659,11 +1102,61 @@ Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::Layou
         out.add(b.component, {gui::DrawText{{x, fit((b.bounds.height - kEm * 1.25) / 2), fit(tw), kEm * 1.25}, kFont, kEm, text, color}},
                 true);
     };
+    const auto lines = [&](const gui::LayoutBox& b, const std::vector<std::string>& text, gui::RenderColor color) {
+        std::vector<gui::DrawCommand> d;
+        for (usize i = 0; i < text.size() && static_cast<double>(i + 1) * kTextH <= b.bounds.height + 0.5; ++i) {
+            d.push_back(gui::DrawText{{0, static_cast<double>(i) * kTextH, b.bounds.width, 16}, kFont, kEm, text[i], color});
+        }
+        out.add(b.component, std::move(d), true);
+    };
+    const auto outline = [](std::vector<gui::DrawCommand>& d, double x, double y, double rw, double rh, gui::RenderColor col) {
+        d.push_back(gui::FillRect{{x, y, fit(rw), 1}, col});
+        d.push_back(gui::FillRect{{x, y + fit(rh - 1), fit(rw), 1}, col});
+        d.push_back(gui::FillRect{{x, y, 1, fit(rh)}, col});
+        d.push_back(gui::FillRect{{x + fit(rw - 1), y, 1, fit(rh)}, col});
+    };
+    // 한 해상도의 미리보기 (게임과 같은 그리기 — ADR-0196) + 노드 테두리 · 고른 노드. 돌려준 것 = 게임 UI 그리기 명령 수
+    const auto preview = [&](std::vector<gui::DrawCommand>& d, const services::UiPreviewFit& f, const services::UiPreviewSize& size,
+                             bool outlines, bool drag) -> usize {
+        const double z = f.zoom;
+        d.push_back(gui::FillRect{{f.x, f.y, size.width * z, size.height * z}, {24, 28, 36, 255}});
+        UiPaintRenderer painter(f.x, f.y, z, kFont);
+        m_design->drawPreview(size.width, size.height, m_scale, painter);
+        std::vector<gui::DrawCommand> game = painter.take();
+        const usize count = game.size();
+        d.insert(d.end(), std::make_move_iterator(game.begin()), std::make_move_iterator(game.end()));
+        const std::vector<services::UiDesignRect> rects = m_design->layout(size.width, size.height, m_scale);
+        if (outlines) {
+            for (const services::UiDesignRect& r : rects) {
+                outline(d, f.x + r.rect.x * z, f.y + r.rect.y * z, r.rect.w * z, r.rect.h * z, rc(c.muted, 90));
+            }
+        }
+        for (const services::UiDesignRect& r : rects) {
+            if (r.path != m_selected) {
+                continue;
+            }
+            double x = f.x + r.rect.x * z, y = f.y + r.rect.y * z;
+            if (drag && m_dragging) {
+                x += (m_dragNow[0] - m_dragFrom[0]) * z;
+                y += (m_dragNow[1] - m_dragFrom[1]) * z;
+            }
+            d.push_back(gui::FillRect{{x, y, r.rect.w * z, r.rect.h * z}, rc(c.accent, 50)});
+            outline(d, x, y, r.rect.w * z, r.rect.h * z, rc(c.accent));
+            break; // list 항목은 같은 경로가 여럿 — 첫 것만
+        }
+        if (drag) {
+            m_rects = rects;
+        }
+        return count;
+    };
     const bool open = m_design != nullptr && m_design->isOpen();
     const services::UiPreviewSize& size = services::kUiPreviewSizes[m_size];
     for (const gui::LayoutBox& b : frame.boxes()) {
         const double w = b.bounds.width;
         const double h = b.bounds.height;
+        if (w < 1 || h < 1) { // 보이지 않는 모드의 상자 (크기 0)
+            continue;
+        }
         if (b.component == m_root) {
             out.add(b.component, {gui::FillRect{{0, 0, w, h}, rc(c.surface)}});
         } else if (b.component == m_docPrevNode) {
@@ -679,6 +1172,8 @@ Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::Layou
             btn(b, *m_sizeNext, "›");
         } else if (b.component == m_sizeLabel) {
             label(b, size.name, rc(c.text), true);
+        } else if (b.component == m_allNode) {
+            btn(b, *m_all, "모두", m_allSizes);
         } else if (b.component == m_scaleDownNode) {
             btn(b, *m_scaleDown, "−");
         } else if (b.component == m_scaleUpNode) {
@@ -734,44 +1229,42 @@ Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::Layou
             std::vector<gui::DrawCommand> d;
             d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
             m_previewCommands = 0;
-            if (open) {
+            m_cells.clear();
+            if (open && m_allSizes) {
+                // 화면 비율 전부 (UI-R6-04) — 넓으면 3 열, 아니면 2 열. 칸마다 이름 · 맞춘 미리보기 · 고른 노드
+                m_rects.clear();
+                const usize n = services::kUiPreviewSizes.size();
+                const usize cols = w >= h ? 3 : 2;
+                const usize rows = (n + cols - 1) / cols;
+                const double cw = w / static_cast<double>(cols), ch = h / static_cast<double>(rows);
+                for (usize i = 0; i < n; ++i) {
+                    const gui::LayoutRect cell{static_cast<double>(i % cols) * cw, static_cast<double>(i / cols) * ch, cw, ch};
+                    m_cells.push_back(cell);
+                    const services::UiPreviewSize& s = services::kUiPreviewSizes[i];
+                    if (i == m_size) {
+                        d.push_back(gui::FillRect{cell, rc(c.headerHover)});
+                    }
+                    d.push_back(gui::DrawText{{cell.x + 4, cell.y + 1, fit(cw - 8), 16}, kFont, kEm, s.name,
+                                              i == m_size ? rc(c.accent) : rc(c.muted)});
+                    services::UiPreviewFit f = services::fitPreview(static_cast<f32>(fit(cw - 8)), static_cast<f32>(fit(ch - kTextH - 6)),
+                                                                    s.width, s.height);
+                    f.x += static_cast<f32>(cell.x + 4);
+                    f.y += static_cast<f32>(cell.y + kTextH + 2);
+                    m_previewCommands += preview(d, f, s, false, false);
+                }
+            } else if (open) {
                 m_fit = services::fitPreview(static_cast<f32>(w), static_cast<f32>(h), size.width, size.height);
-                const double z = m_fit.zoom;
-                d.push_back(gui::FillRect{{m_fit.x, m_fit.y, size.width * z, size.height * z}, {24, 28, 36, 255}});
-                // 게임과 같은 그리기 (ui/ — ADR-0196)
-                UiPaintRenderer painter(m_fit.x, m_fit.y, z, kFont);
-                m_design->drawPreview(size.width, size.height, m_scale, painter);
-                std::vector<gui::DrawCommand> game = painter.take();
-                m_previewCommands = game.size();
-                d.insert(d.end(), std::make_move_iterator(game.begin()), std::make_move_iterator(game.end()));
-                // 노드 테두리 (흐리게) · 고른 노드 (강조 — 끄는 중이면 옮긴 자리)
-                m_rects = m_design->layout(size.width, size.height, m_scale);
-                const auto outline = [&](double x, double y, double rw, double rh, gui::RenderColor col) {
-                    d.push_back(gui::FillRect{{x, y, fit(rw), 1}, col});
-                    d.push_back(gui::FillRect{{x, y + fit(rh - 1), fit(rw), 1}, col});
-                    d.push_back(gui::FillRect{{x, y, 1, fit(rh)}, col});
-                    d.push_back(gui::FillRect{{x + fit(rw - 1), y, 1, fit(rh)}, col});
-                };
-                for (const services::UiDesignRect& r : m_rects) {
-                    outline(m_fit.x + r.rect.x * z, m_fit.y + r.rect.y * z, r.rect.w * z, r.rect.h * z, rc(c.muted, 90));
-                }
-                for (const services::UiDesignRect& r : m_rects) {
-                    if (r.path != m_selected) {
-                        continue;
-                    }
-                    double x = m_fit.x + r.rect.x * z, y = m_fit.y + r.rect.y * z;
-                    if (m_dragging) {
-                        x += (m_dragNow[0] - m_dragFrom[0]) * z;
-                        y += (m_dragNow[1] - m_dragFrom[1]) * z;
-                    }
-                    d.push_back(gui::FillRect{{x, y, r.rect.w * z, r.rect.h * z}, rc(c.accent, 50)});
-                    outline(x, y, r.rect.w * z, r.rect.h * z, rc(c.accent));
-                    break; // list 항목은 같은 경로가 여럿 — 첫 것만
-                }
+                m_previewCommands = preview(d, m_fit, size, true, true);
             } else {
                 m_rects.clear();
             }
             out.add(b.component, std::move(d), true);
+        } else if (b.component == m_tabPropsNode) {
+            btn(b, *m_tabProps, "속성", m_edit == Edit::Props);
+        } else if (b.component == m_tabEventNode) {
+            btn(b, *m_tabEvent, "이벤트", m_edit == Edit::Event);
+        } else if (b.component == m_tabBindingNode) {
+            btn(b, *m_tabBinding, "바인딩", m_edit == Edit::Binding);
         } else if (b.component == m_propsNode) {
             m_propsBounds = b.bounds;
             (void)m_propsList.resize({w, h}, kRowH);
@@ -805,22 +1298,99 @@ Expected<void> GameUiDesignerPanel::paint(uihost::UiHost& host, const gui::Layou
             btn(b, *m_apply, "적용");
         } else if (b.component == m_removeKeyNode) {
             btn(b, *m_removeKey, "키 지우기");
+        } else if (b.component == m_eventInfo) {
+            lines(b, eventHints(), rc(c.muted));
+        } else if (b.component == m_evKindPrevNode) {
+            btn(b, *m_evKindPrev, "‹");
+        } else if (b.component == m_evKindNextNode) {
+            btn(b, *m_evKindNext, "›");
+        } else if (b.component == m_evKindLabel) {
+            label(b, std::string(eventKind()), m_evKindPrev->enabled() ? rc(c.text) : rc(c.muted), true);
+        } else if (b.component == m_evOpPrevNode) {
+            btn(b, *m_evOpPrev, "‹");
+        } else if (b.component == m_evOpNextNode) {
+            btn(b, *m_evOpNext, "›");
+        } else if (b.component == m_evOpLabel) {
+            label(b, eventOp().empty() ? std::string("—") : std::string(eventOp()), m_evOpPrev->enabled() ? rc(c.text) : rc(c.muted),
+                  true);
+        } else if (b.component == m_evTarget.handle()) {
+            m_evTarget.paint(host, b, focused(b.component), c, out);
+        } else if (b.component == m_evValue.handle()) {
+            m_evValue.paint(host, b, focused(b.component), c, out);
+        } else if (b.component == m_evPickNode) {
+            btn(b, *m_evPick, "후보 ›");
+        } else if (b.component == m_evApplyNode) {
+            btn(b, *m_evApply, "적용");
+        } else if (b.component == m_slotsNode) {
+            m_slotsBounds = b.bounds;
+            (void)m_slotsList.resize({w, h}, kRowH);
+            std::vector<gui::DrawCommand> d;
+            d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
+            const double keyW = fit(std::min(w * 0.4, 90.0));
+            const gui::ListRange range = m_slotsList.visibleRange();
+            for (usize i = range.first; i < range.past; ++i) {
+                const auto vr = m_slotsList.visibleRow(i);
+                if (!vr || vr->key >= m_slots.size()) {
+                    continue;
+                }
+                const services::UiBindingSlot& s = m_slots[static_cast<usize>(vr->key)];
+                const gui::LayoutRect r = vr->bounds;
+                if (m_slot && *m_slot == static_cast<usize>(vr->key)) {
+                    d.push_back(gui::FillRect{r, focused(m_slotsNode) ? rc(c.header) : rc(c.headerHover)});
+                    d.push_back(gui::FillRect{{r.x, r.y, 3, r.height}, rc(c.accent)});
+                }
+                d.push_back(gui::DrawText{{r.x + 6, r.y + 2, fit(keyW - 8), 16}, kFont, kEm, s.required ? s.key + " *" : s.key,
+                                          rc(c.text)});
+                d.push_back(gui::DrawText{{r.x + keyW, r.y + 2, fit(r.width - keyW - 4), 16}, kFont, kEm,
+                                          s.present ? s.current : std::string("(없음)"), s.present ? rc(c.muted) : rc(c.muted, 140)});
+            }
+            if (open && m_slots.empty()) {
+                d.push_back(gui::DrawText{{6, 6, fit(w - 12), 16}, kFont, kEm, "이 요소에는 값 칸이 없다", rc(c.muted)});
+            }
+            out.add(b.component, std::move(d), true);
+        } else if (b.component == m_srcPrevNode) {
+            btn(b, *m_srcPrev, "‹");
+        } else if (b.component == m_srcNextNode) {
+            btn(b, *m_srcNext, "›");
+        } else if (b.component == m_srcLabel) {
+            label(b, std::string(bindingSource()), m_bindApply->enabled() ? rc(c.text) : rc(c.muted), true);
+        } else if (b.component == m_bindText.handle()) {
+            m_bindText.paint(host, b, focused(b.component), c, out);
+        } else if (b.component == m_bindHint) {
+            std::vector<std::string> hint;
+            if (m_slot) {
+                const services::UiBindingSlot& s = m_slots[*m_slot];
+                hint.push_back(std::format("{}{}", s.key,
+                                           s.varOnly    ? " — var: 만 (컨트롤이 쓴다)"
+                                           : s.bindOnly ? " — 바인딩만"
+                                           : s.required ? " — 꼭 있어야"
+                                                        : " — 빼도 된다"));
+                static constexpr std::array<std::string_view, 4> kSourceHint{
+                    "수 (disabled 는 true · false)", "<키> — 스크립트 ctx.ui.set", "state · tick · time · team · message · score[i]",
+                    "<컴포넌트>.<칸>@owned · selected"};
+                hint.emplace_back(kSourceHint[m_bindSource % kSourceHint.size()]);
+            }
+            lines(b, hint, rc(c.muted));
+        } else if (b.component == m_bindApplyNode) {
+            btn(b, *m_bindApply, "적용");
+        } else if (b.component == m_bindRemoveNode) {
+            btn(b, *m_bindRemove, "빼기");
         } else if (b.component == m_issuesNode) {
             std::vector<gui::DrawCommand> d;
-            const std::vector<std::string> lines = issueLines();
-            for (usize i = 0; i < std::min(lines.size(), kIssueLines); ++i) {
+            const std::vector<std::string> issueText = issueLines();
+            for (usize i = 0; i < std::min(issueText.size(), kIssueLines); ++i) {
                 const bool error = m_design != nullptr &&
                                    (!m_design->parseError().empty() ? i == 0
                                                                     : i < m_design->issues().size() &&
                                                                           m_design->issues()[i].severity ==
                                                                               sbx::ui::UiIssue::Severity::Error);
-                const std::string text =
-                    i + 1 == kIssueLines && lines.size() > kIssueLines ? std::format("{} (외 {})", lines[i], lines.size() - kIssueLines)
-                                                                       : lines[i];
+                const std::string text = i + 1 == kIssueLines && issueText.size() > kIssueLines
+                                             ? std::format("{} (외 {})", issueText[i], issueText.size() - kIssueLines)
+                                             : issueText[i];
                 d.push_back(gui::DrawText{{0, static_cast<double>(i) * kTextH, w, 16}, kFont, kEm, text,
                                           error ? rc(c.error) : rc(c.warning)});
             }
-            if (open && lines.empty()) {
+            if (open && issueText.empty()) {
                 d.push_back(gui::DrawText{{0, 0, w, 16}, kFont, kEm, "검사 — 문제 없음", rc(c.muted)});
             }
             out.add(b.component, std::move(d), true);

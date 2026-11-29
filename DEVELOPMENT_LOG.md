@@ -7,6 +7,34 @@
 
 ---
 
+## 2026-11-29 — GraphicsUI 통합 UI-R6-04 🟡: UI 디자이너 이벤트 · 바인딩 탭 · 화면 비율 "모두" (ADR-0198)
+
+**무엇을**
+
+- `UiDesignService` (Editor Services — ImGui 창도 쓸 수 있다): `uiEventName` · `uiEventOf` · `setEvent` (`UiEventSpec` → 검사와 같은 모양의 `on`
+  하나, 없음 = 빼기, 빈 대상 · 모르는 op · change 의 signal 아닌 것 · 이벤트 없는 요소 거절), `uiBindingSlots` (args/<i> + 끝 다음 칸 · progress
+  value · max · list items · 입력 컨트롤 value (var: 만) · disabled) · `uiBindingOf` · `setBinding` (고정 수 · var · session · component — 식은
+  `ui::checkBinding`) · `removeBinding` (꼭 있어야 하는 칸 거절, args 는 당겨지고 비면 뺀다), `targetCandidates` (이 문서의 "<문서>.<노드>") ·
+  `themeCandidates` (문서 옆 styles.json 의 themes · none).
+- `GameUiDesignerPanel`: 오른쪽 칸 위 [속성 · 이벤트 · 바인딩] 탭 — 보이지 않는 모드는 크기 0 상자 (그리지 않음 · 누를 수 없음 · 단추 · 칸 꺼짐).
+  이벤트 = ‹ 종류 › · ‹ op › · 대상 칸 · 값 칸 · 후보 › · 적용 (Enter) + 안내 줄, 바인딩 = 값 칸 목록 · ‹ 출처 › (칸이 받는 것만) · 식 칸 · 적용 ·
+  빼기 + 안내 둘. 위 막대 "모두" = 해상도 전부를 칸마다 (칸을 누르면 그 해상도).
+- `kUiPreviewSizes` 6 — 1024 × 768 (4:3) · 2560 × 1080 (21:9) 를 끝에 (ImGui 창의 번호 그대로).
+- ADR-0198, 문서: TASK_REGISTRY (R6-04 Partial) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). 이벤트 · 바인딩을 JSON 칸으로 맞추면 모양 (op · target · change 는 signal 만 · value 는 var: 만 · 식 접두)
+을 사람이 지켜야 하고 틀리면 저장 때에야 안다. 앵커가 비율마다 맞는지 ‹ › 로 하나씩 봐야 했다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_editor` "ui designer (UI-R6-04)" 2 케이스 (ttt hud 의 버튼 c0 · 더한 checkbox · progress — 이벤트 · 바인딩 모양, 거절은 문서 그대로, 대상 후보
+  14 / rabbit_guard 의 테마 후보 eco.night · none, 테마 이벤트) + `unit_client` dock "ui designer panel (UI-R6-04)" (rabbit_guard hud — 탭 · 크기 0 상자,
+  feed 버튼 action → ui hide (후보 › 둘째) → theme (eco.night) → game → 없음 → signal (정수 아닌 값 거절 · 7), score args/2 고정 5 · session → var 거절 ·
+  빼기, energy value 빼기 꺼짐 · max 빼기, "모두" 6 칸 → 1024 × 768, 저장). 3 케이스 352 단언. 기존 dock 30 · ui designer 7 케이스 그대로.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 스타일 편집 (styles.json — R6-04 의 나머지), 에셋 끌어 놓기 (GUI-UP-05), 실제 창 확인 (QA).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R6-03 🟡: 작업 공간 "UI 디자이너" 패널 (ADR-0197)
 
 **무엇을**
