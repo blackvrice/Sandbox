@@ -347,6 +347,31 @@ Result<void> InputDispatcher::releasePointer(PointerId pointer) noexcept {
     return {};
 }
 
+Result<void> InputDispatcher::cancelPointers() {
+    const auto data = data_;
+    if (const auto error = data->access()) return std::unexpected(*error);
+    if (data->dispatching) return std::unexpected(ErrorCode::busy);
+    // Snapshot only the original leases. A cancel handler may recapture a
+    // pointer; native capture loss must not leave such a lease active.
+    std::vector<std::pair<PointerId, std::uint64_t>> original;
+    try {
+        original.reserve(data->captures.size());
+        for (const auto& [pointer, capture] : data->captures) original.emplace_back(pointer, capture.identity);
+    } catch (const std::bad_alloc&) {
+        data->captures.clear();
+        return std::unexpected(ErrorCode::out_of_memory);
+    }
+    std::optional<ErrorCode> error;
+    for (const auto& [pointer, identity] : original) {
+        const auto capture = data->capture(pointer);
+        if (!capture || capture->identity != identity) continue;
+        const auto result = dispatchPointer({PointerAction::cancel, pointer});
+        if (!result && !error) error = result.error();
+    }
+    data->captures.clear();
+    return error ? Result<void>{std::unexpected(*error)} : Result<void>{};
+}
+
 Result<std::optional<ComponentHandle>> InputDispatcher::capturedPointer(PointerId pointer) const noexcept {
     if (const auto error = data_->access()) return std::unexpected(*error);
     const auto captor = data_->capture(pointer);

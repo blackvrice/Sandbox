@@ -46,6 +46,21 @@ struct DropShadow {
     bool operator==(const DropShadow&) const = default;
 };
 
+// A renderer-independent logical identity. A resolver owns the actual resource.
+struct ImageHandle {
+    std::uint64_t owner{}, generation{}, value{};
+    [[nodiscard]] explicit operator bool() const noexcept { return owner && generation && value; }
+    bool operator==(const ImageHandle&) const = default;
+};
+
+struct DrawImage {
+    LayoutRect bounds;
+    ImageHandle image;
+    LayoutRect uv{0, 0, 1, 1}; // Normalized, nonempty source rectangle.
+    RenderColor tint{255, 255, 255, 255}; // Straight RGBA multiplier.
+    bool operator==(const DrawImage&) const = default;
+};
+
 struct PushClip {
     LayoutRect bounds;
     bool operator==(const PushClip&) const = default;
@@ -55,8 +70,8 @@ struct PopClip {
     bool operator==(const PopClip&) const = default;
 };
 
-using DrawCommand = std::variant<FillRect, DrawText, LinearGradient, DropShadow>;
-using RenderCommand = std::variant<PushClip, PopClip, FillRect, DrawText, LinearGradient, DropShadow>;
+using DrawCommand = std::variant<FillRect, DrawText, LinearGradient, DropShadow, DrawImage>;
+using RenderCommand = std::variant<PushClip, PopClip, FillRect, DrawText, LinearGradient, DropShadow, DrawImage>;
 
 struct PaintTransform {
     LayoutPoint translation;
@@ -82,12 +97,14 @@ struct RenderNode {
 class DisplayList {
 public:
     [[nodiscard]] std::uint64_t treeRevision() const noexcept { return tree_revision_; }
+    [[nodiscard]] bool containsImages() const noexcept { return contains_images_; }
     [[nodiscard]] std::span<const RenderCommand> commands() const & noexcept { return commands_; }
     std::span<const RenderCommand> commands() const && = delete;
 
 private:
     friend Result<DisplayList> buildDisplayList(const LayoutFrame&, std::span<const RenderNode>);
     std::uint64_t tree_revision_{};
+    bool contains_images_{};
     std::vector<RenderCommand> commands_{std::size_t{0}};
 };
 

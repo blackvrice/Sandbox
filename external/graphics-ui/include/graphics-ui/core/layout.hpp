@@ -48,6 +48,7 @@ struct LayoutStyle {
     std::optional<double> flex_basis;
     double flex_grow{};
     double flex_shrink = 1;
+    bool operator==(const LayoutStyle&) const = default;
 };
 
 struct LayoutNode {

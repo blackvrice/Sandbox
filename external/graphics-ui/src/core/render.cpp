@@ -30,6 +30,13 @@ bool validDraw(const DropShadow& draw) noexcept {
     return detail::validRect(draw.bounds) && draw.radius >= 0 && detail::validRect(detail::shadowExtent(draw));
 }
 
+bool validDraw(const DrawImage& draw) noexcept {
+    const auto& uv = draw.uv;
+    return draw.image && detail::validRect(draw.bounds) && detail::validRect(uv) &&
+        uv.x >= 0 && uv.y >= 0 && uv.width > 0 && uv.height > 0 &&
+        uv.x + uv.width <= 1 && uv.y + uv.height <= 1;
+}
+
 LayoutRect place(LayoutRect bounds, const PaintTransform& placement) noexcept {
     const auto& [origin, scale] = placement;
     return {origin.x + bounds.x * scale, origin.y + bounds.y * scale, bounds.width * scale, bounds.height * scale};
@@ -59,6 +66,8 @@ Result<RenderCommand> translate(const DrawCommand& draw, const VisualState& plac
             if constexpr (std::is_same_v<Primitive, LinearGradient>) {
                 attenuate(result.start, placement.opacity);
                 attenuate(result.end, placement.opacity);
+            } else if constexpr (std::is_same_v<Primitive, DrawImage>) {
+                attenuate(result.tint, placement.opacity);
             } else {
                 attenuate(result.color, placement.opacity);
             }
@@ -76,6 +85,8 @@ bool record(const Draw& draw, std::optional<LayoutRect> clip, std::vector<Record
     }
     if constexpr (std::is_same_v<Draw, LinearGradient>) {
         if (draw.start.alpha == 0 && draw.end.alpha == 0) return true;
+    } else if constexpr (std::is_same_v<Draw, DrawImage>) {
+        if (!draw.tint.alpha) return true;
     } else {
         if (draw.color.alpha == 0) return true;
     }
@@ -168,6 +179,7 @@ Result<DisplayList> buildDisplayList(const LayoutFrame& frame, std::span<const R
                 for (const auto& draw : node->draws) {
                     auto command = translate(draw, placement);
                     if (!command) return std::unexpected(command.error());
+                    list.contains_images_ |= std::holds_alternative<DrawImage>(*command);
                     list.commands_.push_back(std::move(*command));
                 }
             }

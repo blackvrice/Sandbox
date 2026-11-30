@@ -25,7 +25,7 @@ Sandbox 의 Dear ImGui 기반 Studio UI 와 자체 게임 UI 표현 계층을, �
 ## 한눈에
 
 ```text
-GraphicsUI Core (external/graphics-ui · 고정 fa1e371)  ─►  uihost/ (SandboxUiHost — 응용 호스트 · 입력 변환)
+GraphicsUI Core (external/graphics-ui · 고정 1e071e6)  ─►  uihost/ (SandboxUiHost — 응용 호스트 · 입력 변환)
         ─►  apps/client (GuiStudioHome — --ui graphicsui)  ─►  DisplayList → ImDrawList (과도기)  ─►  기존 ImGui 렌더러 (GraphicsSDK)
 GraphicsUI 의 GPU 렌더러는 GraphicsSDK 고정 커밋이 달라 (9ae01bb7 ≠ 95967d2e) 아직 쓰지 않는다 — GUI-UP-01
 ```

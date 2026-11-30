@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합: Core 를 1e071e6 으로 다시 가져오기 (ADR-0214)
+
+**무엇을**
+
+- `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` — external/graphics-ui 를
+  fa1e371 → 1e071e6 (Core 소스 17 → 29 · 파일 76, 수정 없음). 업스트림 작업 트리의 커밋하지 않은 code_editor 수정은 들어오지 않았다 (git archive).
+- 공개 헤더 diff 는 더하기뿐 — `DrawCommand` / `RenderCommand` 에 `DrawImage`. 과도기 ImDrawList 브리지에 그 갈래를 명시 (그리지 않는다 —
+  resolver 없음).
+- 새로 쓸 수 있는 것: OverlayManager (메뉴 · 맥락 메뉴 · 팝업 · 툴팁 — GUI-UP-03), DragDropManager (GUI-UP-05), CodeEditorModel · TextDocument ·
+  구문 색 · LSP (GUI-UP-04), MultiSelectionModel (GUI-UP-09), PropertyGridModel, Splitter · Tab, NodeGraphModel (GUI-UP-06), VirtualCanvas,
+  ApplicationHost.
+- 작업 상태: R3-01 · R3-10 · R3-11 Blocked → Planned (Blocked 18 → 15). SDK 렌더러 (GUI-UP-01 · 02 의 렌더러 쪽) 는 GraphicsSDK 고정이 달라
+  (9ae01bb7 ≠ 95967d2e) 가져오지 않는다 — Sandbox SDK 로 빌드되는지 조사가 R1-10 의 다음.
+- ADR-0214 (ADR-0174 상태 줄에 고정 커밋 이동 표시), 문서: external/README · DEPENDENCY_CONTRACT · UPSTREAM_REQUIREMENTS (GUI-UP-01 ~ 09 상태) ·
+  TASK_REGISTRY · CURRENT_STATUS · ARCHITECTURE · graphics-ui-refactor/README · adr/README.
+
+**왜** — 사용자 요청 ("Graphics UI 쪽에서 추가 기능한 부분 확인해서 다음 단계") · 다시 가져오기 확인 (2026-11-30). 남은 작업 대부분이
+GUI-UP-03 · 05 에 막혀 있었고 업스트림에 그 기능이 들어왔다 — Sandbox 쪽 임시 구현 (나중에 버려질 일) 대신.
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- Debug · /WX (ci-werror) 빌드, 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 WorldHash 시험 포함 — GraphicsUI 는 시뮬레이션 밖),
+  check_includes · check_docs.
+
+**남은 일** — OverlayManager 로 메뉴 바 (R2-04) → 맥락 메뉴 · 툴팁 (R3-11) · 콤보 (R3-03) → DragDropManager (R3-10 · R6-03) · 다중 선택 (R3-02),
+SDK 렌더러 조사 (R1-10).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-04 ✅: 여러 파일 찾기 — Ctrl+Shift+F (ADR-0213)
 
 **무엇을**

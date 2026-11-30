@@ -587,7 +587,7 @@ struct LayoutPass {
         if (trace && !result) {
             trace->nodes.clear();
             trace->intrinsic.clear();
-            if (!trace->failure) fail(trace, LayoutFailureReason::measurement, result.error());
+            if (!trace->failure) static_cast<void>(fail(trace, LayoutFailureReason::measurement, result.error()));
         }
         return result;
     }

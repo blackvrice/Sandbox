@@ -103,4 +103,57 @@ Result<TextBoundaries> textBoundaries(std::string_view utf8) {
     }
 }
 
+Result<void> validateTextFeedback(std::string_view utf8, std::span<const TextFeedbackSpan> feedback) noexcept {
+    if (utf8.contains('\0') || !detail::validUtf8(utf8)) return std::unexpected(ErrorCode::invalid_argument);
+    const auto boundary = [utf8](std::size_t offset) {
+        return offset <= utf8.size() && (offset == utf8.size() ||
+            (static_cast<unsigned char>(utf8[offset]) & 0xc0) != 0x80);
+    };
+    constexpr auto mask = TextFeedbackStyle::underline | TextFeedbackStyle::reverse | TextFeedbackStyle::highlight |
+        TextFeedbackStyle::primary | TextFeedbackStyle::secondary | TextFeedbackStyle::tertiary;
+    std::size_t previous_end = 0;
+    for (const auto& span : feedback) {
+        if (span.begin < previous_end || span.begin >= span.end || !boundary(span.begin) || !boundary(span.end) ||
+            span.style == TextFeedbackStyle::none ||
+            (static_cast<unsigned>(span.style) & ~static_cast<unsigned>(mask)) != 0)
+            return std::unexpected(ErrorCode::invalid_argument);
+        previous_end = span.end;
+    }
+    return {};
+}
+
+Result<std::vector<TextFeedbackSpan>> projectTextFeedback(std::string_view projected,
+    std::size_t preedit_start, std::size_t preedit_bytes, std::span<const TextFeedbackSpan> feedback) {
+    if (projected.contains('\0') || preedit_start > projected.size() || preedit_bytes > projected.size() - preedit_start)
+        return std::unexpected(ErrorCode::invalid_argument);
+    const auto validated = validateTextFeedback(projected.substr(preedit_start, preedit_bytes), feedback);
+    if (!validated) return std::unexpected(validated.error());
+    const auto boundaries = textBoundaries(projected);
+    if (!boundaries) return std::unexpected(boundaries.error());
+    if (!std::ranges::binary_search(boundaries->scalars, preedit_start) ||
+        !std::ranges::binary_search(boundaries->scalars, preedit_start + preedit_bytes))
+        return std::unexpected(ErrorCode::invalid_argument);
+    try {
+        std::vector<TextFeedbackSpan> result;
+        std::size_t first = 0;
+        const auto& edges = boundaries->graphemes;
+        for (std::size_t i = 1; i < edges.size() && first < feedback.size(); ++i) {
+            const auto begin = edges[i - 1], end = edges[i];
+            while (first < feedback.size() && preedit_start + feedback[first].end <= begin) ++first;
+            auto style = TextFeedbackStyle::none;
+            for (std::size_t span = first; span < feedback.size() && preedit_start + feedback[span].begin < end; ++span)
+                style = style | feedback[span].style;
+            if (style == TextFeedbackStyle::none) continue;
+            if (!result.empty() && result.back().end == begin && result.back().style == style)
+                result.back().end = end;
+            else result.push_back({begin, end, style});
+        }
+        return result;
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(ErrorCode::out_of_memory);
+    } catch (const std::length_error&) {
+        return std::unexpected(ErrorCode::limit_exceeded);
+    }
+}
+
 } // namespace graphics_ui::core

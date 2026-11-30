@@ -1,6 +1,6 @@
 # ADR-0174. GraphicsUI 통합 — Core 만 고정 커밋으로, 통합 계층 uihost, 과도기 렌더 경로, ImGui 와 선택 실행
 
-- 상태: **Accepted** · 날짜: 2026-11-26
+- 상태: **Accepted** (고정 커밋은 [ADR-0214](0214-graphics-ui-core-1e071e6-revendor.md) 가 fa1e371 → 1e071e6 으로 옮겼다) · 날짜: 2026-11-26
 - 관련: [ADR-0168](0168-graphics-sdk-rhi-backend.md) · [ADR-0169](0169-graphics-sdk-vendored-pinned-commit.md) (Graphics SDK 공급),
   [ADR-0023](0023-imgui-docking-1-92-dynamic-textures-own-platform-layer.md) (ImGui), [ADR-0079](0079-game-ui-runtime-declarative-documents-renderer-adapter.md) (게임 UI 런타임), [ADR-0118](0118-studio-shell-dockspace-design-system.md) (Studio 셸),
   [25](../25-STUDIO-ARCHITECTURE.md) 6장 (UI 기술 대안 — "GraphicsUI v0.8 이후 재평가"), 리팩터링 문서 [graphics-ui-refactor/](../graphics-ui-refactor/README.md)

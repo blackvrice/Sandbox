@@ -87,6 +87,8 @@ public:
 
     [[nodiscard]] Result<void> capturePointer(PointerId pointer, ComponentHandle target);
     [[nodiscard]] Result<void> releasePointer(PointerId pointer) noexcept;
+    // End all captured pointer sessions on native focus/capture loss.
+    [[nodiscard]] Result<void> cancelPointers();
     [[nodiscard]] Result<std::optional<ComponentHandle>> capturedPointer(PointerId pointer) const noexcept;
 
     // hit is the host's current hit-test result. Active capture overrides that target.
@@ -95,6 +97,7 @@ public:
     [[nodiscard]] Result<void> close() noexcept;
 
 private:
+    friend class ApplicationHost;
     friend class Button;
     friend class TextInput;
     explicit InputDispatcher(std::shared_ptr<detail::InputData> data) noexcept;

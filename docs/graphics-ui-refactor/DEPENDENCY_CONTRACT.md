@@ -6,9 +6,10 @@
 
 | 의존 | 고정 | 어디 | 가져오는 것 | 도구 |
 |---|---|---|---|---|
-| GraphicsUI | `fa1e37157d148e31a2475fba034d600b9edaff0c` (main, 2026-11-26 13:34 UTC 커밋 · GraphicsUI 0.0.1) | `external/graphics-ui/VENDORED_COMMIT` | Core 만 — `include/graphics-ui/core` · `src/core` · `cmake/GraphicsUIVersion.hpp.in` · `LICENSE` (MIT) · Unicode 라이선스 · GXML 컴파일러 Core 모드 6 파일 (`tools/` — 그 커밋 gxmlc.py 의 compiler_inputs 와 같은지 도구가 검사, ADR-0175). `CORE_SOURCES.txt` = 그 커밋의 `add_library(GraphicsUICore …)` 목록, `VERSION` = project VERSION | `tools/vendor_graphics_ui.py` |
+| GraphicsUI | `1e071e6c00266c058bf26c893469533d34439feb` (main, 2026-11-30 12:56 +0900 커밋 "P13-09 CodeEditorModel" · GraphicsUI 0.0.1 — ADR-0214, 앞은 `fa1e371`) | `external/graphics-ui/VENDORED_COMMIT` | Core 만 — `include/graphics-ui/core` · `src/core` · `cmake/GraphicsUIVersion.hpp.in` · `LICENSE` (MIT) · Unicode 라이선스 · GXML 컴파일러 Core 모드 6 파일 (`tools/` — 그 커밋 gxmlc.py 의 compiler_inputs 와 같은지 도구가 검사, ADR-0175). `CORE_SOURCES.txt` = 그 커밋의 `add_library(GraphicsUICore …)` 목록, `VERSION` = project VERSION | `tools/vendor_graphics_ui.py` |
 | GraphicsSDK | `95967d2ea3c2412fa1b51ee21a2e8fcee0759a59` | `external/graphics-sdk/VENDORED_COMMIT` | 코어 (ADR-0169) | `tools/vendor_graphics_sdk.py` |
 
+- 2026-11-30 갱신 (ADR-0214): fa1e371 → 1e071e6 — Core 소스 17 → 29 (overlay · drag_drop · code_editor · text_document · syntax · language_service · multi_selection · property_grid · splitter_tabs · node_graph · virtual_canvas · application_host), 공개 헤더는 더하기뿐 (`DrawCommand` 에 `DrawImage` — 과도기 브리지는 그리지 않는다). 업스트림 작업 트리의 커밋하지 않은 code_editor 수정은 들어오지 않았다 (git archive). SDK 렌더러의 GraphicsSDK 고정은 여전히 `9ae01bb7` — 가져오지 않는다.
 - 2026-11-26 조사: GraphicsUI main 은 이 세션 중에 b29d1cd → fa1e371 로 움직였다. 두 커밋의 Core 파일은 같다 (`git diff b29d1cd fa1e371 --
   include/graphics-ui/core src/core` 비어 있음) — 최신 main 으로 고정했다.
 - GraphicsUI 의 로컬 체크아웃에는 사용자가 고치는 중인 파일이 있다 (CMakeLists.txt · docs · examples 등). 도구는 `git archive <커밋>` 로
