@@ -1,6 +1,6 @@
 # ADR-0216. 제품 실행 경로의 레거시 시험 코드 정리 — 데모 삼각형 · Phase 6 디버그 입력 액션을 지우고, 일부러 죽이는 옵션은 SBX_ENABLE_TEST_HOOKS 로
 
-- 상태: **Accepted** · 날짜: 2026-11-30
+- 상태: **Accepted** · 날짜: 2026-11-30 · 보충 (LC-02): `debug.escape` 는 제품의 취소 (선택 해제 · 편집기 취소 · 쥔 행동 놓기) 도 읽어 지우지 않고 `app.cancel` 로 이름만 바꿨다 (사용자 바인딩도 옮긴다) — 지운 액션은 6 개
 - 관련: [audit/LEGACY-TEST-CODE](../audit/LEGACY-TEST-CODE.md) (전수 조사), [ADR-0113](0113-studio-autosave-recovery-local-save-hook.md) (자동 저장 · 복구 —
   `--abort-after-autosaves`), [qa/STUDIO-UX-AUDIT](../qa/STUDIO-UX-AUDIT.md) 10번
 

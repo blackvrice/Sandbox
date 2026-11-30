@@ -175,6 +175,9 @@ int main(int argc, char** argv) {
         actions->merge(*fromFile);
         sbx::log::info("client", "키 바인딩 {} 적용", opts->inputFile);
     }
+    if (const auto legacy = sbx::client::migrateLegacyBindings(*actions); !legacy.empty()) {
+        sbx::log::info("client", "지운 시험 액션의 바인딩 {} 개를 뺐다 (다음 키 저장 때 파일에서도 빠진다 — ADR-0216)", legacy.size());
+    }
     for (const auto& c : actions->conflicts()) {
         sbx::log::warn("client", "키 바인딩 겹침: {} 이(가) {} 와 {} 에 있습니다",
                        sbx::platform::bindingName(c.binding), c.first, c.second);

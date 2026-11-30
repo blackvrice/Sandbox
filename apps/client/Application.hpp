@@ -230,8 +230,7 @@ public:
     [[nodiscard]] bool developerPanels() const noexcept { return m_shell.developerPanels; }
     [[nodiscard]] const platform::InputSystem& input() const noexcept { return m_input; }
     [[nodiscard]] const platform::ActionMap& actions() const noexcept { return m_actionMap; }
-    [[nodiscard]] const std::string& typedText() const noexcept { return m_text; }
-    // 창 제목 줄 문자열 (MainMenu 의 입력 모니터)
+    // 개발자 진단 제목 (--console · 개발자 창 — 상태 · 마우스 · 키 · 렌더러)
     [[nodiscard]] std::string statusLine() const;
     [[nodiscard]] const render::Camera2D& camera() const noexcept { return m_renderWorld.camera; }
     [[nodiscard]] const render::RenderWorld& renderWorld() const noexcept { return m_renderWorld; }
@@ -260,7 +259,7 @@ public:
 
 private:
     void handleEvent(const platform::PlatformEvent& e);
-    void handleDebugActions();
+    void handleAppActions(); // app.quit
     void pollLateFeed(); // v0.5 M1-T4
     [[nodiscard]] bool pressed(const std::optional<platform::ActionId>& id) const noexcept;
     void applyPendingTransition();
@@ -414,20 +413,17 @@ private:
     bool m_titleDirty = true;
     std::string m_lastTitle;
 
-    // 입력 모니터 (MainMenu)
-    std::string m_text;             // F2 로 켠 글자 입력이 모인 곳 (최근 것만)
     bool m_gameUiTextInput = false; // 게임 UI 글자 칸이 창의 글자 입력을 켰다 (v0.7 NG-06 (2))
     // 게임패드 왼 스틱의 지난 방향 (0 없음 · 1 위 · 2 아래 · 3 왼 · 4 오른 — 넘어갈 때 한 번만 UiKey, v0.7 NG-06 (4))
     std::array<u8, platform::kMaxGamepads> m_padStick{};
     Vec2 m_wheelTotal;
     platform::MouseButton m_lastClickButton = platform::MouseButton::Left;
     u8 m_lastClicks = 0;
-    platform::CursorShape m_cursor = platform::CursorShape::Arrow;
+    platform::CursorShape m_cursor = platform::CursorShape::Arrow; // ImGui 가 마우스를 쓰지 않을 때의 앱 커서
     std::chrono::steady_clock::time_point m_startTime = std::chrono::steady_clock::now();
 
     struct Ids {
-        std::optional<platform::ActionId> quit, textInput, captureMouse, cycleCursor, copyText, pasteText, escape,
-            eraseChar;
+        std::optional<platform::ActionId> quit, escape; // app.quit · app.cancel (Esc — 선택 해제 · 편집기 취소 · 쥔 행동 놓기)
         std::optional<platform::ActionId> panUp, panDown, panLeft, panRight, drag, cameraReset, select, selectAdd;
         std::optional<platform::ActionId> pause, step, faster, slower, toggleGrid, toggleDetails, togglePanels;
         std::optional<platform::ActionId> context, deleteSelection, undo, redo, focus, save;

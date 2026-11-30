@@ -159,54 +159,58 @@ TEST_SUITE("client") {
         }
     }
 
-    TEST_CASE("app debug actions drive the window: text input, capture, cursor, clipboard") {
+    TEST_CASE("Phase 6 debug actions are gone (ADR-0216): F2 · F3 · F4 · Ctrl+C · Ctrl+V · Esc 가 창 상태 · 클립보드를 바꾸지 않는다") {
         Rig r;
         REQUIRE(r.app.frame());
-        CHECK_FALSE(r.window.textInputActive());
-
+        r.window.setClipboardText("사용자 글");
         r.tap(Key::F2);
-        REQUIRE(r.app.frame());
-        CHECK(r.window.textInputActive());
-        r.window.inject(TextInput{U'한'});
-        r.window.inject(TextInput{U'글'});
-        REQUIRE(r.app.frame());
-        CHECK(r.app.typedText() == "한글");
-        CHECK(r.window.title().find("\"한글\"") != std::string::npos);
-
-        r.tap(Key::Backspace);
-        REQUIRE(r.app.frame());
-        CHECK(r.app.typedText() == "한");
-
-        // 수정자는 프레임 끝의 상태로 본다 — Ctrl 은 다음 프레임에 뗀다
-        r.window.inject(KeyDown{Key::LeftCtrl, 0, {}, false});
-        r.tap(Key::C);
-        REQUIRE(r.app.frame());
-        CHECK(r.window.clipboardText() == "한");
-        r.window.inject(KeyUp{Key::LeftCtrl, 0, {}});
-        REQUIRE(r.app.frame());
-
-        r.window.setClipboardText("ab");
-        r.window.inject(KeyDown{Key::RightCtrl, 0, {}, false});
-        r.tap(Key::V);
-        REQUIRE(r.app.frame());
-        CHECK(r.app.typedText() == "한ab");
-        r.window.inject(KeyUp{Key::RightCtrl, 0, {}});
-        REQUIRE(r.app.frame());
-
         r.tap(Key::F3);
-        REQUIRE(r.app.frame());
-        CHECK(r.window.cursorCaptured());
-        r.tap(Key::Escape); // 캡처 중 Esc = 캡처 해제 (글자는 그대로)
-        REQUIRE(r.app.frame());
-        CHECK_FALSE(r.window.cursorCaptured());
-        CHECK(r.app.typedText() == "한ab");
-        r.tap(Key::Escape);
-        REQUIRE(r.app.frame());
-        CHECK(r.app.typedText().empty());
-
         r.tap(Key::F4);
         REQUIRE(r.app.frame());
-        CHECK(r.window.cursor() == CursorShape::TextInput);
+        CHECK_FALSE(r.window.textInputActive());
+        CHECK_FALSE(r.window.cursorCaptured());
+        CHECK(r.window.cursor() == CursorShape::Arrow);
+        r.window.inject(TextInput{U'한'});
+        r.window.inject(KeyDown{Key::LeftCtrl, 0, {}, false});
+        r.tap(Key::C);
+        r.tap(Key::V);
+        REQUIRE(r.app.frame());
+        r.window.inject(KeyUp{Key::LeftCtrl, 0, {}});
+        r.tap(Key::Escape);
+        r.tap(Key::Backspace);
+        REQUIRE(r.app.frame());
+        CHECK(r.window.clipboardText() == "사용자 글"); // 예전에는 Ctrl+C 가 시험 글자로 덮었다
+        CHECK(r.window.title().find("F2") == std::string::npos);
+        CHECK(r.window.title().find("F3") == std::string::npos);
+        // 진단 제목은 남이 켠 글자 입력 · 캡처를 그대로 보인다
+        r.window.setTextInputActive(true);
+        r.window.setCursorCaptured(true);
+        REQUIRE(r.app.frame()); // 시험의 Rig 는 frame 마다 제목
+        CHECK(r.window.title().find("글자 입력") != std::string::npos);
+        CHECK(r.window.title().find("캡처") != std::string::npos);
+        CHECK(r.window.textInputActive()); // 앱이 끄지 않는다 (켠 쪽이 끈다)
+    }
+
+    TEST_CASE("legacy debug bindings are migrated out of user overrides (ADR-0216)") {
+        auto user = ActionMap::parse(R"({"format":"sandbox.input","version":1,"actions":{
+            "debug.copy_text":["Ctrl+Shift+C"], "debug.text_input":["F6"], "debug.escape":["F7"], "camera.reset":["End"]}})",
+                                     "<user>");
+        REQUIRE(user.has_value());
+        ActionMap m = defaults();
+        m.merge(*user);
+        REQUIRE(m.find("debug.copy_text").has_value());
+        const std::vector<std::string> removed = migrateLegacyBindings(m);
+        CHECK(removed == std::vector<std::string>{"debug.escape", "debug.text_input", "debug.copy_text"});
+        CHECK_FALSE(m.find("debug.escape").has_value());
+        // debug.escape 는 제품의 취소였다 — 사용자의 바인딩이 app.cancel 로 옮겨 간다
+        REQUIRE(m.find("app.cancel").has_value());
+        REQUIRE(m.bindings(*m.find("app.cancel")).size() == 1);
+        CHECK(bindingName(m.bindings(*m.find("app.cancel"))[0]) == "F7");
+        CHECK_FALSE(m.find("debug.copy_text").has_value());
+        CHECK_FALSE(m.find("debug.text_input").has_value());
+        REQUIRE(m.find("camera.reset").has_value()); // 다른 덮어쓰기는 그대로
+        CHECK(m.bindings(*m.find("camera.reset")).size() == 1);
+        CHECK(migrateLegacyBindings(m).empty());
     }
 
     TEST_CASE("app status line shows keys, buttons, double click, wheel and focus") {
@@ -242,11 +246,14 @@ TEST_SUITE("client") {
     TEST_CASE("default bindings parse without conflicts and name the actions the client uses") {
         const ActionMap m = defaults();
         CHECK(m.conflicts().empty());
-        for (const char* name : {"app.quit", "debug.text_input", "debug.capture_mouse", "debug.cycle_cursor",
-                                 "debug.copy_text", "debug.paste_text", "debug.escape", "debug.erase_char",
-                                 "camera.pan.up", "editor.undo", "sim.toggle_pause"}) {
+        for (const char* name : {"app.quit", "app.cancel", "camera.pan.up", "editor.undo", "sim.toggle_pause"}) {
             CAPTURE(name);
             CHECK(m.find(name).has_value());
+        }
+        for (const char* name : {"debug.text_input", "debug.capture_mouse", "debug.cycle_cursor", "debug.copy_text",
+                                 "debug.paste_text", "debug.escape", "debug.erase_char"}) {
+            CAPTURE(name);
+            CHECK_FALSE(m.find(name).has_value()); // ADR-0216 — Phase 6 시험 액션은 기본 바인딩에 없다
         }
     }
 

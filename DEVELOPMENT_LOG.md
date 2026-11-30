@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-11-30 — 레거시 정리 LC-02: Phase 6 디버그 입력 액션 제거 · 옛 바인딩 이전 (ADR-0216)
+
+**무엇을**
+- 지운 것: 기본 바인딩의 `debug.*` 6 개 (F2 · F3 · F4 · Ctrl+C · Ctrl+V · Backspace) 와 `handleDebugActions` 의 시험 동작 (글자 입력 · 캡처 ·
+  커서 · 클립보드 토글). 함께 `m_text` · `typedText` · `eraseLastCodepoint` · `cursorName` 도 지웠다.
+- 남긴 것: `app.quit` (`handleAppActions`).
+- 진단 제목의 `글자[F2 …]` · `캡처[F3 …]` 는 "글자 입력" · "캡처" 로 바꿨다. 누가 켰든 지금 상태만 보인다.
+- **`debug.escape` 는 시험용이 아니었다.** 선택 해제 · 편집기 취소 · 쥔 행동 놓기가 읽는다. 조사의 낱말 훑기가 놓쳤고 /WX 컴파일이 잡았다.
+  지우지 않고 `app.cancel` (Esc) 로 이름만 바꿨다.
+- `migrateLegacyBindings` (main 이 사용자 `input.json` · `--input` 을 합친 뒤 부른다): 6 개 이름을 빼고, 사용자가 다시 묶은
+  `debug.escape` 는 `app.cancel` 로 옮긴다.
+- 문서: 조사 보고서 (3번 항목 · LC-02 ✅), ADR-0216 보충 줄, qa/MANUAL-QA (Phase 6 · 7A · 7B 는 이력 표시), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 (레거시 시험 코드 정리). 사용자가 Ctrl+C 를 누르면 시험 글자가 클립보드를 덮었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- 시험 3 케이스 · 42 단언: F2 · F3 · F4 · Ctrl+C/V · Esc · Backspace 가 창 상태 · 클립보드를 바꾸지 않는다, 진단 제목, 이전 (뺀 이름 · Esc 바인딩
+  옮김 · 다른 덮어쓰기 그대로), 기본 바인딩 (debug.* 없음 · app.cancel 있음).
+- Debug · /WX 빌드.
+- CTest 99/101. 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP 접속 실패다
+  ("접속 실패: 127.0.0.1 (응답 없음)" · "서버에 player-1 가 들어오지 않았다"). `net_server_probe_smoke` 는 이번에 다시 빌드되지 않은
+  SandboxServer · sbx_net_probe (13:02) 만 쓴다. 같은 실행 파일이 LC-01 실행 (101/101) 에서는 통과했다 → 이 기계의 네트워크 상태 (방화벽 공용
+  프로필) 로 본다. 다음 실행에서 다시 본다.
+
+**남은 일** — LC-03 (시험 훅 옵션) · LC-04 (ImGui 데모 창).
+
 ## 2026-11-30 — 레거시 정리 LC-01: 데모 삼각형 · 색 도는 바탕 제거 (ADR-0216)
 
 **무엇을** — `ClientRenderer` 의 `TriangleDemo` (GPU 자원 5 개) 와 `hsv` 바탕을 지웠다. 월드가 없는 frame 은 고정 바탕색

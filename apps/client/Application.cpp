@@ -50,27 +50,7 @@ void fillText(std::array<char, N>& buf, const std::string& text) {
     buf[n] = 0;
 }
 
-constexpr usize kTextKeep = 64; // 입력 모니터에 남길 글자 수
-constexpr usize kTextShow = 16; // 제목 줄에 보일 글자 수
-constexpr usize kKeysShow = 6;
-
-std::string_view cursorName(CursorShape c) {
-    constexpr std::array<std::string_view, static_cast<usize>(CursorShape::Count)> names{
-        "Arrow",    "TextInput",  "Hand",       "ResizeAll",  "ResizeEW",
-        "ResizeNS", "ResizeNESW", "ResizeNWSE", "NotAllowed", "Hidden"};
-    const auto i = static_cast<usize>(c);
-    return i < names.size() ? names[i] : "?";
-}
-
-void eraseLastCodepoint(std::string& s) {
-    while (!s.empty()) {
-        const auto b = static_cast<u8>(s.back());
-        s.pop_back();
-        if ((b & 0xC0) != 0x80) {
-            break; // 시작 바이트까지 지웠다
-        }
-    }
-}
+constexpr usize kKeysShow = 6; // 진단 제목에 보일 누른 키 수
 
 // 실행 패널의 일 하나를 PanelActions 에 (진단 창의 단추와 같은 칸 — 격자 · 자세히는 지금 값을 뒤집는다)
 void addSimAction(editor::gui::SimAction a, PanelActions& act) {
@@ -253,13 +233,7 @@ Application::Application(IWindow& window, ActionMap actions, IAudioBackend& audi
 
 void Application::lookupActionIds() {
     m_ids.quit = m_actionMap.find("app.quit");
-    m_ids.textInput = m_actionMap.find("debug.text_input");
-    m_ids.captureMouse = m_actionMap.find("debug.capture_mouse");
-    m_ids.cycleCursor = m_actionMap.find("debug.cycle_cursor");
-    m_ids.copyText = m_actionMap.find("debug.copy_text");
-    m_ids.pasteText = m_actionMap.find("debug.paste_text");
-    m_ids.escape = m_actionMap.find("debug.escape");
-    m_ids.eraseChar = m_actionMap.find("debug.erase_char");
+    m_ids.escape = m_actionMap.find("app.cancel"); // 옛 debug.escape (ADR-0216 — 이름만 바뀌었다)
     m_ids.panUp = m_actionMap.find("camera.pan.up");
     m_ids.panDown = m_actionMap.find("camera.pan.down");
     m_ids.panLeft = m_actionMap.find("camera.pan.left");
@@ -352,41 +326,11 @@ void Application::pollLateFeed() {
     }
 }
 
-void Application::handleDebugActions() {
+void Application::handleAppActions() {
+    // Phase 6 의 debug.* 시험 액션 (글자 입력 · 캡처 · 커서 · 클립보드 토글) 은 지웠다 (ADR-0216). 정상 IME · 클립보드는
+    // 게임 UI 글자 칸 · ImGui · GraphicsUI 편집기가 각자 켠다
     if (pressed(m_ids.quit)) {
         (void)request(AppState::Shutdown);
-    }
-    if (pressed(m_ids.textInput)) {
-        m_window.setTextInputActive(!m_window.textInputActive());
-        log::info("client", "글자 입력 {}", m_window.textInputActive() ? "켬 (IME 사용)" : "끔");
-    }
-    if (pressed(m_ids.captureMouse)) {
-        m_window.setCursorCaptured(!m_window.cursorCaptured());
-        log::info("client", "마우스 캡처 {}", m_window.cursorCaptured() ? "켬 (Esc 로 해제)" : "끔");
-    }
-    if (pressed(m_ids.cycleCursor)) {
-        m_cursor = static_cast<CursorShape>((static_cast<u32>(m_cursor) + 1) % static_cast<u32>(CursorShape::Count));
-        m_window.setCursor(m_cursor);
-        log::info("client", "커서 {}", cursorName(m_cursor));
-    }
-    if (pressed(m_ids.copyText)) {
-        m_window.setClipboardText(m_text);
-        log::info("client", "클립보드에 복사: \"{}\"", m_text);
-    }
-    if (pressed(m_ids.pasteText)) {
-        m_text += m_window.clipboardText();
-        log::info("client", "클립보드에서 붙여넣기");
-    }
-    if (pressed(m_ids.escape)) {
-        if (m_window.cursorCaptured()) {
-            m_window.setCursorCaptured(false);
-        } else {
-            m_text.clear();
-        }
-    }
-    if (m_window.textInputActive() && m_ids.eraseChar &&
-        (m_actionState.pressed(*m_ids.eraseChar) || m_input.raw().repeated(Key::Backspace))) {
-        eraseLastCodepoint(m_text);
     }
 }
 
@@ -944,10 +888,8 @@ bool Application::frame() {
     }
     m_actionState.update(m_actionMap, capturingKey ? InputState{} : m_input.downstream());
 
-    handleDebugActions();
+    handleAppActions();
     pollLateFeed();
-    m_text += m_input.downstream().text;
-    m_text = std::string(utf8::tail(m_text, kTextKeep));
 
     const f64 dt = m_config.fps > 0 ? 1.0 / m_config.fps : 1.0 / 60.0;
     m_audio.update(static_cast<f32>(dt));
@@ -1484,8 +1426,12 @@ std::string Application::statusLine() const {
     if (shown == 0) {
         s += " -";
     }
-    s += std::format(" | 글자[F2 {}] \"{}\"", m_window.textInputActive() ? "켬" : "끔", utf8::tail(m_text, kTextShow));
-    s += std::format(" | 캡처[F3 {}]", m_window.cursorCaptured() ? "켬" : "끔");
+    if (m_window.textInputActive()) {
+        s += " | 글자 입력"; // 누가 켰든 (게임 UI · ImGui · GraphicsUI 글자 칸)
+    }
+    if (m_window.cursorCaptured()) {
+        s += " | 캡처";
+    }
     if (!m_window.focused()) {
         s += " | 포커스 없음";
     }
