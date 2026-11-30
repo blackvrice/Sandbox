@@ -56,7 +56,7 @@ core/command CreateEntity          prefab + components 덮어쓰기 · 위치 �
 | 7 | 새 스크립트 파일 | 콘텐츠 창의 "새 항목" (id 를 쳐야 함) → 틀 (scriptTemplate) → [저장 (팩 파일)] — 파일 이름이 아니라 id | Partial |
 | 8 | Sprite 를 끌어 놓아 Object | 에셋 끌기 원천은 있으나 월드가 받지 않는다. Prefab 없이 놓을 길이 없다 (배치 = Prefab 고르기) | Missing |
 | 9 | Object → Prefab | 없다 (Prefab 은 콘텐츠 창에서 JSON 으로만) | Missing |
-| 10 | 시작 화면의 삼각형 | ClientRenderer 가 월드가 없으면 TriangleDemo 를 그린다 (렌더 검증용으로 남은 것) | Implemented (불필요) |
+| 10 | 시작 화면의 삼각형 | ClientRenderer 가 월드가 없으면 TriangleDemo 를 그린다 (렌더 검증용으로 남은 것) — **지움 (2026-11-30, ADR-0216 · LC-01: 고정 바탕색)** | Implemented (불필요) → 지움 |
 | 11 | 인스펙터에 이름 · 회전 · 스케일 | 이름 = 목록의 "prefab #netId" 뿐. Transform 은 position · rotation (라디안 — Angle 위젯은 도). **스케일 필드가 없다** (core.transform) | Partial |
 | 12 | Workspace (작업 공간) 전환 | 프리셋 셋 (scene · scripting · play) — 보기 메뉴 · 명령 view.layout-*. UI Design · Testing · Build 없음 | Partial |
 | 13 | 탭 닫기 · 여러 스크립트 탭 | 스크립트 편집기는 한 번에 하나 (drafts 로 다른 것의 고친 글은 남는다). DocumentService 는 여러 문서를 이미 지원 | Partial |

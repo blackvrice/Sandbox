@@ -708,7 +708,7 @@ Window → Clear → Triangle → Texture → Sprite → Camera → Batch → Te
 ```
 
 7A 까지 Clear, 7B 까지 Triangle · Texture (기준 이미지 triangle · texture_linear), 8A 까지 Sprite · Camera · Batch (sprite ·
-batch_1k), 8B 까지 Terrain · Overlay (terrain · overlay), 8C 까지 ImGui (imgui_basic). SandboxClient 는 메뉴(월드 없음)에서 지우기 + 도는 삼각형,
+batch_1k), 8B 까지 Terrain · Overlay (terrain · overlay), 8C 까지 ImGui (imgui_basic). SandboxClient 는 메뉴(월드 없음)에서 고정 바탕색으로 지우기 (Phase 7B 의 도는 삼각형은 ADR-0216 에서 지웠다 — 같은 셰이더는 test_rhi_draw),
 월드가 있으면(`--world` · `--connect`, 10B — 8A 의 `--direct-sim` 은 지웠다) Renderer 로 월드를 그린다.
 
 ---

@@ -139,7 +139,8 @@ Expected<std::unique_ptr<IWindow>> Win32Window::create(const WindowDesc& desc) {
         wc.hInstance = inst;
         wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
         wc.hCursor = nullptr; // WM_SETCURSOR 에서 고른다
-        // 렌더러(Phase 7)가 생기기 전까지 클라이언트 영역을 어두운 회색으로 칠한다. Phase 7 에서 nullptr (깜빡임 방지).
+        // 렌더러가 첫 frame 을 내기 전 · --no-render 에서 클라이언트 영역을 어두운 회색으로 칠한다 (렌더러의 메뉴 바탕과 같은 색 —
+        // ClientRenderer kMenuClear, ADR-0216).
         wc.hbrBackground = CreateSolidBrush(RGB(32, 34, 38));
         wc.lpszClassName = kClassName;
         atom = RegisterClassExW(&wc);

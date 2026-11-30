@@ -7,6 +7,19 @@
 
 ---
 
+## 2026-11-30 — 레거시 정리 LC-01: 데모 삼각형 · 색 도는 바탕 제거 (ADR-0216)
+
+**무엇을** — `ClientRenderer` 의 `TriangleDemo` (GPU 자원 5 개) 와 `hsv` 바탕을 지웠다. 월드가 없는 frame 은 고정 바탕색
+(`kMenuClear` — 창 클래스 바탕과 같은 RGB 32,34,38) 으로 지우고 UI 만 그린다. 주석 (FrameRenderer · Win32Window) 과 06-RENDERING ·
+qa/STUDIO-UX-AUDIT 10번을 고쳤다.
+
+**왜** — 사용자 요청 (레거시 시험 코드 정리). Phase 7B 의 검증 장치가 홈 · 메뉴 화면 뒤에서 frame 마다 그렸다.
+
+**검증** (Windows MSVC) — Debug · /WX (ci-werror) 빌드, 전체 CTest 101/101 (project_doctor 제외, 렌더 시험 포함). 실제 창의 시작 화면 ·
+Debug Layer 는 보류 (창을 띄우지 않는다 — `SandboxClient.exe --rhi-debug --frames 120`).
+
+**남은 일** — LC-02 ~ LC-04.
+
 ## 2026-11-30 — 레거시 시험 코드 전수 조사 (ADR-0216)
 
 **무엇을** — 제품 실행 경로에 남은 데모 · 시험 훅을 참조 기준으로 조사했다 ([audit/LEGACY-TEST-CODE](docs/audit/LEGACY-TEST-CODE.md)).
