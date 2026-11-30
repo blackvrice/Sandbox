@@ -151,6 +151,18 @@ TEST_SUITE("editor") {
         CHECK_FALSE(createProjectFolder(p.root(), ".sandbox", "a").has_value());         // 숨김 폴더
         CHECK_FALSE(createProjectFolder(p.root(), "C:/Windows", "a").has_value());       // 절대 경로
         CHECK(createProjectFolder(p.root(), "", "docs").has_value());                    // 맨 위
+        // 새 파일 (IDE 탐색기 — ADR-0220): 같은 이름 · 경로 규칙, 이미 있으면 거절 (덮어쓰지 않는다)
+        const auto file = createProjectFile(p.root(), "docs", "readme.md", "# hi\n");
+        REQUIRE_MESSAGE(file.has_value(), file.error().describe());
+        CHECK(*file == "docs/readme.md");
+        CHECK(io::readFile(p.root() / "docs" / "readme.md").value_or("") == "# hi\n");
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "readme.md", "x").has_value());    // 이미 있음
+        CHECK(io::readFile(p.root() / "docs" / "readme.md").value_or("") == "# hi\n");   // 그대로
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "a/b.md").has_value());            // 마디 하나
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "").has_value());                  // 빈 이름
+        CHECK_FALSE(createProjectFile(p.root(), "../x", "a.md").has_value());              // 부모 탈출
+        CHECK_FALSE(createProjectFile(p.root(), ".sandbox", "a.md").has_value());          // 숨김 폴더
+        CHECK_FALSE(createProjectFile(p.root(), "nowhere", "a.md").has_value());           // 없는 폴더
 
         // 이름 바꾸기 — 일반 파일 · 지킴
         const auto renamed = renameProjectEntry(p.root(), "content/game/scripts/rules.ts", "logic.ts");

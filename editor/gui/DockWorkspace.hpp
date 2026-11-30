@@ -13,6 +13,7 @@
 //                (바깥 누르기 · Esc · ←→ 다음 메뉴 · ↑↓ · Enter), 띠 · 띠 위 누르기 · 메뉴가 열린 동안 띠 위로 옮기면 그 메뉴는 여기. F10 = 첫
 //                메뉴. 도킹은 띠 아래에서 배치 (배치 결과를 띠 높이만큼 옮겨 둔다 — 입력 · 그리기 · 시험이 쓰는 좌표 그대로). 메뉴가 열린 동안
 //                포인터 · 키 · 글자는 메뉴가 먼저 (패널로 가지 않는다). 고른 항목의 command_id 는 takeMenuCommand
+//   맥락 메뉴    openContextMenu (ADR-0220) — 같은 OverlayManager 의 context_menu (메뉴 바가 없어도). 고른 항목은 같은 takeMenuCommand
 //   통과 패널    setPassthrough — 그 패널이 활성인 그룹의 내용 칸 (과 창 전체 바탕) 을 칠하지 않는다. 먼저 그린 월드가 보이고, 그 칸 위의
 //                포인터 · 그 패널에 포커스가 있을 때의 키는 앱이 게임 · 편집으로 보낸다 (wantsPointer · wantsKeyboard — ADR-0179)
 //
@@ -110,6 +111,12 @@ public:
     [[nodiscard]] bool interacting() const noexcept { return m_dragging || m_divider.has_value() || m_pressTab != 0; }
     [[nodiscard]] const std::optional<DockDropTarget>& dropTarget() const noexcept { return m_drop; }
     [[nodiscard]] const gui::DockFrame* lastFrame() const noexcept { return m_frame ? &*m_frame : nullptr; }
+    // 맥락 메뉴 (ADR-0220) — 메뉴 바와 같은 OverlayManager (바깥 누르기 · Esc 닫기 · ↑↓ Enter). at = 창 논리 좌표 (없으면 마지막 포인터
+    // 자리). 고른 항목의 command_id 는 메뉴 바와 같이 takeMenuCommand 로 — 소비자는 두 쪽의 id 를 겹치지 않게 둔다
+    bool openContextMenu(std::vector<gui::MenuItem> items, std::optional<gui::LayoutPoint> at = std::nullopt);
+    [[nodiscard]] gui::LayoutPoint pointer() const noexcept { return m_pointer; } // 마지막 포인터 자리 (창 논리 좌표)
+    // 그 패널의 내용 칸 (마지막 배치 — 창 논리 좌표). 보이지 않으면 nullopt
+    [[nodiscard]] std::optional<gui::LayoutRect> paneContent(gui::DockPaneId id) const;
     // 지금 배치에서 보이는 패널 — 그룹마다 앞 탭 · 떠 있는 패널 · 띠 (kFooterPane). 마지막 frame 이 아니라 지금의 배치라
     // feed 가 탭을 바꾼 frame 에도 맞다 (UI-R3-12 — 앱은 보이는 패널의 모델만 만든다). 배치를 못 하면 모든 패널
     [[nodiscard]] std::vector<gui::DockPaneId> shownPanes() const;

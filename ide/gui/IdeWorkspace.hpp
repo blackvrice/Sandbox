@@ -9,11 +9,13 @@
 //   └ 상태 표시줄: 상태 · UTF-8 · 줄 · 칸 · 형식 ──────────────────────────────────┘
 //
 // 게임 월드 · 시뮬레이션 · 네트워크를 모른다 (SandboxCore 의 ECS 를 돌리지 않는다). 파일은 IdeProject · IdeDocuments (원자적 저장 ·
-// 바깥 변경 감지) 로만 쓴다. 단축키: Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서 · Ctrl+Q 끝내기,
+// 바깥 변경 감지) 로만, 탐색기의 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통은 ProjectFiles (Studio 와 같은 규칙) 로만 한다
+// (ADR-0220 — 맥락 메뉴 · F2 · Delete, 열린 문서는 따라 옮긴다, 고친 문서가 걸리면 거절). 단축키: Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서 · Ctrl+Q 끝내기,
 // 편집기 안의 Ctrl+F · H (찾기 · 바꾸기) · Ctrl+Z · Y 는 코드 편집 컨트롤이, 팩 스크립트의 Ctrl+Space · F12 · Shift+F12 · F2 · Ctrl+. 와
 // hover · 서명 · 진단은 스크립트 편집 도움 (ScriptCodeAssist — ADR-0218 · 0219) 이 — 작업 공간은 프로젝트 파일에서 (IdeScriptIndex).
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -41,6 +43,21 @@ public:
     Expected<void> openProject(const std::filesystem::path& dir);
     [[nodiscard]] const services::IdeProject* project() const noexcept { return m_project ? &*m_project : nullptr; }
     void refreshProject(); // 트리를 다시 읽는다
+
+    // 탐색기 파일 조작 (IDE-P4-05, ADR-0220) — rel = 프로젝트 기준 (빈 글 = 맨 위). 이름 · 폴더를 묻지 않고 바로 (메뉴 · 키는 탐색기 칸에 묻고 이것을 부른다)
+    Expected<std::string> createFile(std::string_view parentRel, std::string_view name);   // 새 rel (열린다)
+    Expected<std::string> createFolder(std::string_view parentRel, std::string_view name); // 새 rel
+    Expected<std::string> renameEntry(std::string_view rel, std::string_view newName);     // 열린 문서도 새 이름으로
+    Expected<std::string> moveEntry(std::string_view rel, std::string_view destFolderRel);
+    Expected<std::string> duplicateEntry(std::string_view rel);
+    Expected<void> trashEntry(std::string_view rel); // .sandbox/trash 로 (되살릴 수 있다). 열린 문서는 닫는다
+    // 탐색기 줄 → 그 항목 (폴더면 folder)
+    struct ExplorerEntry {
+        std::string rel;
+        bool folder = false;
+    };
+    [[nodiscard]] const std::vector<ExplorerEntry>& explorerEntries() const noexcept { return m_explorerEntries; }
+    [[nodiscard]] std::optional<usize> explorerRowOf(std::string_view rel) const;
 
     Expected<void> openFile(std::string_view rel); // 열고 편집기에 싣는다
     Expected<void> saveActive(bool force = false);
@@ -98,7 +115,9 @@ public:
 private:
     enum class Command : u32 {
         Save = 1, SaveAll, Close, Refresh, Quit, Find, Replace, ShowExplorer, ShowEditor, ShowOutput, ShowProblems,
-        ThemeDark, ThemeLight, ThemeHighContrast, Complete, Definition, References, Rename, QuickFix, ShowReferences, About
+        ThemeDark, ThemeLight, ThemeHighContrast, Complete, Definition, References, Rename, QuickFix, ShowReferences,
+        // 탐색기 (맥락 메뉴 · 파일 메뉴 — ADR-0220). 대상은 m_target (맥락을 연 줄 — 없으면 맨 위)
+        OpenEntry, NewFile, NewFolder, RenameEntry, MoveEntry, DuplicateEntry, TrashEntry, About
     };
 
     IdeWorkspace() = default;
@@ -107,6 +126,17 @@ private:
     void syncEditor();      // 편집기 글을 실린 문서로 (저장 · 문서 바꾸기 · 닫기 전에)
     void loadActive();      // 실린 문서를 편집기로 (없으면 시작 글)
     void refreshExplorer();
+    void openExplorerContext(std::optional<usize> row); // 맥락 메뉴 — 그 줄 (없으면 맨 위) 의 일
+    bool explorerKey(const gui::KeyEvent& k);           // F2 · Delete
+    void explorerCommand(Command c);                    // 맥락 · 파일 메뉴의 일 — 이름이 필요하면 탐색기 칸에 묻는다
+    [[nodiscard]] std::string targetFolder() const;     // 새 파일 · 새 폴더가 들어갈 폴더 (대상이 파일이면 그 폴더)
+    // rel 과 그 아래의 열린 문서를 닫는다 (고친 것이 있으면 거절). 닫은 것 = (rel, 지금 문서였나)
+    Expected<std::vector<std::pair<std::string, bool>>> closeDocsUnder(std::string_view rel, std::string_view why);
+    void reopenMoved(const std::vector<std::pair<std::string, bool>>& closed, std::string_view from, std::string_view to);
+    void afterFileChange(std::string_view selectRel); // 트리 · 팩 다시 읽기, 그 줄 고르기
+    Expected<std::string> moveOrRename(std::string_view rel, const std::function<Expected<std::string>(const std::filesystem::path&)>& op,
+                                       std::string_view what);
+    void loadActiveOrLast(); // 지금 문서가 닫혔으면 마지막 탭
     void refreshTabs();
     void refreshStatus();
     void refreshMenu();
@@ -130,7 +160,8 @@ private:
     IdeStatusBar* m_status = nullptr;
 
     std::optional<services::IdeProject> m_project;
-    std::vector<std::string> m_explorerRels; // 탐색기 줄 → 파일 rel (폴더는 빈 글)
+    std::vector<ExplorerEntry> m_explorerEntries; // 탐색기 줄 → 항목
+    std::optional<ExplorerEntry> m_target;        // 맥락 메뉴 · F2 · Delete 의 대상 (없으면 맨 위)
     services::IdeDocuments m_docs;
     std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
     std::optional<services::IdeDocuments::DocId> m_active;

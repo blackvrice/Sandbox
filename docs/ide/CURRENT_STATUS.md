@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 24 (46 %) |
-| Partial | 4 — IDE-P2-05 (과도기 렌더) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-09 (최근 파일) |
+| Done | 25 (48 %) |
+| Partial | 5 — IDE-P2-05 (과도기 렌더) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-06 (끌어다 놓기 — 맥락 메뉴는 됨) · P4-09 (최근 파일) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
-| Todo | 23 |
-| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 5/12 · P4 3/9 · P5 2/4 · P7 2/3 · 그 밖 시작 전 |
+| Todo | 21 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 5/12 · P4 4/9 (+ Partial 3) · P5 2/4 · P7 2/3 · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
@@ -21,6 +21,8 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
 
 - 할 수 있는 것
   - 프로젝트 탐색기: 트리 · 누르기 · Enter 로 열기. 이진 · 16 MB 넘는 파일 · 프로젝트 밖 경로는 거절한다.
+  - 탐색기 파일 조작 (ADR-0220): 오른쪽 누르기 · Shift+F10 맥락 메뉴 — 새 파일 · 새 폴더 · 이름 바꾸기 (F2) · 옮기기 · 복제 · 휴지통 (Delete).
+    이름은 탐색기 위 글 칸에 묻는다. 열린 문서는 새 경로로 따라가고, 고친 문서가 걸리면 거절한다. 휴지통은 `.sandbox/trash` (되살릴 수 있다).
   - 여러 문서 탭: 고친 표시 ● · Ctrl+Tab.
   - 코드 편집 컨트롤: SandboxScript · JSON 구문 색, 접기, 찾기 · 바꾸기, 되돌리기, 클립보드, IME.
   - 저장 · 모두 저장 (Ctrl+S · Ctrl+Shift+S): 원자적이다. JSON 은 검사를 지나야 쓴다. 바깥에서 고친 파일은 덮어쓰지 않는다.
@@ -38,7 +40,7 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
   - 의존 팩에 선언된 이름 바꾸기 — 그 팩의 파일에서 바꾼다 (언어 서비스의 규칙, Studio 와 같다).
   - Formatter, 빌드 · 실행, 디버거.
   - 시작 화면의 최근 · 새 프로젝트, 폴더 열기 대화 상자.
-  - 파일 만들기 · 이름 바꾸기, 끝내기 전 확인, 작업 복구, 레이아웃 저장.
+  - 탐색기 끌어다 놓기 · 휴지통에서 되살리기 UI, 끝내기 전 확인, 작업 복구, 레이아웃 저장.
 
 ## 3. 막힌 것 · 위험
 
@@ -57,4 +59,5 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
 | 2026-11-30 | Debug · /WX 빌드, 전체 CTest | 106/107 — 실패 `studio_test_session` (localhost UDP — 이 기계의 네트워크 상태, IDE 와 무관) |
 | 2026-11-30 | `unit_ide` 7 케이스 · 175 단언 (진단 — ADR-0218 더함), CTest `ide_headless_project` · `ide_headless_installed_package` | 통과 — samples/mana_regen 3 스크립트 · samples/stash bonus.ts (설치 패키지 inventory) 진단 오류 0 |
 | 2026-11-30 | `unit_ide` 9 케이스 · 306 단언 (언어 기능 — ADR-0219 더함) | 통과 — F12 · Shift+F12 · hover · 완성 · 서명 · F2 · Ctrl+. · 설치 패키지 읽기 전용 |
+| 2026-11-30 | `unit_ide` 10 케이스 · 398 단언 (탐색기 — ADR-0220 더함), `unit_editor` createProjectFile | 통과 — 맥락 메뉴 · 이름 칸 · 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 지킴 · 열린 문서 |
 | 2026-11-30 | 실제 창 · GPU | 하지 않았다 |

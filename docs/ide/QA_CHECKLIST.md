@@ -8,6 +8,7 @@
 [ ] 한글 IME 조합 (조합 창이 캐럿 자리), 확정 글자, Backspace
 [ ] Ctrl+C · V · X · Z · Y, Ctrl+F · H, Ctrl+Shift+[ ]
 [ ] 고치면 탭 · 제목에 ●, Ctrl+S 뒤 사라진다. 메모장으로 바꾼 뒤 저장 → 거절 (문제 패널)
+[ ] 탐색기 오른쪽 누르기 — 맥락 메뉴 자리 (창 끝에서 뒤집힘), 새 파일 · 이름 바꾸기 칸 (한글 IME 는 P4 규칙으로 거절되는 것까지), Delete
 [ ] 팩 스크립트 (samples/mana_regen 의 scripts/*.ts): '.' · Ctrl+Space 완성 목록 자리 · ↑↓ · Enter, 마우스 hover 설명, '(' 서명 (줄 위)
 [ ] F12 (다른 파일로) · Shift+F12 (찾기 결과 패널 → 누르기) · F2 (입력 칸 · 다른 파일 탭 ●) · Ctrl+. (빠른 수정 목록)
 3. 창

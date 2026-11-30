@@ -7,6 +7,42 @@
 
 ---
 
+## 2026-11-30 — IDE-P4-05 · P4-06: SandboxIDE 탐색기 파일 조작 · 맥락 메뉴 (ADR-0220)
+
+**무엇을**
+- `createProjectFile` (editor/services/ProjectFiles): 새 빈 파일. 새 폴더와 같은 이름 · 경로 규칙이고, 이미 있으면 거절, 원자적 쓰기.
+- `DockWorkspace::openContextMenu` · `pointer` · `paneContent`: 메뉴 바와 같은 GraphicsUI OverlayManager 의 context_menu. 고른 항목은 같은
+  takeMenuCommand. 메뉴 바가 없어도 연다 (menuEvent 의 조건을 "관리자가 있다" 로).
+- IdeListPanel
+  - 오른쪽 누르기 · Shift+F10 = 맥락 (setContext — 그 줄을 고르고 열지 않는다).
+  - 패널 키 (setKeys).
+  - 이름 칸 (prompt — 머리글 아래 TextField, 처음 글은 골라짐, Enter · Esc · 목록 누르기 = 그만).
+- IdeWorkspace
+  - 탐색기 맥락 메뉴: 파일 / 폴더 / 빈 곳. 지킴 항목은 꺼짐.
+  - F2 · Delete, 파일 메뉴의 새 파일 · 새 폴더.
+  - 조작 함수 createFile · createFolder · renameEntry · moveEntry · duplicateEntry · trashEntry.
+  - 열린 문서: 고친 것이 걸리면 거절. 아니면 닫고 새 경로로 다시 연다 (휴지통은 닫은 채).
+  - 조작 뒤 트리 · 팩 색인 다시, 그 줄 고르기. 새 파일은 연다.
+- ADR-0220, docs/ide (P4-05 Done · P4-06 Partial — 25/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). IDE 에서 파일을 만들거나 이름을 바꿀 수 없었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 10 케이스 · 398 단언. 새 케이스 "ide explorer (ADR-0220)":
+  - 오른쪽 누르기 → context_menu 층 · 항목 10 · 줄 고름 · 열지 않음.
+  - 메뉴 누르기 → 이름 칸 "notes.md" → "guide.md" Enter. F2 → Esc 그만.
+  - 새 파일 (열림 · 팩 스크립트면 언어 기능 켜짐) · 이미 있음 · '..' 거절 · 새 폴더. 빈 곳 메뉴 (항목 4) → 맨 위 새 파일.
+  - 열린 regen.ts → tick.ts 따라감. 고친 채 휴지통 · 폴더 옮기기 거절 ("고친 문서"). 저장 뒤 파일 옮기기 → 열린 문서 새 경로. 복제 guide_copy.md.
+  - 지킴 (sandbox.project.json · content) 거절 · 폴더 메뉴 항목 8 · Esc 닫기. Delete → .sandbox/trash · 문서 닫힘.
+- `unit_editor` project files: createProjectFile (내용 · 이미 있음 그대로 · 마디 · 빈 이름 · 탈출 · 숨김 · 없는 폴더).
+- Debug · /WX 빌드 통과. CTest 108 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1 (`studio_gui_smoke`). `unit_client` (Studio 작업 공간 — menuEvent 조건 바꿈) 통과.
+- check_includes 878 파일 0 위반 · check_docs 393 파일 0 문제.
+
+**남은 일**
+- 탐색기 끌어다 놓기 (DragDropManager — P4-06 의 남은 것).
+- 휴지통에서 되살리기 UI, 경로 복사.
+- 실제 창에서 맥락 메뉴 자리 · 이름 칸 IME (QA_CHECKLIST 2).
+
 ## 2026-11-30 — IDE-P7-02: SandboxIDE 스크립트 언어 기능 — 공용 ScriptCodeAssist (ADR-0219)
 
 **무엇을**

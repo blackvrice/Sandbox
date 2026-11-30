@@ -2,7 +2,9 @@
 // SandboxIDE 의 패널 (IDE-P3, ADR-0217) — 공용 GraphicsUI 컨트롤 (SandboxGuiKit) 위. 패널마다 IUiScreen 하나 (DockWorkspace 의 탭).
 //
 //   IdeListPanel    한 줄 머리글 + 줄 목록 (들여쓰기 · 보조 글 · 색). 누르기 · Enter = 그 줄 (activate), ↑ ↓ = 고르기, 휠 = 스크롤.
-//                   프로젝트 탐색기 · 출력 · 문제가 같이 쓴다
+//                   오른쪽 누르기 · Shift+F10 = 맥락 (setContext — 그 줄을 고르고, 빈 곳이면 nullopt). 패널 키 (setKeys — F2 · Delete 같은 것).
+//                   이름 묻기 (prompt — 머리글 아래 한 줄 글 칸: Enter = 그 글 · Esc = 그만, ADR-0220).
+//                   프로젝트 탐색기 · 출력 · 문제 · 찾기 결과가 같이 쓴다
 //   IdeEditorPanel  열린 문서 탭 줄 + 코드 편집 컨트롤 (CodeEditor — 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME). 편집기 하나에 문서를
 //                   바꿔 싣는다 — 문서를 바꾸면 그 문서의 되돌리기 기록은 남지 않는다 (DocumentService 의 글은 남는다, [계획] 문서마다 편집기).
 //                   스크립트 편집 도움 (ScriptCodeAssist — 완성 · hover · 서명 · F12 · Shift+F12 · F2 · Ctrl+. · 진단, ADR-0219) 이 편집기 키를
@@ -23,6 +25,7 @@
 #include "editor/gui/CodeEditor.hpp"
 #include "editor/gui/ScriptCodeAssist.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
+#include "editor/gui/TextField.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"
 
@@ -48,7 +51,11 @@ struct IdeRow {
 class IdeListPanel final : public uihost::IUiScreen {
 public:
     static constexpr double kRowHeight = 22.0;
+    static constexpr double kPromptHeight = 24.0;
     using Activate = std::function<void(usize row)>;
+    using Context = std::function<void(std::optional<usize> row)>;      // 맥락 메뉴를 열 곳 (줄 · 빈 곳)
+    using Keys = std::function<bool(const gui::KeyEvent& k)>;           // 목록이 처리하지 않은 키 (globalKey 보다 먼저)
+    using PromptDone = std::function<void(std::optional<std::string>)>; // nullopt = 그만
 
     IdeListPanel(IdeContext& ctx, std::string header) : m_ctx(ctx), m_header(std::move(header)) {}
 
@@ -57,6 +64,15 @@ public:
     void setRows(std::vector<IdeRow> rows); // 고른 줄은 차례로 남는다 (줄 수보다 크면 없앤다)
     [[nodiscard]] const std::vector<IdeRow>& rows() const noexcept { return m_rows; }
     void setActivate(Activate activate) { m_activate = std::move(activate); }
+    void setContext(Context context) { m_context = std::move(context); }
+    void setKeys(Keys keys) { m_panelKeys = std::move(keys); }
+    // 한 줄 글 칸을 연다 (label = 머리글 자리, initial = 고른 채). done 은 한 번 — Enter · Esc · 다시 열기 (그만)
+    void prompt(std::string label, std::string initial, PromptDone done);
+    void cancelPrompt();
+    [[nodiscard]] bool prompting() const noexcept { return m_promptDone != nullptr; }
+    [[nodiscard]] const std::string& promptLabel() const noexcept { return m_promptLabel; }
+    [[nodiscard]] const std::string& promptText() const noexcept { return m_field.value(); }
+    void focusList();
     [[nodiscard]] std::optional<usize> selected() const noexcept { return m_selected; }
     void select(std::optional<usize> row);
     void reveal(usize row);
@@ -69,15 +85,22 @@ public:
 
 private:
     gui::EventReply listEvent(const gui::RoutedEvent& ev);
+    bool promptKey(const gui::KeyEvent& k);
+    void finishPrompt(std::optional<std::string> text);
 
     IdeContext& m_ctx;
     std::string m_header;
     std::vector<IdeRow> m_rows;
     std::optional<usize> m_selected;
     Activate m_activate;
+    Context m_context;
+    Keys m_panelKeys;
+    editor::gui::TextField m_field{"", 13.0};
+    std::string m_promptLabel;
+    PromptDone m_promptDone;
     std::vector<gui::ListItemKey> m_keys;
     uihost::UiHost* m_host = nullptr;
-    gui::ComponentHandle m_root, m_headerNode, m_listNode;
+    gui::ComponentHandle m_root, m_headerNode, m_promptNode, m_listNode;
     gui::ListView m_list;
     gui::LayoutRect m_listBounds;
 };

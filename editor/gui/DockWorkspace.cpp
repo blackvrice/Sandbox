@@ -117,6 +117,36 @@ Expected<void> DockWorkspace::setMenuBar(std::vector<gui::MenuBarItem> menus) {
     return {};
 }
 
+bool DockWorkspace::openContextMenu(std::vector<gui::MenuItem> items, std::optional<gui::LayoutPoint> at) {
+    if (items.empty()) {
+        return false;
+    }
+    if (!m_overlay) {
+        gui::MenuMetrics metrics;
+        metrics.menu_bar_height = kMenuBarHeight;
+        metrics.menu_bar_item_width = kMenuItemWidth;
+        auto made = gui::OverlayManager::create(metrics);
+        if (!made) {
+            return false;
+        }
+        m_overlay = std::move(*made);
+    }
+    (void)m_overlay->closeAll(); // 메뉴 하나만 (펼친 메뉴 바 · 다른 맥락 메뉴는 닫는다)
+    return m_overlay->openContextMenu(at.value_or(m_pointer), m_fullViewport, items).has_value();
+}
+
+std::optional<gui::LayoutRect> DockWorkspace::paneContent(gui::DockPaneId id) const {
+    if (!m_frame) {
+        return std::nullopt;
+    }
+    for (const gui::DockGroupBox& g : m_frame->groups) {
+        if (g.active == id) {
+            return g.content;
+        }
+    }
+    return std::nullopt;
+}
+
 bool DockWorkspace::focusPane(gui::DockPaneId id) {
     if (pane(id) == nullptr || !m_layout->select(id)) {
         return false;
@@ -198,8 +228,8 @@ bool DockWorkspace::openMenuAt(usize index) {
 }
 
 bool DockWorkspace::menuEvent(const platform::PlatformEvent& e) {
-    if (!m_overlay || m_menus.empty()) {
-        return false;
+    if (!m_overlay) {
+        return false; // 메뉴 바도 맥락 메뉴도 연 적이 없다
     }
     const bool open = m_overlay->hasOpenOverlays();
     const auto take = [this](const gui::Result<gui::OverlayEventResult>& r) {

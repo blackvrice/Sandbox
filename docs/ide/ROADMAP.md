@@ -8,7 +8,7 @@
 | IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계 · 스크립트 작업 공간) | ✅ |
 | IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
 | IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 5/12 |
-| IDE-P4 | 프로젝트 · 파일 관리 | 3/9 |
+| IDE-P4 | 프로젝트 · 파일 관리 | 4/9 (파일 조작 · 맥락 메뉴 — ADR-0220) |
 | IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 2/3 (진단 ✅ — ADR-0218, 완성 · 탐색 ✅ — ADR-0219) |
@@ -34,7 +34,7 @@
 
 1. ✅ IDE-P1-05 · P7-01 — 진단 (ADR-0218).
 2. ✅ IDE-P7-02 — 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 (ADR-0219 — 공용 ScriptCodeAssist).
-3. IDE-P4-05 · P4-06 — 탐색기 파일 조작 · 맥락 메뉴 (OverlayManager).
+3. ✅ IDE-P4-05 · P4-06 (맥락 메뉴) — 탐색기 파일 조작 (ADR-0220). 끌어다 놓기는 남음.
 4. IDE-P3-07 · P3-08 — 시작 화면 (최근 · 새 프로젝트) · 레이아웃 저장.
 5. IDE-P8 — 검사 · 빌드 · 실행.
 6. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 (ADR-0219 결정 3 — 같은 동작을 한 벌로).

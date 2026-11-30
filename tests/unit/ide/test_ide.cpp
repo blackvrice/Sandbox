@@ -76,6 +76,9 @@ struct Rig {
         feed({KeyDown{k, 0, Modifiers{bits}, false}, KeyUp{k, 0, Modifiers{bits}}});
     }
     void click(Vec2 at) { feed({MouseMove{at, {}}, MouseButtonDown{MouseButton::Left, at, 1}, MouseButtonUp{MouseButton::Left, at}}); }
+    void rightClick(Vec2 at) {
+        feed({MouseMove{at, {}}, MouseButtonDown{MouseButton::Right, at, 1}, MouseButtonUp{MouseButton::Right, at}});
+    }
     void key(Key k, u8 bits = 0) { feed({KeyDown{k, 0, Modifiers{bits}, false}, KeyUp{k, 0, Modifiers{bits}}}); }
     void type(std::u32string_view chars) {
         std::vector<PlatformEvent> events;
@@ -592,6 +595,134 @@ TEST_SUITE("ide") {
         r.key(Key::Enter);
         CHECK_FALSE(r.ws->editor().assist().quickFixOpen());
         CHECK(r.line(5) == "  return twice(bump(1))");
+    }
+
+    TEST_CASE("ide explorer (ADR-0220): 맥락 메뉴 · 이름 묻기 · 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 열린 문서 따라가기") {
+        TempProject tp;
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        r.frame();
+        const auto exists = [&tp](const std::string& rel) { return fs::exists(tp.root / rel); };
+        const auto logged = [&r](std::string_view part) {
+            return std::ranges::any_of(r.ws->output().rows(), [part](const ide::gui::IdeRow& row) { return row.text.find(part) != std::string::npos; });
+        };
+        const auto activeRel = [&r] { return r.ws->activeDocument() ? r.ws->documents().rel(*r.ws->activeDocument()) : std::string(); };
+
+        // 오른쪽 누르기 = 맥락 메뉴 (GraphicsUI OverlayManager — 메뉴 바와 같은 것), 그 줄을 고른다 (열지 않는다)
+        const auto notes = r.ws->explorerRowOf("notes.md");
+        REQUIRE(notes);
+        const auto rb = r.ws->explorer().rowBounds(*notes);
+        REQUIRE(rb);
+        r.rightClick(centerIn(r.content(IdeWorkspace::kExplorer), *rb));
+        REQUIRE(r.ws->dock().menuOpen());
+        const auto layers = r.ws->dock().menuLayers();
+        REQUIRE(layers.size() == 1);
+        CHECK(layers[0].kind == gui::OverlayKind::context_menu);
+        CHECK(layers[0].item_count == 10); // 열기 · ─ · 새 파일 · 새 폴더 · ─ · 이름 바꾸기 · 옮기기 · 복제 · ─ · 휴지통
+        CHECK(r.ws->explorer().selected() == notes);
+        CHECK_FALSE(r.ws->activeDocument());
+        // "이름 바꾸기…" (다섯째 — 줄 28 · 가름 9 · 여백 4)
+        const gui::LayoutRect m = layers[0].bounds;
+        r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + 4 + 28 + 9 + 28 + 28 + 9 + 14)});
+        CHECK_FALSE(r.ws->dock().menuOpen());
+        REQUIRE(r.ws->explorer().prompting());
+        CHECK(r.ws->explorer().promptText() == "notes.md");
+        CHECK(r.ws->explorer().promptLabel().starts_with("새 이름 (notes.md)"));
+        r.type(U"guide.md"); // 처음 글은 골라져 있다 — 치면 바뀐다
+        r.key(Key::Enter);
+        CHECK_FALSE(r.ws->explorer().prompting());
+        CHECK_FALSE(exists("notes.md"));
+        CHECK(exists("guide.md"));
+        CHECK(r.ws->explorerRowOf("guide.md") == r.ws->explorer().selected());
+        CHECK(logged("이름 바꾸기: notes.md → guide.md"));
+
+        // F2 · Esc = 그만 (아무것도 바꾸지 않는다)
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kExplorer));
+        r.ws->explorer().focusList();
+        r.key(Key::F2);
+        REQUIRE(r.ws->explorer().prompting());
+        r.type(U"zzz.md");
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->explorer().prompting());
+        CHECK(exists("guide.md"));
+
+        // 새 파일 · 새 폴더 (이미 있으면 거절 — 덮어쓰지 않는다), 새 파일은 열린다
+        REQUIRE(r.ws->createFile("content/regen/scripts", "extra.ts"));
+        CHECK(exists("content/regen/scripts/extra.ts"));
+        CHECK(activeRel() == "content/regen/scripts/extra.ts");
+        CHECK(r.ws->editor().assist().enabled()); // 팩 스크립트
+        CHECK_FALSE(r.ws->createFile("content/regen/scripts", "extra.ts"));
+        CHECK_FALSE(r.ws->createFile("", "../out.txt"));
+        REQUIRE(r.ws->createFolder("", "docs"));
+        CHECK(fs::is_directory(tp.root / "docs"));
+        // 빈 곳 오른쪽 누르기 = 맨 위의 새 파일 · 새 폴더 · 새로 고침
+        const gui::LayoutRect ex = r.content(IdeWorkspace::kExplorer);
+        r.rightClick({static_cast<f32>(ex.x + 40), static_cast<f32>(ex.y + ex.height - 10)});
+        REQUIRE(r.ws->dock().menuOpen());
+        CHECK(r.ws->dock().menuLayers()[0].item_count == 4);
+        r.click({static_cast<f32>(r.ws->dock().menuLayers()[0].bounds.x + 40), static_cast<f32>(r.ws->dock().menuLayers()[0].bounds.y + 4 + 14)});
+        REQUIRE(r.ws->explorer().prompting());
+        CHECK(r.ws->explorer().promptLabel().starts_with("새 파일 이름 (맨 위)"));
+        r.type(U"todo.md");
+        r.key(Key::Enter);
+        CHECK(exists("todo.md"));
+        CHECK(activeRel() == "todo.md");
+
+        // 열린 (고치지 않은) 문서의 이름을 바꾸면 그 문서가 따라간다 — 같은 탭 · 지금 문서
+        REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+        REQUIRE(r.ws->renameEntry("content/regen/scripts/regen.ts", "tick.ts"));
+        CHECK(activeRel() == "content/regen/scripts/tick.ts");
+        CHECK(r.ws->editor().editor().text().find("onTick") != std::string::npos);
+        // 고친 문서가 걸리면 거절 — 파일 · 글 그대로
+        r.type(U"// x\n");
+        CHECK_FALSE(r.ws->trashEntry("content/regen/scripts/tick.ts"));
+        CHECK_FALSE(r.ws->moveEntry("content/regen/scripts", ""));
+        CHECK(exists("content/regen/scripts/tick.ts"));
+        CHECK(logged("고친 문서"));
+        REQUIRE(r.ws->saveActive());
+        // 폴더 옮기기 — 안의 열린 문서도 새 자리로
+        REQUIRE(r.ws->createFolder("content/regen", "lib"));
+        REQUIRE(r.ws->moveEntry("content/regen/scripts/extra.ts", "content/regen/lib"));
+        CHECK(exists("content/regen/lib/extra.ts"));
+        CHECK(std::ranges::any_of(r.ws->documents().openDocuments(),
+                                  [&r](IdeDocuments::DocId id) { return r.ws->documents().rel(id) == "content/regen/lib/extra.ts"; }));
+        // 복제
+        const auto copy = r.ws->duplicateEntry("guide.md");
+        REQUIRE(copy);
+        CHECK(*copy == "guide_copy.md");
+        CHECK(exists("guide_copy.md"));
+
+        // 지킴 — sandbox.project.json · 맨 위 content 는 이름 바꾸기 · 옮기기 · 휴지통 거절 (맥락 메뉴에서도 꺼짐)
+        CHECK_FALSE(r.ws->trashEntry("sandbox.project.json"));
+        CHECK_FALSE(r.ws->renameEntry("content", "stuff"));
+        CHECK(exists("sandbox.project.json"));
+        const auto content = r.ws->explorerRowOf("content");
+        REQUIRE(content);
+        r.ws->explorer().reveal(*content);
+        r.frame();
+        const auto crb = r.ws->explorer().rowBounds(*content);
+        REQUIRE(crb);
+        r.rightClick(centerIn(r.content(IdeWorkspace::kExplorer), *crb));
+        REQUIRE(r.ws->dock().menuOpen());
+        CHECK(r.ws->dock().menuLayers()[0].item_count == 8); // 폴더 — 열기 없음
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->dock().menuOpen());
+
+        // Delete = 휴지통 (.sandbox/trash — 되살릴 수 있다), 열린 문서는 닫는다
+        REQUIRE(r.ws->openFile("content/regen/scripts/tick.ts"));
+        const auto tick = r.ws->explorerRowOf("content/regen/scripts/tick.ts");
+        REQUIRE(tick);
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kExplorer));
+        r.ws->explorer().select(*tick);
+        r.ws->explorer().focusList();
+        r.key(Key::Delete);
+        CHECK_FALSE(exists("content/regen/scripts/tick.ts"));
+        CHECK(fs::exists(tp.root / ".sandbox" / "trash"));
+        CHECK(activeRel() != "content/regen/scripts/tick.ts");
+        CHECK(std::ranges::none_of(r.ws->documents().openDocuments(),
+                                   [&r](IdeDocuments::DocId id) { return r.ws->documents().rel(id) == "content/regen/scripts/tick.ts"; }));
+        CHECK(logged("휴지통으로: content/regen/scripts/tick.ts"));
+        CHECK_FALSE(r.ws->explorerRowOf("content/regen/scripts/tick.ts"));
     }
 
 } // TEST_SUITE

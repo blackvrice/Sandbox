@@ -352,6 +352,30 @@ Expected<std::string> createProjectFolder(const fs::path& projectDir, std::strin
     return rel;
 }
 
+Expected<std::string> createProjectFile(const fs::path& projectDir, std::string_view parentRel, std::string_view name,
+                                        std::string_view contents) {
+    if (name.empty() || name.find('/') != std::string_view::npos) {
+        return std::unexpected(editError("이름이 비었거나 '/' 가 있다", projectDir));
+    }
+    if (!parentRel.empty()) {
+        if (const auto bad = checkSource(projectDir, parentRel, false)) {
+            return std::unexpected(editError(*bad, projectDir));
+        }
+    }
+    std::error_code ec;
+    if (!fs::is_directory(absOf(projectDir, parentRel), ec)) {
+        return makeError(ErrorCode::NotFound, std::format("폴더 '{}' 가 없다", parentRel), io::displayPath(projectDir));
+    }
+    const std::string rel = join(parentRel, name);
+    if (const auto bad = checkTarget(projectDir, rel)) {
+        return std::unexpected(editError(*bad, projectDir));
+    }
+    if (auto w = io::writeFileAtomic(absOf(projectDir, rel), contents); !w) {
+        return std::unexpected(w.error());
+    }
+    return rel;
+}
+
 Expected<std::string> renameProjectEntry(const fs::path& projectDir, std::string_view rel, std::string_view newName) {
     if (const auto bad = checkSource(projectDir, rel, true)) {
         return std::unexpected(editError(*bad, projectDir));

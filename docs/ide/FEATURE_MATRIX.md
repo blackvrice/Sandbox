@@ -5,6 +5,8 @@
 | 혼자 실행 (월드 · 서버 없이) | ✅ | — | ADR-0217 |
 | 프로젝트 / 폴더 열기 | ✅ `--project` | ✅ (홈) | IDE 의 대화 상자 · 최근은 IDE-P3-07 |
 | 파일 트리 | ✅ | ✅ (Project Explorer — ImGui) | |
+| 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 맥락 메뉴 | ✅ (ADR-0220 — GraphicsUI OverlayManager) | ✅ (ImGui — 새 파일은 스크립트만) | 같은 ProjectFiles 규칙 |
+| 탐색기 끌어다 놓기 | ❌ (IDE-P4-06) | ✅ (ImGui) | |
 | 여러 문서 탭 | ✅ | 한 문서 + drafts | |
 | 구문 색 (SandboxScript · JSON) · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME | ✅ | ✅ | 같은 컨트롤 (SandboxGuiKit) |
 | 원자적 저장 · 바깥 변경 거절 · JSON 검사 | ✅ | ✅ | 같은 DocumentService |

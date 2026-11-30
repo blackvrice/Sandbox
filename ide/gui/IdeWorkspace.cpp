@@ -4,6 +4,7 @@
 #include <format>
 #include <utility>
 
+#include "editor/services/ProjectFiles.hpp"
 #include "foundation/text/Utf8.hpp"
 
 namespace sbx::ide::gui {
@@ -16,6 +17,17 @@ namespace {
 
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
+constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E;
+
+// rel 이 base 자신이거나 그 아래인가 ('/' 경계)
+bool underRel(std::string_view rel, std::string_view base) {
+    return rel == base || (rel.size() > base.size() && rel.starts_with(base) && rel[base.size()] == '/');
+}
+
+std::string parentRel(std::string_view rel) {
+    const usize slash = rel.rfind('/');
+    return slash == std::string_view::npos ? std::string() : std::string(rel.substr(0, slash));
+}
 
 bool command(gui::KeyModifiers m) noexcept { // Ctrl (macOS 는 Cmd 도)
     return m == gui::KeyModifiers::control || m == gui::KeyModifiers::meta;
@@ -93,12 +105,14 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     }
     ws->layoutDefault();
     ws->m_explorer->setActivate([self](usize row) {
-        if (row < self->m_explorerRels.size() && !self->m_explorerRels[row].empty()) {
-            if (auto r = self->openFile(self->m_explorerRels[row]); !r) {
+        if (row < self->m_explorerEntries.size() && !self->m_explorerEntries[row].folder) {
+            if (auto r = self->openFile(self->m_explorerEntries[row].rel); !r) {
                 self->log("열지 못했다: " + r.error().describe());
             }
         }
     });
+    ws->m_explorer->setContext([self](std::optional<usize> row) { self->openExplorerContext(row); });
+    ws->m_explorer->setKeys([self](const gui::KeyEvent& k) { return self->explorerKey(k); });
     ws->m_problems->setActivate([self](usize row) {
         // 문제 줄 — 그 파일을 열고, 진단이면 그 자리로
         if (row < self->m_problemList.size() && self->m_project) {
@@ -207,7 +221,7 @@ void IdeWorkspace::refreshProject() {
 
 void IdeWorkspace::refreshExplorer() {
     std::vector<IdeRow> rows;
-    m_explorerRels.clear();
+    m_explorerEntries.clear();
     if (m_project) {
         for (const editor::services::ProjectFileEntry& e : m_project->files()) {
             IdeRow r;
@@ -215,13 +229,13 @@ void IdeWorkspace::refreshExplorer() {
             if (e.kind == editor::services::ProjectFileKind::Folder) {
                 r.text = "▾ " + e.name;
                 r.tone = IdeTone::Muted;
-                m_explorerRels.emplace_back();
+                m_explorerEntries.push_back({e.rel, true});
             } else {
                 const IdeFileType t = services::ideFileType(e.name);
                 r.text = e.name;
                 r.detail = std::string(services::ideFileTypeName(t));
                 r.tone = t == IdeFileType::Binary ? IdeTone::Muted : IdeTone::Text;
-                m_explorerRels.push_back(e.rel);
+                m_explorerEntries.push_back({e.rel, false});
             }
             rows.push_back(std::move(r));
         }
@@ -230,6 +244,327 @@ void IdeWorkspace::refreshExplorer() {
         m_explorer->setHeader("프로젝트 없음 — SandboxIDE --project <폴더>");
     }
     m_explorer->setRows(std::move(rows));
+}
+
+std::optional<usize> IdeWorkspace::explorerRowOf(std::string_view rel) const {
+    for (usize i = 0; i < m_explorerEntries.size(); ++i) {
+        if (m_explorerEntries[i].rel == rel) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+// ---- 탐색기 파일 조작 (IDE-P4-05 · 06, ADR-0220) ----
+
+void IdeWorkspace::afterFileChange(std::string_view selectRel) {
+    if (!m_project) {
+        return;
+    }
+    m_project->refresh();
+    m_scripts.rebuild(*m_project); // pack.json 을 옮기거나 지웠을 수 있다
+    refreshExplorer();
+    m_explorer->select(explorerRowOf(selectRel));
+}
+
+Expected<std::vector<std::pair<std::string, bool>>> IdeWorkspace::closeDocsUnder(std::string_view rel, std::string_view why) {
+    syncEditor();
+    std::vector<IdeDocuments::DocId> hit;
+    for (const IdeDocuments::DocId id : m_order) {
+        if (underRel(m_docs.rel(id), rel)) {
+            if (m_docs.dirty(id)) {
+                return makeError(ErrorCode::InvalidArgument,
+                                 std::format("고친 문서 '{}' 가 있다 — 저장 (Ctrl+S) 하거나 닫은 뒤 {}", m_docs.rel(id), why));
+            }
+            hit.push_back(id);
+        }
+    }
+    std::vector<std::pair<std::string, bool>> closed;
+    for (const IdeDocuments::DocId id : hit) {
+        closed.emplace_back(m_docs.rel(id), m_active == id);
+        (void)m_docs.close(id, true);
+        std::erase(m_order, id);
+        if (m_active == id) {
+            m_active.reset();
+        }
+    }
+    return closed;
+}
+
+void IdeWorkspace::reopenMoved(const std::vector<std::pair<std::string, bool>>& closed, std::string_view from, std::string_view to) {
+    std::optional<IdeDocuments::DocId> active;
+    for (const auto& [rel, wasActive] : closed) {
+        const std::string moved = std::string(to) + rel.substr(from.size()); // from 아래 → to 아래
+        if (auto id = m_project ? m_docs.open(*m_project, moved) : Expected<IdeDocuments::DocId>(makeError(ErrorCode::NotFound, ""));
+            id) {
+            m_order.push_back(*id);
+            if (wasActive) {
+                active = *id;
+            }
+        } else {
+            log(std::format("다시 열지 못했다: {} — {}", moved, id.error().describe()));
+        }
+    }
+    if (active) {
+        m_active = active;
+    }
+}
+
+Expected<std::string> IdeWorkspace::createFile(std::string_view parent, std::string_view name) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    auto rel = editor::services::createProjectFile(m_project->root(), parent, name);
+    if (!rel) {
+        log("새 파일 실패: " + rel.error().describe());
+        return rel;
+    }
+    log("새 파일: " + *rel);
+    afterFileChange(*rel);
+    if (services::ideFileType(*rel) != IdeFileType::Binary) {
+        if (auto r = openFile(*rel); !r) {
+            log("열지 못했다: " + r.error().describe());
+        }
+    }
+    return rel;
+}
+
+Expected<std::string> IdeWorkspace::createFolder(std::string_view parent, std::string_view name) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    auto rel = editor::services::createProjectFolder(m_project->root(), parent, name);
+    if (!rel) {
+        log("새 폴더 실패: " + rel.error().describe());
+        return rel;
+    }
+    log("새 폴더: " + *rel);
+    afterFileChange(*rel);
+    return rel;
+}
+
+Expected<std::string> IdeWorkspace::renameEntry(std::string_view rel, std::string_view newName) {
+    return moveOrRename(rel, [&](const fs::path& root) { return editor::services::renameProjectEntry(root, rel, newName); },
+                        "이름 바꾸기");
+}
+
+Expected<std::string> IdeWorkspace::moveEntry(std::string_view rel, std::string_view destFolderRel) {
+    return moveOrRename(rel, [&](const fs::path& root) { return editor::services::moveProjectEntry(root, rel, destFolderRel); },
+                        "옮기기");
+}
+
+Expected<std::string> IdeWorkspace::moveOrRename(std::string_view relView,
+                                                 const std::function<Expected<std::string>(const fs::path&)>& op,
+                                                 std::string_view what) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    const std::string rel(relView);
+    // 먼저 규칙 (지킴 · 경로) — 열린 문서를 닫기 전에 거절할 것은 거절한다
+    if (const auto bad = editor::services::checkProjectEdit(m_project->root(), rel, true)) {
+        log(std::format("{} 실패: {}", what, *bad));
+        return makeError(ErrorCode::InvalidArgument, *bad);
+    }
+    auto closed = closeDocsUnder(rel, what);
+    if (!closed) {
+        log(std::format("{} 거절: {}", what, closed.error().describe()));
+        return std::unexpected(closed.error());
+    }
+    auto to = op(m_project->root());
+    if (!to) {
+        log(std::format("{} 실패: {}", what, to.error().describe()));
+        reopenMoved(*closed, rel, rel); // 그대로 다시 연다
+    } else {
+        log(std::format("{}: {} → {}", what, rel, *to));
+        reopenMoved(*closed, rel, *to);
+    }
+    afterFileChange(to ? *to : rel);
+    loadActiveOrLast();
+    return to;
+}
+
+void IdeWorkspace::loadActiveOrLast() {
+    if (!m_active && !m_order.empty()) {
+        m_active = m_order.back();
+    }
+    loadActive();
+}
+
+Expected<std::string> IdeWorkspace::duplicateEntry(std::string_view rel) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    auto copy = editor::services::duplicateProjectEntry(m_project->root(), rel);
+    if (!copy) {
+        log("복제 실패: " + copy.error().describe());
+        return copy;
+    }
+    log(std::format("복제: {} → {}", rel, *copy));
+    afterFileChange(*copy);
+    return copy;
+}
+
+Expected<void> IdeWorkspace::trashEntry(std::string_view relView) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    const std::string rel(relView);
+    if (const auto bad = editor::services::checkProjectEdit(m_project->root(), rel, true)) {
+        log("휴지통 실패: " + *bad);
+        return makeError(ErrorCode::InvalidArgument, *bad);
+    }
+    auto closed = closeDocsUnder(rel, "휴지통으로");
+    if (!closed) {
+        log("휴지통 거절: " + closed.error().describe());
+        return std::unexpected(closed.error());
+    }
+    auto at = editor::services::trashProjectEntry(m_project->root(), rel);
+    if (!at) {
+        log("휴지통 실패: " + at.error().describe());
+        reopenMoved(*closed, rel, rel);
+        loadActiveOrLast();
+        return std::unexpected(at.error());
+    }
+    std::error_code ec;
+    const fs::path shown = fs::relative(*at, m_project->root(), ec);
+    log(std::format("휴지통으로: {} → {} (되살리려면 그 자리에서 옮긴다)", rel, ec ? at->generic_string() : shown.generic_string()));
+    afterFileChange(parentRel(rel));
+    loadActiveOrLast();
+    return {};
+}
+
+std::string IdeWorkspace::targetFolder() const {
+    if (!m_target) {
+        return {};
+    }
+    return m_target->folder ? m_target->rel : parentRel(m_target->rel);
+}
+
+void IdeWorkspace::openExplorerContext(std::optional<usize> row) {
+    if (!m_project) {
+        return;
+    }
+    m_target = row && *row < m_explorerEntries.size() ? std::optional(m_explorerEntries[*row]) : std::nullopt;
+    using gui::MenuItem;
+    const auto item = [](Command c, std::string label, bool enabled = true) {
+        MenuItem i;
+        i.command_id = static_cast<u32>(c);
+        i.label = std::move(label);
+        i.enabled = enabled;
+        return i;
+    };
+    const auto sep = [] {
+        MenuItem s;
+        s.kind = gui::MenuItemKind::separator;
+        return s;
+    };
+    std::vector<MenuItem> items;
+    if (m_target) {
+        // 지킴 (sandbox.project.json · 맨 위 content · assets · worlds) 이면 이름 바꾸기 · 옮기기 · 휴지통은 꺼짐 — 이유는 누르면 알 수 없으니 미리 끈다
+        const bool editable = !editor::services::checkProjectEdit(m_project->root(), m_target->rel, true).has_value();
+        if (!m_target->folder) {
+            items.push_back(item(Command::OpenEntry, "열기", services::ideFileType(m_target->rel) != IdeFileType::Binary));
+            items.push_back(sep());
+        }
+        items.push_back(item(Command::NewFile, "새 파일…"));
+        items.push_back(item(Command::NewFolder, "새 폴더…"));
+        items.push_back(sep());
+        items.push_back(item(Command::RenameEntry, "이름 바꾸기…    F2", editable));
+        items.push_back(item(Command::MoveEntry, "옮기기…", editable));
+        items.push_back(item(Command::DuplicateEntry, "복제"));
+        items.push_back(sep());
+        items.push_back(item(Command::TrashEntry, "휴지통으로    Delete", editable));
+    } else {
+        items.push_back(item(Command::NewFile, "새 파일…"));
+        items.push_back(item(Command::NewFolder, "새 폴더…"));
+        items.push_back(sep());
+        items.push_back(item(Command::Refresh, "새로 고침"));
+    }
+    // 자리 — 포인터가 탐색기 안이면 그 자리 (오른쪽 누르기), 아니면 (Shift+F10) 그 줄 아래
+    std::optional<gui::LayoutPoint> at;
+    if (const auto pane = m_dock->paneContent(kExplorer)) {
+        const gui::LayoutPoint p = m_dock->pointer();
+        const bool inside = p.x >= pane->x && p.x < pane->x + pane->width && p.y >= pane->y && p.y < pane->y + pane->height;
+        if (!inside) {
+            at = gui::LayoutPoint{pane->x + 24.0, pane->y + 24.0};
+            if (const auto rb = row ? m_explorer->rowBounds(*row) : std::nullopt) {
+                at = gui::LayoutPoint{pane->x + rb->x + 24.0, pane->y + rb->y + rb->height};
+            }
+        }
+    }
+    (void)m_dock->openContextMenu(std::move(items), at);
+}
+
+bool IdeWorkspace::explorerKey(const gui::KeyEvent& k) {
+    if (k.action != gui::KeyAction::down || k.chord.modifiers != gui::KeyModifiers::none || !m_project) {
+        return false;
+    }
+    const std::optional<usize> sel = m_explorer->selected();
+    if ((k.chord.key != kF2 && k.chord.key != kDelete) || !sel || *sel >= m_explorerEntries.size()) {
+        return false;
+    }
+    m_target = m_explorerEntries[*sel];
+    explorerCommand(k.chord.key == kF2 ? Command::RenameEntry : Command::TrashEntry);
+    return true;
+}
+
+void IdeWorkspace::explorerCommand(Command c) {
+    if (!m_project) {
+        return;
+    }
+    const auto ask = [this](std::string label, std::string initial, std::function<void(std::string)> then) {
+        (void)m_dock->focusPane(kExplorer); // 키 · 글자를 탐색기 칸으로
+        m_explorer->prompt(std::move(label), std::move(initial), [then = std::move(then)](std::optional<std::string> text) {
+            if (text && !text->empty()) {
+                then(*text);
+            }
+        });
+    };
+    const std::string folder = targetFolder();
+    const std::string where = folder.empty() ? std::string("맨 위") : folder + "/";
+    switch (c) {
+    case Command::OpenEntry:
+        if (m_target && !m_target->folder) {
+            if (auto r = openFile(m_target->rel); !r) {
+                log("열지 못했다: " + r.error().describe());
+            }
+        }
+        return;
+    case Command::NewFile:
+        ask(std::format("새 파일 이름 ({}) — Enter 만들기 · Esc 그만", where), {},
+            [this, folder](std::string name) { (void)createFile(folder, name); });
+        return;
+    case Command::NewFolder:
+        ask(std::format("새 폴더 이름 ({}) — Enter 만들기 · Esc 그만", where), {},
+            [this, folder](std::string name) { (void)createFolder(folder, name); });
+        return;
+    case Command::RenameEntry:
+        if (m_target) {
+            const std::string rel = m_target->rel;
+            ask(std::format("새 이름 ({}) — Enter 바꾸기 · Esc 그만", rel), fileName(rel),
+                [this, rel](std::string name) { (void)renameEntry(rel, name); });
+        }
+        return;
+    case Command::MoveEntry:
+        if (m_target) {
+            const std::string rel = m_target->rel;
+            ask(std::format("옮길 폴더 ({} — 프로젝트 기준, 빈 칸 = 맨 위) — Enter 옮기기 · Esc 그만", rel), parentRel(rel),
+                [this, rel](std::string dest) { (void)moveEntry(rel, dest == "/" ? std::string() : dest); });
+        }
+        return;
+    case Command::DuplicateEntry:
+        if (m_target) {
+            (void)duplicateEntry(m_target->rel);
+        }
+        return;
+    case Command::TrashEntry:
+        if (m_target) {
+            (void)trashEntry(m_target->rel);
+        }
+        return;
+    default:
+        return;
+    }
 }
 
 Expected<void> IdeWorkspace::openFile(std::string_view rel) {
@@ -592,6 +927,15 @@ void IdeWorkspace::run(Command c) {
     case Command::ThemeHighContrast:
         setTheme(editor::services::StudioTheme::HighContrast);
         break;
+    case Command::OpenEntry:
+    case Command::NewFile:
+    case Command::NewFolder:
+    case Command::RenameEntry:
+    case Command::MoveEntry:
+    case Command::DuplicateEntry:
+    case Command::TrashEntry:
+        explorerCommand(c);
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -633,6 +977,7 @@ void IdeWorkspace::refreshMenu() {
         menus.push_back(std::move(m));
     };
     menu("파일", {note("폴더 열기… (IDE-P3-07 [계획])"), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
+                  item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
                   item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
     menu("편집", {item(Command::Find, "찾기    Ctrl+F", doc), item(Command::Replace, "바꾸기    Ctrl+H", doc), sep(),

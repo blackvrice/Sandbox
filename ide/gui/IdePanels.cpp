@@ -65,6 +65,56 @@ void IdeListPanel::reveal(usize row) {
     }
 }
 
+void IdeListPanel::prompt(std::string label, std::string initial, PromptDone done) {
+    finishPrompt(std::nullopt); // 열린 것은 그만
+    m_promptLabel = std::move(label);
+    m_promptDone = std::move(done);
+    m_field.setValue(std::move(initial));
+    if (m_host != nullptr) {
+        (void)m_host->input().setFocusable(m_promptNode, true);
+        m_field.focusAll();
+    }
+}
+
+void IdeListPanel::cancelPrompt() {
+    finishPrompt(std::nullopt);
+}
+
+void IdeListPanel::finishPrompt(std::optional<std::string> text) {
+    if (!m_promptDone) {
+        return;
+    }
+    PromptDone done = std::move(m_promptDone); // 먼저 비운다 — done 이 다시 열 수 있다
+    m_promptDone = nullptr;
+    m_promptLabel.clear();
+    if (m_host != nullptr) {
+        (void)m_host->input().setFocusable(m_promptNode, false);
+        focusList();
+    }
+    done(std::move(text));
+}
+
+bool IdeListPanel::promptKey(const gui::KeyEvent& k) {
+    if (k.action != gui::KeyAction::down || k.chord.modifiers != gui::KeyModifiers::none) {
+        return false;
+    }
+    if (k.chord.key == gui::enter_key) {
+        finishPrompt(m_field.value());
+        return true;
+    }
+    if (k.chord.key == gui::escape_key) {
+        finishPrompt(std::nullopt);
+        return true;
+    }
+    return false;
+}
+
+void IdeListPanel::focusList() {
+    if (m_host != nullptr && m_listNode != gui::ComponentHandle{}) {
+        (void)m_host->input().setFocus(m_listNode);
+    }
+}
+
 std::optional<gui::LayoutRect> IdeListPanel::rowBounds(usize row) const {
     if (row >= m_keys.size()) {
         return std::nullopt;
@@ -83,7 +133,23 @@ gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
         return {};
     }
     if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::secondary) {
+            // 맥락 — 그 줄을 고르고 (열지 않는다), 빈 곳이면 고르기를 지운다
+            (void)m_host->input().setFocus(m_listNode);
+            std::optional<usize> at;
+            if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y}); row && row->key < m_rows.size()) {
+                at = static_cast<usize>(row->key);
+            }
+            m_selected = at;
+            if (m_context) {
+                m_context(at);
+            }
+            return {true, true};
+        }
         if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            if (prompting()) {
+                finishPrompt(std::nullopt); // 칸 밖 누르기 = 그만
+            }
             (void)m_host->input().setFocus(m_listNode);
             if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y})) {
                 const usize at = static_cast<usize>(row->key);
@@ -114,6 +180,14 @@ gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
         m_activate(*m_selected);
         return {true, true};
     }
+    constexpr gui::KeyCode kF10 = 0x79;
+    if (k->chord.key == kF10 && k->chord.modifiers == gui::KeyModifiers::shift && m_context) {
+        m_context(m_selected); // 키보드로 맥락 메뉴 (고른 줄)
+        return {true, true};
+    }
+    if (m_panelKeys && m_panelKeys(*k)) {
+        return {true, true};
+    }
     if (m_ctx.globalKey && m_ctx.globalKey(*k)) {
         return {true, true};
     }
@@ -122,15 +196,20 @@ gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
 
 Expected<void> IdeListPanel::mount(uihost::UiHost& host) {
     m_host = &host;
-    // 뿌리 (세로) · 머리글 · 목록
-    const std::array<gui::ComponentSpec, 3> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}, {0, 5, 2, true}}};
+    // 뿌리 (세로) · 머리글 · 이름 칸 (묻는 동안만 높이) · 목록
+    const std::array<gui::ComponentSpec, 4> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}, {0, 3, 2, true}, {0, 5, 3, true}}};
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
     }
     m_root = (*h)[0];
     m_headerNode = (*h)[1];
-    m_listNode = (*h)[2];
+    m_promptNode = (*h)[2];
+    m_listNode = (*h)[3];
+    if (auto r = m_field.mount(host, m_promptNode, {}, [this](const gui::KeyEvent& k) { return promptKey(k); }); !r) {
+        return r;
+    }
+    (void)host.input().setFocusable(m_promptNode, prompting());
     kit::setIndexKeys(m_list, m_keys, m_rows.size());
     (void)host.input().setFocusable(m_listNode, true);
     (void)host.input().setHandler(m_listNode, [this](const gui::RoutedEvent& ev) { return listEvent(ev); });
@@ -155,10 +234,16 @@ Expected<void> IdeListPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     header.style.preferred_width = inner;
     header.style.preferred_height = 18;
     out.push_back(header);
+    const double promptH = prompting() ? kPromptHeight : 0.0;
+    gui::LayoutNode field;
+    field.component = m_promptNode;
+    field.style.preferred_width = prompting() ? inner : 0.0;
+    field.style.preferred_height = promptH;
+    out.push_back(field);
     gui::LayoutNode list;
     list.component = m_listNode;
     list.style.preferred_width = inner;
-    list.style.preferred_height = kit::fit(vp.height - 8 - 18 - 4);
+    list.style.preferred_height = kit::fit(vp.height - 8 - 18 - 4 - (prompting() ? promptH + 4 : 0.0));
     out.push_back(list);
     return {};
 }
@@ -172,7 +257,15 @@ Expected<void> IdeListPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
         if (box.component == m_root) {
             out.add(box.component, {gui::FillRect{{0, 0, w, h}, kit::rc(c.surface)}});
         } else if (box.component == m_headerNode) {
-            out.add(box.component, {gui::DrawText{{0, 0, w, h}, kit::kFont, 12.5, m_header, kit::rc(c.muted)}}, true);
+            // 묻는 동안 머리글 자리 = 물음 ("새 파일 이름 — Enter 만들기 · Esc 그만")
+            out.add(box.component,
+                    {gui::DrawText{{0, 0, w, h}, kit::kFont, 12.5, prompting() ? m_promptLabel : m_header,
+                                   prompting() ? kit::rc(c.accent) : kit::rc(c.muted)}},
+                    true);
+        } else if (box.component == m_promptNode) {
+            if (prompting() && w > 0 && h > 0) {
+                m_field.paint(host, box, focusedOn(host, m_promptNode), c, out);
+            }
         } else if (box.component == m_listNode) {
             m_listBounds = box.bounds;
             (void)m_list.resize({w, h}, kRowHeight);

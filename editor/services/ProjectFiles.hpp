@@ -47,6 +47,10 @@ inline constexpr usize kMaxProjectFiles = 20000; // 넘으면 자른다 (창이 
 // parentRel 아래 (빈 글자 = 프로젝트 맨 위) 에 폴더 name. 새 rel
 [[nodiscard]] Expected<std::string> createProjectFolder(const std::filesystem::path& projectDir,
                                                         std::string_view parentRel, std::string_view name);
+// parentRel 아래에 새 파일 name (글 = contents — 원자적 쓰기). 이름 · 경로 규칙은 새 폴더와 같고, 이미 있으면 거절 (덮어쓰지 않는다).
+// 새 rel (SandboxIDE 탐색기 — IDE-P4-05, ADR-0220)
+[[nodiscard]] Expected<std::string> createProjectFile(const std::filesystem::path& projectDir, std::string_view parentRel,
+                                                      std::string_view name, std::string_view contents = {});
 // 같은 폴더에서 이름만. 새 rel
 [[nodiscard]] Expected<std::string> renameProjectEntry(const std::filesystem::path& projectDir, std::string_view rel,
                                                        std::string_view newName);
