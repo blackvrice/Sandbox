@@ -18,7 +18,6 @@ struct FrameTimings;
 
 struct PanelState {
     bool visible = true; // F1
-    bool demo = false;   // ImGui 데모 창 (통계 패널의 체크)
     static constexpr usize kHistory = 120;
     std::array<float, kHistory> frameMs{}; // 고리 버퍼
     usize head = 0;

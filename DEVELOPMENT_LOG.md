@@ -7,6 +7,17 @@
 
 ---
 
+## 2026-11-30 — 레거시 정리 LC-04: 통계 패널의 ImGui 데모 창 제거 (ADR-0216)
+
+**무엇을** — 통계 패널 (개발자 창) 의 "ImGui 데모" 체크 · `ImGui::ShowDemoWindow` · `PanelState::demo` 를 지웠다.
+
+**왜** — 사용자 요청 (레거시 정리). 제품 · 시험 어디에서도 쓰지 않는 위젯 둘러보기 창이다.
+
+**검증** (Windows MSVC) — Debug · /WX 빌드. CTest 99/101 — 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 LC-02 · 03 과 같은
+localhost UDP 접속 실패다 (이 변경은 네트워크 · 서버를 건드리지 않는다).
+
+**남은 일** — 레거시 정리 이번 묶음 (LC-01 ~ 04) 끝. LC-05 · 06 · 07 · 09 [계획], LC-08 BLOCKED.
+
 ## 2026-11-30 — 레거시 정리 LC-03: 시험 훅 옵션 SBX_ENABLE_TEST_HOOKS (ADR-0216)
 
 **무엇을**
