@@ -7,6 +7,19 @@
 
 ---
 
+## 2026-11-30 — 레거시 시험 코드 전수 조사 (ADR-0216)
+
+**무엇을** — 제품 실행 경로에 남은 데모 · 시험 훅을 참조 기준으로 조사했다 ([audit/LEGACY-TEST-CODE](docs/audit/LEGACY-TEST-CODE.md)).
+24 항목을 REMOVE · TEST_ONLY · REPLACE · KEEP · BLOCKED 로 나눴고, 정리 작업은 LC-01 ~ LC-09 다. 결정은 ADR-0216 이다
+(데모 삼각형 · `debug.*` 입력 액션 제거, 옛 바인딩 이전, `SBX_ENABLE_TEST_HOOKS`).
+GraphicsUI 로드맵에는 연계 작업으로만 적었다 (태스크 81 에 넣지 않는다).
+
+**왜** — 사용자 요청 ("레거시 테스트 코드 전수 조사 및 제품 코드 정리").
+
+**검증** — check_docs (0 problem). 코드는 바꾸지 않았다 (LC-01 부터 다음 커밋들).
+
+**남은 일** — LC-01 ~ LC-04 (이번 묶음), LC-05 · 06 · 07 · 09 [계획], LC-08 BLOCKED (UI-R1-10).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R2-04 일부: 작업 공간 메뉴 바 — GraphicsUI OverlayManager (ADR-0215)
 
 **무엇을**
