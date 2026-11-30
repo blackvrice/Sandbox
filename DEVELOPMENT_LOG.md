@@ -7,6 +7,48 @@
 
 ---
 
+## 2026-11-30 — IDE-P7-02: SandboxIDE 스크립트 언어 기능 — 공용 ScriptCodeAssist (ADR-0219)
+
+**무엇을**
+- `ScriptCodeAssist` (editor/gui, SandboxGuiKit): CodeEditor 하나에 붙는 SandboxScript 언어 기능. Studio 콘텐츠 패널과 같은 키 · 같은
+  ScriptAssist · 같은 언어 서비스.
+  - 진단 (ADR-0218 의 지연 · 밑줄 — IdeWorkspace 에서 옮김), Ctrl+Space · '.' 완성, hover 0.35 초, '(' 서명.
+  - F12 정의로, Shift+F12 참조, Ctrl+. 빠른 수정 (이 파일만), F2 이름 바꾸기 (다른 파일 먼저 — 거절이면 이 파일도 그대로, 이 파일은 한 되돌리기 단계).
+  - 작업 공간 · 다른 파일의 일은 소비자의 Hooks. 읽기 전용 문서는 보기만.
+- IDE 연결
+  - IdeEditorPanel 이 키를 먼저 ScriptCodeAssist 로.
+  - IdeWorkspace:
+    - 작업 공간 = IdeScriptIndex (저장 안 한 다른 문서도). 새 `relOf` 가 작업 공간 경로를 프로젝트 경로로.
+    - F12 가 다른 파일이면 연다 (설치 패키지 = 읽기 전용 · 상태 표시줄 "읽기 전용").
+    - 새 패널 "찾기 결과" (참조 — 누르면 그 자리).
+    - F2 의 다른 파일 = 고친 채 연 문서 (탭 ● — 저장은 사용자가). 프로젝트 밖 팩 · 설치 패키지면 아무것도 고치지 않는다.
+    - 메뉴: 편집 (완성 · 빠른 수정 · 이름 바꾸기), 새 "이동" 메뉴 (정의로 · 참조), 보기 (찾기 결과). 시작 글에 키 안내.
+  - 시각: `IdeWorkspace::setTime` 이 ScriptCodeAssist 에도 준다 (입력 전에 — 앞 frame 시각으로 지연을 세지 않게).
+- 콘텐츠 패널은 바꾸지 않았다 — [계획] ScriptCodeAssist 로 옮기기 (ADR-0219 결정 3).
+- ADR-0219, docs/ide (P7-02 Done — 24/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). 패널 코드를 베끼면 같은 키 · 같은 동작이 두 벌이 된다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 9 케이스 · 306 단언. 새 케이스 둘:
+  - "ide language (ADR-0219)":
+    - F12 → 의존 팩 lib 의 util.ts · 선언 줄.
+    - Shift+F12 → 찾기 결과 (util.ts:3 · main.ts:6), 줄 누르기 → 그 자리.
+    - hover (0.35 초 전 없음 → 뒤 "twice", 옮기면 닫힘).
+    - Ctrl+Space 완성 (twice) · Esc · Enter 넣기. '(' 서명 (줄 위) · ')' 닫기.
+    - F2 의존 팩 이름 거절 ("그 팩에서 바꾼다", 글 그대로).
+    - F2 같은 팩 helper.ts 의 bump → step: 이 파일 2 곳 · 캐럿 같은 자리 · helper.ts 고친 문서 · 디스크 그대로 · 진단 오류 0 · Ctrl+Z 한 단계.
+    - notes.md 에서 꺼짐 (메뉴도).
+  - "설치 패키지는 읽기 전용": F2 거절, F12 로 연 bag.ts 읽기 전용 (치기 무시 · 고친 표시 없음), Ctrl+. "'twice' 로 바꾸기" 넣기.
+- 고친 것: 처음에 진단 시험의 300 ms 가 깨졌다 (ScriptCodeAssist 의 시각이 앞 frame 것) → `setTime` 을 둘 다에.
+- Debug · /WX 빌드 통과. CTest 108 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP (앞 커밋들과 같다), 건너뜀 1 (`studio_gui_smoke`). `ide_*` CTest 6 개 통과.
+- check_includes 878 파일 0 위반 · check_docs 392 파일 0 문제.
+
+**남은 일**
+- Studio 콘텐츠 패널을 ScriptCodeAssist 로 (같은 동작을 한 벌로).
+- IDE-P4-07 프로젝트 안 검색 (Ctrl+Shift+F).
+- 실제 창에서 목록 · 설명 자리 (QA_CHECKLIST 2).
+
 ## 2026-11-30 — IDE-P1-05 · P7-01: SandboxIDE 실시간 진단 — 월드 없이 프로젝트 파일에서 (ADR-0218)
 
 **무엇을**

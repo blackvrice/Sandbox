@@ -51,7 +51,8 @@ std::string welcome(const services::IdeProject* project) {
     }
     return std::format("{}\n\n왼쪽 프로젝트 탐색기에서 파일을 누르면 연다.\n\n"
                        "  Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서\n"
-                       "  Ctrl+F 찾기 · Ctrl+H 바꾸기 · Ctrl+Shift+[ ] 접기 · 펴기\n",
+                       "  Ctrl+F 찾기 · Ctrl+H 바꾸기 · Ctrl+Shift+[ ] 접기 · 펴기\n"
+                       "  팩 스크립트: Ctrl+Space 완성 · F12 정의로 · Shift+F12 참조 · F2 이름 바꾸기 · Ctrl+. 빠른 수정\n",
                        project->sandboxProject() ? "Sandbox 프로젝트: " + project->name() : "폴더: " + project->name());
 }
 
@@ -68,15 +69,18 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     auto editorPanel = std::make_unique<IdeEditorPanel>(*ws->m_ctx);
     auto output = std::make_unique<IdeListPanel>(*ws->m_ctx, "출력");
     auto problems = std::make_unique<IdeListPanel>(*ws->m_ctx, "문제 없음");
+    auto references = std::make_unique<IdeListPanel>(*ws->m_ctx, "찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
     ws->m_explorer = explorer.get();
     ws->m_editor = editorPanel.get();
     ws->m_output = output.get();
     ws->m_problems = problems.get();
+    ws->m_references = references.get();
     std::vector<editor::gui::DockPaneSpec> panes;
     panes.push_back({kEditor, "편집기", std::move(editorPanel)});
     panes.push_back({kExplorer, "프로젝트 탐색기", std::move(explorer)});
     panes.push_back({kOutput, "출력", std::move(output)});
     panes.push_back({kProblems, "문제", std::move(problems)});
+    panes.push_back({kReferences, "찾기 결과", std::move(references)});
     auto dock = editor::gui::DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -102,11 +106,35 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
             self->goTo(p.rel, p.offset.value_or(0));
         }
     });
-    ws->m_editor->setOnTab([self](usize tab) { self->activate(tab); });
-    ws->m_editor->setOnChanged([self] {
-        self->m_activeEdited = self->m_active.has_value();
-        self->m_assist.edited(self->m_now); // 다음 분석은 입력이 멈추고 300 ms 뒤
+    ws->m_references->setActivate([self](usize row) {
+        if (row < self->m_locations.size() && self->m_project) {
+            const Location at = self->m_locations[row]; // 복사 — goTo 가 문서를 바꾼다
+            self->goTo(at.rel, at.offset);
+        }
     });
+    ws->m_editor->setOnTab([self](usize tab) { self->activate(tab); });
+    ws->m_editor->setOnChanged([self] { self->m_activeEdited = self->m_active.has_value(); });
+    // 스크립트 편집 도움 (ADR-0219) — 작업 공간은 프로젝트 파일에서 (ADR-0218), 다른 파일의 일은 작업 공간이 (열기 · 탭 · 문서)
+    editor::gui::ScriptCodeAssist::Hooks hooks;
+    hooks.workspace = [self](std::string_view text) { return self->scriptWorkspace(text); };
+    hooks.navigate = [self](const editor::ScriptWorkspace& ws, usize file, usize offset) {
+        const std::string own = self->m_active ? self->m_docs.rel(*self->m_active) : std::string();
+        if (const auto rel = self->m_scripts.relOf(own, ws.files[file].path)) {
+            self->goTo(*rel, offset);
+        } else {
+            self->log("F12 — 정의가 프로젝트 밖 팩에 있다: " + ws.files[file].path);
+        }
+    };
+    hooks.references = [self](std::string symbol, std::vector<editor::gui::ScriptRefLine> refs) {
+        if (const auto ws = self->scriptWorkspace(self->m_editor->editor().text())) {
+            self->showReferences(std::move(symbol), *ws, std::move(refs));
+        }
+    };
+    hooks.renameOthers = [self](const editor::ScriptWorkspace& ws, const std::map<usize, std::string>& edited) {
+        return self->renameOthers(ws, edited);
+    };
+    hooks.message = [self](std::string line) { self->log(std::move(line)); };
+    ws->m_editor->assist().attach(ws->m_editor->editor(), std::move(hooks));
     ws->loadActive();
     ws->refreshMenu();
     ws->log("SandboxIDE 시작 — 게임 월드 · 서버 없이 (프로젝트 · 파일 편집)");
@@ -118,6 +146,7 @@ void IdeWorkspace::layoutDefault() {
     (void)layout.dock(kExplorer, kEditor, gui::DockSide::left);
     (void)layout.dock(kOutput, kEditor, gui::DockSide::bottom);
     (void)layout.dock(kProblems, kOutput, gui::DockSide::tab_after);
+    (void)layout.dock(kReferences, kProblems, gui::DockSide::tab_after);
     // 크기 — 탐색기 22 %, 편집기 : 아래 = 72 : 28. 분할 토큰은 개정에 묶여 바꿀 때마다 다시 배치한다 (Studio 프리셋과 같은 방법)
     constexpr gui::LayoutSize kNominal{1600, 900};
     for (usize i = 0;; ++i) {
@@ -153,6 +182,9 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     m_activeEdited = false;
     m_project = std::move(*p);
     m_scripts.rebuild(*m_project);
+    m_locations.clear();
+    m_references->setRows({});
+    m_references->setHeader("찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
     for (const std::string& problem : m_scripts.problems()) {
         log("팩: " + problem);
     }
@@ -228,14 +260,20 @@ void IdeWorkspace::syncEditor() {
 }
 
 void IdeWorkspace::loadActive() {
+    bool script = false;
     if (m_active && m_docs.isOpen(*m_active)) {
         const IdeFileType t = m_docs.type(*m_active);
-        m_editor->load(m_docs.text(*m_active), services::ideSupport(t).syntax ? syntaxOf(t) : std::nullopt, false);
+        const std::string rel = m_docs.rel(*m_active);
+        // 설치 패키지 (.sandbox/packages — sbx add 가 쓴다) 는 읽기만 — 정의로 이동해 열어도 고치지 않는다
+        m_editor->load(m_docs.text(*m_active), services::ideSupport(t).syntax ? syntaxOf(t) : std::nullopt,
+                       services::ideInstalledPath(rel));
+        script = m_scripts.scriptOf(rel).has_value();
     } else {
         m_editor->load(welcome(project()), std::nullopt, true);
     }
     m_activeEdited = false;
-    m_assist.reset(); // 다른 글 — 진단을 지우고 곧 분석
+    m_editor->assist().setEnabled(script);
+    m_editor->assist().reset(); // 다른 글 — 진단 · 목록 · 설명을 지우고 곧 분석
     m_diagProblems.clear();
     refreshProblems();
     refreshTabs();
@@ -357,20 +395,6 @@ void IdeWorkspace::refreshProblems() {
     m_problems->setHeader(m_problemList.empty() ? std::string("문제 없음") : std::format("오류 {} · 경고 {}", errors, warnings));
 }
 
-editor::gui::CodePos IdeWorkspace::posOf(std::string_view text, usize offset) const {
-    // 진단 자리는 편집기 글의 바이트 — 편집기 줄은 LF 로 나뉜다 (줄 끝 CR 은 clamp 가 줄 끝으로)
-    offset = std::min(offset, text.size());
-    usize line = 0;
-    usize start = 0;
-    for (usize i = 0; i < offset; ++i) {
-        if (text[i] == '\n') {
-            ++line;
-            start = i + 1;
-        }
-    }
-    return m_editor->editor().buffer().clamp({line, offset - start});
-}
-
 void IdeWorkspace::goTo(const std::string& rel, usize offset) {
     if (!m_active || m_docs.rel(*m_active) != rel) {
         if (auto r = openFile(rel); !r) {
@@ -378,51 +402,102 @@ void IdeWorkspace::goTo(const std::string& rel, usize offset) {
             return;
         }
     }
-    const std::string text = m_editor->editor().text();
-    m_editor->editor().buffer().moveTo(posOf(text, offset), false);
-    m_editor->editor().revealCaret();
+    m_editor->assist().moveTo(offset); // 편집기 글의 바이트 → 캐럿 (줄 끝 CR 도)
     (void)m_dock->focusPane(kEditor);
     m_editor->focusEditor();
 }
 
-void IdeWorkspace::analyzeIfDue() {
-    if (!m_active || !m_project || !m_assist.analysisDue(m_now)) {
-        return;
-    }
-    const std::string rel = m_docs.rel(*m_active);
-    if (!m_scripts.scriptOf(rel)) {
-        (void)m_assist.analyzed(m_assist.version(), {}); // 팩 스크립트가 아니다 — 진단 없음 (다시 묻지 않는다)
-        return;
-    }
-    services::IdeUnsaved unsaved; // 열린 다른 문서의 저장 안 한 글
+services::IdeUnsaved IdeWorkspace::unsavedOthers() const {
+    services::IdeUnsaved unsaved;
     for (const IdeDocuments::DocId id : m_order) {
-        if (id != *m_active && m_docs.dirty(id)) {
+        if (id != m_active && m_docs.isOpen(id) && m_docs.dirty(id)) {
             unsaved[m_docs.rel(id)] = m_docs.text(id);
         }
     }
-    const std::string text = m_editor->editor().text();
-    const auto ws = m_scripts.workspace(*m_project, rel, text, unsaved);
-    if (!ws) {
+    return unsaved;
+}
+
+std::optional<editor::ScriptWorkspace> IdeWorkspace::scriptWorkspace(std::string_view text) const {
+    if (!m_active || !m_project) {
+        return std::nullopt;
+    }
+    return m_scripts.workspace(*m_project, m_docs.rel(*m_active), text, unsavedOthers());
+}
+
+void IdeWorkspace::showReferences(std::string symbol, const editor::ScriptWorkspace& ws, std::vector<editor::gui::ScriptRefLine> refs) {
+    const std::string own = m_active ? m_docs.rel(*m_active) : std::string();
+    m_locations.clear();
+    std::vector<IdeRow> rows;
+    for (const editor::gui::ScriptRefLine& r : refs) {
+        const std::optional<std::string> rel = m_scripts.relOf(own, ws.files[r.file].path);
+        if (!rel) {
+            continue; // 프로젝트 밖 팩 — 열 수 없다
+        }
+        rows.push_back({std::format("{}:{}  {}", *rel, r.line, r.preview), {}, 0,
+                        services::ideInstalledPath(*rel) ? IdeTone::Muted : IdeTone::Text});
+        m_locations.push_back({*rel, r.offset});
+    }
+    m_references->setHeader(symbol.empty() ? std::string("참조 — 찾지 못했다 (이름 위에서 Shift+F12)")
+                                           : std::format("참조 '{}' — {} 곳 (누르면 그 자리로)", symbol, m_locations.size()));
+    m_references->setRows(std::move(rows));
+    (void)m_dock->layout().select(kReferences); // 보이게 — 키보드는 편집기에 남긴다
+}
+
+bool IdeWorkspace::renameOthers(const editor::ScriptWorkspace& ws, const std::map<usize, std::string>& edited) {
+    if (!m_project || !m_active) {
+        return false;
+    }
+    const std::string own = m_docs.rel(*m_active);
+    // 먼저 모두 열 수 있는지 — 하나라도 못 열면 아무것도 고치지 않는다
+    std::vector<std::pair<IdeDocuments::DocId, const std::string*>> targets;
+    for (const auto& [file, text] : edited) {
+        const std::optional<std::string> rel = m_scripts.relOf(own, ws.files[file].path);
+        if (!rel) {
+            log("F2 — 프로젝트 밖 팩의 파일은 고칠 수 없다: " + ws.files[file].path);
+            return false;
+        }
+        if (services::ideInstalledPath(*rel)) {
+            log("F2 — 설치 패키지 (.sandbox/packages) 는 읽기만 한다 — 이름을 바꾸지 않았다: " + *rel);
+            return false;
+        }
+        auto id = m_docs.open(*m_project, *rel);
+        if (!id) {
+            log(std::format("F2 — 열지 못했다: {} — {}", *rel, id.error().describe()));
+            return false;
+        }
+        targets.emplace_back(*id, &text);
+    }
+    for (const auto& [id, text] : targets) {
+        if (auto r = m_docs.setText(id, *text); !r) {
+            log(std::format("F2 — {}: {}", m_docs.rel(id), r.error().describe()));
+        }
+        if (std::ranges::find(m_order, id) == m_order.end()) {
+            m_order.push_back(id); // 고친 채 탭에 (● — 저장은 사용자가)
+        }
+    }
+    return true;
+}
+
+void IdeWorkspace::assistAction(editor::gui::ScriptCodeAssist::Action a) {
+    if (!m_active) {
         return;
     }
-    ++m_analyses;
-    if (m_assist.analyzed(m_assist.version(), editor::analyzeScript(*ws))) {
-        showDiagnostics();
+    if (!m_editor->assist().enabled()) {
+        log("팩 스크립트 (pack.json 이 있는 폴더의 scripts/*.ts) 에서만 된다");
+        return;
     }
+    (void)m_dock->focusPane(kEditor);
+    m_editor->focusEditor();
+    m_editor->assist().request(a);
 }
 
 void IdeWorkspace::showDiagnostics() {
-    const std::string text = m_editor->editor().text();
     const std::string rel = m_active ? m_docs.rel(*m_active) : std::string();
-    std::vector<editor::gui::CodeMark> marks;
     m_diagProblems.clear();
-    for (const editor::ScriptMark& m : m_assist.marks()) {
-        using K = editor::gui::CodeMark::Kind;
-        marks.push_back({m.error ? K::Error : K::Warning, posOf(text, m.begin), posOf(text, m.end)});
+    for (const editor::ScriptMark& m : m_editor->assist().marks()) {
         const std::string first = m.text.substr(0, m.text.find('\n')); // "3:5: 오류 S406 — …" (고치는 법 줄은 뺀다)
         m_diagProblems.push_back({rel, m.begin, IdeRow{rel + ":" + first, m.code, 0, m.error ? IdeTone::Error : IdeTone::Warning}});
     }
-    m_editor->editor().setMarks(std::move(marks));
     refreshProblems();
 }
 
@@ -490,6 +565,24 @@ void IdeWorkspace::run(Command c) {
     case Command::ShowProblems:
         (void)m_dock->focusPane(kProblems);
         break;
+    case Command::ShowReferences:
+        (void)m_dock->focusPane(kReferences);
+        break;
+    case Command::Complete:
+        assistAction(editor::gui::ScriptCodeAssist::Action::Complete);
+        break;
+    case Command::Definition:
+        assistAction(editor::gui::ScriptCodeAssist::Action::Definition);
+        break;
+    case Command::References:
+        assistAction(editor::gui::ScriptCodeAssist::Action::References);
+        break;
+    case Command::Rename:
+        assistAction(editor::gui::ScriptCodeAssist::Action::Rename);
+        break;
+    case Command::QuickFix:
+        assistAction(editor::gui::ScriptCodeAssist::Action::QuickFix);
+        break;
     case Command::ThemeDark:
         setTheme(editor::services::StudioTheme::Dark);
         break;
@@ -528,6 +621,8 @@ void IdeWorkspace::refreshMenu() {
     };
     const bool doc = m_active.has_value();
     const bool proj = m_project.has_value();
+    const bool script = doc && m_editor->assist().enabled();
+    const bool writable = script && !m_editor->editor().readOnly();
     std::vector<gui::MenuBarItem> menus;
     const auto menu = [&](std::string label, std::vector<MenuItem> items) {
         gui::MenuBarItem m;
@@ -540,9 +635,12 @@ void IdeWorkspace::refreshMenu() {
     menu("파일", {note("폴더 열기… (IDE-P3-07 [계획])"), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
                   item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
-    menu("편집", {item(Command::Find, "찾기    Ctrl+F", doc), item(Command::Replace, "바꾸기    Ctrl+H", doc)});
+    menu("편집", {item(Command::Find, "찾기    Ctrl+F", doc), item(Command::Replace, "바꾸기    Ctrl+H", doc), sep(),
+                  item(Command::Complete, "완성    Ctrl+Space", writable), item(Command::QuickFix, "빠른 수정    Ctrl+.", writable),
+                  item(Command::Rename, "이름 바꾸기    F2", writable)});
+    menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
-                  item(Command::ShowProblems, "문제"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
+                  item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
                   item(Command::ThemeLight, "테마: 밝게"), item(Command::ThemeHighContrast, "테마: 고대비")});
     menu("빌드", {note("프로젝트 검사 (IDE-P8 [계획])"), note("빌드 (IDE-P8 [계획])"), note("실행 (IDE-P8 [계획])")});
     menu("도움말", {item(Command::About, "정보")});
@@ -571,13 +669,16 @@ void IdeWorkspace::refreshTabs() {
 void IdeWorkspace::refreshStatus() {
     std::string left = m_project ? m_project->name() : std::string("프로젝트 없음");
     std::string right;
-    if (m_active && m_scripts.scriptOf(m_docs.rel(*m_active))) {
+    if (m_active && m_editor->assist().enabled()) {
         usize errors = 0;
         usize warnings = 0;
-        for (const editor::ScriptMark& m : m_assist.marks()) {
+        for (const editor::ScriptMark& m : m_editor->assist().marks()) {
             (m.error ? errors : warnings) += 1;
         }
-        left += m_assist.marksStale() ? "  ·  검사 중" : std::format("  ·  오류 {} · 경고 {}", errors, warnings);
+        left += m_editor->assist().marksStale() ? "  ·  검사 중" : std::format("  ·  오류 {} · 경고 {}", errors, warnings);
+    }
+    if (m_active && m_editor->editor().readOnly()) {
+        left += "  ·  읽기 전용 (설치 패키지)";
     }
     if (m_active) {
         const editor::gui::CodePos caret = m_editor->editor().buffer().selection().caret;
@@ -595,7 +696,11 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     if (const auto id = m_dock->takeMenuCommand(); id && *id >= 1 && *id <= static_cast<u32>(Command::About)) {
         run(static_cast<Command>(*id));
     }
-    analyzeIfDue();
+    // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
+    const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();
+    if (m_editor->assist().frame(m_now, focused)) {
+        showDiagnostics();
+    }
     refreshTabs();
     refreshStatus();
     refreshMenu();

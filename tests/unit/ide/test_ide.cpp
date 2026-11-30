@@ -76,6 +76,15 @@ struct Rig {
         feed({KeyDown{k, 0, Modifiers{bits}, false}, KeyUp{k, 0, Modifiers{bits}}});
     }
     void click(Vec2 at) { feed({MouseMove{at, {}}, MouseButtonDown{MouseButton::Left, at, 1}, MouseButtonUp{MouseButton::Left, at}}); }
+    void key(Key k, u8 bits = 0) { feed({KeyDown{k, 0, Modifiers{bits}, false}, KeyUp{k, 0, Modifiers{bits}}}); }
+    void type(std::u32string_view chars) {
+        std::vector<PlatformEvent> events;
+        for (const char32_t c : chars) {
+            events.push_back(TextInput{c});
+        }
+        feed(std::move(events));
+    }
+    [[nodiscard]] std::string line(usize n) const { return std::string(ws->editor().editor().buffer().line(n)); }
     [[nodiscard]] gui::LayoutRect content(gui::DockPaneId id) const {
         REQUIRE(ws->dock().lastFrame() != nullptr);
         for (const gui::DockGroupBox& g : ws->dock().lastFrame()->groups) {
@@ -90,6 +99,20 @@ struct Rig {
 
 Vec2 centerIn(const gui::LayoutRect& pane, const gui::LayoutRect& r) {
     return {static_cast<f32>(pane.x + r.x + r.width / 2), static_cast<f32>(pane.y + r.y + r.height / 2)};
+}
+
+// 두 팩 — game 이 lib 를 requires (진단 · 언어 기능 시험)
+void writePacks(const TempProject& tp) {
+    fs::create_directories(tp.root / "content" / "lib" / "scripts");
+    fs::create_directories(tp.root / "content" / "game" / "scripts");
+    tp.write("content/lib/pack.json", R"({"id": "lib", "version": "0.1.0", "requires": []})");
+    tp.write("content/lib/scripts/util.ts",
+             "import { i32 } from \"sandbox\"\n\nexport function twice(x: i32): i32 {\n  return x * 2\n}\n");
+    tp.write("content/game/pack.json", R"({"id": "game", "version": "0.1.0", "requires": ["lib"]})");
+    tp.write("content/game/scripts/helper.ts", "import { i32 } from \"sandbox\"\n\nexport function bump(x: i32): i32 {\n  return x + 1\n}\n");
+    tp.write("content/game/scripts/main.ts", "import { i32 } from \"sandbox\"\nimport { twice } from \"@lib/util\"\nimport { bump } from \"./helper\"\n\n"
+                                             "export function four(): i32 {\n  return twice(bump(1))\n}\n");
+    tp.write("content/regen/pack.json", R"({"id": "regen", "version": "0.1.0", "requires": []})");
 }
 
 std::optional<usize> rowOf(IdeWorkspace& ws, std::string_view text) {
@@ -187,10 +210,12 @@ TEST_SUITE("ide") {
         CHECK(r.ws->project() == nullptr);
         CHECK(r.ws->title() == "SandboxIDE");
         const auto& menus = r.ws->menus();
-        REQUIRE(menus.size() == 5);
+        REQUIRE(menus.size() == 6);
         CHECK(menus[0].label == "파일");
-        CHECK(menus[3].label == "빌드");
-        CHECK(std::ranges::none_of(menus[3].items, [](const gui::MenuItem& m) { return m.enabled; })); // [계획] — 꺼짐
+        CHECK(menus[2].label == "이동");
+        CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled; })); // 문서가 없다
+        CHECK(menus[4].label == "빌드");
+        CHECK(std::ranges::none_of(menus[4].items, [](const gui::MenuItem& m) { return m.enabled; })); // [계획] — 꺼짐
         CHECK(r.ws->statusBar().left().find("프로젝트 없음") != std::string::npos);
         REQUIRE(r.ws->editor().tabs().size() == 1);
         CHECK(r.ws->editor().tabs()[0].title == "시작");
@@ -349,6 +374,224 @@ TEST_SUITE("ide") {
         r.frame();
         CHECK(r.ws->diagnostics().empty());
         CHECK(r.ws->statusBar().left().find("오류") == std::string::npos);
+    }
+
+    TEST_CASE("ide language (ADR-0219): F12 정의로 · Shift+F12 참조 · hover · 완성 · 서명 · F2 이름 바꾸기 (다른 파일은 저장 안 한 문서로)") {
+        TempProject tp;
+        writePacks(tp);
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        f64 now = 1.0;
+        const auto tick = [&](f64 dt) {
+            now += dt;
+            r.ws->setTime(now);
+            r.frame();
+        };
+        tick(0);
+        auto& ed = r.ws->editor().editor();
+        const auto activeRel = [&r] { return r.ws->documents().rel(*r.ws->activeDocument()); };
+        // 메뉴 — 팩 스크립트면 켜짐
+        const auto menuItem = [&r](std::string_view menu, std::string_view label) -> const gui::MenuItem* {
+            for (const gui::MenuBarItem& m : r.ws->menus()) {
+                for (const gui::MenuItem& i : m.items) {
+                    if (m.label == menu && i.label.starts_with(label)) {
+                        return &i;
+                    }
+                }
+            }
+            return nullptr;
+        };
+        REQUIRE(menuItem("이동", "정의로 이동") != nullptr);
+        CHECK(menuItem("이동", "정의로 이동")->enabled);
+        CHECK(menuItem("편집", "이름 바꾸기")->enabled);
+
+        // F12 — "return twice(bump(1))" 의 twice → 의존 팩 lib 의 util.ts 를 열고 선언 줄로
+        ed.buffer().moveTo({5, 10}, false);
+        r.key(Key::F12);
+        CHECK(activeRel() == "content/lib/scripts/util.ts");
+        CHECK(ed.buffer().selection().caret.line == 2);
+        CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kEditor);
+
+        // Shift+F12 — 참조는 찾기 결과 패널에 (선언 · import · 호출), 누르면 그 자리로
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        ed.buffer().moveTo({5, 10}, false);
+        r.key(Key::F12, Modifiers::kShift);
+        CHECK(r.ws->references().header().starts_with("참조 'twice'"));
+        const auto& refs = r.ws->references().rows();
+        REQUIRE(refs.size() >= 3);
+        CHECK(std::ranges::any_of(refs, [](const ide::gui::IdeRow& row) { return row.text.starts_with("content/lib/scripts/util.ts:3"); }));
+        CHECK(std::ranges::any_of(refs, [](const ide::gui::IdeRow& row) { return row.text.starts_with("content/game/scripts/main.ts:6"); }));
+        REQUIRE(r.ws->locations().size() == refs.size());
+        usize utilRow = 0;
+        for (usize i = 0; i < refs.size(); ++i) {
+            if (refs[i].text.starts_with("content/lib/scripts/util.ts")) {
+                utilRow = i;
+            }
+        }
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kReferences));
+        r.frame();
+        const auto rb = r.ws->references().rowBounds(utilRow);
+        REQUIRE(rb);
+        r.click(centerIn(r.content(IdeWorkspace::kReferences), *rb));
+        CHECK(activeRel() == "content/lib/scripts/util.ts");
+        CHECK(ed.buffer().selection().caret.line == 2);
+
+        // hover — 마우스가 twice 위에 0.35 초 멈추면 서명 (어림 글자 폭 = 0.55 em)
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        tick(0.5);
+        const gui::LayoutRect pane = r.content(IdeWorkspace::kEditor);
+        const auto charAt = [&](usize line, usize col) {
+            const double x = pane.x + ed.gutterWidth() + 6.0 + static_cast<double>(col) * 13.0 * 0.55 + 2.0;
+            const double y = pane.y + ide::gui::IdeEditorPanel::kTabsHeight + (static_cast<double>(line) + 0.5) * ed.lineHeight() - ed.scrollY();
+            return Vec2{static_cast<f32>(x), static_cast<f32>(y)};
+        };
+        r.feed({MouseMove{charAt(5, 10), {}}});
+        REQUIRE(ed.hoverPos());
+        CHECK(ed.hoverPos()->line == 5);
+        tick(0.1);
+        CHECK_FALSE(ed.tip()); // 아직 0.35 초가 안 됐다
+        tick(0.3);
+        REQUIRE(ed.tip());
+        CHECK_FALSE(ed.tip()->above);
+        REQUIRE_FALSE(ed.tip()->lines.empty());
+        CHECK(ed.tip()->lines.front().text.find("twice") != std::string::npos);
+        r.feed({MouseMove{charAt(0, 2), {}}}); // 옮기면 닫고 다시 센다
+        tick(0.01);
+        CHECK_FALSE(ed.tip());
+
+        // 완성 — 새 줄에 "const a = tw" + Ctrl+Space → 후보 twice, Esc 로 닫기
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kEditor));
+        r.ws->editor().focusEditor();
+        ed.buffer().moveTo({5, 23}, false); // "  return twice(bump(1))" 끝
+        r.key(Key::Enter);
+        r.type(U"const a = tw");
+        r.ctrl(Key::Space);
+        REQUIRE(r.ws->editor().assist().completionOpen());
+        const auto items = r.ws->editor().assist().completionItems();
+        CHECK(std::ranges::any_of(items, [](const script::CompletionItem& c) { return c.label == "twice"; }));
+        REQUIRE(ed.popup());
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->editor().assist().completionOpen());
+        CHECK_FALSE(ed.popup());
+        // 서명 — '(' 를 치면 앞 이름의 서명을 그 줄 위에, ')' 면 닫는다
+        r.type(U"ice(");
+        CHECK(r.line(6) == "  const a = twice(");
+        REQUIRE(r.ws->editor().assist().signatureOpen());
+        REQUIRE(ed.tip());
+        CHECK(ed.tip()->above);
+        CHECK(ed.tip()->lines.front().text.find("twice") != std::string::npos);
+        r.type(U"1)");
+        CHECK_FALSE(r.ws->editor().assist().signatureOpen());
+        // 완성 넣기 — '.' 없이 Ctrl+Space 후 Enter
+        r.key(Key::Enter);
+        r.type(U"const b = twi");
+        r.ctrl(Key::Space);
+        REQUIRE(r.ws->editor().assist().completionOpen());
+        r.key(Key::Enter);
+        CHECK_FALSE(r.ws->editor().assist().completionOpen());
+        CHECK(r.line(7).starts_with("  const b = twice"));
+        REQUIRE(r.ws->closeActive(true)); // 버린다 — 디스크 글로
+
+        // F2 — 의존 팩 (lib) 의 이름은 그 팩에서 바꾼다 (언어 서비스의 규칙 — Studio 와 같다): 거절, 글은 그대로
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        tick(0.5);
+        const std::string mainText = ed.text();
+        ed.buffer().moveTo({5, 11}, false); // "tw|ice"
+        r.key(Key::F2);
+        REQUIRE(ed.inputOpen());
+        CHECK(ed.inputText() == "twice");
+        r.type(U"double");
+        r.key(Key::Enter);
+        CHECK(ed.text() == mainText);
+        CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.find("그 팩에서 바꾼다") != std::string::npos; }));
+        // F2 — 같은 팩의 helper.ts 에 선언된 bump 를 step 으로: 이 파일은 한 되돌리기 단계, helper.ts 는 고친 채 (저장 안 한) 문서로
+        const std::string helperDisk = tp.read("content/game/scripts/helper.ts");
+        ed.buffer().moveTo({5, 16}, false); // "b|ump"
+        r.key(Key::F2);
+        REQUIRE(ed.inputOpen());
+        CHECK(ed.inputText() == "bump");
+        r.type(U"step");
+        r.key(Key::Enter);
+        CHECK_FALSE(ed.inputOpen());
+        CHECK(r.line(2) == "import { step } from \"./helper\"");
+        CHECK(r.line(5) == "  return twice(step(1))");
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{5, 16}); // 바꾼 이름 안의 같은 자리
+        CHECK(activeRel() == "content/game/scripts/main.ts");
+        const std::vector<IdeDocuments::DocId> docs = r.ws->documents().openDocuments();
+        const auto helper = std::ranges::find_if(docs, [&r](IdeDocuments::DocId id) {
+            return r.ws->documents().rel(id) == "content/game/scripts/helper.ts";
+        });
+        REQUIRE(helper != docs.end());
+        CHECK(r.ws->documents().dirty(*helper));
+        CHECK(r.ws->documents().text(*helper).find("export function step(x: i32)") != std::string::npos);
+        CHECK(tp.read("content/game/scripts/helper.ts") == helperDisk); // 저장은 사용자가
+        CHECK(std::ranges::any_of(r.ws->editor().tabs(), [](const ide::gui::IdeEditorPanel::Tab& t) { return t.title == "helper.ts" && t.dirty; }));
+        CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.starts_with("'step' 로 바꿨다 — 이 파일 2 곳 · 다른 파일 1 개"); }));
+        // 바꾼 뒤에도 오류 없음 (저장 안 한 helper.ts 의 글로 검사)
+        tick(0.5);
+        CHECK(r.ws->analyses() >= 1);
+        CHECK(std::ranges::count_if(r.ws->diagnostics(), [](const editor::ScriptMark& m) { return m.error; }) == 0);
+        // 한 단계 되돌리기 — 이 파일은 원래대로
+        r.ctrl(Key::Z);
+        CHECK(r.line(5) == "  return twice(bump(1))");
+
+        // 팩 스크립트가 아니면 꺼짐 — 키는 편집기 · 작업 공간으로, 메뉴는 꺼짐
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        CHECK_FALSE(r.ws->editor().assist().enabled());
+        CHECK_FALSE(menuItem("이동", "정의로 이동")->enabled);
+    }
+
+    TEST_CASE("ide language: 설치 패키지는 읽기 전용 — F12 로 열면 읽기 전용, F2 는 그 파일을 고치지 않고 거절 · 빠른 수정") {
+        TempProject tp;
+        writePacks(tp);
+        fs::create_directories(tp.root / ".sandbox" / "packages" / "inv" / "scripts");
+        tp.write(".sandbox/packages/inv/pack.json", R"({"id": "inv", "version": "1.0.0", "requires": []})");
+        tp.write(".sandbox/packages/inv/scripts/bag.ts", "import { i32 } from \"sandbox\"\n\nexport function size(): i32 {\n  return 3\n}\n");
+        tp.write("content/game/pack.json", R"({"id": "game", "version": "0.1.0", "requires": ["lib", "inv"]})");
+        tp.write("content/game/scripts/use.ts",
+                 "import { i32 } from \"sandbox\"\nimport { size } from \"@inv/bag\"\n\nexport function all(): i32 {\n  return size()\n}\n");
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("content/game/scripts/use.ts"));
+        r.ws->setTime(1.0);
+        r.frame();
+        CHECK(std::ranges::count_if(r.ws->diagnostics(), [](const editor::ScriptMark& m) { return m.error; }) == 0);
+        auto& ed = r.ws->editor().editor();
+        const std::string use = ed.text();
+        // F2 — 설치 패키지에 선언된 이름 → 거절 (그 팩에서 바꾼다), 이 파일도 그대로
+        ed.buffer().moveTo({4, 10}, false);
+        r.key(Key::F2);
+        REQUIRE(ed.inputOpen());
+        r.type(U"count");
+        r.key(Key::Enter);
+        CHECK(ed.text() == use);
+        CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.starts_with("F2 — "); }));
+        // F12 — 설치 패키지의 파일을 읽기 전용으로 연다
+        ed.buffer().moveTo({4, 10}, false);
+        r.key(Key::F12);
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == ".sandbox/packages/inv/scripts/bag.ts");
+        CHECK(ed.readOnly());
+        CHECK(r.ws->statusBar().left().find("읽기 전용") != std::string::npos);
+        const std::string bag = ed.text();
+        r.type(U"x");
+        CHECK(ed.text() == bag); // 글은 그대로
+        CHECK_FALSE(r.ws->dirty(*r.ws->activeDocument()));
+        // 빠른 수정 — 틀린 이름 "twise" 에 Ctrl+. → 'twice' 로 바꾸기
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        ed.replace({5, 9}, {5, 14}, "twise");
+        r.ws->setTime(5.0);
+        r.frame();
+        ed.buffer().moveTo({5, 10}, false);
+        r.key(Key::Period, Modifiers::kCtrl);
+        REQUIRE(r.ws->editor().assist().quickFixOpen());
+        const auto& fixes = r.ws->editor().assist().quickFixList();
+        REQUIRE_FALSE(fixes.empty());
+        CHECK(fixes.front().title == "'twice' 로 바꾸기");
+        r.key(Key::Enter);
+        CHECK_FALSE(r.ws->editor().assist().quickFixOpen());
+        CHECK(r.line(5) == "  return twice(bump(1))");
     }
 
 } // TEST_SUITE

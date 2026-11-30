@@ -4,7 +4,9 @@
 //   IdeListPanel    한 줄 머리글 + 줄 목록 (들여쓰기 · 보조 글 · 색). 누르기 · Enter = 그 줄 (activate), ↑ ↓ = 고르기, 휠 = 스크롤.
 //                   프로젝트 탐색기 · 출력 · 문제가 같이 쓴다
 //   IdeEditorPanel  열린 문서 탭 줄 + 코드 편집 컨트롤 (CodeEditor — 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME). 편집기 하나에 문서를
-//                   바꿔 싣는다 — 문서를 바꾸면 그 문서의 되돌리기 기록은 남지 않는다 (DocumentService 의 글은 남는다, [계획] 문서마다 편집기)
+//                   바꿔 싣는다 — 문서를 바꾸면 그 문서의 되돌리기 기록은 남지 않는다 (DocumentService 의 글은 남는다, [계획] 문서마다 편집기).
+//                   스크립트 편집 도움 (ScriptCodeAssist — 완성 · hover · 서명 · F12 · Shift+F12 · F2 · Ctrl+. · 진단, ADR-0219) 이 편집기 키를
+//                   먼저 받는다 (작업 공간이 켜고 작업 공간을 준다)
 //   IdeStatusBar    아래 띠 한 줄 (상태 · 인코딩 · 줄 · 칸 · 형식)
 //
 // 처리하지 않은 키 (Ctrl+S 같은 IDE 단축키) 는 IdeContext::globalKey 로 — 작업 공간이 받는다.
@@ -19,6 +21,7 @@
 #include <graphics-ui/core/scroll.hpp>
 
 #include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/ScriptCodeAssist.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"
@@ -103,7 +106,10 @@ public:
     void load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
     [[nodiscard]] editor::gui::CodeEditor& editor() noexcept { return m_editor; }
     [[nodiscard]] const editor::gui::CodeEditor& editor() const noexcept { return m_editor; }
+    [[nodiscard]] editor::gui::ScriptCodeAssist& assist() noexcept { return m_assist; }
+    [[nodiscard]] const editor::gui::ScriptCodeAssist& assist() const noexcept { return m_assist; }
     void focusEditor();
+    [[nodiscard]] bool editorFocused() const; // 이 패널 호스트의 포커스가 편집기에
 
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
@@ -115,6 +121,7 @@ private:
     IdeContext& m_ctx;
     editor::gui::CodeEditor m_editor{13.0};
     editor::gui::SyntaxHighlighter m_highlighter;
+    editor::gui::ScriptCodeAssist m_assist;
     std::vector<Tab> m_tabs;
     std::optional<usize> m_active;
     std::vector<gui::LayoutRect> m_tabRects; // 탭 줄 기준

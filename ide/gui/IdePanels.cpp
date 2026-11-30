@@ -235,6 +235,10 @@ void IdeEditorPanel::load(std::string_view text, std::optional<editor::SyntaxLan
     m_editor.setMarks({});
 }
 
+bool IdeEditorPanel::editorFocused() const {
+    return m_host != nullptr && focusedOn(*m_host, m_editorNode);
+}
+
 void IdeEditorPanel::focusEditor() {
     if (m_host != nullptr && m_editorNode != gui::ComponentHandle{}) {
         (void)m_host->input().setFocus(m_editorNode);
@@ -278,11 +282,12 @@ Expected<void> IdeEditorPanel::mount(uihost::UiHost& host) {
     if (auto r = m_editor.mount(
             host, m_editorNode,
             [this] {
+                m_assist.changed(); // 진단 지연 · '.' 완성 · '(' 서명
                 if (m_onChanged) {
                     m_onChanged();
                 }
             },
-            [this](const gui::KeyEvent& k) { return m_ctx.globalKey && m_ctx.globalKey(k); });
+            [this](const gui::KeyEvent& k) { return m_assist.key(k) || (m_ctx.globalKey && m_ctx.globalKey(k)); });
         !r) {
         return r;
     }

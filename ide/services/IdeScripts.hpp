@@ -30,6 +30,9 @@ struct IdePack {
     bool installed = false;                // .sandbox/packages (설치 패키지 — 읽기만)
 };
 
+// 설치 패키지 (.sandbox/packages/…) 의 파일 — IDE 는 읽기만 (열면 읽기 전용, 이름 바꾸기가 고치지 않는다)
+[[nodiscard]] bool ideInstalledPath(std::string_view rel) noexcept;
+
 // 프로젝트 기준 경로 → 저장 안 한 글 (열린 다른 문서)
 using IdeUnsaved = std::map<std::string, std::string, std::less<>>;
 
@@ -46,6 +49,9 @@ public:
     // 검사기 입력 — rel 이 팩 스크립트가 아니면 nullopt
     [[nodiscard]] std::optional<editor::ScriptWorkspace> workspace(const IdeProject& project, std::string_view rel,
                                                                   std::string_view text, const IdeUnsaved& unsaved) const;
+    // 작업 공간 경로 → 프로젝트 기준 경로 (IDE-P7-02 — 정의로 · 참조 · 이름 바꾸기). "scripts/a.ts" = ownRel 의 팩, "@팩/scripts/b.ts" =
+    // 그 팩 (설치 패키지면 ".sandbox/packages/…"). 모르는 팩 · 스크립트가 아닌 경로면 nullopt
+    [[nodiscard]] std::optional<std::string> relOf(std::string_view ownRel, std::string_view workspacePath) const;
 
 private:
     [[nodiscard]] const IdePack* pack(std::string_view id) const;

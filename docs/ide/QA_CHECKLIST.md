@@ -2,12 +2,14 @@
 
 ```text
 1. 실행
-[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 글, 메뉴 5 개, 상태 표시줄
+[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 글, 메뉴 6 개, 상태 표시줄
 [ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen — 탐색기 트리, 파일 누르기 = 편집기 탭
 2. 편집
 [ ] 한글 IME 조합 (조합 창이 캐럿 자리), 확정 글자, Backspace
 [ ] Ctrl+C · V · X · Z · Y, Ctrl+F · H, Ctrl+Shift+[ ]
 [ ] 고치면 탭 · 제목에 ●, Ctrl+S 뒤 사라진다. 메모장으로 바꾼 뒤 저장 → 거절 (문제 패널)
+[ ] 팩 스크립트 (samples/mana_regen 의 scripts/*.ts): '.' · Ctrl+Space 완성 목록 자리 · ↑↓ · Enter, 마우스 hover 설명, '(' 서명 (줄 위)
+[ ] F12 (다른 파일로) · Shift+F12 (찾기 결과 패널 → 누르기) · F2 (입력 칸 · 다른 파일 탭 ●) · Ctrl+. (빠른 수정 목록)
 3. 창
 [ ] 크기 바꾸기 · 최대화 · 최소화 (최소화 중 CPU · GPU 거의 0)
 [ ] 다른 DPI 모니터로 옮기기

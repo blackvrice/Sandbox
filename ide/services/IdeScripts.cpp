@@ -26,6 +26,10 @@ std::string utf8Name(const fs::path& p) {
 
 } // namespace
 
+bool ideInstalledPath(std::string_view rel) noexcept {
+    return rel.starts_with(".sandbox/packages/");
+}
+
 void IdeScriptIndex::addPack(const IdeProject& project, const std::string& packJsonRel, bool installed) {
     auto path = project.resolve(packJsonRel);
     auto text = path ? io::readFile(*path) : Expected<std::string>(std::unexpected(path.error()));
@@ -169,6 +173,25 @@ std::optional<editor::ScriptWorkspace> IdeScriptIndex::workspace(const IdeProjec
         pending.insert(pending.end(), dep->dependencies.begin(), dep->dependencies.end());
     }
     return ws;
+}
+
+std::optional<std::string> IdeScriptIndex::relOf(std::string_view ownRel, std::string_view workspacePath) const {
+    const IdePack* p = nullptr;
+    std::string_view inPack = workspacePath;
+    if (workspacePath.starts_with('@')) {
+        const usize slash = workspacePath.find('/');
+        if (slash == std::string_view::npos) {
+            return std::nullopt;
+        }
+        p = pack(workspacePath.substr(1, slash - 1));
+        inPack = workspacePath.substr(slash + 1);
+    } else if (const auto own = scriptOf(ownRel)) {
+        p = own->first;
+    }
+    if (p == nullptr || !isScriptRel(inPack)) {
+        return std::nullopt;
+    }
+    return p->folder.empty() ? std::string(inPack) : p->folder + "/" + std::string(inPack);
 }
 
 } // namespace sbx::ide::services

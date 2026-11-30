@@ -82,7 +82,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P5-04 | 분할 편집 · 다중 커서 · 줄 이동 · 주석 토글 · 괄호 자동 완성 | Todo | 다중 커서는 GraphicsUI CodeEditorModel (IDE-P6) | R5-01 |
 | IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Todo | [UPSTREAM_REQUIREMENTS](UPSTREAM_REQUIREMENTS.md) | — |
 | IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 (누르면 그 자리) · 상태 표시줄 | Done | ADR-0218, `unit_ide` · CTest `ide_headless_project` · `ide_headless_installed_package` (샘플 오류 0) | R5-02 |
-| IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Todo | Studio 콘텐츠 패널의 것 (ADR-0204 ~ 0208) 을 IDE 로 | R5-02 |
+| IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Done | ADR-0219 — 공용 ScriptCodeAssist (SandboxGuiKit), `unit_ide` "ide language" 2 케이스. 실제 창 확인은 [QA_CHECKLIST](QA_CHECKLIST.md) 2 | R5-02 |
 | IDE-P7-03 | SandboxScript Formatter (AST 왕복 · 컴파일 결과 같음 검증) | Todo | LanguageService 에도 ImGui 편집기에도 없다 — 새로 | R5-02 |
 | IDE-P8-01 | 검사 · 빌드 · 패키지 (BuildService · sbx 와 같은 길) · 오류 목록 · 소스로 이동 | Todo | | R4 |
 | IDE-P8-02 | 실행 구성 · SandboxClient / SandboxServer 프로세스 시작 · 중지 · 로그 | Todo | ProcessLauncher · TestService 재사용 | — |

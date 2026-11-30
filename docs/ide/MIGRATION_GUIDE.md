@@ -6,7 +6,8 @@
 | `apps/client/ui/ImGuiLayer.hpp` 등 (include 경로) | `apps/shell/…` (SandboxAppShell). 옛 헤더는 이름만 넘긴다 — 새 코드는 apps/shell 을 include | 지금 (ADR-0217) |
 | SandboxStudioGui 의 DockWorkspace · CodeEditor | SandboxGuiKit (같은 파일 · 같은 이름) — 새 코드는 GuiKit 을 링크 | 지금 |
 | 진단 (`runGuiScriptAnalysis` — 월드의 IEditorHost) | 프로젝트 파일에서 만드는 작업 공간 (IdeScriptIndex — ADR-0218) | 지금 |
-| 완성 · 정의로 · 이름 바꾸기 | 같은 작업 공간 (IDE-P7-02) | 다음 |
+| 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 (콘텐츠 패널 — ADR-0205 ~ 0208) | 같은 키 · 같은 언어 서비스 (ScriptCodeAssist — ADR-0219). [계획] 콘텐츠 패널도 ScriptCodeAssist 로 | 지금 |
+| 여러 파일 찾기 (Ctrl+Shift+F — ADR-0213) | 프로젝트 안 검색 (IDE-P4-07) | 다음 |
 | 디버거 패널 | IDE 디버거 (IDE-P9) | 뒤 |
 | 클라이언트 안 스크립트 IDE 지우기 | IDE-P14 — 기능 동등 시험이 통과한 뒤 | 마지막 |
 

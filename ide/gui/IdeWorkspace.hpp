@@ -5,14 +5,16 @@
 //   ┌ 메뉴 바: 파일 · 편집 · 보기 · 빌드 · 도움말 ─────────────────────────────┐
 //   │ 프로젝트 탐색기 │ 편집기 (탭 · 코드 편집 컨트롤)                          │
 //   │                 ├──────────────────────────────────────────────────────────┤
-//   │                 │ 출력 | 문제                                              │
+//   │                 │ 출력 | 문제 | 찾기 결과 (참조)                           │
 //   └ 상태 표시줄: 상태 · UTF-8 · 줄 · 칸 · 형식 ──────────────────────────────────┘
 //
 // 게임 월드 · 시뮬레이션 · 네트워크를 모른다 (SandboxCore 의 ECS 를 돌리지 않는다). 파일은 IdeProject · IdeDocuments (원자적 저장 ·
 // 바깥 변경 감지) 로만 쓴다. 단축키: Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서 · Ctrl+Q 끝내기,
-// 편집기 안의 Ctrl+F · H (찾기 · 바꾸기) · Ctrl+Z · Y 는 코드 편집 컨트롤이.
+// 편집기 안의 Ctrl+F · H (찾기 · 바꾸기) · Ctrl+Z · Y 는 코드 편집 컨트롤이, 팩 스크립트의 Ctrl+Space · F12 · Shift+F12 · F2 · Ctrl+. 와
+// hover · 서명 · 진단은 스크립트 편집 도움 (ScriptCodeAssist — ADR-0218 · 0219) 이 — 작업 공간은 프로젝트 파일에서 (IdeScriptIndex).
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,7 +30,7 @@ namespace sbx::ide::gui {
 
 class IdeWorkspace {
 public:
-    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4 };
+    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5 };
 
     [[nodiscard]] static Expected<std::unique_ptr<IdeWorkspace>> create(const uihost::ITextMeasure& text);
     ~IdeWorkspace();
@@ -54,12 +56,23 @@ public:
     void problem(std::string where, std::string what);  // 문제 패널 (저장 실패 · 검사 실패 …)
     void clearProblems();
 
-    // 시각 (초 — 앱 시작부터). 진단은 입력이 멈추고 300 ms 뒤 (ScriptAssist — Studio 와 같은 지연). 시험은 시각을 직접 준다
-    void setTime(f64 seconds) noexcept { m_now = seconds; }
+    // 시각 (초 — 앱 시작부터). 진단은 입력이 멈추고 300 ms 뒤 (ScriptAssist — Studio 와 같은 지연), hover 는 0.35 초. 시험은 시각을 직접 준다
+    void setTime(f64 seconds) noexcept {
+        m_now = seconds;
+        m_editor->assist().setTime(seconds);
+    }
     // 지금 문서의 진단 (팩 스크립트만 — 마지막 분석)
-    [[nodiscard]] const std::vector<editor::ScriptMark>& diagnostics() const noexcept { return m_assist.marks(); }
-    [[nodiscard]] u64 analyses() const noexcept { return m_analyses; }
+    [[nodiscard]] const std::vector<editor::ScriptMark>& diagnostics() const noexcept { return m_editor->assist().marks(); }
+    [[nodiscard]] u64 analyses() const noexcept { return m_editor->assist().analyses(); }
     [[nodiscard]] const services::IdeScriptIndex& scripts() const noexcept { return m_scripts; }
+    // 지금 문서의 스크립트 작업 공간 (text = 편집 중인 글 — 열린 다른 문서의 저장 안 한 글도). 팩 스크립트가 아니면 nullopt
+    [[nodiscard]] std::optional<editor::ScriptWorkspace> scriptWorkspace(std::string_view text) const;
+    // 찾기 결과 패널의 줄 (참조) — 누르면 그 파일 · 자리로
+    struct Location {
+        std::string rel;
+        usize offset = 0;
+    };
+    [[nodiscard]] const std::vector<Location>& locations() const noexcept { return m_locations; }
 
     void setTheme(editor::services::StudioTheme theme);
     void setScale(f32 scale) { m_dock->setScale(scale); }
@@ -78,13 +91,14 @@ public:
     [[nodiscard]] IdeEditorPanel& editor() noexcept { return *m_editor; }
     [[nodiscard]] IdeListPanel& output() noexcept { return *m_output; }
     [[nodiscard]] IdeListPanel& problems() noexcept { return *m_problems; }
+    [[nodiscard]] IdeListPanel& references() noexcept { return *m_references; }
     [[nodiscard]] IdeStatusBar& statusBar() noexcept { return *m_status; }
     [[nodiscard]] const std::vector<gui::MenuBarItem>& menus() const noexcept { return m_menus; }
 
 private:
     enum class Command : u32 {
         Save = 1, SaveAll, Close, Refresh, Quit, Find, Replace, ShowExplorer, ShowEditor, ShowOutput, ShowProblems,
-        ThemeDark, ThemeLight, ThemeHighContrast, About
+        ThemeDark, ThemeLight, ThemeHighContrast, Complete, Definition, References, Rename, QuickFix, ShowReferences, About
     };
 
     IdeWorkspace() = default;
@@ -97,11 +111,14 @@ private:
     void refreshStatus();
     void refreshMenu();
     void layoutDefault();
-    void analyzeIfDue();    // 지금 문서가 팩 스크립트면 · 입력이 멈췄으면 검사기
-    void showDiagnostics(); // 밑줄 · 문제 패널 줄
+    void showDiagnostics(); // 문제 패널의 진단 줄 (밑줄은 스크립트 편집 도움이)
     void refreshProblems();
-    [[nodiscard]] editor::gui::CodePos posOf(std::string_view text, usize offset) const;
     void goTo(const std::string& rel, usize offset);
+    void assistAction(editor::gui::ScriptCodeAssist::Action a); // 메뉴 — 편집기로 포커스 후 그 일
+    [[nodiscard]] services::IdeUnsaved unsavedOthers() const;    // 열린 다른 문서의 저장 안 한 글
+    void showReferences(std::string symbol, const editor::ScriptWorkspace& ws, std::vector<editor::gui::ScriptRefLine> refs);
+    // F2 의 다른 파일 — 모두 열 수 있어야 (설치 패키지 · 모르는 팩이면 거절) 고친 글을 문서에 (저장은 사용자가)
+    bool renameOthers(const editor::ScriptWorkspace& ws, const std::map<usize, std::string>& edited);
 
     std::unique_ptr<IdeContext> m_ctx;
     std::unique_ptr<editor::gui::DockWorkspace> m_dock;
@@ -109,6 +126,7 @@ private:
     IdeEditorPanel* m_editor = nullptr;
     IdeListPanel* m_output = nullptr;
     IdeListPanel* m_problems = nullptr;
+    IdeListPanel* m_references = nullptr;
     IdeStatusBar* m_status = nullptr;
 
     std::optional<services::IdeProject> m_project;
@@ -126,10 +144,9 @@ private:
     std::vector<Problem> m_saveProblems; // 저장 · 검사 실패 (지울 때까지)
     std::vector<Problem> m_diagProblems; // 지금 문서의 진단 (분석마다 다시)
     std::vector<Problem> m_problemList;  // 패널 차례 = 진단 → 저장 실패
+    std::vector<Location> m_locations; // 찾기 결과 패널 줄
     services::IdeScriptIndex m_scripts;
-    editor::ScriptAssist m_assist;
     f64 m_now = 0;
-    u64 m_analyses = 0;
     std::vector<gui::MenuBarItem> m_menus;
     bool m_quit = false;
 };
