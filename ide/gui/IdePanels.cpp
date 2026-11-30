@@ -1,0 +1,388 @@
+#include "ide/gui/IdePanels.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+#include <variant>
+
+#include "editor/gui/PanelKit.hpp"
+
+namespace sbx::ide::gui {
+
+namespace kit = editor::gui::kit;
+using editor::services::StudioColors;
+using editor::services::studioColors;
+
+namespace {
+
+gui::RenderColor toneColor(IdeTone tone, const StudioColors& c) {
+    switch (tone) {
+    case IdeTone::Muted:
+        return kit::rc(c.muted);
+    case IdeTone::Accent:
+        return kit::rc(c.accent);
+    case IdeTone::Warning:
+        return kit::rc(c.warning);
+    case IdeTone::Error:
+        return kit::rc(c.error);
+    case IdeTone::Text:
+        break;
+    }
+    return kit::rc(c.text);
+}
+
+bool focusedOn(uihost::UiHost& host, gui::ComponentHandle node) {
+    const auto f = host.input().focus();
+    return f && *f && **f == node;
+}
+
+} // namespace
+
+// ---- IdeListPanel ----
+
+void IdeListPanel::setRows(std::vector<IdeRow> rows) {
+    if (rows == m_rows) {
+        return;
+    }
+    m_rows = std::move(rows);
+    kit::setIndexKeys(m_list, m_keys, m_rows.size());
+    if (m_selected && *m_selected >= m_rows.size()) {
+        m_selected.reset();
+    }
+}
+
+void IdeListPanel::select(std::optional<usize> row) {
+    m_selected = row && *row < m_rows.size() ? row : std::nullopt;
+    if (m_selected) {
+        reveal(*m_selected);
+    }
+}
+
+void IdeListPanel::reveal(usize row) {
+    if (row < m_keys.size()) {
+        (void)m_list.reveal(m_keys[row]);
+    }
+}
+
+std::optional<gui::LayoutRect> IdeListPanel::rowBounds(usize row) const {
+    if (row >= m_keys.size()) {
+        return std::nullopt;
+    }
+    const gui::ListRange range = m_list.visibleRange();
+    for (usize i = range.first; i < range.past; ++i) {
+        if (const auto r = m_list.visibleRow(i); r && r->key == m_keys[row]) {
+            return gui::LayoutRect{m_listBounds.x + r->bounds.x, m_listBounds.y + r->bounds.y, r->bounds.width, r->bounds.height};
+        }
+    }
+    return std::nullopt;
+}
+
+gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            (void)m_host->input().setFocus(m_listNode);
+            if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y})) {
+                const usize at = static_cast<usize>(row->key);
+                if (at < m_rows.size()) {
+                    m_selected = at;
+                    if (m_activate) {
+                        m_activate(at); // 한 번 누르기 = 열기 (탐색기 · 문제)
+                    }
+                }
+            }
+            return {true, true};
+        }
+        return {};
+    }
+    const auto* k = std::get_if<gui::KeyEvent>(&ev.input);
+    if (k == nullptr || k->action != gui::KeyAction::down) {
+        return {};
+    }
+    const bool plain = k->chord.modifiers == gui::KeyModifiers::none;
+    if (plain && (k->chord.key == gui::up_key || k->chord.key == gui::down_key) && !m_rows.empty()) {
+        const bool up = k->chord.key == gui::up_key;
+        usize at = m_selected.value_or(up ? m_rows.size() : static_cast<usize>(-1));
+        at = up ? (at == 0 ? 0 : at - 1) : std::min(at + 1, m_rows.size() - 1);
+        select(at);
+        return {true, true};
+    }
+    if (plain && k->chord.key == gui::enter_key && m_selected && m_activate) {
+        m_activate(*m_selected);
+        return {true, true};
+    }
+    if (m_ctx.globalKey && m_ctx.globalKey(*k)) {
+        return {true, true};
+    }
+    return {};
+}
+
+Expected<void> IdeListPanel::mount(uihost::UiHost& host) {
+    m_host = &host;
+    // 뿌리 (세로) · 머리글 · 목록
+    const std::array<gui::ComponentSpec, 3> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}, {0, 5, 2, true}}};
+    auto h = kit::commitTree(host, specs);
+    if (!h) {
+        return std::unexpected(h.error());
+    }
+    m_root = (*h)[0];
+    m_headerNode = (*h)[1];
+    m_listNode = (*h)[2];
+    kit::setIndexKeys(m_list, m_keys, m_rows.size());
+    (void)host.input().setFocusable(m_listNode, true);
+    (void)host.input().setHandler(m_listNode, [this](const gui::RoutedEvent& ev) { return listEvent(ev); });
+    (void)host.setWheelHandler(m_listNode, [this](f32, f32 dy) {
+        (void)m_list.scrollBy(-static_cast<double>(dy) * kRowHeight * 3.0);
+        return true;
+    });
+    return {};
+}
+
+Expected<void> IdeListPanel::layout(uihost::UiHost& host, const gui::ComponentSnapshot&, std::vector<gui::LayoutNode>& out) {
+    const gui::LayoutSize vp = host.viewport();
+    gui::LayoutNode root;
+    root.component = m_root;
+    root.style.kind = gui::LayoutKind::column;
+    root.style.padding = {4, 6, 4, 6};
+    root.style.gap = 4;
+    out.push_back(root);
+    const double inner = kit::fit(vp.width - 12);
+    gui::LayoutNode header;
+    header.component = m_headerNode;
+    header.style.preferred_width = inner;
+    header.style.preferred_height = 18;
+    out.push_back(header);
+    gui::LayoutNode list;
+    list.component = m_listNode;
+    list.style.preferred_width = inner;
+    list.style.preferred_height = kit::fit(vp.height - 8 - 18 - 4);
+    out.push_back(list);
+    return {};
+}
+
+Expected<void> IdeListPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
+    const StudioColors& c = studioColors(m_ctx.theme);
+    const bool focused = focusedOn(host, m_listNode);
+    for (const gui::LayoutBox& box : frame.boxes()) {
+        const double w = box.bounds.width;
+        const double h = box.bounds.height;
+        if (box.component == m_root) {
+            out.add(box.component, {gui::FillRect{{0, 0, w, h}, kit::rc(c.surface)}});
+        } else if (box.component == m_headerNode) {
+            out.add(box.component, {gui::DrawText{{0, 0, w, h}, kit::kFont, 12.5, m_header, kit::rc(c.muted)}}, true);
+        } else if (box.component == m_listNode) {
+            m_listBounds = box.bounds;
+            (void)m_list.resize({w, h}, kRowHeight);
+            std::vector<gui::DrawCommand> d;
+            d.push_back(gui::FillRect{{0, 0, w, h}, kit::rc(c.background)});
+            const gui::ListRange range = m_list.visibleRange();
+            for (usize i = range.first; i < range.past; ++i) {
+                const auto vr = m_list.visibleRow(i);
+                if (!vr || vr->key >= m_rows.size()) {
+                    continue;
+                }
+                const usize at = static_cast<usize>(vr->key);
+                const IdeRow& row = m_rows[at];
+                const gui::LayoutRect b = vr->bounds;
+                if (m_selected == at) {
+                    d.push_back(gui::FillRect{b, focused ? kit::rc(c.header) : kit::rc(c.headerHover)});
+                    d.push_back(gui::FillRect{{b.x, b.y, 2, b.height}, kit::rc(c.accent)});
+                }
+                const double x = b.x + 6 + 14.0 * row.indent;
+                const double detailW = row.detail.empty() ? 0.0 : std::min(160.0, std::floor(b.width * 0.35));
+                d.push_back(gui::DrawText{{x, b.y + 3, kit::fit(b.x + b.width - detailW - x - 6), 16}, kit::kFont, 13.0, row.text,
+                                          toneColor(row.tone, c)});
+                if (detailW > 0) {
+                    d.push_back(gui::DrawText{{b.x + b.width - detailW, b.y + 3, kit::fit(detailW - 6), 16}, kit::kFont, 12.0,
+                                              row.detail, kit::rc(c.muted)});
+                }
+            }
+            out.add(box.component, std::move(d), true);
+        }
+    }
+    return {};
+}
+
+// ---- IdeEditorPanel ----
+
+IdeEditorPanel::IdeEditorPanel(IdeContext& ctx) : m_ctx(ctx) {}
+
+void IdeEditorPanel::setTabs(std::vector<Tab> tabs, std::optional<usize> active) {
+    m_tabs = std::move(tabs);
+    m_active = active && *active < m_tabs.size() ? active : std::nullopt;
+}
+
+std::optional<gui::LayoutRect> IdeEditorPanel::tabBounds(usize tab) const {
+    if (tab >= m_tabRects.size()) {
+        return std::nullopt;
+    }
+    const gui::LayoutRect& r = m_tabRects[tab];
+    return gui::LayoutRect{m_tabsBounds.x + r.x, m_tabsBounds.y + r.y, r.width, r.height};
+}
+
+void IdeEditorPanel::load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
+    m_editor.setText(text);
+    m_editor.setReadOnly(readOnly);
+    if (syntax) {
+        m_highlighter.setLanguage(*syntax);
+        m_editor.setHighlighter(&m_highlighter);
+    } else {
+        m_editor.setHighlighter(nullptr);
+    }
+    m_editor.setMarks({});
+}
+
+void IdeEditorPanel::focusEditor() {
+    if (m_host != nullptr && m_editorNode != gui::ComponentHandle{}) {
+        (void)m_host->input().setFocus(m_editorNode);
+    }
+}
+
+gui::EventReply IdeEditorPanel::tabsEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    const auto* p = std::get_if<gui::PointerEvent>(&ev.input);
+    if (p == nullptr || p->action != gui::PointerAction::down || p->button != gui::PointerButton::primary) {
+        return {};
+    }
+    const double x = p->x - m_tabsBounds.x;
+    const double y = p->y - m_tabsBounds.y;
+    for (usize i = 0; i < m_tabRects.size(); ++i) {
+        const gui::LayoutRect& r = m_tabRects[i];
+        if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) {
+            if (m_onTab) {
+                m_onTab(i);
+            }
+            focusEditor();
+            return {true, true};
+        }
+    }
+    return {true, true};
+}
+
+Expected<void> IdeEditorPanel::mount(uihost::UiHost& host) {
+    m_host = &host;
+    const std::array<gui::ComponentSpec, 3> specs{{{std::nullopt, 1, 0, true}, {0, 2, 1, true}, {0, 3, 2, true}}};
+    auto h = kit::commitTree(host, specs);
+    if (!h) {
+        return std::unexpected(h.error());
+    }
+    m_root = (*h)[0];
+    m_tabsNode = (*h)[1];
+    m_editorNode = (*h)[2];
+    (void)host.input().setHandler(m_tabsNode, [this](const gui::RoutedEvent& ev) { return tabsEvent(ev); });
+    if (auto r = m_editor.mount(
+            host, m_editorNode,
+            [this] {
+                if (m_onChanged) {
+                    m_onChanged();
+                }
+            },
+            [this](const gui::KeyEvent& k) { return m_ctx.globalKey && m_ctx.globalKey(k); });
+        !r) {
+        return r;
+    }
+    (void)host.input().setFocus(m_editorNode);
+    return {};
+}
+
+Expected<void> IdeEditorPanel::layout(uihost::UiHost& host, const gui::ComponentSnapshot&, std::vector<gui::LayoutNode>& out) {
+    const gui::LayoutSize vp = host.viewport();
+    gui::LayoutNode root;
+    root.component = m_root;
+    root.style.kind = gui::LayoutKind::column;
+    out.push_back(root);
+    gui::LayoutNode tabs;
+    tabs.component = m_tabsNode;
+    tabs.style.preferred_width = vp.width;
+    tabs.style.preferred_height = kTabsHeight;
+    out.push_back(tabs);
+    gui::LayoutNode ed;
+    ed.component = m_editorNode;
+    ed.style.preferred_width = vp.width;
+    ed.style.preferred_height = kit::fit(vp.height - kTabsHeight);
+    out.push_back(ed);
+    return {};
+}
+
+Expected<void> IdeEditorPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
+    const StudioColors& c = studioColors(m_ctx.theme);
+    for (const gui::LayoutBox& box : frame.boxes()) {
+        const double w = box.bounds.width;
+        const double h = box.bounds.height;
+        if (box.component == m_root) {
+            out.add(box.component, {gui::FillRect{{0, 0, w, h}, kit::rc(c.surface)}});
+        } else if (box.component == m_tabsNode) {
+            m_tabsBounds = box.bounds;
+            m_tabRects.clear();
+            std::vector<gui::DrawCommand> d;
+            d.push_back(gui::FillRect{{0, 0, w, h}, kit::rc(c.background)});
+            double x = 0;
+            for (usize i = 0; i < m_tabs.size(); ++i) {
+                const std::string label = m_tabs[i].dirty ? m_tabs[i].title + " ●" : m_tabs[i].title;
+                const double tw = std::clamp(host.text().measure(label, 12.5).width + 24.0, 64.0, 240.0);
+                const gui::LayoutRect r{x, 0, tw, h};
+                m_tabRects.push_back(r);
+                const bool active = m_active == i;
+                d.push_back(gui::FillRect{r, active ? kit::rc(c.surface) : kit::rc(c.background)});
+                if (active) {
+                    d.push_back(gui::FillRect{{r.x, r.y + h - 2, r.width, 2}, kit::rc(c.accent)});
+                }
+                d.push_back(gui::FillRect{{r.x + r.width - 1, r.y + 4, 1, kit::fit(h - 8)}, kit::rc(c.border)});
+                d.push_back(gui::DrawText{{r.x + 12, r.y + 6, kit::fit(r.width - 20), 16}, kit::kFont, 12.5, label,
+                                          active ? kit::rc(c.text) : kit::rc(c.muted)});
+                x += tw;
+            }
+            out.add(box.component, std::move(d), true);
+        } else if (box.component == m_editorNode) {
+            m_editor.paint(host, box, focusedOn(host, m_editorNode), c, out);
+        }
+    }
+    return {};
+}
+
+// ---- IdeStatusBar ----
+
+Expected<void> IdeStatusBar::mount(uihost::UiHost& host) {
+    const std::array<gui::ComponentSpec, 1> specs{{{std::nullopt, 1, 0, true}}};
+    auto h = kit::commitTree(host, specs);
+    if (!h) {
+        return std::unexpected(h.error());
+    }
+    m_root = (*h)[0];
+    return {};
+}
+
+Expected<void> IdeStatusBar::layout(uihost::UiHost& host, const gui::ComponentSnapshot&, std::vector<gui::LayoutNode>& out) {
+    const gui::LayoutSize vp = host.viewport();
+    gui::LayoutNode root;
+    root.component = m_root;
+    root.style.preferred_width = vp.width;
+    root.style.preferred_height = vp.height;
+    out.push_back(root);
+    return {};
+}
+
+Expected<void> IdeStatusBar::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
+    const StudioColors& c = studioColors(m_ctx.theme);
+    for (const gui::LayoutBox& box : frame.boxes()) {
+        if (box.component != m_root) {
+            continue;
+        }
+        const double w = box.bounds.width;
+        const double h = box.bounds.height;
+        const double rightW = std::min(kit::fit(w - 16), host.text().measure(m_right, 12.5).width + 4);
+        out.add(box.component,
+                {gui::FillRect{{0, 0, w, h}, kit::rc(c.accent)},
+                 gui::DrawText{{8, 4, kit::fit(w - rightW - 24), 16}, kit::kFont, 12.5, m_left, kit::rc(c.accentText)},
+                 gui::DrawText{{kit::fit(w - rightW - 8), 4, rightW, 16}, kit::kFont, 12.5, m_right, kit::rc(c.accentText)}},
+                true);
+    }
+    return {};
+}
+
+} // namespace sbx::ide::gui

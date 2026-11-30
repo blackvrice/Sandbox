@@ -1,7 +1,27 @@
 # SandboxIDE — 독립 개발 환경
 
-SandboxIDE 는 스크립트 · 코드 개발 환경이다. SandboxClient 와 따로 실행한다 — 게임 월드 · 서버를 띄우지 않는다.
+SandboxIDE 는 스크립트 · 코드 개발 환경이다. SandboxClient 와 따로 실행하고, 게임 월드 · 서버를 띄우지 않는다.
 
 - 결정: [ADR-0217](../adr/0217-sandbox-ide-separate-executable-shared-gui-libraries.md) (독립 실행 파일 · 공용 라이브러리)
-- 공용 라이브러리 (IDE-P1): SandboxAppShell (apps/shell — 창 입력 · 글꼴 · 과도기 렌더 경로), SandboxGuiKit (editor/gui 의 공용 컨트롤)
-- [계획] 이 폴더의 현황 · 로드맵 · 태스크 · 구조 문서는 IDE-P2 커밋에서
+- 문서
+  - [현황](CURRENT_STATUS.md)
+  - [로드맵](ROADMAP.md)
+  - [태스크 등록부](TASK_REGISTRY.md) — 상태의 단일 원천
+  - [구조](ARCHITECTURE.md) — 조사 결과 · 목표 구조
+  - [의존 계약](DEPENDENCY_CONTRACT.md)
+  - [기능 표](FEATURE_MATRIX.md)
+  - [GraphicsUI 에 바라는 것](UPSTREAM_REQUIREMENTS.md)
+  - [IPC 설계 초안](IPC_DESIGN.md)
+  - [이전 안내](MIGRATION_GUIDE.md)
+  - [시험 계획](TEST_PLAN.md)
+  - [QA](QA_CHECKLIST.md)
+  - [성능 기준](PERFORMANCE_BASELINE.md)
+  - [단계](phases/README.md)
+
+```powershell
+cmake --preset windows-msvc
+cmake --build --preset windows-msvc-debug --target SandboxIDE
+.\build\windows-msvc\bin\Debug\SandboxIDE.exe
+.\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen
+.\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen --open content/ecosystem/scripts/mana.ts
+```

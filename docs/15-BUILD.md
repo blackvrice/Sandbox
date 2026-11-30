@@ -91,6 +91,7 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_ENABLE_TEST_HOOKS`  | = `SBX_BUILD_TESTS` | 시험 훅 — `--crash-test` (클라이언트 · 서버) · `--abort-after-autosaves` 와 그 CTest (`crash_report_*` · `studio_recovery`). 배포 구성은 OFF (옵션 없음 — 모르는 옵션, 묶음 `BUILD.txt` 의 `test hooks off`) — ADR-0216 | 구현 |
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
 | `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client). Platform 은 항상 빌드           | 구현 (Phase 6)        |
+| `SBX_BUILD_IDE`          | ON          | SandboxIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
@@ -154,6 +155,8 @@ SandboxNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Tr
 SandboxEditor             STATIC     PUBLIC Core Render, PRIVATE sbx_imgui (Phase 12A). 항상 빌드 (툴 단위 테스트). Network 를 모른다
 sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
 SandboxServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
+SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render (SBX_BUILD_IDE=ON — ADR-0217. Network · Editor · StudioGui 를 링크하지
+                                     않는다). WIN32: GUI 서브시스템 · SandboxIDE.manifest
 SandboxClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
                                      /ENTRY:mainCRTStartup (MSVC), SandboxClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·
                                      SBX_DEFAULT_ASSETS_DIR (저장소의 content/ · assets/). Editor 는 Phase 12

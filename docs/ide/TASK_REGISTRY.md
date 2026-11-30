@@ -1,0 +1,95 @@
+# SandboxIDE 태스크 등록부
+
+상태와 진행률의 단일 원천이다. 진행률은 이 표의 상태를 센 것이고 어림하지 않는다 (CURRENT_STATUS 1장).
+
+| 상태 | 뜻 |
+|------|------|
+| Done | 구현했고, 아래 "검증" 의 시험 · 실행으로 확인했다 |
+| Partial | 일부만. 남은 것은 비고에 |
+| Todo | 시작하지 않았다 |
+| Blocked | 선행 (GraphicsUI · GraphicsSDK · 다른 단계) 이 필요하다. 비고에 무엇이 필요한지 |
+
+UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY](../graphics-ui-refactor/TASK_REGISTRY.md)) 의 같은 일이다. 같은 일을 다시 만들지
+않고 그 결과를 쓴다.
+
+## IDE-P0 — 구조 분석
+
+| ID | 작업 | 상태 | 검증 · 비고 | UI-R |
+|----|------|------|-------------|------|
+| IDE-P0-01 | 저장소 · 모듈 · 타깃 · 의존성 조사 | Done | [ARCHITECTURE](ARCHITECTURE.md) 1장 — 재사용할 서비스 · 컨트롤, 클라이언트에 묶인 것 | — |
+| IDE-P0-02 | 문서 묶음 (이 폴더) · ADR-0217 | Done | check_docs 0 문제 | — |
+
+## IDE-P1 — 공통 서비스 · 라이브러리 분리
+
+| ID | 작업 | 상태 | 검증 · 비고 | UI-R |
+|----|------|------|-------------|------|
+| IDE-P1-01 | SandboxGuiKit — 공용 GraphicsUI 컨트롤 (DockWorkspace · CodeEditor · CodeBuffer · SyntaxHighlighter · TextField) | Done | Studio 작업 공간 시험 그대로 통과, sbx_forbid_link | R2-05 · R5-01 |
+| IDE-P1-02 | SandboxAppShell — ImGuiLayer · 글꼴 사슬 · 과도기 렌더 경로를 클라이언트에서 | Done | 클라이언트 시험 그대로 (옛 이름 헤더) | R1-04 |
+| IDE-P1-03 | SandboxIdeServices — 프로젝트 (폴더 트리 · 경로 검사) · 문서 (DocumentService) · 파일 형식 · 지원 수준 | Done | `unit_ide` (형식 · 프로젝트 · 문서 3 케이스) | — |
+| IDE-P1-04 | include · 링크 경계 (ide/services · ide/gui · SandboxIDE) | Done | check_includes 0 위반, 루트의 sbx_forbid_link | — |
+| IDE-P1-05 | ScriptAssist · LanguageService 를 IDE 서비스로 (팩 없이 프로젝트 파일에서 작업 공간 만들기) | Todo | IDE-P7 의 선행 | R5-02 |
+
+## IDE-P2 — SandboxIDE 독립 실행 파일
+
+| ID | 작업 | 상태 | 검증 · 비고 | UI-R |
+|----|------|------|-------------|------|
+| IDE-P2-01 | CMake 타깃 SandboxIDE (`SBX_BUILD_IDE`) | Done | Debug · /WX 빌드 | — |
+| IDE-P2-02 | 앱 루프 (창 · ImGui 입력 · IdeWorkspace · 렌더러 — 최소화 중 쉼) | Done | `ide_headless_*` CTest | — |
+| IDE-P2-03 | 명령줄 `--project` · `--open` · `--theme` · `--font` · `--size` · `--headless` · `--frames` · `--console` · `--log-level` · `--version` · `--help` | Done | `ide_version` · `ide_rejects_unknown_option` · `ide_headless_missing_project` | — |
+| IDE-P2-04 | 프로젝트 없이 시작 | Done | `ide_headless_no_project`, 단위 시험 "프로젝트 없이 시작" | — |
+| IDE-P2-05 | GraphicsUI 그리기 연결 | Partial | 과도기 경로 (GraphicsUI → ImDrawList → ImGuiRenderer). 최종 직접 렌더는 Blocked (GUI-UP-01) | R1-10 |
+| IDE-P2-06 | 클라이언트 무의존 | Done | sbx_forbid_link (SandboxNetwork · SandboxEditor · SandboxStudioGui), 클라이언트 소스를 컴파일하지 않는다 | — |
+| IDE-P2-07 | 실제 OS 창 · GPU 로 실행 (D3D12 · Vulkan · Metal) | Todo | 이 작업에서는 창을 띄우지 않았다 (사용자 화면). [QA_CHECKLIST](QA_CHECKLIST.md) 1 | R8 |
+
+## IDE-P3 — IDE 기본 셸 · 도킹
+
+| ID | 작업 | 상태 | 검증 · 비고 | UI-R |
+|----|------|------|-------------|------|
+| IDE-P3-01 | 메뉴 바 (파일 · 편집 · 보기 · 빌드 · 도움말 — 빌드는 [계획] 항목이 꺼진 채) | Done | 단위 시험 (5 메뉴 · 빌드 항목 꺼짐) | R2-04 |
+| IDE-P3-02 | 기본 배치 (탐색기 왼쪽 · 편집기 · 출력 | 문제 아래), 탭 옮기기 · 분할선 | Done | 단위 시험 (자리), 끌기는 공용 DockWorkspace 시험 | R2-05 |
+| IDE-P3-03 | 상태 표시줄 (프로젝트 · 준비/고친 것 · UTF-8 · 줄 · 칸 · 형식) | Done | 단위 시험 (한글 한 글자 = 한 칸) | R2-04 |
+| IDE-P3-04 | 테마 어둡게 · 밝게 · 고대비 | Done | 메뉴 · `--theme`. 실기 화면 확인은 IDE-P2-07 과 함께 | R2-03 |
+| IDE-P3-05 | 단축키 (Ctrl+S · Ctrl+Shift+S · Ctrl+W · Ctrl+Tab · Ctrl+Q, 편집기 Ctrl+F · H · Z · Y) | Done | 단위 시험 (저장 · 모두 저장 · 닫기 · 끝내기) | — |
+| IDE-P3-06 | 툴바 | Todo | Studio 의 R2-04 툴바와 같은 컨트롤로 | R2-04 |
+| IDE-P3-07 | 시작 화면 (최근 프로젝트 · 새 프로젝트 · 폴더 열기 대화 상자) | Todo | 지금은 시작 글 (읽기 전용 — `--project` 안내). 파일 대화 상자는 Platform 에 없다 | R2-09 |
+| IDE-P3-08 | 레이아웃 저장 · 복구 | Todo | DockWorkspace::save · restore 는 있다 — IDE 설정 파일이 필요 | R2-07 |
+| IDE-P3-09 | 명령 팔레트 | Todo | | R2-08 |
+| IDE-P3-10 | 설정 화면 | Todo | | R2-09 |
+| IDE-P3-11 | DPI 대응 | Partial | 배율 = ImGui 의 DPI 배율 (클라이언트와 같은 길). 다른 DPI 모니터 실기는 Todo | R1-09 |
+| IDE-P3-12 | 독립 창 분리 · 다중 모니터 | Blocked | 다중 OS 창 (UPSTREAM S-01) · GraphicsUI ApplicationHost 의 창 여럿 | R2-06 |
+
+## IDE-P4 — 프로젝트 · 파일 관리
+
+| ID | 작업 | 상태 | 검증 · 비고 | UI-R |
+|----|------|------|-------------|------|
+| IDE-P4-01 | 폴더 · 파일 트리 (숨김 · 심볼릭 링크 빼기) | Done | 단위 시험 | R3-06 |
+| IDE-P4-02 | 파일 열기 (누르기 · Enter), 이진 · 16 MB 넘는 파일 · 프로젝트 밖 거절 | Done | 단위 시험 | — |
+| IDE-P4-03 | 고친 표시 (탭 ● · 제목 ● · 상태) · 저장 · 모두 저장 | Done | 단위 시험 | — |
+| IDE-P4-04 | 바깥 변경 — 저장 때 덮어쓰지 않는다 | Partial | DocumentService (단위 시험). 파일 감시 · 다시 읽기 제안은 Todo | — |
+| IDE-P4-05 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 | Todo | ProjectFiles 에 함수가 있다 (Studio 와 같은 규칙) — 탐색기 UI 연결 | R3-06 |
+| IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Todo | GraphicsUI DragDropManager · OverlayManager (1e071e6) | R3-10 · R3-11 |
+| IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Todo | Studio 의 여러 파일 찾기 (ADR-0213) 를 IDE 서비스로 | R5-04 |
+| IDE-P4-08 | 끝내기 전 확인 · 비정상 종료 작업 복구 | Todo | 지금은 끝낼 때 경고 로그만 | — |
+| IDE-P4-09 | 최근 파일 · 열린 파일 목록 | Partial | 탭 = 열린 파일. 최근 파일은 Todo | — |
+
+## IDE-P5 ~ P15
+
+| ID | 작업 | 상태 | 비고 | UI-R |
+|----|------|------|------|------|
+| IDE-P5-01 | 기존 코드 편집 컨트롤 재사용 (줄 번호 · 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME · 클립보드 · 가상 그리기) | Done | 공용 CodeEditor (UI-R5-01 · 04 의 시험) | R5-01 |
+| IDE-P5-02 | 다중 파일 탭 | Done | 단위 시험 (두 문서 · Ctrl+Tab) | — |
+| IDE-P5-03 | 문서마다 되돌리기 기록 · 캐럿 자리 유지 | Todo | 지금은 편집기 하나에 바꿔 싣는다 | — |
+| IDE-P5-04 | 분할 편집 · 다중 커서 · 줄 이동 · 주석 토글 · 괄호 자동 완성 | Todo | 다중 커서는 GraphicsUI CodeEditorModel (IDE-P6) | R5-01 |
+| IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Todo | [UPSTREAM_REQUIREMENTS](UPSTREAM_REQUIREMENTS.md) | — |
+| IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 | Todo | 선행 IDE-P1-05 | R5-02 |
+| IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Todo | Studio 콘텐츠 패널의 것 (ADR-0204 ~ 0208) 을 IDE 로 | R5-02 |
+| IDE-P7-03 | SandboxScript Formatter (AST 왕복 · 컴파일 결과 같음 검증) | Todo | LanguageService 에도 ImGui 편집기에도 없다 — 새로 | R5-02 |
+| IDE-P8-01 | 검사 · 빌드 · 패키지 (BuildService · sbx 와 같은 길) · 오류 목록 · 소스로 이동 | Todo | | R4 |
+| IDE-P8-02 | 실행 구성 · SandboxClient / SandboxServer 프로세스 시작 · 중지 · 로그 | Todo | ProcessLauncher · TestService 재사용 | — |
+| IDE-P9-01 | 리플레이 디버거 (ScriptDebugService) | Todo | Studio 디버거 패널 (ADR-0211 · 0212) 을 IDE 로 | R5-03 |
+| IDE-P10-01 | IPC 계약 (ADR) · Studio ↔ IDE 파일 · 줄 열기 | Todo | [IPC_DESIGN](IPC_DESIGN.md) 은 초안 | — |
+| IDE-P11-01 | Git · 터미널 | Todo | | — |
+| IDE-P12-01 | Linux · macOS 빌드 · 실행 | Todo | 사용자 지시 — 리팩토링 뒤 한꺼번에 | R8 |
+| IDE-P13-01 | SandboxStudio 독립 실행 파일 | Todo | ADR-0089 결정 1 을 Studio 에 대해 바꾸는 새 ADR | — |
+| IDE-P14-01 | SandboxClient 의 제작 기능 제거 (기능 동등 검증 뒤) | Todo | ADR-0217 결정 5 | R10 |
+| IDE-P15-01 | 통합 QA · 배포 묶음에 SandboxIDE | Todo | | R10 |

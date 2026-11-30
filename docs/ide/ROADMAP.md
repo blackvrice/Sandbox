@@ -1,0 +1,38 @@
+# SandboxIDE 로드맵 (IDE-P0 ~ P15)
+
+세부 작업 · 상태는 [TASK_REGISTRY](TASK_REGISTRY.md), 지금 상태는 [CURRENT_STATUS](CURRENT_STATUS.md).
+
+| 단계 | 내용 | 상태 (2026-11-30) |
+|------|------|-------------------|
+| IDE-P0 | 구조 분석 · 의존성 조사 · 문서 | ✅ |
+| IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계) | 4/5 (언어 서비스 연결은 P7 과 함께) |
+| IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
+| IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 5/12 |
+| IDE-P4 | 프로젝트 · 파일 관리 | 3/9 |
+| IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
+| IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
+| IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 시작 전 |
+| IDE-P8 | 빌드 · 실행 관리 | 시작 전 |
+| IDE-P9 | 디버거 · 프로파일러 | 시작 전 |
+| IDE-P10 | Studio 연동 · IPC | 시작 전 ([IPC_DESIGN](IPC_DESIGN.md) 초안) |
+| IDE-P11 | Git · 터미널 | 시작 전 |
+| IDE-P12 | 크로스 플랫폼 · 성능 | 시작 전 |
+| IDE-P13 | SandboxStudio 독립 실행 파일 | 시작 전 |
+| IDE-P14 | SandboxClient 제작 기능 제거 | 시작 전 (기능 동등 검증 뒤) |
+| IDE-P15 | 통합 QA · 배포 | 시작 전 |
+
+## GraphicsUI 리팩토링과 같이 가는 법
+
+1. GraphicsUI 리팩토링 (UI-R0 ~ R10) 을 멈추지 않는다. IDE 는 그 결과를 쓴다.
+   - 공용 컨트롤 · 메뉴 바 · 도킹: UI-R2 · R5.
+   - 렌더: UI-R1-10.
+2. 같은 일은 한 번만 만든다. TASK_REGISTRY 의 UI-R 열이 연결을 적는다.
+3. IDE 는 과도기 렌더 경로를 Studio 와 같이 쓴다. 직접 렌더 (GUI-UP-01) 가 풀리면 둘 다 그 경로로 바꾼다.
+4. 클라이언트 안의 스크립트 IDE 는 IDE-P7 · P9 의 기능 동등을 확인할 때까지 남긴다 (IDE-P14).
+
+## 다음 순서
+
+1. IDE-P1-05 · P7-01 — 프로젝트 파일에서 스크립트 작업 공간 만들기 → 진단 · 문제 패널.
+2. IDE-P4-05 · P4-06 — 탐색기 파일 조작 · 맥락 메뉴 (OverlayManager).
+3. IDE-P3-07 · P3-08 — 시작 화면 (최근 · 새 프로젝트) · 레이아웃 저장.
+4. IDE-P8 — 검사 · 빌드 · 실행.

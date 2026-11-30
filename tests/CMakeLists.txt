@@ -7,6 +7,7 @@
 # ---------------------------------------------------------------------------
 add_executable(SandboxTests
     main.cpp
+    unit/ide/test_ide.cpp
     unit/foundation/test_hash.cpp
     unit/foundation/test_sha256.cpp
     unit/foundation/test_text_position.cpp
@@ -248,6 +249,7 @@ if(SBX_BUILD_CLIENT)
     # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
 endif()
 target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
+target_link_libraries(SandboxTests PRIVATE SandboxIdeGui) # SandboxIDE 서비스 · 화면 (ADR-0217)
 if(TARGET SandboxAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
     target_link_libraries(SandboxTests PRIVATE SandboxAppShell)
 endif()
@@ -270,7 +272,7 @@ if(TARGET SandboxServer)
 endif()
 
 # 스위트별로 등록해 라벨로 고를 수 있게 한다
-set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor)
+set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide)
 if(SBX_BUILD_CLIENT)
     list(APPEND _sbx_suites client)
 endif()
@@ -409,6 +411,24 @@ endif()
 # ---------------------------------------------------------------------------
 # SandboxClient 실행 파일 스모크 (Phase 6). --headless: OS 창 없이 앱 루프 — 모든 OS·CI 에서 돈다.
 # 실제 창(Win32)은 수동 QA (docs/qa/MANUAL-QA.md Phase 6).
+# SandboxIDE (ADR-0217) — 클라이언트 없이 시작 · 프로젝트 · 파일 열기 (헤드리스 — 창 · GPU 없이 같은 frame)
+# ---------------------------------------------------------------------------
+if(TARGET SandboxIDE)
+    add_test(NAME ide_version COMMAND SandboxIDE --version)
+    set_tests_properties(ide_version PROPERTIES LABELS "unit;ide" PASS_REGULAR_EXPRESSION "SandboxIDE ${PROJECT_VERSION} ")
+    add_test(NAME ide_rejects_unknown_option COMMAND SandboxIDE --no-such-option)
+    set_tests_properties(ide_rejects_unknown_option PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+    add_test(NAME ide_headless_no_project COMMAND SandboxIDE --headless --frames 10 --log-level info)
+    set_tests_properties(ide_headless_no_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 10 · 문서 0 · 제목 \"SandboxIDE\"")
+    add_test(NAME ide_headless_project COMMAND SandboxIDE --headless --frames 30 --log-level info
+             --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts)
+    set_tests_properties(ide_headless_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\"")
+    add_test(NAME ide_headless_missing_project COMMAND SandboxIDE --headless --frames 5 --project "${PROJECT_SOURCE_DIR}/no/such/dir")
+    set_tests_properties(ide_headless_missing_project PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+endif()
+
 # ---------------------------------------------------------------------------
 if(TARGET SandboxClient)
     add_test(NAME client_version COMMAND SandboxClient --version)

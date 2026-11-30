@@ -1,0 +1,150 @@
+#pragma once
+// SandboxIDE 의 패널 (IDE-P3, ADR-0217) — 공용 GraphicsUI 컨트롤 (SandboxGuiKit) 위. 패널마다 IUiScreen 하나 (DockWorkspace 의 탭).
+//
+//   IdeListPanel    한 줄 머리글 + 줄 목록 (들여쓰기 · 보조 글 · 색). 누르기 · Enter = 그 줄 (activate), ↑ ↓ = 고르기, 휠 = 스크롤.
+//                   프로젝트 탐색기 · 출력 · 문제가 같이 쓴다
+//   IdeEditorPanel  열린 문서 탭 줄 + 코드 편집 컨트롤 (CodeEditor — 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME). 편집기 하나에 문서를
+//                   바꿔 싣는다 — 문서를 바꾸면 그 문서의 되돌리기 기록은 남지 않는다 (DocumentService 의 글은 남는다, [계획] 문서마다 편집기)
+//   IdeStatusBar    아래 띠 한 줄 (상태 · 인코딩 · 줄 · 칸 · 형식)
+//
+// 처리하지 않은 키 (Ctrl+S 같은 IDE 단축키) 는 IdeContext::globalKey 로 — 작업 공간이 받는다.
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <graphics-ui/core/scroll.hpp>
+
+#include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/SyntaxHighlighter.hpp"
+#include "editor/services/StudioTokens.hpp"
+#include "uihost/UiHost.hpp"
+
+namespace sbx::ide::gui {
+
+namespace gui = graphics_ui::core;
+
+struct IdeContext {
+    editor::services::StudioTheme theme = editor::services::StudioTheme::Dark;
+    std::function<bool(const gui::KeyEvent&)> globalKey; // 패널이 처리하지 않은 키 (true = 썼다)
+};
+
+enum class IdeTone : u8 { Text, Muted, Accent, Warning, Error };
+
+struct IdeRow {
+    std::string text;
+    std::string detail; // 오른쪽 보조 글 (없어도 된다)
+    u32 indent = 0;     // 들여쓰기 단계
+    IdeTone tone = IdeTone::Text;
+    bool operator==(const IdeRow&) const = default;
+};
+
+class IdeListPanel final : public uihost::IUiScreen {
+public:
+    static constexpr double kRowHeight = 22.0;
+    using Activate = std::function<void(usize row)>;
+
+    IdeListPanel(IdeContext& ctx, std::string header) : m_ctx(ctx), m_header(std::move(header)) {}
+
+    void setHeader(std::string header) { m_header = std::move(header); }
+    [[nodiscard]] const std::string& header() const noexcept { return m_header; }
+    void setRows(std::vector<IdeRow> rows); // 고른 줄은 차례로 남는다 (줄 수보다 크면 없앤다)
+    [[nodiscard]] const std::vector<IdeRow>& rows() const noexcept { return m_rows; }
+    void setActivate(Activate activate) { m_activate = std::move(activate); }
+    [[nodiscard]] std::optional<usize> selected() const noexcept { return m_selected; }
+    void select(std::optional<usize> row);
+    void reveal(usize row);
+    // 패널 기준 줄 자리 (마지막 그리기 — 보이는 줄만, 시험)
+    [[nodiscard]] std::optional<gui::LayoutRect> rowBounds(usize row) const;
+
+    Expected<void> mount(uihost::UiHost& host) override;
+    Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
+    Expected<void> paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) override;
+
+private:
+    gui::EventReply listEvent(const gui::RoutedEvent& ev);
+
+    IdeContext& m_ctx;
+    std::string m_header;
+    std::vector<IdeRow> m_rows;
+    std::optional<usize> m_selected;
+    Activate m_activate;
+    std::vector<gui::ListItemKey> m_keys;
+    uihost::UiHost* m_host = nullptr;
+    gui::ComponentHandle m_root, m_headerNode, m_listNode;
+    gui::ListView m_list;
+    gui::LayoutRect m_listBounds;
+};
+
+class IdeEditorPanel final : public uihost::IUiScreen {
+public:
+    static constexpr double kTabsHeight = 28.0;
+
+    struct Tab {
+        std::string title;
+        bool dirty = false;
+        bool operator==(const Tab&) const = default;
+    };
+
+    explicit IdeEditorPanel(IdeContext& ctx);
+
+    // 탭 줄 — active = 편집기에 실린 문서의 탭 (없으면 시작 글)
+    void setTabs(std::vector<Tab> tabs, std::optional<usize> active);
+    [[nodiscard]] const std::vector<Tab>& tabs() const noexcept { return m_tabs; }
+    [[nodiscard]] std::optional<usize> activeTab() const noexcept { return m_active; }
+    void setOnTab(std::function<void(usize)> onTab) { m_onTab = std::move(onTab); }
+    void setOnChanged(std::function<void()> onChanged) { m_onChanged = std::move(onChanged); }
+    [[nodiscard]] std::optional<gui::LayoutRect> tabBounds(usize tab) const; // 패널 기준 (마지막 그리기)
+
+    // 문서를 싣는다 (캐럿 · 스크롤은 처음으로). syntax 가 있으면 그 구문 색, 없으면 한 색
+    void load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    [[nodiscard]] editor::gui::CodeEditor& editor() noexcept { return m_editor; }
+    [[nodiscard]] const editor::gui::CodeEditor& editor() const noexcept { return m_editor; }
+    void focusEditor();
+
+    Expected<void> mount(uihost::UiHost& host) override;
+    Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
+    Expected<void> paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) override;
+
+private:
+    gui::EventReply tabsEvent(const gui::RoutedEvent& ev);
+
+    IdeContext& m_ctx;
+    editor::gui::CodeEditor m_editor{13.0};
+    editor::gui::SyntaxHighlighter m_highlighter;
+    std::vector<Tab> m_tabs;
+    std::optional<usize> m_active;
+    std::vector<gui::LayoutRect> m_tabRects; // 탭 줄 기준
+    gui::LayoutRect m_tabsBounds;
+    std::function<void(usize)> m_onTab;
+    std::function<void()> m_onChanged;
+    uihost::UiHost* m_host = nullptr;
+    gui::ComponentHandle m_root, m_tabsNode, m_editorNode;
+};
+
+class IdeStatusBar final : public uihost::IUiScreen {
+public:
+    static constexpr double kHeight = 24.0;
+
+    explicit IdeStatusBar(IdeContext& ctx) : m_ctx(ctx) {}
+    void setText(std::string left, std::string right) {
+        m_left = std::move(left);
+        m_right = std::move(right);
+    }
+    [[nodiscard]] const std::string& left() const noexcept { return m_left; }
+    [[nodiscard]] const std::string& right() const noexcept { return m_right; }
+
+    Expected<void> mount(uihost::UiHost& host) override;
+    Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
+    Expected<void> paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) override;
+
+private:
+    IdeContext& m_ctx;
+    std::string m_left, m_right;
+    gui::ComponentHandle m_root;
+};
+
+} // namespace sbx::ide::gui

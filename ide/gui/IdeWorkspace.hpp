@@ -1,0 +1,113 @@
+#pragma once
+// SandboxIDE 작업 공간 (IDE-P3, ADR-0217) — 한 OS 창 안의 IDE 셸. 공용 DockWorkspace (SandboxGuiKit — Studio 작업 공간과 같은 도킹 ·
+// 메뉴 바 · 아래 띠) 위에 IDE 패널을 놓는다:
+//
+//   ┌ 메뉴 바: 파일 · 편집 · 보기 · 빌드 · 도움말 ─────────────────────────────┐
+//   │ 프로젝트 탐색기 │ 편집기 (탭 · 코드 편집 컨트롤)                          │
+//   │                 ├──────────────────────────────────────────────────────────┤
+//   │                 │ 출력 | 문제                                              │
+//   └ 상태 표시줄: 상태 · UTF-8 · 줄 · 칸 · 형식 ──────────────────────────────────┘
+//
+// 게임 월드 · 시뮬레이션 · 네트워크를 모른다 (SandboxCore 의 ECS 를 돌리지 않는다). 파일은 IdeProject · IdeDocuments (원자적 저장 ·
+// 바깥 변경 감지) 로만 쓴다. 단축키: Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서 · Ctrl+Q 끝내기,
+// 편집기 안의 Ctrl+F · H (찾기 · 바꾸기) · Ctrl+Z · Y 는 코드 편집 컨트롤이.
+
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "editor/gui/DockWorkspace.hpp"
+#include "ide/gui/IdePanels.hpp"
+#include "ide/services/IdeProject.hpp"
+
+namespace sbx::ide::gui {
+
+class IdeWorkspace {
+public:
+    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4 };
+
+    [[nodiscard]] static Expected<std::unique_ptr<IdeWorkspace>> create(const uihost::ITextMeasure& text);
+    ~IdeWorkspace();
+    IdeWorkspace(const IdeWorkspace&) = delete;
+    IdeWorkspace& operator=(const IdeWorkspace&) = delete;
+
+    // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다)
+    Expected<void> openProject(const std::filesystem::path& dir);
+    [[nodiscard]] const services::IdeProject* project() const noexcept { return m_project ? &*m_project : nullptr; }
+    void refreshProject(); // 트리를 다시 읽는다
+
+    Expected<void> openFile(std::string_view rel); // 열고 편집기에 싣는다
+    Expected<void> saveActive(bool force = false);
+    Expected<usize> saveAll();                     // 저장한 수 (하나라도 실패하면 그 오류 — 나머지는 저장한다)
+    Expected<void> closeActive(bool force = false);
+    void activate(usize tab);
+    [[nodiscard]] std::optional<services::IdeDocuments::DocId> activeDocument() const noexcept { return m_active; }
+    [[nodiscard]] bool dirty(services::IdeDocuments::DocId id) const;
+    [[nodiscard]] bool anyDirty() const;
+    [[nodiscard]] services::IdeDocuments& documents() noexcept { return m_docs; }
+
+    void log(std::string line);                         // 출력 패널 (최근 2,000 줄)
+    void problem(std::string where, std::string what);  // 문제 패널 (저장 실패 · 검사 실패 …)
+    void clearProblems();
+
+    void setTheme(editor::services::StudioTheme theme);
+    void setScale(f32 scale) { m_dock->setScale(scale); }
+    void setClipboard(const uihost::Clipboard& clipboard) { m_dock->setClipboard(clipboard); }
+
+    void feed(std::span<const platform::PlatformEvent> events) { m_dock->feed(events); }
+    // 한 frame — 메뉴 · 단축키의 일을 하고, 모델을 패널에 주고, 배치 · 그리기
+    Expected<const editor::gui::WorkspaceDraw*> frame(gui::LayoutSize logical);
+
+    [[nodiscard]] std::string title() const;     // 창 제목 — "SandboxIDE — <프로젝트> — <문서>●"
+    [[nodiscard]] bool quitRequested() const noexcept { return m_quit; }
+    void requestQuit() noexcept { m_quit = true; }
+
+    [[nodiscard]] editor::gui::DockWorkspace& dock() noexcept { return *m_dock; }
+    [[nodiscard]] IdeListPanel& explorer() noexcept { return *m_explorer; }
+    [[nodiscard]] IdeEditorPanel& editor() noexcept { return *m_editor; }
+    [[nodiscard]] IdeListPanel& output() noexcept { return *m_output; }
+    [[nodiscard]] IdeListPanel& problems() noexcept { return *m_problems; }
+    [[nodiscard]] IdeStatusBar& statusBar() noexcept { return *m_status; }
+    [[nodiscard]] const std::vector<gui::MenuBarItem>& menus() const noexcept { return m_menus; }
+
+private:
+    enum class Command : u32 {
+        Save = 1, SaveAll, Close, Refresh, Quit, Find, Replace, ShowExplorer, ShowEditor, ShowOutput, ShowProblems,
+        ThemeDark, ThemeLight, ThemeHighContrast, About
+    };
+
+    IdeWorkspace() = default;
+    bool globalKey(const gui::KeyEvent& k);
+    void run(Command c);
+    void syncEditor();      // 편집기 글을 실린 문서로 (저장 · 문서 바꾸기 · 닫기 전에)
+    void loadActive();      // 실린 문서를 편집기로 (없으면 시작 글)
+    void refreshExplorer();
+    void refreshTabs();
+    void refreshStatus();
+    void refreshMenu();
+    void layoutDefault();
+
+    std::unique_ptr<IdeContext> m_ctx;
+    std::unique_ptr<editor::gui::DockWorkspace> m_dock;
+    IdeListPanel* m_explorer = nullptr;
+    IdeEditorPanel* m_editor = nullptr;
+    IdeListPanel* m_output = nullptr;
+    IdeListPanel* m_problems = nullptr;
+    IdeStatusBar* m_status = nullptr;
+
+    std::optional<services::IdeProject> m_project;
+    std::vector<std::string> m_explorerRels; // 탐색기 줄 → 파일 rel (폴더는 빈 글)
+    services::IdeDocuments m_docs;
+    std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
+    std::optional<services::IdeDocuments::DocId> m_active;
+    bool m_activeEdited = false; // 편집기 글이 실린 문서와 다르다 (syncEditor 전)
+    std::vector<IdeRow> m_outputRows;
+    std::vector<IdeRow> m_problemRows;
+    std::vector<gui::MenuBarItem> m_menus;
+    bool m_quit = false;
+};
+
+} // namespace sbx::ide::gui

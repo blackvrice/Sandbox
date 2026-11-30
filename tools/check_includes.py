@@ -24,8 +24,8 @@ from pathlib import Path
 SOURCE_SUFFIXES = {".hpp", ".h", ".cpp", ".cc", ".inl", ".ipp", ".mm"}
 SKIP_DIRS = {"external", "build", "out", "docs", ".git", "fixtures", "cmake-build-debug", "cmake-build-release"}
 
-ALL = {"foundation", "script", "ui", "core", "network", "platform", "render", "uihost", "editor", "apps", "tests", "bench",
-       "tools"}
+ALL = {"foundation", "script", "ui", "core", "network", "platform", "render", "uihost", "editor", "ide", "apps", "tests",
+       "bench", "tools"}
 
 # 모듈 → include 해도 되는 모듈 (docs/01-ARCHITECTURE.md 2장 의존 방향)
 ALLOWED_MODULES = {
@@ -40,6 +40,8 @@ ALLOWED_MODULES = {
     "uihost": {"foundation", "platform", "uihost"},
     # ui = Game UI Designer (ADR-0145), uihost = GraphicsUI Studio 화면 (editor/gui 만 — 하위 경로 규칙, ADR-0175)
     "editor": {"foundation", "script", "ui", "core", "platform", "render", "uihost", "editor"},
+    # SandboxIDE 라이브러리 (ADR-0217) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
+    "ide": {"foundation", "script", "core", "editor", "uihost", "platform", "ide"},
     "apps": ALL,
     "tests": ALL,
     "bench": ALL,
@@ -55,6 +57,9 @@ SUBPATH_ALLOWED = [
     # ImGui 패널 (editor/ui) · render 를 모른다
     ("editor/gui/", ("foundation/", "script/", "ui/", "core/", "editor/services/", "editor/gui/", "uihost/",
                      "platform/common/")),
+    # ide/services — UI 를 모르는 IDE 서비스 (ADR-0217): Editor Services 까지. ide/gui — 공용 컨트롤 (editor/gui) · uihost 위의 화면
+    ("ide/services/", ("foundation/", "script/", "core/", "editor/services/", "ide/services/")),
+    ("ide/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/", "uihost/", "platform/common/")),
 ]
 
 # 그래픽 API · OS 창 · UI · 오디오 · 전송 헤더 (꺾쇠 include 기준, 소문자 비교)
@@ -67,7 +72,7 @@ PLATFORM_HEADERS = [
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
 # GraphicsUI 공개 헤더 — 이 접두사 아래에서만 (편집기 화면 · 게임 UI 어댑터가 필요해지면 그 단계의 ADR 로 넓힌다)
 GRAPHICS_UI_HEADER = re.compile(r"^graphics-ui/")
-GRAPHICS_UI_ALLOWED = ("uihost/", "editor/gui/", "apps/", "tests/", "bench/", "tools/")
+GRAPHICS_UI_ALLOWED = ("uihost/", "editor/gui/", "ide/gui/", "apps/", "tests/", "bench/", "tools/")
 
 # (경로 접두사, 그 아래에서 허용되는 금지 헤더 패턴). 가장 긴 접두사가 이긴다.
 # 접두사가 매칭되지 않으면 PLATFORM_HEADERS 전부 허용 (예: apps/, tests/).
@@ -86,6 +91,7 @@ RESTRICTED = [
     ("editor/", {r"imgui"}),
     ("editor/services/", set()),
     ("editor/gui/", set()),
+    ("ide/", set()),
     ("platform/common/", set()),
     ("uihost/", set()),
 ]

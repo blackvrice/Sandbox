@@ -117,6 +117,14 @@ Expected<void> DockWorkspace::setMenuBar(std::vector<gui::MenuBarItem> menus) {
     return {};
 }
 
+bool DockWorkspace::focusPane(gui::DockPaneId id) {
+    if (pane(id) == nullptr || !m_layout->select(id)) {
+        return false;
+    }
+    m_focus = id;
+    return true;
+}
+
 std::string DockWorkspace::paneTitle(gui::DockPaneId id) const {
     const Pane* p = pane(id);
     return p != nullptr ? p->title : std::string();

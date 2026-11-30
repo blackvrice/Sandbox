@@ -42,6 +42,9 @@
 
 연계 작업 — 레거시 시험 코드 정리 ([audit/LEGACY-TEST-CODE](../audit/LEGACY-TEST-CODE.md) LC-01 ~ LC-09, ADR-0216): 제품 경로의 데모 · 시험 훅을 지운다. 이 로드맵의 태스크 수 (81) 에 넣지 않는다. 빈 상태 화면 (LC-06) 은 UI-R2 · UI-R7, 과도기 렌더 경로 (LC-08) 는 UI-R1-10 · UI-R10 에서 끝난다.
 
+연계 작업 — SandboxIDE ([docs/ide](../ide/README.md), ADR-0217): 공용 컨트롤 (SandboxGuiKit) · 메뉴 바 · 도킹 · 과도기 렌더 경로를 IDE 가 같이 쓴다.
+IDE 의 태스크는 그쪽 등록부에 (이 로드맵의 81 에 넣지 않는다).
+
 막힌 단계 (R4 · R5 · R7 · R10 의 핵심) 는 upstream 이 풀릴 때까지 착수하지 않는다 — 없는 기능을 있다고 가정하지 않는다.
 
 ## 4. 출시 판정 (리팩터링 줄의 "완료")

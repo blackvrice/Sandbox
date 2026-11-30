@@ -1,0 +1,18 @@
+# SandboxIDE QA 체크리스트 (실제 창 — 사람이)
+
+```text
+1. 실행
+[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 글, 메뉴 5 개, 상태 표시줄
+[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen — 탐색기 트리, 파일 누르기 = 편집기 탭
+2. 편집
+[ ] 한글 IME 조합 (조합 창이 캐럿 자리), 확정 글자, Backspace
+[ ] Ctrl+C · V · X · Z · Y, Ctrl+F · H, Ctrl+Shift+[ ]
+[ ] 고치면 탭 · 제목에 ●, Ctrl+S 뒤 사라진다. 메모장으로 바꾼 뒤 저장 → 거절 (문제 패널)
+3. 창
+[ ] 크기 바꾸기 · 최대화 · 최소화 (최소화 중 CPU · GPU 거의 0)
+[ ] 다른 DPI 모니터로 옮기기
+[ ] 탭 끌어 옮기기 · 분할선
+[ ] 테마 (보기 메뉴) 3 종
+4. 끝내기
+[ ] Ctrl+Q · 창 닫기 — 남는 프로세스 없음 (작업 관리자)
+```

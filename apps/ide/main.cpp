@@ -1,0 +1,224 @@
+// SandboxIDE 진입점 (IDE-P2, ADR-0217) — 스크립트 · 코드 개발 환경. SandboxClient 와 따로 실행한다: 게임 월드 · 시뮬레이션 · 네트워크
+// 세션을 만들지 않는다 (SandboxNetwork · SandboxEditor (ImGui 패널) · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
+//
+// frame: 창 이벤트 → ImGui (글꼴 · IME · 클립보드 — 앱 셸) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 그리기 명령을 ImDrawList 로 (과도기 경로) →
+// 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 (시험).
+//
+// Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
+
+#include <chrono>
+#include <cstdio>
+#include <format>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <imgui.h>
+
+#include "apps/ide/IdeOptions.hpp"
+#include "apps/ide/IdeRenderer.hpp"
+#include "apps/shell/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/ImGuiLayer.hpp"
+#include "editor/services/StudioTokens.hpp"
+#include "foundation/BuildInfo.hpp"
+#include "foundation/io/Console.hpp"
+#include "foundation/log/Log.hpp"
+#include "ide/gui/IdeWorkspace.hpp"
+#include "platform/common/HeadlessWindow.hpp"
+#include "platform/common/Platform.hpp"
+#include "render/rhi/RenderDevice.hpp"
+
+namespace {
+
+constexpr int kExitOk = 0;
+constexpr int kExitError = 1;
+constexpr int kExitBadArgs = 2;
+
+void printText(const std::string& s) {
+    std::fwrite(s.data(), 1, s.size(), stdout);
+    std::fflush(stdout);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    using namespace sbx;
+    console::useUtf8Output();
+    const std::vector<std::string> argStore = console::utf8Arguments(argc, argv);
+    std::vector<std::string_view> args(argStore.begin() + (argStore.empty() ? 0 : 1), argStore.end());
+    auto opts = ide::parseIdeOptions(args);
+    if (!opts) {
+        platform::attachConsole();
+        log::error("ide", "{}", opts.error().message);
+        printText(ide::ideUsage());
+        return kExitBadArgs;
+    }
+    if (opts->console || opts->showHelp || opts->showVersion) {
+        platform::attachConsole();
+        console::useUtf8Output();
+    }
+    if (opts->showHelp) {
+        printText(ide::ideUsage());
+        return kExitOk;
+    }
+    if (opts->showVersion) {
+        const auto rb = rhi::defaultBackend();
+        printText(std::format("SandboxIDE {} (commit {}, {}, {})\nwindow {}, render {}\n", build::kVersionString, build::kGitCommit,
+                              build::kSystemName, build::kCompilerId, platform::windowBackendName(),
+                              rb == rhi::BackendType::Auto ? std::string_view("none") : rhi::backendName(rb)));
+        return kExitOk;
+    }
+    if (opts->logLevel) {
+        log::setLevel(*opts->logLevel);
+    }
+
+    platform::WindowDesc desc;
+    desc.width = opts->width;
+    desc.height = opts->height;
+    desc.title = "SandboxIDE";
+    std::unique_ptr<platform::IWindow> window;
+    if (opts->headless) {
+        window = std::make_unique<platform::HeadlessWindow>(desc);
+    } else {
+        auto w = platform::createWindow(desc);
+        if (!w) {
+            log::error("ide", "창을 만들지 못했다: {}", w.error().describe());
+            return kExitError;
+        }
+        window = std::move(*w);
+    }
+    std::unique_ptr<ide::IdeRenderer> renderer;
+    if (!opts->headless) {
+        auto r = ide::createIdeRenderer(*window, true);
+        if (!r) {
+            log::error("ide", "렌더러를 만들지 못했다: {}", r.error().describe());
+            return kExitError;
+        }
+        renderer = std::move(*r);
+    }
+
+    appshell::ImGuiLayerDesc ud;
+    ud.font = opts->font;
+    auto layer = std::make_unique<appshell::ImGuiLayer>(*window, ud);
+    const bool uiRendered = renderer != nullptr && renderer->attachImGui(layer->io(), layer->platformIo());
+    log::info("ide", "SandboxIDE {} — 창 {}, 렌더러 {}, 글꼴 {}", build::kVersionString, window->backendName(),
+              renderer ? renderer->status() : std::string("없음"), layer->fontName());
+
+    appshell::GuiImGuiTextMeasure text; // ImGui frame 안에서 잰다 (배치는 frame 안에서만)
+    auto made = ide::gui::IdeWorkspace::create(text);
+    if (!made) {
+        log::error("ide", "IDE 작업 공간을 만들지 못했다: {}", made.error().describe());
+        return kExitError;
+    }
+    ide::gui::IdeWorkspace& ws = **made;
+    ws.setTheme(editor::services::studioThemeFromName(opts->theme).value_or(editor::services::StudioTheme::Dark));
+    platform::IWindow* win = window.get();
+    ws.setClipboard({[win] { return win->clipboardText(); }, [win](std::string_view t) { win->setClipboardText(t); }});
+    int exitCode = kExitOk;
+    if (opts->project) {
+        if (auto r = ws.openProject(std::filesystem::path(std::u8string(opts->project->begin(), opts->project->end()))); !r) {
+            log::error("ide", "프로젝트를 열지 못했다: {}", r.error().describe());
+            ws.log("프로젝트를 열지 못했다: " + r.error().describe());
+            exitCode = opts->headless ? kExitError : kExitOk; // 시험이 잡게 — 창이면 IDE 는 그대로 연다
+        } else {
+            log::info("ide", "프로젝트: {} (파일 · 폴더 {})", ws.project()->root().generic_string(), ws.project()->files().size());
+            if (opts->open) {
+                if (auto f = ws.openFile(*opts->open); !f) {
+                    log::error("ide", "파일을 열지 못했다: {}", f.error().describe());
+                    ws.log("열지 못했다: " + f.error().describe());
+                    exitCode = opts->headless ? kExitError : kExitOk;
+                } else {
+                    log::info("ide", "문서: {}", *opts->open);
+                }
+            }
+        }
+    }
+
+    using Clock = std::chrono::steady_clock;
+    auto last = Clock::now();
+    u64 frames = 0;
+    bool textInputByUs = false;
+    std::string lastTitle;
+    platform::PlatformEventQueue events;
+    while (true) {
+        events.clear();
+        window->pollEvents(events);
+        for (const platform::PlatformEvent& e : events.events()) {
+            if (const auto* r = std::get_if<platform::Resized>(&e); r != nullptr && renderer) {
+                renderer->resize(r->framebuffer.width, r->framebuffer.height);
+            }
+        }
+        if (window->shouldClose() || ws.quitRequested()) {
+            break;
+        }
+        if (window->minimized() && !opts->headless) {
+            window->waitEvents(std::chrono::milliseconds(100)); // 최소화 중에는 그리지 않는다 (유휴 CPU · GPU)
+            continue;
+        }
+        const auto now = Clock::now();
+        const double dt = opts->headless ? 1.0 / 60.0 : std::chrono::duration<double>(now - last).count();
+        last = now;
+        layer->feed(events.events());
+        layer->beginFrame(dt);
+        const float scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
+        ws.setScale(scale);
+        ws.feed(events.events());
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        auto draw = ws.frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+        if (!draw) {
+            log::error("ide", "작업 공간을 그리지 못했다: {}", draw.error().describe());
+            exitCode = kExitError;
+            (void)layer->endFrame(platform::CursorShape::Arrow);
+            break;
+        }
+        ImDrawList& bg = *ImGui::GetBackgroundDrawList();
+        (void)appshell::drawCommands((*draw)->chrome, bg, nullptr, 0.f, 0.f, scale);
+        for (const editor::gui::WorkspaceDraw::Pane& p : (*draw)->panes) {
+            (void)appshell::drawDisplayList(*p.list, bg, nullptr, static_cast<float>(p.origin.x) * scale,
+                                            static_cast<float>(p.origin.y) * scale, scale);
+        }
+        (void)appshell::drawCommands((*draw)->overlay, bg, nullptr, 0.f, 0.f, scale);
+        // 글자 입력 (IME) — 편집기 · 글 칸에 포커스가 있는 동안만 켠다 (우리가 켠 것만 끈다)
+        const uihost::TextInputState ti = ws.dock().textInput();
+        if (ti.active && !window->textInputActive()) {
+            window->setTextInputActive(true);
+            textInputByUs = true;
+        } else if (!ti.active && textInputByUs) {
+            window->setTextInputActive(false);
+            textInputByUs = false;
+        }
+        if (ti.active && ti.caret) {
+            window->setTextInputArea(static_cast<float>(ti.caret->x), static_cast<float>(ti.caret->y),
+                                     static_cast<float>(ti.caret->height));
+        }
+        if (std::string title = ws.title(); title != lastTitle) {
+            window->setTitle(title);
+            lastTitle = std::move(title);
+        }
+        ImDrawData* ui = layer->endFrame(platform::CursorShape::Arrow);
+        if (uiRendered) {
+            renderer->render(ui);
+        } else {
+            layer->acknowledgeTextures();
+        }
+        ++frames;
+        if (opts->frames && frames >= *opts->frames) {
+            break;
+        }
+        if (!renderer && !opts->headless) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+    }
+    if (ws.anyDirty()) {
+        log::warn("ide", "저장하지 않은 문서가 있다 — 고친 것은 버렸다 ([계획] 끝내기 전 확인 · 작업 복구 IDE-P4)");
+    }
+    log::info("ide", "SandboxIDE 끝: frames {} · 문서 {} · 제목 \"{}\"", frames, ws.documents().openDocuments().size(), lastTitle);
+    if (renderer) {
+        renderer->detachImGui(layer->platformIo());
+    }
+    layer.reset();
+    renderer.reset();
+    return exitCode;
+}

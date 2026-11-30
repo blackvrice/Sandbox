@@ -103,6 +103,8 @@ public:
     [[nodiscard]] uihost::TextInputState textInput() const;
     [[nodiscard]] bool textFocused() const;
     [[nodiscard]] gui::DockPaneId focusedPane() const noexcept { return m_focus; }
+    // 그 패널을 그 그룹의 앞 탭으로 하고 키 · 글자를 그 패널로 (IDE 가 파일을 열면 편집기로 — ADR-0217). 모르는 패널이면 false
+    bool focusPane(gui::DockPaneId id);
     [[nodiscard]] bool dragging() const noexcept { return m_dragging; }
     // 탭을 누르고 있거나 · 끌거나 · 분할선을 끄는 중 (배치 저장은 놓은 뒤에)
     [[nodiscard]] bool interacting() const noexcept { return m_dragging || m_divider.has_value() || m_pressTab != 0; }

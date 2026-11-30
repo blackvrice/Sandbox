@@ -1,0 +1,33 @@
+#pragma once
+// SandboxIDE 명령줄 (IDE-P2-03, ADR-0217). 구현된 옵션만 — 받지 않는 것은 "모르는 옵션" 오류다.
+
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+#include "foundation/log/Log.hpp"
+#include "foundation/types/Error.hpp"
+#include "foundation/types/Types.hpp"
+
+namespace sbx::ide {
+
+struct IdeOptions {
+    bool showHelp = false;
+    bool showVersion = false;
+    bool console = false;  // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
+    bool headless = false; // OS 창 · GPU 없이 (CI · 자동 시험)
+    std::optional<log::Level> logLevel;
+    std::optional<std::string> project; // --project <폴더>: 시작할 때 연다
+    std::optional<std::string> open;    // --open <프로젝트 기준 경로>: 그 파일도 연다 (--project 와 함께)
+    std::optional<u64> frames;          // 이만큼 돌고 끝 (시험)
+    std::string font;                   // --font <ttf|ttc> (비면 OS 한글 글꼴)
+    std::string theme = "dark";         // --theme dark|light|high-contrast
+    u32 width = 1600;
+    u32 height = 900;
+};
+
+[[nodiscard]] Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args);
+[[nodiscard]] std::string ideUsage();
+
+} // namespace sbx::ide

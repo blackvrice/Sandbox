@@ -51,6 +51,9 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 - GraphicsUI (<graphics-ui/…> · SandboxUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만. uihost/ 는
   Foundation · Platform (common) · GraphicsUI Core 만 — Render · ImGui · Core (ECS) 를 모른다. editor/gui/ (Studio 의 GraphicsUI 화면) 는
   Editor Services · uihost 만 — ImGui · Render · 나머지 editor/ 를 모른다. Server 는 링크하지 않는다. (ADR-0174 · 0175)
+- ide/services/ (SandboxIdeServices) 는 Foundation · Script · Core · Editor Services 만 — GraphicsUI · platform · render · ImGui 를 모른다.
+  ide/gui/ (SandboxIdeGui) 는 그 위 + 공용 컨트롤 (editor/gui — SandboxGuiKit) · uihost 만 — Studio 화면 · ImGui · Render 를 모른다.
+  SandboxIDE 는 SandboxNetwork · SandboxEditor · SandboxStudioGui 를 링크하지 않는다. (ADR-0217)
   (d3d12.h dxgi.h vulkan.h Metal.h Cocoa.h windows.h X11/* imgui.h)  → tools/check_includes.py 가 검사
 - SandboxServer 는 SandboxPlatform / SandboxRender / SandboxEditor 를 링크하지 않는다.  → CMake 가 검사
 - SandboxRender 는 SandboxCore(ECS)를 모른다. ECS → RenderWorld 변환은 SandboxClient/presentation 에.

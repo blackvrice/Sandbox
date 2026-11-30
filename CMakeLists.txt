@@ -64,6 +64,8 @@ add_subdirectory(uihost)
 add_subdirectory(render)
 # Editor 도 항상 만든다 (Phase 12): 툴 로직을 단위 테스트가 가짜 IEditorHost 로 돌린다. Network 는 모른다.
 add_subdirectory(editor)
+# IDE 라이브러리 (ADR-0217) — 서비스 · 화면. 시험이 헤드리스로 쓰므로 항상 만든다 (실행 파일은 SBX_BUILD_IDE)
+add_subdirectory(ide)
 
 if(SBX_BUILD_SERVER)
     add_subdirectory(apps/server)
@@ -76,6 +78,10 @@ endif()
 
 if(SBX_BUILD_CLIENT)
     add_subdirectory(apps/client)
+endif()
+
+if(SBX_BUILD_IDE)
+    add_subdirectory(apps/ide)
 endif()
 
 if(SBX_BUILD_TOOLS)
@@ -114,7 +120,7 @@ sbx_forbid_link(SandboxRender     SandboxCore SandboxNetwork SandboxEditor)
 sbx_forbid_link(SandboxEditor     SandboxNetwork)
 sbx_forbid_link(SandboxEditorServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor sbx_imgui)
 sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor imgui SandboxUiHost GraphicsUICore SandboxStudioGui
-                                  SandboxGuiKit SandboxAppShell)
+                                  SandboxGuiKit SandboxAppShell SandboxIdeServices SandboxIdeGui)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (SandboxUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender
                    SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx)
@@ -125,6 +131,11 @@ sbx_forbid_link(SandboxStudioGui  SandboxNetwork SandboxRender SandboxEditor img
 # 공용 GraphicsUI 컨트롤 (ADR-0217) — Studio 화면 · IDE 가 같이. 앱 셸 — ECS · 네트워크 · 편집기 · Studio 화면을 모른다
 sbx_forbid_link(SandboxGuiKit     SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui imgui sbx_imgui)
 sbx_forbid_link(SandboxAppShell   SandboxCore SandboxNetwork SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit)
+# SandboxIDE (ADR-0217) — 게임 월드 · 세션 · ImGui 패널 · Studio 화면을 링크하지 않는다. 서비스는 UI 를, 화면은 Studio · ImGui 를 모른다
+sbx_forbid_link(SandboxIDE         SandboxNetwork SandboxEditor SandboxStudioGui)
+sbx_forbid_link(SandboxIdeServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxUiHost GraphicsUICore SandboxGuiKit
+                                   SandboxAppShell imgui sbx_imgui)
+sbx_forbid_link(SandboxIdeGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
 

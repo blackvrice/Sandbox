@@ -7,6 +7,47 @@
 
 ---
 
+## 2026-11-30 — IDE-P0 · P2 · P3: SandboxIDE 독립 실행 파일 · IDE 서비스 · 기본 셸 (ADR-0217)
+
+**무엇을**
+- `SandboxIDE` (apps/ide): 명령줄 · 앱 루프 · 렌더러.
+  - 명령줄: `--project` · `--open` · `--theme` · `--font` · `--size` · `--headless` · `--frames` · `--console` · `--log-level` · `--version` · `--help`.
+    모르는 옵션은 종료 코드 2.
+  - 앱 루프: 창 → 앱 셸 ImGui 입력 → IdeWorkspace → 과도기 렌더 → IME · 제목. 최소화 중에는 그리지 않는다.
+  - 렌더러: 바탕 + UI 패스 — 월드 렌더러 없음.
+  - 월드 · 서버 · 네트워크를 만들지 않는다.
+- `SandboxIdeServices` (ide/services): 파일 형식 · 지원 수준 (의미 분석이 없는 형식을 지원이라 하지 않는다), 프로젝트 (폴더 트리 · '..' ·
+  절대 경로 · 심볼릭 링크 거절), 문서 (DocumentService — 원자적 저장 · JSON 검사 · 바깥 변경 거절 · 이진 · 16 MB 넘는 파일 거절).
+- `SandboxIdeGui` (ide/gui)
+  - 패널: 목록 패널 (탐색기 · 출력 · 문제), 편집기 패널 (탭 + 공용 CodeEditor — 구문 색 · 접기 · 찾기 · IME), 상태 표시줄.
+  - 작업 공간: 공용 DockWorkspace — 메뉴 바 5 개 (빌드는 [계획] 항목이 꺼진 채), 기본 배치, 테마 3 종.
+  - 단축키: Ctrl+S · Ctrl+Shift+S · Ctrl+W · Ctrl+Tab · Ctrl+Q.
+  - 저장 실패는 문제 패널에 그 파일 줄로 보이고, 누르면 그 파일을 연다.
+- 공용 DockWorkspace 에 `focusPane` 을 더했다 (파일을 열면 키 · 글자가 편집기 패널로).
+- 경계
+  - check_includes 의 ide 모듈: services 는 Editor Services 까지, gui 는 + 공용 컨트롤 · uihost · GraphicsUI.
+  - sbx_forbid_link: SandboxIDE 는 Network · Editor · StudioGui 를 링크하지 않는다. 서버는 IDE 라이브러리를 링크하지 않는다.
+- 문서
+  - docs/ide 13 문서: 현황 · 로드맵 · 태스크 등록부 (52 — Done 21 · Partial 4 · Blocked 1 · Todo 26) · 구조 (조사 결과) · 의존 계약 ·
+    기능 표 · 업스트림 · IPC 초안 · 이전 안내 · 시험 계획 · QA · 성능 · 단계.
+  - 함께 고친 문서: AGENTS 4장 · 15-BUILD · 17-SOURCE-MAP · docs/README · graphics-ui-refactor/ROADMAP.
+
+**왜** — 사용자 요청 ("Sandbox 독립 IDE 개발 및 애플리케이션 아키텍처 분리" — IDE-P0 분석, P1 · P2 구현, 가능하면 P3 기본 셸).
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 6 케이스 · 129 단언.
+  - 서비스: 형식 · 프로젝트 · 경로 · 저장 · 바깥 변경 · JSON 검사.
+  - 헤드리스 작업 공간: 프로젝트 없이 시작 · 메뉴 · 도킹 자리 · 탐색기 누르기로 열기 · 한글 치기 · 고친 표시 · Ctrl+S · 모두 저장 ·
+    고친 채 닫기 거절 · Ctrl+Q · 문제 패널 · 고친 문서가 있으면 다른 프로젝트를 열지 않는다.
+- CTest `ide_version` · `ide_rejects_unknown_option` · `ide_headless_no_project` · `ide_headless_project` (samples/mana_regen + mana.ts —
+  제목 "SandboxIDE — mana_regen — mana.ts") · `ide_headless_missing_project` (종료 코드 1).
+- Debug · /WX 빌드. 전체 CTest 106/107 — 실패 `studio_test_session` 은 localhost UDP (앞 커밋들과 같다, IDE 와 무관).
+- check_includes 0 · check_docs 0.
+- 실제 OS 창 · GPU 실행은 하지 않았다 (사용자 화면) — docs/ide/QA_CHECKLIST.
+
+**남은 일** — IDE-P7 (진단 · 완성 — 프로젝트 파일에서 작업 공간), P4 파일 조작 · 맥락 메뉴, P3 시작 화면 · 레이아웃 저장 · 툴바, P8 빌드 · 실행,
+실제 창 확인, ImGui 제거 (GUI-UP-01).
+
 ## 2026-11-30 — IDE-P1: 공용 앱 셸 · 공용 GraphicsUI 컨트롤 라이브러리 분리 (ADR-0217)
 
 **무엇을**
