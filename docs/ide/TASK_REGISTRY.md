@@ -27,7 +27,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P1-02 | SandboxAppShell — ImGuiLayer · 글꼴 사슬 · 과도기 렌더 경로를 클라이언트에서 | Done | 클라이언트 시험 그대로 (옛 이름 헤더) | R1-04 |
 | IDE-P1-03 | SandboxIdeServices — 프로젝트 (폴더 트리 · 경로 검사) · 문서 (DocumentService) · 파일 형식 · 지원 수준 | Done | `unit_ide` (형식 · 프로젝트 · 문서 3 케이스) | — |
 | IDE-P1-04 | include · 링크 경계 (ide/services · ide/gui · SandboxIDE) | Done | check_includes 0 위반, 루트의 sbx_forbid_link | — |
-| IDE-P1-05 | ScriptAssist · LanguageService 를 IDE 서비스로 (팩 없이 프로젝트 파일에서 작업 공간 만들기) | Todo | IDE-P7 의 선행 | R5-02 |
+| IDE-P1-05 | 프로젝트 파일에서 스크립트 작업 공간 (팩 · 의존 팩 · 설치 패키지 · 저장 안 한 글) — 월드 · 콘텐츠 로더 없이 | Done | ADR-0218, `unit_ide` "ide diagnostics" | R5-02 |
 
 ## IDE-P2 — SandboxIDE 독립 실행 파일
 
@@ -81,7 +81,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P5-03 | 문서마다 되돌리기 기록 · 캐럿 자리 유지 | Todo | 지금은 편집기 하나에 바꿔 싣는다 | — |
 | IDE-P5-04 | 분할 편집 · 다중 커서 · 줄 이동 · 주석 토글 · 괄호 자동 완성 | Todo | 다중 커서는 GraphicsUI CodeEditorModel (IDE-P6) | R5-01 |
 | IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Todo | [UPSTREAM_REQUIREMENTS](UPSTREAM_REQUIREMENTS.md) | — |
-| IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 | Todo | 선행 IDE-P1-05 | R5-02 |
+| IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 (누르면 그 자리) · 상태 표시줄 | Done | ADR-0218, `unit_ide` · CTest `ide_headless_project` · `ide_headless_installed_package` (샘플 오류 0) | R5-02 |
 | IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Todo | Studio 콘텐츠 패널의 것 (ADR-0204 ~ 0208) 을 IDE 로 | R5-02 |
 | IDE-P7-03 | SandboxScript Formatter (AST 왕복 · 컴파일 결과 같음 검증) | Todo | LanguageService 에도 ImGui 편집기에도 없다 — 새로 | R5-02 |
 | IDE-P8-01 | 검사 · 빌드 · 패키지 (BuildService · sbx 와 같은 길) · 오류 목록 · 소스로 이동 | Todo | | R4 |

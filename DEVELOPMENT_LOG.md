@@ -7,6 +7,49 @@
 
 ---
 
+## 2026-11-30 — IDE-P1-05 · P7-01: SandboxIDE 실시간 진단 — 월드 없이 프로젝트 파일에서 (ADR-0218)
+
+**무엇을**
+- `IdeScriptIndex` (ide/services): 검사기 입력 (`editor::ScriptWorkspace`) 을 프로젝트 파일에서 직접 만든다. 이름 · imports 모양은 콘텐츠
+  로더 · Studio 와 같다.
+  - 팩: 프로젝트의 pack.json (id · requires), 그리고 설치 패키지 `.sandbox/packages/<팩>` (탐색기에는 숨김 — 디스크에서 읽기만).
+  - 파일: 팩의 scripts/**.ts 는 "scripts/…", 의존 팩 (이어지는 의존까지) 은 "@팩/…".
+  - 글: 편집기 글, 열린 다른 문서의 저장 안 한 글, 그 밖은 디스크.
+- IdeWorkspace 연결
+  - 같은 `analyzeScript` 와 같은 ScriptAssist 지연 (입력 멈춤 300 ms · 늦은 결과 버림). 시각은 `setTime` (앱은 frame 마다).
+  - 보이는 곳: 편집기 밑줄, 문제 패널 (진단 줄 "<경로>:<줄>:<칸>: …" + 코드 → 누르면 그 자리, 그 뒤에 저장 실패 줄), 상태 표시줄
+    "오류 n · 경고 m" · "검사 중".
+  - 실행 파일 끝 로그에 분석 · 진단 수.
+- `ideSupport`: SandboxScript 만 semantic (진단). 완성 · 정의로는 IDE-P7-02.
+- CTest `ide_headless_installed_package` (samples/stash — 설치 패키지 inventory 를 import). `ide_headless_project` 는 진단 오류 0 도 본다.
+- ADR-0218, docs/ide (태스크 P1-05 · P7-01 Done — 23/52), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서 1).
+- Studio 의 진단은 월드의 ContentDatabase 가 필요하다.
+- 콘텐츠 로더는 다른 파일에 오류가 하나라도 있으면 DB 를 만들지 못한다 — 고치는 중인 프로젝트에서 진단이 사라진다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 7 케이스 · 175 단언. 새 케이스 "ide diagnostics":
+  - 팩 3 · scriptOf.
+  - 의존 팩 import 오류 0.
+  - 300 ms 전에는 분석하지 않는다 ("검사 중").
+  - 모르는 이름 = 오류 · 밑줄 자리 · 문제 줄 "…main.ts:5:".
+  - 문제 줄 누르기 = 캐럿 줄 4.
+  - Ctrl+Z 뒤 오류 0.
+  - 저장 안 한 의존 파일의 이름을 바꾸면 import 오류 (디스크는 그대로).
+  - 팩 밖 파일은 진단 없음.
+- 헤드리스 실행 — 진단 오류 0:
+  - samples/mana_regen: mana.ts · hud.ts · newborn.ts.
+  - samples/stash: bonus.ts. 처음에는 오류 1 (설치 패키지를 몰랐다) → 설치 패키지를 읽게 고친 뒤 0.
+- Debug · /WX 빌드.
+- CTest 106/108. 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP — 앞 커밋들과 같다.
+- check_includes 0 · check_docs 0.
+
+**남은 일**
+- IDE-P7-02: 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 — 같은 작업 공간 위에서.
+- 엔진 content/ 팩을 requires 로 부르는 프로젝트.
+- 분석을 작업자 스레드로.
+
 ## 2026-11-30 — IDE-P0 · P2 · P3: SandboxIDE 독립 실행 파일 · IDE 서비스 · 기본 셸 (ADR-0217)
 
 **무엇을**

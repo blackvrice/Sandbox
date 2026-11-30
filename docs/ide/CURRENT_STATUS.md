@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 21 (40 %) |
+| Done | 23 (44 %) |
 | Partial | 4 — IDE-P2-05 (과도기 렌더) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-09 (최근 파일) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
-| Todo | 26 |
-| 단계 | IDE-P0 ✅ · P1 4/5 · P2 5/7 · P3 5/12 · P4 3/9 · P5 2/4 · P6 ~ P15 시작 전 |
+| Todo | 24 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 5/12 · P4 3/9 · P5 2/4 · P7 1/3 · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
@@ -25,10 +25,12 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
   - 코드 편집 컨트롤: SandboxScript · JSON 구문 색, 접기, 찾기 · 바꾸기, 되돌리기, 클립보드, IME.
   - 저장 · 모두 저장 (Ctrl+S · Ctrl+Shift+S): 원자적이다. JSON 은 검사를 지나야 쓴다. 바깥에서 고친 파일은 덮어쓰지 않는다.
   - 닫기 (Ctrl+W — 고친 문서는 거절), 끝내기 (Ctrl+Q).
-  - 출력 · 문제 패널: 저장 실패를 그 파일 줄로 보이고, 누르면 그 파일을 연다.
+  - 실시간 진단 (팩 스크립트 — ADR-0218): 월드 없이, 입력이 멈추고 300 ms 뒤 Studio 와 같은 검사기. 의존 팩 · 설치 패키지 · 저장 안 한 글도
+    본다. 편집기 밑줄, 문제 패널 (누르면 그 자리), 상태 표시줄 "오류 n · 경고 m".
+  - 출력 · 문제 패널: 저장 실패도 그 파일 줄로 보이고, 누르면 그 파일을 연다.
   - 메뉴 바, 상태 표시줄 (줄 · 칸 · 형식), 테마 3 종, 도킹 (탭 옮기기 · 분할선).
 - 아직 없는 것 (있다고 하지 않는다)
-  - 진단 · 완성 · 정의로 (IDE-P7) — 그동안은 SandboxClient 의 Studio 콘텐츠 패널에서 한다.
+  - 완성 · hover · 정의로 · 이름 바꾸기 (IDE-P7-02) — 그동안은 SandboxClient 의 Studio 콘텐츠 패널에서 한다.
   - Formatter, 빌드 · 실행, 디버거.
   - 시작 화면의 최근 · 새 프로젝트, 폴더 열기 대화 상자.
   - 파일 만들기 · 이름 바꾸기, 끝내기 전 확인, 작업 복구, 레이아웃 저장.
@@ -48,4 +50,5 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
 | 2026-11-30 | `unit_ide` (6 케이스 · 129 단언) | 통과 — 형식 · 프로젝트 · 경로 · 문서 저장 · 바깥 변경 · JSON 검사 · 작업 공간 (시작 · 메뉴 · 탐색기 누르기 · 치기 · 저장 · 닫기 · 끝내기 · 문제 패널) |
 | 2026-11-30 | CTest `ide_version` · `ide_rejects_unknown_option` · `ide_headless_no_project` · `ide_headless_project` (samples/mana_regen + mana.ts) · `ide_headless_missing_project` | 통과 (Windows MSVC Debug, 헤드리스) |
 | 2026-11-30 | Debug · /WX 빌드, 전체 CTest | 106/107 — 실패 `studio_test_session` (localhost UDP — 이 기계의 네트워크 상태, IDE 와 무관) |
+| 2026-11-30 | `unit_ide` 7 케이스 · 175 단언 (진단 — ADR-0218 더함), CTest `ide_headless_project` · `ide_headless_installed_package` | 통과 — samples/mana_regen 3 스크립트 · samples/stash bonus.ts (설치 패키지 inventory) 진단 오류 0 |
 | 2026-11-30 | 실제 창 · GPU | 하지 않았다 |

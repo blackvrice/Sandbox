@@ -5,6 +5,8 @@
 add_library(SandboxIdeServices STATIC
     services/IdeProject.hpp
     services/IdeProject.cpp
+    services/IdeScripts.hpp
+    services/IdeScripts.cpp
 )
 add_library(Sandbox::IdeServices ALIAS SandboxIdeServices)
 target_link_libraries(SandboxIdeServices PUBLIC SandboxEditorServices PRIVATE sbx_warnings)

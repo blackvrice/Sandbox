@@ -138,6 +138,7 @@ int main(int argc, char** argv) {
 
     using Clock = std::chrono::steady_clock;
     auto last = Clock::now();
+    double now = 0.0; // 앱 시각 (초) — 진단의 입력 멈춤 300 ms (헤드리스는 frame 마다 1/60 초)
     u64 frames = 0;
     bool textInputByUs = false;
     std::string lastTitle;
@@ -157,9 +158,10 @@ int main(int argc, char** argv) {
             window->waitEvents(std::chrono::milliseconds(100)); // 최소화 중에는 그리지 않는다 (유휴 CPU · GPU)
             continue;
         }
-        const auto now = Clock::now();
-        const double dt = opts->headless ? 1.0 / 60.0 : std::chrono::duration<double>(now - last).count();
-        last = now;
+        const double dt = opts->headless ? 1.0 / 60.0 : std::chrono::duration<double>(Clock::now() - last).count();
+        last = Clock::now();
+        now += dt;
+        ws.setTime(now);
         layer->feed(events.events());
         layer->beginFrame(dt);
         const float scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
@@ -214,7 +216,12 @@ int main(int argc, char** argv) {
     if (ws.anyDirty()) {
         log::warn("ide", "저장하지 않은 문서가 있다 — 고친 것은 버렸다 ([계획] 끝내기 전 확인 · 작업 복구 IDE-P4)");
     }
-    log::info("ide", "SandboxIDE 끝: frames {} · 문서 {} · 제목 \"{}\"", frames, ws.documents().openDocuments().size(), lastTitle);
+    usize diagErrors = 0;
+    for (const editor::ScriptMark& m : ws.diagnostics()) {
+        diagErrors += m.error ? 1 : 0;
+    }
+    log::info("ide", "SandboxIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
+              ws.documents().openDocuments().size(), lastTitle, ws.analyses(), diagErrors, ws.diagnostics().size() - diagErrors);
     if (renderer) {
         renderer->detachImGui(layer->platformIo());
     }

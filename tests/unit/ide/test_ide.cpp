@@ -119,7 +119,8 @@ TEST_SUITE("ide") {
         const auto ts = ideSupport(IdeFileType::SandboxScript);
         CHECK(ts.edit);
         CHECK(ts.syntax);
-        CHECK_FALSE(ts.semantic); // IDE-P7 전까지
+        CHECK(ts.semantic); // 검사기의 진단 (팩 스크립트 — ADR-0218)
+        CHECK_FALSE(ideSupport(IdeFileType::Json).semantic);
         CHECK(ideSupport(IdeFileType::Json).validate);
         CHECK_FALSE(ideSupport(IdeFileType::Yaml).syntax);
         CHECK_FALSE(ideSupport(IdeFileType::Markdown).validate);
@@ -268,6 +269,86 @@ TEST_SUITE("ide") {
         TempProject other;
         CHECK_FALSE(r.ws->openProject(other.root));
         CHECK(r.ws->project()->root() == fs::weakly_canonical(tp.root));
+    }
+
+    TEST_CASE("ide diagnostics (ADR-0218): 월드 없이 팩 스크립트 검사 · 의존 팩 · 입력 멈춤 300 ms · 밑줄 · 문제 패널 · 저장 안 한 글") {
+        TempProject tp;
+        fs::create_directories(tp.root / "content" / "lib" / "scripts");
+        fs::create_directories(tp.root / "content" / "game" / "scripts");
+        tp.write("content/lib/pack.json", R"({"id": "lib", "version": "0.1.0", "requires": []})");
+        tp.write("content/lib/scripts/util.ts",
+                 "import { i32 } from \"sandbox\"\n\nexport function twice(x: i32): i32 {\n  return x * 2\n}\n");
+        tp.write("content/game/pack.json", R"({"id": "game", "version": "0.1.0", "requires": ["lib"]})");
+        tp.write("content/game/scripts/main.ts",
+                 "import { i32 } from \"sandbox\"\nimport { twice } from \"@lib/util\"\n\nexport function four(): i32 {\n  return twice(2)\n}\n");
+        tp.write("content/regen/pack.json", R"({"id": "regen", "version": "0.1.0", "requires": []})");
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        const auto& packs = r.ws->scripts().packs();
+        CHECK(packs.size() == 3);
+        CHECK(r.ws->scripts().scriptOf("content/game/scripts/main.ts").has_value());
+        CHECK_FALSE(r.ws->scripts().scriptOf("content/game/pack.json").has_value());
+        CHECK_FALSE(r.ws->scripts().scriptOf("notes.md").has_value());
+        const auto errors = [&r] {
+            return std::ranges::count_if(r.ws->diagnostics(), [](const editor::ScriptMark& m) { return m.error; });
+        };
+        // 열면 곧 분석 — 의존 팩의 함수를 import 해도 오류 없음
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts"));
+        r.ws->setTime(1.0);
+        r.frame();
+        CHECK(r.ws->analyses() == 1);
+        CHECK(errors() == 0);
+        CHECK(r.ws->statusBar().left().find("오류 0") != std::string::npos);
+        // 모르는 이름 — 입력이 멈추고 300 ms 뒤에 분석
+        r.ws->editor().editor().buffer().moveTo({4, 9}, false); // "  return " 뒤
+        r.ws->setTime(2.0);
+        r.feed({TextInput{U'z'}, TextInput{U'z'}});
+        CHECK(r.ws->editor().editor().text().find("return zztwice(2)") != std::string::npos);
+        r.ws->setTime(2.1);
+        r.frame();
+        CHECK(r.ws->analyses() == 1); // 아직 (100 ms)
+        CHECK(r.ws->statusBar().left().find("검사 중") != std::string::npos);
+        r.ws->setTime(2.4);
+        r.frame();
+        CHECK(r.ws->analyses() == 2);
+        REQUIRE(errors() >= 1);
+        const editor::ScriptMark& m = r.ws->diagnostics().front();
+        CHECK_FALSE(m.code.empty());
+        CHECK(m.begin >= r.ws->editor().editor().text().find("zztwice"));
+        const auto& rows = r.ws->problems().rows();
+        REQUIRE_FALSE(rows.empty());
+        CHECK(rows[0].text.starts_with("content/game/scripts/main.ts:5:"));
+        CHECK(r.ws->problems().header().starts_with("오류 "));
+        CHECK(r.ws->statusBar().left().find("오류 0") == std::string::npos);
+        // 문제 줄 누르기 = 그 자리로 (캐럿)
+        r.ws->editor().editor().buffer().moveTo({0, 0}, false);
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kProblems));
+        r.frame();
+        const auto row0 = r.ws->problems().rowBounds(0);
+        REQUIRE(row0);
+        r.click(centerIn(r.content(IdeWorkspace::kProblems), *row0));
+        CHECK(r.ws->editor().editor().buffer().selection().caret.line == 4);
+        // 되돌리면 (Ctrl+Z) 오류가 사라진다
+        r.ctrl(Key::Z);
+        r.ws->setTime(5.0);
+        r.frame();
+        CHECK(errors() == 0);
+        // 의존 팩 파일을 저장하지 않고 고치면 그 글로 — 함수 이름을 바꾸면 main 의 import 가 오류
+        REQUIRE(r.ws->openFile("content/lib/scripts/util.ts"));
+        const std::string util = r.ws->editor().editor().text();
+        r.ws->editor().editor().buffer().moveTo({2, 16}, false); // "twice" 뒤
+        r.feed({TextInput{U'X'}});
+        REQUIRE(r.ws->openFile("content/game/scripts/main.ts")); // 문서 바꾸기 = 편집기 글을 문서로
+        r.ws->setTime(6.0);
+        r.frame();
+        CHECK(errors() >= 1);
+        CHECK(tp.read("content/lib/scripts/util.ts") == util); // 디스크는 그대로
+        // 팩 스크립트가 아니면 진단 없음
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.ws->setTime(7.0);
+        r.frame();
+        CHECK(r.ws->diagnostics().empty());
+        CHECK(r.ws->statusBar().left().find("오류") == std::string::npos);
     }
 
 } // TEST_SUITE

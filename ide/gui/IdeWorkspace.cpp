@@ -96,16 +96,17 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
         }
     });
     ws->m_problems->setActivate([self](usize row) {
-        // 문제 줄 = "<rel>: …" — 그 파일을 연다
-        if (row < self->m_problemRows.size()) {
-            const std::string& t = self->m_problemRows[row].text;
-            if (const usize colon = t.find(": "); colon != std::string::npos && self->m_project) {
-                (void)self->openFile(t.substr(0, colon));
-            }
+        // 문제 줄 — 그 파일을 열고, 진단이면 그 자리로
+        if (row < self->m_problemList.size() && self->m_project) {
+            const Problem p = self->m_problemList[row];
+            self->goTo(p.rel, p.offset.value_or(0));
         }
     });
     ws->m_editor->setOnTab([self](usize tab) { self->activate(tab); });
-    ws->m_editor->setOnChanged([self] { self->m_activeEdited = self->m_active.has_value(); });
+    ws->m_editor->setOnChanged([self] {
+        self->m_activeEdited = self->m_active.has_value();
+        self->m_assist.edited(self->m_now); // 다음 분석은 입력이 멈추고 300 ms 뒤
+    });
     ws->loadActive();
     ws->refreshMenu();
     ws->log("SandboxIDE 시작 — 게임 월드 · 서버 없이 (프로젝트 · 파일 편집)");
@@ -151,6 +152,10 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     m_active.reset();
     m_activeEdited = false;
     m_project = std::move(*p);
+    m_scripts.rebuild(*m_project);
+    for (const std::string& problem : m_scripts.problems()) {
+        log("팩: " + problem);
+    }
     clearProblems();
     refreshExplorer();
     loadActive();
@@ -162,6 +167,7 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
 void IdeWorkspace::refreshProject() {
     if (m_project) {
         m_project->refresh();
+        m_scripts.rebuild(*m_project);
         refreshExplorer();
         log(std::format("프로젝트 새로 고침 — 파일 · 폴더 {}", m_project->files().size()));
     }
@@ -229,6 +235,9 @@ void IdeWorkspace::loadActive() {
         m_editor->load(welcome(project()), std::nullopt, true);
     }
     m_activeEdited = false;
+    m_assist.reset(); // 다른 글 — 진단을 지우고 곧 분석
+    m_diagProblems.clear();
+    refreshProblems();
     refreshTabs();
 }
 
@@ -323,15 +332,98 @@ void IdeWorkspace::log(std::string line) {
 }
 
 void IdeWorkspace::problem(std::string where, std::string what) {
-    m_problemRows.push_back({where + ": " + what, {}, 0, IdeTone::Error});
-    m_problems->setRows(m_problemRows);
-    m_problems->setHeader(std::format("문제 {}", m_problemRows.size()));
+    IdeRow row{where + ": " + what, "저장", 0, IdeTone::Error};
+    m_saveProblems.push_back({std::move(where), std::nullopt, std::move(row)});
+    refreshProblems();
 }
 
 void IdeWorkspace::clearProblems() {
-    m_problemRows.clear();
-    m_problems->setRows({});
-    m_problems->setHeader("문제 없음");
+    m_saveProblems.clear();
+    m_diagProblems.clear();
+    refreshProblems();
+}
+
+void IdeWorkspace::refreshProblems() {
+    m_problemList = m_diagProblems;
+    m_problemList.insert(m_problemList.end(), m_saveProblems.begin(), m_saveProblems.end());
+    std::vector<IdeRow> rows;
+    usize errors = 0;
+    usize warnings = 0;
+    for (const Problem& p : m_problemList) {
+        rows.push_back(p.row);
+        (p.row.tone == IdeTone::Error ? errors : warnings) += 1;
+    }
+    m_problems->setRows(std::move(rows));
+    m_problems->setHeader(m_problemList.empty() ? std::string("문제 없음") : std::format("오류 {} · 경고 {}", errors, warnings));
+}
+
+editor::gui::CodePos IdeWorkspace::posOf(std::string_view text, usize offset) const {
+    // 진단 자리는 편집기 글의 바이트 — 편집기 줄은 LF 로 나뉜다 (줄 끝 CR 은 clamp 가 줄 끝으로)
+    offset = std::min(offset, text.size());
+    usize line = 0;
+    usize start = 0;
+    for (usize i = 0; i < offset; ++i) {
+        if (text[i] == '\n') {
+            ++line;
+            start = i + 1;
+        }
+    }
+    return m_editor->editor().buffer().clamp({line, offset - start});
+}
+
+void IdeWorkspace::goTo(const std::string& rel, usize offset) {
+    if (!m_active || m_docs.rel(*m_active) != rel) {
+        if (auto r = openFile(rel); !r) {
+            log("열지 못했다: " + r.error().describe());
+            return;
+        }
+    }
+    const std::string text = m_editor->editor().text();
+    m_editor->editor().buffer().moveTo(posOf(text, offset), false);
+    m_editor->editor().revealCaret();
+    (void)m_dock->focusPane(kEditor);
+    m_editor->focusEditor();
+}
+
+void IdeWorkspace::analyzeIfDue() {
+    if (!m_active || !m_project || !m_assist.analysisDue(m_now)) {
+        return;
+    }
+    const std::string rel = m_docs.rel(*m_active);
+    if (!m_scripts.scriptOf(rel)) {
+        (void)m_assist.analyzed(m_assist.version(), {}); // 팩 스크립트가 아니다 — 진단 없음 (다시 묻지 않는다)
+        return;
+    }
+    services::IdeUnsaved unsaved; // 열린 다른 문서의 저장 안 한 글
+    for (const IdeDocuments::DocId id : m_order) {
+        if (id != *m_active && m_docs.dirty(id)) {
+            unsaved[m_docs.rel(id)] = m_docs.text(id);
+        }
+    }
+    const std::string text = m_editor->editor().text();
+    const auto ws = m_scripts.workspace(*m_project, rel, text, unsaved);
+    if (!ws) {
+        return;
+    }
+    ++m_analyses;
+    if (m_assist.analyzed(m_assist.version(), editor::analyzeScript(*ws))) {
+        showDiagnostics();
+    }
+}
+
+void IdeWorkspace::showDiagnostics() {
+    const std::string text = m_editor->editor().text();
+    const std::string rel = m_active ? m_docs.rel(*m_active) : std::string();
+    std::vector<editor::gui::CodeMark> marks;
+    m_diagProblems.clear();
+    for (const editor::ScriptMark& m : m_assist.marks()) {
+        using K = editor::gui::CodeMark::Kind;
+        marks.push_back({m.error ? K::Error : K::Warning, posOf(text, m.begin), posOf(text, m.end)});
+        const std::string first = m.text.substr(0, m.text.find('\n')); // "3:5: 오류 S406 — …" (고치는 법 줄은 뺀다)
+        m_diagProblems.push_back({rel, m.begin, IdeRow{rel + ":" + first, m.code, 0, m.error ? IdeTone::Error : IdeTone::Warning}});
+    }
+    m_editor->editor().setMarks(std::move(marks));
+    refreshProblems();
 }
 
 bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
@@ -479,6 +571,14 @@ void IdeWorkspace::refreshTabs() {
 void IdeWorkspace::refreshStatus() {
     std::string left = m_project ? m_project->name() : std::string("프로젝트 없음");
     std::string right;
+    if (m_active && m_scripts.scriptOf(m_docs.rel(*m_active))) {
+        usize errors = 0;
+        usize warnings = 0;
+        for (const editor::ScriptMark& m : m_assist.marks()) {
+            (m.error ? errors : warnings) += 1;
+        }
+        left += m_assist.marksStale() ? "  ·  검사 중" : std::format("  ·  오류 {} · 경고 {}", errors, warnings);
+    }
     if (m_active) {
         const editor::gui::CodePos caret = m_editor->editor().buffer().selection().caret;
         const std::string_view line = m_editor->editor().buffer().line(caret.line);
@@ -495,6 +595,7 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     if (const auto id = m_dock->takeMenuCommand(); id && *id >= 1 && *id <= static_cast<u32>(Command::About)) {
         run(static_cast<Command>(*id));
     }
+    analyzeIfDue();
     refreshTabs();
     refreshStatus();
     refreshMenu();

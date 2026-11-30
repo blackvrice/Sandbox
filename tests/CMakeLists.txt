@@ -424,7 +424,12 @@ if(TARGET SandboxIDE)
     add_test(NAME ide_headless_project COMMAND SandboxIDE --headless --frames 30 --log-level info
              --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts)
     set_tests_properties(ide_headless_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
-        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\"")
+        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\" · 분석 1 · 진단 오류 0")
+    # 설치 패키지 (.sandbox/packages/inventory) 를 import 하는 스크립트 — 월드 없이 검사 오류 0 (ADR-0218)
+    add_test(NAME ide_headless_installed_package COMMAND SandboxIDE --headless --frames 30 --log-level info
+             --project "${PROJECT_SOURCE_DIR}/samples/stash" --open content/stash/scripts/bonus.ts)
+    set_tests_properties(ide_headless_installed_package PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "제목 \"SandboxIDE — stash — bonus.ts\" · 분석 1 · 진단 오류 0")
     add_test(NAME ide_headless_missing_project COMMAND SandboxIDE --headless --frames 5 --project "${PROJECT_SOURCE_DIR}/no/such/dir")
     set_tests_properties(ide_headless_missing_project PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
 endif()

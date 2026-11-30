@@ -87,7 +87,7 @@ IdeSupport ideSupport(IdeFileType type) noexcept {
     // 구문 색은 SyntaxTokens 가 아는 두 언어만 (SandboxScript · JSON — editor/services/SyntaxTokens)
     s.syntax = type == IdeFileType::SandboxScript || type == IdeFileType::Json;
     s.validate = type == IdeFileType::Json; // DocumentService 의 .json 검사
-    s.semantic = false;                     // IDE-P7 [계획] — 지금 IDE 는 LanguageService 를 아직 잇지 않았다
+    s.semantic = type == IdeFileType::SandboxScript; // 진단 (팩의 scripts/ 안 파일 — IdeScriptIndex · ADR-0218). 완성 · 정의로는 IDE-P7-02
     return s;
 }
 

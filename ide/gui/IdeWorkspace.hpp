@@ -22,6 +22,7 @@
 #include "editor/gui/DockWorkspace.hpp"
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
+#include "ide/services/IdeScripts.hpp"
 
 namespace sbx::ide::gui {
 
@@ -52,6 +53,13 @@ public:
     void log(std::string line);                         // 출력 패널 (최근 2,000 줄)
     void problem(std::string where, std::string what);  // 문제 패널 (저장 실패 · 검사 실패 …)
     void clearProblems();
+
+    // 시각 (초 — 앱 시작부터). 진단은 입력이 멈추고 300 ms 뒤 (ScriptAssist — Studio 와 같은 지연). 시험은 시각을 직접 준다
+    void setTime(f64 seconds) noexcept { m_now = seconds; }
+    // 지금 문서의 진단 (팩 스크립트만 — 마지막 분석)
+    [[nodiscard]] const std::vector<editor::ScriptMark>& diagnostics() const noexcept { return m_assist.marks(); }
+    [[nodiscard]] u64 analyses() const noexcept { return m_analyses; }
+    [[nodiscard]] const services::IdeScriptIndex& scripts() const noexcept { return m_scripts; }
 
     void setTheme(editor::services::StudioTheme theme);
     void setScale(f32 scale) { m_dock->setScale(scale); }
@@ -89,6 +97,11 @@ private:
     void refreshStatus();
     void refreshMenu();
     void layoutDefault();
+    void analyzeIfDue();    // 지금 문서가 팩 스크립트면 · 입력이 멈췄으면 검사기
+    void showDiagnostics(); // 밑줄 · 문제 패널 줄
+    void refreshProblems();
+    [[nodiscard]] editor::gui::CodePos posOf(std::string_view text, usize offset) const;
+    void goTo(const std::string& rel, usize offset);
 
     std::unique_ptr<IdeContext> m_ctx;
     std::unique_ptr<editor::gui::DockWorkspace> m_dock;
@@ -105,7 +118,18 @@ private:
     std::optional<services::IdeDocuments::DocId> m_active;
     bool m_activeEdited = false; // 편집기 글이 실린 문서와 다르다 (syncEditor 전)
     std::vector<IdeRow> m_outputRows;
-    std::vector<IdeRow> m_problemRows;
+    struct Problem {
+        std::string rel;
+        std::optional<usize> offset; // 진단 자리 (바이트) — 저장 실패는 없다
+        IdeRow row;
+    };
+    std::vector<Problem> m_saveProblems; // 저장 · 검사 실패 (지울 때까지)
+    std::vector<Problem> m_diagProblems; // 지금 문서의 진단 (분석마다 다시)
+    std::vector<Problem> m_problemList;  // 패널 차례 = 진단 → 저장 실패
+    services::IdeScriptIndex m_scripts;
+    editor::ScriptAssist m_assist;
+    f64 m_now = 0;
+    u64 m_analyses = 0;
     std::vector<gui::MenuBarItem> m_menus;
     bool m_quit = false;
 };

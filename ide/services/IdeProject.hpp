@@ -28,7 +28,7 @@ struct IdeSupport {
     bool edit = false;     // 글로 열고 고치고 저장
     bool syntax = false;   // 구문 색
     bool validate = false; // 저장 전 검사 (.json — 읽히지 않으면 쓰지 않는다)
-    bool semantic = false; // 진단 · 완성 · 정의로 (SandboxScript LanguageService — IDE 연결은 IDE-P7 [계획])
+    bool semantic = false; // SandboxScript 검사기의 진단 (팩 스크립트 — ADR-0218). 완성 · 정의로는 IDE-P7-02 [계획]
 };
 
 [[nodiscard]] IdeFileType ideFileType(std::string_view name) noexcept;

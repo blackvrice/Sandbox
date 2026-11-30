@@ -5,13 +5,13 @@
 | 단계 | 내용 | 상태 (2026-11-30) |
 |------|------|-------------------|
 | IDE-P0 | 구조 분석 · 의존성 조사 · 문서 | ✅ |
-| IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계) | 4/5 (언어 서비스 연결은 P7 과 함께) |
+| IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계 · 스크립트 작업 공간) | ✅ |
 | IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
 | IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 5/12 |
 | IDE-P4 | 프로젝트 · 파일 관리 | 3/9 |
 | IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
-| IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 시작 전 |
+| IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 1/3 (진단 ✅ — ADR-0218) |
 | IDE-P8 | 빌드 · 실행 관리 | 시작 전 |
 | IDE-P9 | 디버거 · 프로파일러 | 시작 전 |
 | IDE-P10 | Studio 연동 · IPC | 시작 전 ([IPC_DESIGN](IPC_DESIGN.md) 초안) |
@@ -32,7 +32,7 @@
 
 ## 다음 순서
 
-1. IDE-P1-05 · P7-01 — 프로젝트 파일에서 스크립트 작업 공간 만들기 → 진단 · 문제 패널.
+1. ✅ IDE-P1-05 · P7-01 — 진단 (ADR-0218). 다음은 IDE-P7-02 완성 · hover · 정의로 (같은 작업 공간).
 2. IDE-P4-05 · P4-06 — 탐색기 파일 조작 · 맥락 메뉴 (OverlayManager).
 3. IDE-P3-07 · P3-08 — 시작 화면 (최근 · 새 프로젝트) · 레이아웃 저장.
 4. IDE-P8 — 검사 · 빌드 · 실행.
