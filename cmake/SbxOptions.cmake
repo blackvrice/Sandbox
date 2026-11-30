@@ -3,6 +3,7 @@
 
 option(SBX_BUILD_SERVER         "SandboxServer 빌드"                                   ON)
 option(SBX_BUILD_CLIENT         "SandboxClient 빌드 (Phase 6: 빈 창 + 앱 상태기계)"         ON)
+option(SBX_BUILD_IDE            "SandboxIDE 빌드 (스크립트 · 코드 개발 환경 — ADR-0217)"    ON)
 option(SBX_BUILD_TESTS          "SandboxTests 와 CTest 등록"                           ON)
 option(SBX_BUILD_TOOLS          "개발 도구(sbx_sim_check) 빌드"                          ON)
 option(SBX_BUILD_BENCH          "sbx_bench 벤치마크 빌드 (docs/14-PERFORMANCE.md)"         OFF)

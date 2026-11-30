@@ -1,4 +1,4 @@
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/ImGuiLayer.hpp"
 
 #include <algorithm>
 #include <system_error>
@@ -9,10 +9,10 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-#include "apps/client/ui/FontFallback.hpp"
+#include "apps/shell/FontFallback.hpp"
 #include "foundation/log/Log.hpp"
 
-namespace sbx::client {
+namespace sbx::appshell {
 
 using platform::CursorShape;
 using platform::Key;
@@ -487,4 +487,4 @@ bool ImGuiLayer::wantText() const {
     return ImGui::GetIO().WantTextInput;
 }
 
-} // namespace sbx::client
+} // namespace sbx::appshell

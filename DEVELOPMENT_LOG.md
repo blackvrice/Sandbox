@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-11-30 — IDE-P1: 공용 앱 셸 · 공용 GraphicsUI 컨트롤 라이브러리 분리 (ADR-0217)
+
+**무엇을**
+- `SandboxAppShell` (새 폴더 apps/shell): 클라이언트의 ImGuiLayer · FontFallback · GraphicsUiImGuiBridge 를 git mv 로 옮겼다
+  (namespace sbx::appshell). apps/client/ui 의 옛 헤더 3 개는 이름만 넘긴다 (`using namespace appshell`) — 클라이언트 · 시험 코드는 그대로.
+- `SandboxGuiKit` (CMake 만 — 파일은 editor/gui 그대로): DockWorkspace · CodeEditor · CodeBuffer · SyntaxHighlighter · TextField · PanelKit.
+  SandboxStudioGui 가 PUBLIC 으로 잇는다.
+- 옵션 `SBX_BUILD_IDE` (실행 파일은 다음 커밋). 경계 (sbx_forbid_link): GuiKit 은 Network · Render · Editor · Studio 화면 · ImGui 를 모른다.
+  AppShell 은 Core · Network · Editor · Editor Services · Studio 화면 · GuiKit 을 모른다. 서버는 둘 다 링크하지 않는다.
+- ADR-0217 (SandboxIDE 독립 실행 파일 — ADR-0089 결정 1 을 IDE 에 대해서만 바꾼다), docs/ide/README (입구), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("Sandbox 독립 IDE 개발" — IDE-P1 공통 서비스 분리). IDE 가 apps/client 소스를 컴파일하지 않게.
+
+**검증** (Windows MSVC)
+- Debug · /WX 빌드.
+- CTest 99/101. 실패 2 개는 앞 커밋들과 같은 localhost UDP 접속 실패다 (`net_server_probe_smoke` · `studio_test_session`).
+- 기존 1100여 케이스는 그대로 통과 (클라이언트 · 시험은 옛 이름으로).
+- check_includes 0 위반.
+
+**남은 일** — IDE-P2 · P3 (SandboxIDE 실행 파일 · IDE 서비스 · IDE 셸), docs/ide 문서 묶음.
+
 ## 2026-11-30 — 레거시 정리 LC-04: 통계 패널의 ImGui 데모 창 제거 (ADR-0216)
 
 **무엇을** — 통계 패널 (개발자 창) 의 "ImGui 데모" 체크 · `ImGui::ShowDemoWindow` · `PanelState::demo` 를 지웠다.

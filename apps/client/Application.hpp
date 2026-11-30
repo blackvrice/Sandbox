@@ -42,6 +42,7 @@
 #include "apps/client/ui/FontFallback.hpp"
 #include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
+#include "apps/client/ui/ImGuiLayer.hpp" // 앱 셸 (apps/shell — ADR-0217) 의 이름
 #include "apps/client/ui/KeysPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
 #include "editor/Editor.hpp"
@@ -80,8 +81,6 @@ using editor::gui::StudioHomeModel;
 using editor::gui::StudioHomeScreen;
 using editor::gui::StudioSettingsScreen;
 using editor::gui::StudioWorkspace;
-
-class ImGuiLayer;
 
 enum class AppState : u8 { Boot = 0, MainMenu, Connecting, InWorld, Shutdown };
 enum class WorldMode : u8 { Play = 0, Edit };

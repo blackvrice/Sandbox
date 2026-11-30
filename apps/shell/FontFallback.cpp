@@ -1,11 +1,11 @@
-#include "apps/client/ui/FontFallback.hpp"
+#include "apps/shell/FontFallback.hpp"
 
 #include <algorithm>
 #include <format>
 
 #include "foundation/text/Utf8.hpp"
 
-namespace sbx::client {
+namespace sbx::appshell {
 
 std::vector<FontGroup> defaultFontGroups() {
 #ifdef _WIN32
@@ -112,4 +112,4 @@ std::string describeCodepoint(char32_t cp) {
     return std::format("U+{:04X} '{}'", static_cast<u32>(cp), glyph);
 }
 
-} // namespace sbx::client
+} // namespace sbx::appshell

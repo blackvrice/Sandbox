@@ -225,15 +225,12 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/presentation/PackMaterials.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/presentation/GameUiLayer.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GameUiImGui.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/FontFallback.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/KeysPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ImGuiLayer.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/DebugPanels.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/PlayersPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/WorldPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GamePanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioHome.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/GraphicsUiImGuiBridge.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiStatsModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiInspectorModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiToolModel.cpp"
@@ -251,6 +248,9 @@ if(SBX_BUILD_CLIENT)
     # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
 endif()
 target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
+if(TARGET SandboxAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
+    target_link_libraries(SandboxTests PRIVATE SandboxAppShell)
+endif()
 # GXML 시험 폼 → 빌드 때 C++ (UI-R2-02 — uihost::DocumentView 시험, cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 그 시험이 빠진다
 sbx_gxml_core(SandboxTests NAME test_form
     MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.gxml"

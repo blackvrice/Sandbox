@@ -69,6 +69,11 @@ if(SBX_BUILD_SERVER)
     add_subdirectory(apps/server)
 endif()
 
+# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · IDE) 이 같이 쓰는 ImGuiLayer · 과도기 렌더 경로
+if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE)
+    add_subdirectory(apps/shell)
+endif()
+
 if(SBX_BUILD_CLIENT)
     add_subdirectory(apps/client)
 endif()
@@ -108,7 +113,8 @@ sbx_forbid_link(SandboxProcess    SandboxCore SandboxNetwork SandboxPlatform San
 sbx_forbid_link(SandboxRender     SandboxCore SandboxNetwork SandboxEditor)
 sbx_forbid_link(SandboxEditor     SandboxNetwork)
 sbx_forbid_link(SandboxEditorServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor sbx_imgui)
-sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor imgui SandboxUiHost GraphicsUICore SandboxStudioGui)
+sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor imgui SandboxUiHost GraphicsUICore SandboxStudioGui
+                                  SandboxGuiKit SandboxAppShell)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (SandboxUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender
                    SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx)
@@ -116,6 +122,9 @@ foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore San
 endforeach()
 sbx_forbid_link(SandboxUiHost     SandboxCore SandboxNetwork SandboxRender SandboxEditor SandboxEditorServices imgui sbx_imgui)
 sbx_forbid_link(SandboxStudioGui  SandboxNetwork SandboxRender SandboxEditor imgui sbx_imgui)  # UI-R2-01 (ADR-0175)
+# 공용 GraphicsUI 컨트롤 (ADR-0217) — Studio 화면 · IDE 가 같이. 앱 셸 — ECS · 네트워크 · 편집기 · Studio 화면을 모른다
+sbx_forbid_link(SandboxGuiKit     SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui imgui sbx_imgui)
+sbx_forbid_link(SandboxAppShell   SandboxCore SandboxNetwork SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit)
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
 

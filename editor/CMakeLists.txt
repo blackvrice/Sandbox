@@ -45,14 +45,11 @@ target_link_libraries(SandboxEditorServices PUBLIC SandboxCore PRIVATE sbx_warni
 
 # SandboxStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
 # uihost (GraphicsUI 호스트 · 입력) 위. ImGui · Render · 나머지 editor/ (ImGui 패널) 를 모른다 — check_includes · sbx_forbid_link.
-add_library(SandboxStudioGui STATIC
-    gui/StudioHomeScreen.hpp
-    gui/StudioHomeScreen.cpp
-    gui/StudioSettingsScreen.hpp
-    gui/StudioSettingsScreen.cpp
+# SandboxGuiKit — Studio 화면 · SandboxIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
+# 코드 편집 컨트롤 · 구문 색 · 한 줄 글 칸 · 패널 도우미. 파일은 editor/gui 그대로 (Studio 패널을 include 하지 않는다)
+add_library(SandboxGuiKit STATIC
     gui/PanelKit.hpp
     gui/TextField.hpp
-    gui/UiPaintRenderer.hpp
     gui/TextField.cpp
     gui/CodeBuffer.hpp
     gui/CodeBuffer.cpp
@@ -62,6 +59,16 @@ add_library(SandboxStudioGui STATIC
     gui/SyntaxHighlighter.cpp
     gui/DockWorkspace.hpp
     gui/DockWorkspace.cpp
+)
+add_library(Sandbox::GuiKit ALIAS SandboxGuiKit)
+target_link_libraries(SandboxGuiKit PUBLIC SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
+
+add_library(SandboxStudioGui STATIC
+    gui/StudioHomeScreen.hpp
+    gui/StudioHomeScreen.cpp
+    gui/StudioSettingsScreen.hpp
+    gui/StudioSettingsScreen.cpp
+    gui/UiPaintRenderer.hpp
     gui/StudioPanels.hpp
     gui/StudioPanels.cpp
     gui/StatusBar.hpp
@@ -90,7 +97,7 @@ add_library(SandboxStudioGui STATIC
     gui/StudioWorkspace.cpp
 )
 add_library(Sandbox::StudioGui ALIAS SandboxStudioGui)
-target_link_libraries(SandboxStudioGui PUBLIC SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
+target_link_libraries(SandboxStudioGui PUBLIC SandboxGuiKit SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
 # GXML · GCSS 화면 → 빌드 때 C++ (UI-R2-02, ADR-0175 — cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 빠진다 (create → Unsupported)
 sbx_gxml_core(SandboxStudioGui NAME studio_settings
     MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/gui/gxml/studio_settings.gxml"

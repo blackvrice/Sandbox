@@ -1,4 +1,4 @@
-#include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/GraphicsUiImGuiBridge.hpp"
 
 #include <algorithm>
 #include <cfloat>
@@ -6,7 +6,7 @@
 
 #include <imgui.h>
 
-namespace sbx::client {
+namespace sbx::appshell {
 
 namespace {
 
@@ -103,4 +103,4 @@ gui::LayoutSize GuiImGuiTextMeasure::measure(std::string_view utf8, double emSiz
     return {static_cast<double>(s.x), static_cast<double>(s.y)};
 }
 
-} // namespace sbx::client
+} // namespace sbx::appshell
