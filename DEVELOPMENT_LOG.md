@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-01 ✅: 코드 편집 컨트롤의 접기 — 들여쓰기 기준 · 행 (ADR-0210)
+
+**무엇을**
+
+- `CodeEditor` 접기 — `foldable` · `foldEnd` (들여쓰기 — 닫는 줄 · 끝 빈 줄은 보인다), `foldAt` (가장 안쪽 · 이미 접혔으면 바깥) · `unfoldAt` ·
+  `unfoldAll` · `folded` · `foldedLines`, 행 `rowCount` · `rowOf` · `lineAtRow` (접힘이 없으면 줄 = 행).
+- 화면 계산을 모두 행으로 — 스크롤 · 캐럿 · 위아래 · PgUp/PgDn · 누르기 · hover · 그리기 (줄 · 줄 번호) · 떠 있는 목록 · 설명 · 입력 칸 자리.
+- 줄 번호 칸 오른쪽 끝 ▾ / ▸ (누르면 바꾼다), Ctrl+Shift+[ · ], 접힌 줄 뒤 "⋯", 접을 때 숨은 캐럿은 접은 줄 끝으로, 캐럿이 숨은 줄로 가면 편다
+  (revealCaret), 편집 뒤 접은 줄을 변경 기록으로 옮기고 더는 접을 수 없으면 편다.
+- ADR-0210, 문서: TASK_REGISTRY (R5-01 Done — 38 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 단계 진행" — 지난 보고에서 제안한 접기, R5-01 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code editor fold (ADR-0210)" — 64 단언: 범위, 행 대응 · 그린 줄 셋, ▾ / ▸ 누르기, Ctrl+Shift+[ 안쪽 → 바깥 · 숨은 캐럿 {2, 12},
+  Ctrl+Shift+] (안쪽은 그대로), 위아래 건너뛰기, 위 줄 Enter 로 접은 줄 2 → 3 · Ctrl+Z 로 2, 캐럿이 들어가면 펴기, 안쪽 줄을 지우면 펴기, 5 만 줄
+  블록 접기 (행 · 그린 줄 셋 · Ctrl+End).
+- 앞선 code · content · syntax 시험 44 케이스 그대로 (리팩터 뒤). `sbx_bench --only gui.code_editor` (RelWithDebInfo): 10 만 줄 frame 0.034 ·
+  치기 0.037 · 구문 색 치기 0.033 ms — 전과 같다.
+- Debug · /WX (ci-werror) 빌드 (처음엔 목록 그리기의 이름 가림 C4456 — 고쳤다), 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-03 디버거, R5-04 다중 파일 찾기, R5-05 실기 IME · 대용량 (QA Q-06).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-04 일부: 코드 편집 컨트롤의 찾기 · 바꾸기 (ADR-0209)
 
 **무엇을**

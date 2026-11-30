@@ -865,4 +865,101 @@ TEST_SUITE("client") {
         CHECK_FALSE(ed.replaceOpen());
         f.key(Key::Escape);
     }
+
+    TEST_CASE("code editor fold (ADR-0210): 들여쓰기 접기 — 범위 · 행 · 줄 번호 칸 누르기 · Ctrl+Shift+[ ] · 위아래 · 편집 뒤 옮기기 · 캐럿이 들어가면 펴기") {
+        const std::string doc = "function a() {\n    let x = 1\n    if (x) {\n        x = 2\n    }\n\n    return x\n}\nconst b = 2";
+        Fixture f(doc);
+        CodeEditor& ed = f.screen.ed;
+        CHECK(ed.foldable(0));
+        CHECK(ed.foldEnd(0) == std::optional<usize>(6)); // 끝 쪽 빈 줄 · 닫는 } 는 보인다
+        CHECK(ed.foldable(2));
+        CHECK(ed.foldEnd(2) == std::optional<usize>(3));
+        CHECK_FALSE(ed.foldable(1));
+        CHECK_FALSE(ed.foldable(5)); // 빈 줄
+        CHECK_FALSE(ed.foldable(8));
+        CHECK(ed.rowCount() == 9);
+
+        REQUIRE(ed.foldAt(0));
+        REQUIRE(f.host->frame(f.host->viewport()));
+        CHECK(ed.folded(0));
+        CHECK(ed.rowCount() == 3);
+        CHECK(ed.lineAtRow(1) == 7);
+        CHECK(ed.rowOf(3) == 0); // 숨은 줄 = 접은 줄의 행
+        CHECK(ed.linesPainted() == 3);
+        // 줄 번호 칸의 ▸ 를 누르면 편다
+        const gui::LayoutRect b = f.box();
+        const auto marker = [&](usize line) {
+            return Vec2{static_cast<f32>(b.x + ed.gutterWidth() - 6),
+                        static_cast<f32>(b.y + (static_cast<double>(ed.rowOf(line)) + 0.5) * ed.lineHeight() - ed.scrollY())};
+        };
+        const auto click = [&](Vec2 v) {
+            f.feed(std::array<PlatformEvent, 3>{MouseMove{v, {}}, MouseButtonDown{MouseButton::Left, v, 1}, MouseButtonUp{MouseButton::Left, v}});
+        };
+        click(marker(0));
+        CHECK_FALSE(ed.folded(0));
+        CHECK(ed.rowCount() == 9);
+        click(marker(2)); // ▾ 를 누르면 접는다
+        CHECK(ed.folded(2));
+        CHECK(ed.rowCount() == 8);
+        click(marker(2));
+        CHECK(ed.rowCount() == 9);
+
+        // Ctrl+Shift+[ — 캐럿을 품은 가장 안쪽, 이미 접혔으면 그 바깥 / Ctrl+Shift+] — 그 줄의 접힘
+        ed.buffer().moveTo({3, 4}, false);
+        f.key(Key::LeftBracket, Modifiers::kCtrl | Modifiers::kShift);
+        CHECK(ed.folded(2));
+        CHECK(f.sel().caret == CodePos{2, 12}); // 숨은 캐럿은 접은 줄 끝으로
+        f.key(Key::LeftBracket, Modifiers::kCtrl | Modifiers::kShift);
+        CHECK(ed.folded(0));
+        CHECK(ed.rowCount() == 3);
+        CHECK(f.sel().caret == CodePos{0, 14});
+        f.key(Key::RightBracket, Modifiers::kCtrl | Modifiers::kShift); // 캐럿 줄 (0) 의 접힘을 편다 — 안쪽 2 는 그대로
+        CHECK_FALSE(ed.folded(0));
+        CHECK(ed.folded(2));
+        CHECK(ed.rowCount() == 8);
+        // 위아래는 숨은 줄을 건너뛴다
+        ed.buffer().moveTo({2, 0}, false);
+        f.key(Key::Down);
+        CHECK(f.sel().caret.line == 4);
+        f.key(Key::Up);
+        CHECK(f.sel().caret.line == 2);
+
+        // 위 줄을 고치면 접은 줄이 따라간다 (줄 수 차) — 되돌려도
+        ed.buffer().moveTo({0, 14}, false);
+        f.key(Key::Enter);
+        CHECK(ed.folded(3));
+        CHECK_FALSE(ed.folded(2));
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.folded(2));
+        // 캐럿이 접힌 안으로 가면 편다
+        ed.buffer().moveTo({3, 2}, false);
+        ed.revealCaret();
+        CHECK_FALSE(ed.folded(2));
+        // 더는 접을 수 없게 되면 편다 — 안쪽 줄을 지운다
+        REQUIRE(ed.foldAt(2));
+        ed.replace({3, 0}, {4, 0}, "");
+        CHECK_FALSE(ed.foldable(2));
+        CHECK(ed.foldedLines().empty());
+        CHECK(ed.rowCount() == ed.buffer().lineCount());
+        // 접을 곳이 없는 자리 · 모두 펴기
+        CHECK_FALSE(ed.foldAt(7));
+        REQUIRE(ed.foldAt(0));
+        ed.unfoldAll();
+        CHECK(ed.foldedLines().empty());
+
+        // 큰 문서 — 5 만 줄 블록을 접으면 그리는 줄 · 행이 셋
+        std::string big = "block {\n";
+        for (int i = 0; i < 50000; ++i) {
+            big += "    x\n";
+        }
+        big += "}\n";
+        Fixture g(big);
+        REQUIRE(g.screen.ed.foldAt(0));
+        REQUIRE(g.host->frame(g.host->viewport()));
+        CHECK(g.screen.ed.rowCount() == 3);
+        CHECK(g.screen.ed.linesPainted() == 3);
+        g.key(Key::End, Modifiers::kCtrl);
+        CHECK(g.sel().caret.line == 50002);
+        CHECK(g.screen.ed.folded(0));
+    }
 }

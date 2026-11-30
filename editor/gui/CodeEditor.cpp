@@ -14,6 +14,7 @@ constexpr gui::KeyCode kPageDownKey = 0x22;
 constexpr gui::KeyCode kF1Key = 0x70;
 constexpr gui::KeyCode kF24Key = 0x87;
 constexpr double kGutterPad = 10.0;
+constexpr double kFoldW = 12.0; // 줄 번호 칸 오른쪽 끝의 접기 표시 (▾ / ▸)
 
 gui::RenderColor rc(services::Rgba8 c, u8 alpha = 255) {
     return {c.r, c.g, c.b, alpha};
@@ -129,7 +130,7 @@ std::optional<gui::LayoutRect> CodeEditor::popupRect() const {
     const double h = rows * lh + 4;
     const double w = std::clamp(m_bounds.width * 0.6, std::min(240.0, m_bounds.width), std::max(240.0, std::min(520.0, m_bounds.width)));
     double x = textLeft() + xOf(m_popup->anchor) - m_scrollX;
-    double y = static_cast<double>(m_popup->anchor.line + 1) * lh - m_scrollY;
+    double y = topOf(m_popup->anchor.line) + lh;
     if (y + h > m_bounds.height && y - lh - h >= 0.0) {
         y = y - lh - h; // 칸 아래가 모자라면 글자 줄 위로
     }
@@ -137,8 +138,209 @@ std::optional<gui::LayoutRect> CodeEditor::popupRect() const {
     return gui::LayoutRect{x, y, w, h};
 }
 
+// ---- 접기 (ADR-0210) ----
+
+namespace {
+
+// 들여쓰기 폭 (빈칸 1 · 탭 4), 빈 줄 (빈칸뿐) 은 nullopt
+std::optional<usize> indentOf(std::string_view s) {
+    usize w = 0;
+    for (const char ch : s) {
+        if (ch == ' ') {
+            ++w;
+        } else if (ch == '\t') {
+            w += CodeBuffer::kTabWidth;
+        } else {
+            return w;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+bool CodeEditor::foldable(usize line) const {
+    const std::optional<usize> own = indentOf(m_buffer.line(line));
+    if (!own) {
+        return false;
+    }
+    for (usize j = line + 1; j < m_buffer.lineCount(); ++j) {
+        if (const std::optional<usize> in = indentOf(m_buffer.line(j))) {
+            return *in > *own; // 아래 첫 글 줄이 더 들여 쓰였다
+        }
+    }
+    return false;
+}
+
+std::optional<usize> CodeEditor::foldEnd(usize line) const {
+    if (!foldable(line)) {
+        return std::nullopt;
+    }
+    const usize own = *indentOf(m_buffer.line(line));
+    usize last = line;
+    for (usize j = line + 1; j < m_buffer.lineCount(); ++j) {
+        const std::optional<usize> in = indentOf(m_buffer.line(j));
+        if (!in) {
+            continue; // 빈 줄은 건너 — 끝 쪽 빈 줄은 숨기지 않는다 (last 는 글 줄)
+        }
+        if (*in <= own) {
+            break;
+        }
+        last = j;
+    }
+    return last;
+}
+
+void CodeEditor::syncRows() const {
+    if (m_foldRevision != m_buffer.revision() || m_foldLineCount != m_buffer.lineCount()) {
+        // 편집 — 접은 줄을 옮긴다: 첫 바뀐 줄 c 앞은 그대로, 뒤는 줄 수 차만큼 (지운 줄 안이면 버린다)
+        const std::optional<usize> c = m_buffer.firstChangedSince(m_foldRevision);
+        const i64 delta = static_cast<i64>(m_buffer.lineCount()) - static_cast<i64>(m_foldLineCount);
+        std::vector<usize> moved;
+        if (c) {
+            for (const usize s : m_folded) {
+                if (s <= *c) {
+                    moved.push_back(s);
+                } else if (const i64 t = static_cast<i64>(s) + delta; t > static_cast<i64>(*c)) {
+                    moved.push_back(static_cast<usize>(t));
+                }
+            }
+        }
+        std::erase_if(moved, [&](usize s) { return s >= m_buffer.lineCount() || !foldable(s); });
+        m_folded = std::move(moved);
+        m_foldRevision = m_buffer.revision();
+        m_foldLineCount = m_buffer.lineCount();
+        m_rowsValid = false;
+    }
+    if (m_rowsValid) {
+        return;
+    }
+    m_rows.clear();
+    if (!m_folded.empty()) {
+        m_rows.reserve(m_buffer.lineCount());
+        usize next = 0; // 다음으로 볼 접은 줄의 자리
+        for (usize l = 0; l < m_buffer.lineCount(); ++l) {
+            m_rows.push_back(l);
+            while (next < m_folded.size() && m_folded[next] < l) {
+                ++next;
+            }
+            if (next < m_folded.size() && m_folded[next] == l) {
+                if (const std::optional<usize> e = foldEnd(l)) {
+                    l = *e; // 숨은 줄을 건너 — 그 안의 접힘도 같이
+                }
+            }
+        }
+    }
+    m_rowsValid = true;
+}
+
+usize CodeEditor::rowCount() const {
+    syncRows();
+    return m_rows.empty() ? m_buffer.lineCount() : m_rows.size();
+}
+
+usize CodeEditor::rowOf(usize line) const {
+    syncRows();
+    if (m_rows.empty()) {
+        return std::min(line, m_buffer.lineCount() - 1);
+    }
+    const auto it = std::ranges::upper_bound(m_rows, line); // 그 줄 이하의 마지막 보이는 줄 = 숨었으면 접은 줄
+    return it == m_rows.begin() ? 0 : static_cast<usize>(it - m_rows.begin()) - 1;
+}
+
+usize CodeEditor::lineAtRow(usize row) const {
+    syncRows();
+    if (m_rows.empty()) {
+        return std::min(row, m_buffer.lineCount() - 1);
+    }
+    return m_rows[std::min(row, m_rows.size() - 1)];
+}
+
+bool CodeEditor::folded(usize line) const {
+    syncRows();
+    return std::ranges::binary_search(m_folded, line);
+}
+
+std::vector<usize> CodeEditor::foldedLines() const {
+    syncRows();
+    return m_folded;
+}
+
+bool CodeEditor::foldAt(usize line) {
+    syncRows();
+    line = std::min(line, m_buffer.lineCount() - 1);
+    usize start = line;
+    if (!foldable(line) || folded(line)) {
+        // 품은 가장 안쪽 = 위로 가장 가까운, 더 얕게 들여 쓴 글 줄 (빈 줄이면 아래 첫 글 줄의 들여쓰기로)
+        std::optional<usize> want = indentOf(m_buffer.line(line));
+        for (usize j = line + 1; !want && j < m_buffer.lineCount(); ++j) {
+            want = indentOf(m_buffer.line(j));
+        }
+        if (!want) {
+            return false;
+        }
+        bool found = false;
+        for (usize s = line; s-- > 0;) {
+            const std::optional<usize> in = indentOf(m_buffer.line(s));
+            if (in && *in < *want) {
+                if (!folded(s) && foldable(s)) {
+                    start = s;
+                    found = true;
+                    break;
+                }
+                want = *in; // 이미 접혔다 — 그 바깥으로
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    m_folded.insert(std::ranges::upper_bound(m_folded, start), start);
+    m_rowsValid = false;
+    // 캐럿이 숨으면 접은 줄 끝으로 (보이는 자리)
+    const CodePos c = m_buffer.selection().caret;
+    if (const std::optional<usize> e = foldEnd(start); e && c.line > start && c.line <= *e) {
+        m_buffer.moveTo({start, m_buffer.line(start).size()}, false);
+    }
+    clampScroll();
+    return true;
+}
+
+bool CodeEditor::unfoldAt(usize line) {
+    syncRows();
+    const usize before = m_folded.size();
+    std::erase_if(m_folded, [&](usize s) {
+        const std::optional<usize> e = foldEnd(s);
+        return s == line || (e && s < line && line <= *e);
+    });
+    m_rowsValid = false;
+    return m_folded.size() != before;
+}
+
+void CodeEditor::unfoldAll() {
+    m_folded.clear();
+    m_rowsValid = false;
+}
+
+void CodeEditor::unfoldAround(usize line) {
+    syncRows();
+    if (m_folded.empty()) {
+        return;
+    }
+    const usize before = m_folded.size();
+    std::erase_if(m_folded, [&](usize s) {
+        const std::optional<usize> e = foldEnd(s);
+        return e && s < line && line <= *e; // 그 줄을 숨긴 것만 (그 줄에서 시작하는 접힘은 그대로)
+    });
+    if (m_folded.size() != before) {
+        m_rowsValid = false;
+    }
+}
+
 void CodeEditor::setText(std::string_view text) {
     m_buffer.setText(text);
+    m_folded.clear();
+    m_rowsValid = false;
     m_scrollY = 0.0;
     m_scrollX = 0.0;
     m_wantX.reset();
@@ -153,7 +355,7 @@ double CodeEditor::gutterWidth() const {
     }
     digits = std::max<usize>(digits, 3);
     const double digit = m_host != nullptr ? m_host->text().measure("0", m_em).width : m_em * 0.55;
-    return static_cast<double>(digits) * digit + 2 * kGutterPad + 8.0; // 8 = 중단점 칸
+    return static_cast<double>(digits) * digit + 2 * kGutterPad + 8.0 + kFoldW; // 8 = 중단점 칸, kFoldW = 접기 표시
 }
 
 double CodeEditor::xOf(CodePos p) const {
@@ -163,7 +365,7 @@ double CodeEditor::xOf(CodePos p) const {
 }
 
 usize CodeEditor::firstVisibleLine() const noexcept {
-    return static_cast<usize>(std::max(0.0, std::floor(m_scrollY / lineHeight())));
+    return lineAtRow(static_cast<usize>(std::max(0.0, std::floor(m_scrollY / lineHeight()))));
 }
 
 usize CodeEditor::visibleLineCount() const noexcept {
@@ -171,13 +373,13 @@ usize CodeEditor::visibleLineCount() const noexcept {
 }
 
 void CodeEditor::clampScroll() {
-    const double maxY = fit(static_cast<double>(m_buffer.lineCount()) * lineHeight() - m_bounds.height + lineHeight());
+    const double maxY = fit(static_cast<double>(rowCount()) * lineHeight() - m_bounds.height + lineHeight());
     m_scrollY = std::clamp(m_scrollY, 0.0, maxY);
     m_scrollX = std::max(0.0, m_scrollX);
 }
 
 void CodeEditor::scrollToLine(usize line) {
-    m_scrollY = static_cast<double>(line) * lineHeight();
+    m_scrollY = static_cast<double>(rowOf(line)) * lineHeight();
     clampScroll();
 }
 
@@ -186,7 +388,8 @@ void CodeEditor::revealCaret() {
         return; // 아직 그리지 않았다 — 크기를 모른다
     }
     const CodePos c = m_buffer.selection().caret;
-    const double top = static_cast<double>(c.line) * lineHeight();
+    unfoldAround(c.line); // 캐럿이 접힌 안으로 갔다 — 편다
+    const double top = static_cast<double>(rowOf(c.line)) * lineHeight();
     if (top < m_scrollY) {
         m_scrollY = top;
     } else if (top + lineHeight() > m_scrollY + m_bounds.height) {
@@ -207,10 +410,11 @@ CodePos CodeEditor::posAt(double x, double y) const {
     if (row < 0.0) {
         return {0, 0};
     }
-    const usize line = std::min(static_cast<usize>(row), m_buffer.lineCount() - 1);
-    if (static_cast<usize>(row) >= m_buffer.lineCount()) {
-        return {line, m_buffer.line(line).size()};
+    if (static_cast<usize>(row) >= rowCount()) {
+        const usize last = m_buffer.lineCount() - 1;
+        return {last, m_buffer.line(last).size()};
     }
+    const usize line = lineAtRow(static_cast<usize>(row));
     const double tx = x - textLeft() + m_scrollX;
     if (m_host == nullptr) {
         return m_buffer.clamp({line, static_cast<usize>(std::max(0.0, std::round(tx / (m_em * 0.55))))});
@@ -221,7 +425,7 @@ CodePos CodeEditor::posAt(double x, double y) const {
 
 gui::LayoutRect CodeEditor::caretRect() const {
     const CodePos c = m_buffer.selection().caret;
-    return {textLeft() + xOf(c) - m_scrollX, static_cast<double>(c.line) * lineHeight() - m_scrollY, 1.5, lineHeight()};
+    return {textLeft() + xOf(c) - m_scrollX, topOf(c.line), 1.5, lineHeight()};
 }
 
 // ---- 입력 ----
@@ -244,13 +448,17 @@ void CodeEditor::moveVertical(long lines, bool extend) {
     if (!m_wantX) {
         m_wantX = xOf(c);
     }
-    const long target = std::clamp(static_cast<long>(c.line) + lines, 0L, static_cast<long>(m_buffer.lineCount()) - 1);
-    const auto line = static_cast<usize>(target);
+    // 행 (보이는 줄) 으로 옮긴다 — 접힌 줄은 건너뛴다
+    const long rows = static_cast<long>(rowCount());
+    const long from = static_cast<long>(rowOf(c.line));
+    const long target = std::clamp(from + lines, 0L, rows - 1);
+    const usize line = lineAtRow(static_cast<usize>(target));
     CodePos p{line, 0};
-    if (lines < 0 && target == 0 && static_cast<long>(c.line) + lines < 0) {
+    if (lines < 0 && target == 0 && from + lines < 0) {
         p = {0, 0}; // 첫 줄 위 = 문서 처음
-    } else if (lines > 0 && static_cast<long>(c.line) + lines >= static_cast<long>(m_buffer.lineCount())) {
-        p = {line, m_buffer.line(line).size()}; // 끝 줄 아래 = 문서 끝
+    } else if (lines > 0 && from + lines >= rows) {
+        const usize last = m_buffer.lineCount() - 1;
+        p = {last, m_buffer.line(last).size()}; // 끝 줄 아래 = 문서 끝
     } else if (m_host != nullptr) {
         p.byte = uihost::caretFromX(m_host->text(), m_buffer.line(line), m_em, *m_wantX);
     } else {
@@ -586,6 +794,12 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
         case 'H':
             openFind(k.chord.key == 'H');
             return true;
+        case 0xDB: // Ctrl+Shift+[ — 접기 (uihost::toGuiKey: LeftBracket = VK_OEM_4)
+            (void)foldAt(m_buffer.selection().caret.line);
+            return true;
+        case 0xDD: // Ctrl+Shift+] — 펴기
+            (void)unfoldAt(m_buffer.selection().caret.line);
+            return true;
         case 'C':
         case 'X': {
             if (m_buffer.selection().empty()) {
@@ -681,8 +895,12 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             }
             return {true, true};
         }
-        if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기
+        if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기 (오른쪽 끝 ▾ / ▸ = 접기 · 펴기)
             const CodePos at = posAt(textLeft(), ly);
+            if (lx >= gutterWidth() - kFoldW && (folded(at.line) || foldable(at.line))) {
+                folded(at.line) ? (void)unfoldAt(at.line) : (void)foldAt(at.line);
+                return {true, true};
+            }
             m_buffer.setSelection({{at.line, 0}, at.line + 1 < m_buffer.lineCount() ? CodePos{at.line + 1, 0}
                                                                                    : CodePos{at.line, m_buffer.line(at.line).size()}});
             m_wantX.reset();
@@ -704,7 +922,7 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             // hover — 글 위일 때만 (줄 번호 칸 · 줄 끝 너머 · 문서 끝 아래는 아니다)
             m_hoverPos.reset();
             const double row = std::floor((ly + m_scrollY) / lineHeight());
-            if (lx >= gutterWidth() && row >= 0.0 && static_cast<usize>(row) < m_buffer.lineCount()) {
+            if (lx >= gutterWidth() && row >= 0.0 && static_cast<usize>(row) < rowCount()) {
                 const CodePos at = posAt(lx, ly);
                 const double x = lx - textLeft() + m_scrollX;
                 if (x <= xOf({at.line, m_buffer.line(at.line).size()}) + m_em * 0.3) {
@@ -745,15 +963,21 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
     const auto measure = [&](std::string_view s) { return host.text().measure(s, m_em).width; };
     std::vector<gui::DrawCommand> d;
     d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
-    const usize first = firstVisibleLine();
-    const usize past = std::min(m_buffer.lineCount(), first + visibleLineCount() + 2);
+    const usize firstRow = static_cast<usize>(std::max(0.0, std::floor(m_scrollY / lh)));
+    const usize pastRow = std::min(rowCount(), firstRow + visibleLineCount() + 2);
     const CodeSelection sel = m_buffer.selection();
     const CodePos sb = sel.begin();
     const CodePos se = sel.end();
-    m_linesPainted = past > first ? past - first : 0;
-    for (usize i = first; i < past; ++i) {
-        const double y = static_cast<double>(i) * lh - m_scrollY;
+    m_linesPainted = pastRow > firstRow ? pastRow - firstRow : 0;
+    for (usize row = firstRow; row < pastRow; ++row) {
+        const usize i = lineAtRow(row);
+        const double y = static_cast<double>(row) * lh - m_scrollY;
         const std::string_view line = m_buffer.line(i);
+        if (folded(i)) { // 접힌 줄 — 글 뒤에 "⋯" 칸
+            const double fx = left + measure(line) + m_em * 0.5;
+            d.push_back(gui::FillRect{{fx, y + 3, measure("⋯") + 10, lh - 6}, rc(c.elevated)});
+            d.push_back(gui::DrawText{{fx + 5, y + textY, measure("⋯") + m_em, m_em * 1.25}, 1, m_em, "⋯", rc(c.muted)});
+        }
         if (m_currentLine == i) {
             d.push_back(gui::FillRect{{gutter, y, fit(w - gutter), lh}, rc(c.warning, 46)});
         } else if (i == sel.caret.line && sel.empty()) {
@@ -824,8 +1048,13 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
     // 줄 번호 칸은 글 위에 (가로 스크롤한 글이 칸 아래로 숨는다)
     d.push_back(gui::FillRect{{0, 0, gutter, h}, rc(c.surface)});
     d.push_back(gui::FillRect{{gutter - 1, 0, 1, h}, rc(c.border)});
-    for (usize i = first; i < past; ++i) {
-        const double y = static_cast<double>(i) * lh - m_scrollY;
+    for (usize row = firstRow; row < pastRow; ++row) {
+        const usize i = lineAtRow(row);
+        const double y = static_cast<double>(row) * lh - m_scrollY;
+        if (folded(i) || foldable(i)) { // 접기 표시 (줄 번호 칸 오른쪽 끝)
+            d.push_back(gui::DrawText{{gutter - kFoldW + 1, y + textY, kFoldW, m_em * 1.25}, 1, m_em * 0.85, folded(i) ? "▸" : "▾",
+                                      folded(i) ? rc(c.accent) : rc(c.muted)});
+        }
         if (std::ranges::find(m_breakpoints, i) != m_breakpoints.end()) {
             d.push_back(gui::FillRect{{4, y + (lh - 8) / 2, 8, 8}, rc(c.error)});
         }
@@ -834,17 +1063,17 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
         }
         const std::string num = std::format("{}", i + 1);
         const double nw = measure(num);
-        d.push_back(gui::DrawText{{gutter - kGutterPad - nw, y + textY, nw + m_em, m_em * 1.25}, 1, m_em, num,
+        d.push_back(gui::DrawText{{gutter - kGutterPad - kFoldW - nw, y + textY, nw + m_em, m_em * 1.25}, 1, m_em, num,
                                   i == sel.caret.line ? rc(c.text) : rc(c.muted)});
     }
     if (const auto r = popupRect()) {
         // 떠 있는 목록 — 테두리 · 바탕 · 고른 줄 · 이름 | 서명 (흐리게)
         d.push_back(gui::FillRect{{r->x - 1, r->y - 1, r->width + 2, r->height + 2}, rc(c.border)});
         d.push_back(gui::FillRect{*r, rc(c.elevated)});
-        const usize firstRow = popupFirst();
-        const usize pastRow = std::min(m_popup->labels.size(), firstRow + kPopupRows);
-        for (usize i = firstRow; i < pastRow; ++i) {
-            const double y = r->y + 2 + static_cast<double>(i - firstRow) * lh;
+        const usize popFirst = popupFirst();
+        const usize popPast = std::min(m_popup->labels.size(), popFirst + kPopupRows);
+        for (usize i = popFirst; i < popPast; ++i) {
+            const double y = r->y + 2 + static_cast<double>(i - popFirst) * lh;
             if (i == m_popup->selected) {
                 d.push_back(gui::FillRect{{r->x, y, r->width, lh}, rc(c.header)});
                 d.push_back(gui::FillRect{{r->x, y, 2, lh}, rc(c.accent)});
@@ -931,7 +1160,7 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
         const double iw = std::min(std::max(220.0, std::max(labelW, textW) + 32), std::max(120.0, w - 16));
         const double ih = 2 * lh + 10;
         double ix = textLeft() + xOf(m_inputAnchor) - m_scrollX;
-        const double lineTop = static_cast<double>(m_inputAnchor.line) * lh - m_scrollY;
+        const double lineTop = topOf(m_inputAnchor.line);
         double iy = lineTop + lh + 2;
         if (iy + ih > h && lineTop - ih - 2 >= 0) {
             iy = lineTop - ih - 2;
@@ -996,7 +1225,7 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
         const double tw = std::min(maxW, widest + 2 * pad);
         const double th = static_cast<double>(wrapped.size()) * lh + 2 * 4;
         double tx = textLeft() + xOf(m_tip->anchor) - m_scrollX;
-        const double lineTop = static_cast<double>(m_tip->anchor.line) * lh - m_scrollY;
+        const double lineTop = topOf(m_tip->anchor.line);
         double ty = m_tip->above ? lineTop - th - 2 : lineTop + lh + 2;
         if (m_tip->above && ty < 0) {
             ty = lineTop + lh + 2; // 위가 모자라면 아래

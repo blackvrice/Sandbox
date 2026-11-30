@@ -19,6 +19,10 @@
 //            (치는 대로 연 자리부터 가까운 일치를 고른다), Enter · ↓ · F3 = 다음, Shift+Enter · ↑ · Shift+F3 = 이전, 바꾸기 칸의 Enter =
 //            하나 바꾸고 다음, Ctrl+Enter = 모두 바꾸기 (한 되돌리기 단계), Tab = 칸 바꾸기, Alt+C = 대소문자, Esc · 줄 밖 누르기 = 닫기
 //            (고른 일치는 남는다). 닫힌 뒤에도 F3 · Shift+F3. 보이는 줄의 일치를 칠하고 "3 / 12"
+//   접기 (UI-R5-01, ADR-0210) 들여쓰기 기준 — 아래 첫 글 줄이 더 들여 쓰였으면 그 줄은 접을 수 있고, 더 들여 쓴 줄이 이어지는 데까지
+//            접힌다 (언어를 모른다 — 스크립트 · JSON 모두). 줄 번호 칸의 ▾ / ▸ 를 누르거나 Ctrl+Shift+[ · ] (캐럿을 품은 가장 안쪽).
+//            화면은 "보이는 줄" 차례 (행) 로 — 스크롤 · 캐럿 · 위아래 · 누르기 · 떠 있는 칸 자리가 모두 행. 캐럿이 접힌 안으로 가면 편다.
+//            편집 뒤 접은 줄은 버퍼의 변경 기록으로 옮기고 (줄 수 차), 더는 접을 수 없으면 편다
 //   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <array>
@@ -119,6 +123,17 @@ public:
     [[nodiscard]] bool inputOpen() const noexcept { return m_inputDone != nullptr; }
     [[nodiscard]] const std::string& inputText() const noexcept { return m_inputText; }
     [[nodiscard]] std::optional<gui::LayoutRect> inputRect() const noexcept { return m_inputRect; }
+    // 접기 (ADR-0210)
+    [[nodiscard]] bool foldable(usize line) const;
+    [[nodiscard]] std::optional<usize> foldEnd(usize line) const; // 접으면 숨는 마지막 줄 (접을 수 없으면 nullopt)
+    [[nodiscard]] bool folded(usize line) const;
+    [[nodiscard]] std::vector<usize> foldedLines() const;
+    bool foldAt(usize line);   // 그 줄 (접을 수 있으면) 또는 그 줄을 품은 가장 안쪽 구역
+    bool unfoldAt(usize line); // 그 줄을 품거나 그 줄에서 시작하는 접힘 전부
+    void unfoldAll();
+    [[nodiscard]] usize rowCount() const;          // 보이는 줄 수
+    [[nodiscard]] usize rowOf(usize line) const;    // 그 줄의 화면 차례 (접힌 안이면 접은 줄의 차례)
+    [[nodiscard]] usize lineAtRow(usize row) const; // 화면 차례의 줄
     // 찾기 · 바꾸기 (ADR-0209)
     void openFind(bool replace);
     void closeFind() noexcept { m_find.open = false; }
@@ -167,6 +182,9 @@ private:
     void clampScroll();
     bool inputKey(const gui::KeyEvent& k);
     bool findKey(const gui::KeyEvent& k);
+    void syncRows() const;          // 접힘 · 보이는 줄 캐시를 버퍼의 지금 글에 맞춘다
+    void unfoldAround(usize line);  // 그 줄을 숨긴 접힘을 편다 (캐럿이 들어갔다)
+    [[nodiscard]] double topOf(usize line) const { return static_cast<double>(rowOf(line)) * lineHeight() - m_scrollY; }
     void findFrom(CodePos start); // start 이후 첫 일치 (끝이면 처음으로)
     void replaceCurrent();
     void replaceAll();
@@ -219,6 +237,12 @@ private:
     mutable bool m_matchesCase = false;
     mutable u64 m_matchesRevision = static_cast<u64>(-1);
     std::optional<gui::LayoutRect> m_findRect;
+    // 접기 — 접은 줄 (오름) 과 보이는 줄 캐시 (const 함수가 맞춘다)
+    mutable std::vector<usize> m_folded;
+    mutable u64 m_foldRevision = 0;
+    mutable usize m_foldLineCount = 1;
+    mutable std::vector<usize> m_rows; // 보이는 줄 (비면 = 접힘 없음 · 줄 = 행)
+    mutable bool m_rowsValid = false;
     std::vector<CodeSpan> m_spans; // 그리기 임시
 };
 
