@@ -1,6 +1,6 @@
 # ADR-0207. 작업 공간 스크립트 색인 — F12 정의로 · Shift+F12 참조 · Ctrl+. 빠른 수정, 작업 공간 파일 → id 는 서비스로 (UI-R5-02)
 
-- 상태: **Accepted** · 날짜: 2026-11-29
+- 상태: **Accepted** (결정 3 의 "고친 것이 있으면 열지 않는다" 는 [ADR-0208](0208-workspace-script-drafts-rename-inline-input.md) 이 Superseded — drafts 에 남기고 연다) · 날짜: 2026-11-29
 - 관련: [ADR-0206](0206-workspace-script-hover-signature-tip.md) · [ADR-0205](0205-workspace-script-completion-inline-popup.md) (같은 요청 · 답
   길 · 떠 있는 목록), [ADR-0136](0136-studio-script-navigation-drafts.md) (ImGui 의 색인)
 

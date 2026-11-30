@@ -698,4 +698,58 @@ TEST_SUITE("client") {
         REQUIRE(f.host->frame(f.host->viewport()));
         CHECK_FALSE(ed.tipRect());
     }
+
+    TEST_CASE("code editor input (ADR-0208): 떠 있는 입력 칸 — 처음 글은 골라져 치면 바뀜, Backspace · Enter · Esc · 바깥 누르기, 문서는 그대로") {
+        Fixture f("let alpha = 1\nalpha + 2");
+        CodeEditor& ed = f.screen.ed;
+        std::vector<std::optional<std::string>> done;
+        const auto open = [&] {
+            ed.openInput({0, 4}, "alpha", "새 이름", [&](std::optional<std::string> t) { done.push_back(std::move(t)); });
+            REQUIRE(f.host->frame(f.host->viewport()));
+        };
+        open();
+        REQUIRE(ed.inputOpen());
+        const auto r = ed.inputRect();
+        REQUIRE(r);
+        CHECK(r->y == doctest::Approx(ed.lineHeight() + 2)); // 0 줄 아래
+        // 치면 골라진 글이 바뀐다, 다음 글자는 이어진다 — 문서 · 캐럿은 그대로
+        f.type(U"bet");
+        CHECK(ed.inputText() == "bet");
+        f.type(U"a");
+        CHECK(ed.inputText() == "beta");
+        f.key(Key::Backspace);
+        CHECK(ed.inputText() == "bet");
+        f.key(Key::Left); // 다른 키는 칸이 먹는다
+        f.key(Key::Q, Modifiers::kCtrl);
+        CHECK(ed.text() == "let alpha = 1\nalpha + 2");
+        CHECK(f.sel().caret == CodePos{0, 0});
+        CHECK(f.screen.hooked.empty());
+        f.key(Key::Enter);
+        CHECK_FALSE(ed.inputOpen());
+        REQUIRE(done.size() == 1);
+        CHECK(done[0] == std::optional<std::string>("bet"));
+        // Esc = 취소 · Ctrl+A 뒤 Backspace = 비우기
+        open();
+        f.key(Key::A, Modifiers::kCtrl);
+        f.key(Key::Backspace);
+        CHECK(ed.inputText().empty());
+        f.key(Key::Escape);
+        REQUIRE(done.size() == 2);
+        CHECK_FALSE(done[1].has_value());
+        // 바깥을 누르면 취소 · 보통 누르기 (캐럿)
+        open();
+        const Vec2 p = f.at(1, 3);
+        f.feed(std::array<PlatformEvent, 3>{MouseMove{p, {}}, MouseButtonDown{MouseButton::Left, p, 1}, MouseButtonUp{MouseButton::Left, p}});
+        CHECK_FALSE(ed.inputOpen());
+        REQUIRE(done.size() == 3);
+        CHECK_FALSE(done[2].has_value());
+        CHECK(f.sel().caret == CodePos{1, 3});
+        // 다시 열면 앞 칸은 취소
+        open();
+        open();
+        CHECK(done.size() == 4);
+        CHECK(ed.inputOpen());
+        ed.cancelInput();
+        CHECK(done.size() == 5);
+    }
 }

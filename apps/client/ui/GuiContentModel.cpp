@@ -223,7 +223,7 @@ void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui
 void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEditorHost& host, f64 now) {
     if (const std::optional<editor::gui::ScriptCompletionRequest> c = panel.scriptCompletionDue()) {
         if (const content::ContentDatabase* db = host.content()) {
-            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, c->id, c->text)) {
+            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, c->id, c->text, &panel.scriptDrafts())) {
                 panel.openScriptCompletion(*ws);
             }
         }
@@ -232,7 +232,8 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
         // 색인 (ADR-0207) — ImGui 콘텐츠 창의 goToDefinition · findScriptReferences · scriptQuickFixes 와 같은 언어 색인
         using Kind = editor::gui::ScriptNavRequest::Kind;
         const content::ContentDatabase* db = host.content();
-        const std::optional<editor::ScriptWorkspace> ws = db != nullptr ? editor::scriptWorkspace(*db, n->id, n->text) : std::nullopt;
+        const std::optional<editor::ScriptWorkspace> ws =
+            db != nullptr ? editor::scriptWorkspace(*db, n->id, n->text, &panel.scriptDrafts()) : std::nullopt;
         const auto own = content::scriptOverlayPath(n->id);
         if (!ws || !own) {
             panel.setNavMessage("이 스크립트는 팩을 읽은 작업 공간이 없어 색인을 쓸 수 없다");
@@ -244,6 +245,36 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
                 panel.navigateTo(*id, def->begin);
             } else {
                 panel.setNavMessage("F12 — 정의를 찾지 못했다 (이름 위에서)");
+            }
+        } else if (n->kind == Kind::Rename) {
+            // F2 (ADR-0208) — ImGui 창의 renameInScripts 와 같은 renameSymbol: 이 파일은 패널이 한 단계로, 다른 파일은 drafts
+            const script::RenameResult r = script::renameSymbol(ws->query(n->offset), n->newName);
+            if (!r.ok()) {
+                panel.setNavMessage(r.error);
+            } else {
+                std::vector<script::FileEdit> here;
+                std::map<usize, std::vector<script::FileEdit>> byFile;
+                for (const script::FileEdit& e : r.edits) {
+                    if (e.file == ws->file) {
+                        here.push_back(e);
+                    } else {
+                        byFile[e.file].push_back(e);
+                    }
+                }
+                std::map<std::string, std::string, std::less<>> others;
+                for (auto& [file, edits] : byFile) {
+                    const std::optional<std::string> id = editor::scriptIdOfWorkspaceFile(*ws, file, own->pack);
+                    if (!id) {
+                        continue;
+                    }
+                    std::string text = ws->files[file].text; // 작업 공간의 글 = draft · 오버레이 · 팩 원본
+                    std::ranges::sort(edits, [](const script::FileEdit& a, const script::FileEdit& b) { return a.begin > b.begin; });
+                    for (const script::FileEdit& e : edits) {
+                        text.replace(e.begin, e.end - e.begin, e.text);
+                    }
+                    others[*id] = std::move(text);
+                }
+                panel.applyRename(n->newName, std::move(here), std::move(others));
             }
         } else if (n->kind == Kind::References) {
             std::string of;
@@ -276,7 +307,7 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
     if (const std::optional<editor::gui::ScriptHoverRequest> h = panel.scriptHoverDue()) {
         std::optional<script::HoverInfo> info;
         if (const content::ContentDatabase* db = host.content()) {
-            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, h->id, h->text)) {
+            if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, h->id, h->text, &panel.scriptDrafts())) {
                 info = script::hover(ws->query(h->offset));
             }
         }
@@ -289,7 +320,7 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
     std::vector<editor::ScriptMark> marks;
     if (const content::ContentDatabase* db = host.content()) {
         // 팩을 읽지 않은 스크립트 (새 오버레이 파일 등) 면 작업 공간이 없다 — 진단 없음 (ImGui 편집기와 같다)
-        if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, req->id, req->text)) {
+        if (const std::optional<editor::ScriptWorkspace> ws = editor::scriptWorkspace(*db, req->id, req->text, &panel.scriptDrafts())) {
             marks = editor::analyzeScript(*ws);
         }
     }

@@ -72,6 +72,13 @@ Expected<void> CodeEditor::mount(uihost::UiHost& host, gui::ComponentHandle hand
     }
     uihost::TextTarget target;
     target.insert = [this](std::string_view utf8) {
+        if (inputOpen()) { // 떠 있는 입력 칸 — 문서는 그대로 (줄바꿈은 뺀다)
+            std::string add(utf8);
+            std::erase_if(add, [](char c) { return c == '\n' || c == '\r'; });
+            m_inputText = m_inputAll ? add : m_inputText + add;
+            m_inputAll = false;
+            return;
+        }
         if (m_readOnly) {
             return;
         }
@@ -243,7 +250,68 @@ void CodeEditor::moveVertical(long lines, bool extend) {
     m_wantX = keep;
 }
 
+void CodeEditor::openInput(CodePos anchor, std::string initial, std::string label, InputDone done) {
+    finishInput(std::nullopt); // 앞 칸은 취소
+    m_inputAnchor = m_buffer.clamp(anchor);
+    m_inputText = std::move(initial);
+    m_inputLabel = std::move(label);
+    m_inputAll = !m_inputText.empty();
+    m_inputDone = std::move(done);
+}
+
+void CodeEditor::cancelInput() {
+    finishInput(std::nullopt);
+}
+
+void CodeEditor::finishInput(std::optional<std::string> text) {
+    if (!m_inputDone) {
+        return;
+    }
+    InputDone done = std::move(m_inputDone); // 콜백이 다시 열 수 있다 — 먼저 비운다
+    m_inputDone = nullptr;
+    m_inputRect.reset();
+    done(std::move(text));
+}
+
+bool CodeEditor::inputKey(const gui::KeyEvent& k) {
+    const bool primary = has(k.chord.modifiers, gui::KeyModifiers::control) || has(k.chord.modifiers, gui::KeyModifiers::meta);
+    switch (k.chord.key) {
+    case gui::enter_key:
+        finishInput(m_inputText);
+        return true;
+    case gui::escape_key:
+        finishInput(std::nullopt);
+        return true;
+    case gui::backspace_key:
+        if (m_inputAll) {
+            m_inputText.clear();
+        } else if (!m_inputText.empty()) {
+            usize cut = m_inputText.size() - 1; // 글자 하나 (UTF-8 이어지는 바이트를 건너)
+            while (cut > 0 && (static_cast<unsigned char>(m_inputText[cut]) & 0xC0) == 0x80) {
+                --cut;
+            }
+            m_inputText.resize(cut);
+        }
+        m_inputAll = false;
+        return true;
+    case gui::left_key:
+    case gui::right_key:
+    case gui::home_key:
+    case gui::end_key:
+        m_inputAll = false; // 캐럿은 끝에 (한 줄 이름 칸 — 가운데 고치기는 [계획])
+        return true;
+    default:
+        if (primary && k.chord.key == 'A') {
+            m_inputAll = true;
+        }
+        return true; // 열린 동안 다른 키는 먹는다 (문서 · 패널 단축키로 새지 않게)
+    }
+}
+
 bool CodeEditor::onKey(const gui::KeyEvent& k) {
+    if (inputOpen()) {
+        return inputKey(k);
+    }
     if (m_popup && m_popupKeys && m_popupKeys(k)) {
         return true; // 떠 있는 목록이 먼저 (↑↓ · Enter · Esc …)
     }
@@ -394,6 +462,13 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             return {};
         }
         (void)m_host->input().setFocus(m_handle);
+        if (inputOpen()) {
+            const auto r = m_inputRect;
+            if (r && lx >= r->x && lx < r->x + r->width && ly >= r->y && ly < r->y + r->height) {
+                return {true, true}; // 칸 안 — 그대로
+            }
+            finishInput(std::nullopt); // 바깥을 눌렀다 — 취소하고 보통 누르기로
+        }
         if (const auto r = popupRect(); r && lx >= r->x && lx < r->x + r->width && ly >= r->y && ly < r->y + r->height) {
             const auto row = static_cast<usize>(std::max(0.0, std::floor((ly - r->y - 2) / lineHeight())));
             const usize index = popupFirst() + std::min(row, kPopupRows - 1);
@@ -581,6 +656,34 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
                     d.push_back(gui::DrawText{{r->x + 8 + lw + 16, y + textY, room, m_em * 1.25}, 1, m_em * 0.92, detail, rc(c.muted)});
                 }
             }
+        }
+    }
+    m_inputRect.reset();
+    if (inputOpen()) {
+        // 떠 있는 입력 칸 — 그 글자 줄 아래 (모자라면 위), 안내 글 + 글 (모두 골랐으면 강조) + 끝 캐럿
+        const double labelW = measure(m_inputLabel);
+        const double textW = measure(m_inputText);
+        const double iw = std::min(std::max(220.0, std::max(labelW, textW) + 32), std::max(120.0, w - 16));
+        const double ih = 2 * lh + 10;
+        double ix = textLeft() + xOf(m_inputAnchor) - m_scrollX;
+        const double lineTop = static_cast<double>(m_inputAnchor.line) * lh - m_scrollY;
+        double iy = lineTop + lh + 2;
+        if (iy + ih > h && lineTop - ih - 2 >= 0) {
+            iy = lineTop - ih - 2;
+        }
+        ix = std::clamp(ix, 0.0, std::max(0.0, w - iw));
+        m_inputRect = gui::LayoutRect{ix, iy, iw, ih};
+        d.push_back(gui::FillRect{{ix - 1, iy - 1, iw + 2, ih + 2}, rc(c.accent)});
+        d.push_back(gui::FillRect{{ix, iy, iw, ih}, rc(c.elevated)});
+        d.push_back(gui::DrawText{{ix + 8, iy + 4 + textY, iw - 16, m_em * 1.25}, 1, m_em * 0.92, m_inputLabel, rc(c.muted)});
+        const double fy = iy + 4 + lh;
+        d.push_back(gui::FillRect{{ix + 6, fy, iw - 12, lh + 2}, rc(c.background)});
+        if (m_inputAll && !m_inputText.empty()) {
+            d.push_back(gui::FillRect{{ix + 8, fy + 1, textW, lh}, rc(c.accent, 90)});
+        }
+        d.push_back(gui::DrawText{{ix + 8, fy + 1 + textY, iw - 16, m_em * 1.25}, 1, m_em, m_inputText, rc(c.text)});
+        if (focused) {
+            d.push_back(gui::FillRect{{ix + 8 + textW, fy + 2, 1.5, lh - 2}, rc(c.text)});
         }
     }
     m_tipRect.reset();

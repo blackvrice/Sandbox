@@ -2148,7 +2148,7 @@ TEST_SUITE("graphics ui dock workspace") {
         // 참조 목록은 남는다 — 누르면 rpg.tick 으로
         REQUIRE(cp.references().size() == 2);
 
-        // 고친 것이 있으면 다른 스크립트로 가지 않고 알린다
+        // 고친 것이 있어도 간다 — 고친 글은 보관 (ADR-0208), 돌아오면 그 글 (고침)
         f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
         view();
         view();
@@ -2159,11 +2159,22 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(key(Key::End));
         f.feed(typed(U" "));
         REQUIRE(cp.dirty());
+        const std::string edited = cp.code().text();
         caretTo(3, 18);
         f.feed(key(Key::F12));
         tick();
-        CHECK(cp.selected() == "rpg.tick");
-        CHECK(cp.message().find("다른 스크립트") != std::string::npos);
+        tick();
+        CHECK(cp.selected() == "rpg.util");
+        CHECK(cp.scriptDrafts().contains("rpg.tick"));
+        CHECK(cp.items()[0].draft); // ✎
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        CHECK(cp.code().text() == edited);
+        CHECK(cp.dirty());
+        CHECK_FALSE(cp.scriptDrafts().contains("rpg.tick")); // 열면 보관에서 편집기로
+        caretTo(3, 18);
 
         // Ctrl+. — 없는 이름 "twcie" 의 빠른 수정 → 떠 있는 목록 · Enter 로 넣기
         f.feed(key(Key::Down));
@@ -2194,6 +2205,156 @@ TEST_SUITE("graphics ui dock workspace") {
         tick();
         CHECK_FALSE(cp.quickFixOpen());
         CHECK(cp.message().starts_with("빠른 수정"));
+        std::filesystem::remove_all(root, ec);
+    }
+
+    TEST_CASE("content panel (ADR-0208): F2 이름 바꾸기 — 떠 있는 입력 칸, 이 파일은 한 되돌리기 단계 · 다른 파일은 drafts (✎), 보관한 글이 작업 공간에") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-rename";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        std::map<std::string, std::string, std::less<>> store;
+        store["rpg.util"] = "export function twice(x: number): number { return x * 2 }\n";
+        store["rpg.tick"] = "import { defineSystem } from \"sandbox\"\nimport { twice } from \"./util\"\n"
+                            "export default defineSystem({ id: \"rpg.tick\", onTick(ctx) {\n  const counter = twice(1)\n"
+                            "  const other = twice(counter)\n} })\n";
+        std::ofstream(root / "rpg" / "scripts" / "util.ts", std::ios::binary) << store["rpg.util"];
+        std::ofstream(root / "rpg" / "scripts" / "tick.ts", std::ios::binary) << store["rpg.tick"];
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}, {"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (const auto it = store.find(v.selected); it != store.end()) {
+                v.current = it->second;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto at = [&](gui::ComponentHandle listHandle, std::optional<gui::LayoutRect> r) {
+            REQUIRE(r);
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == listHandle) {
+                    list = b.bounds;
+                }
+            }
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        f64 now = 1.0;
+        const auto tick = [&] {
+            now += 0.01;
+            client::runGuiScriptAnalysis(cp, host, now);
+            view();
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        // 캐럿을 "  const counter = twice(1)" 의 twice 안 (3 줄 20) 으로
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::Home, Modifiers::kCtrl));
+        for (int i = 0; i < 3; ++i) {
+            f.feed(key(Key::Down));
+        }
+        f.feed(key(Key::Home));
+        f.feed(key(Key::Home));
+        for (int i = 0; i < 20; ++i) {
+            f.feed(key(Key::Right));
+        }
+        REQUIRE(cp.code().buffer().selection().caret == editor::gui::CodePos{3, 20});
+        // F2 — 입력 칸에 지금 이름 (골라짐), 새 이름을 쳐 Enter
+        f.feed(key(Key::F2));
+        REQUIRE(cp.code().inputOpen());
+        CHECK(cp.code().inputText() == "twice");
+        f.feed(typed(U"doubled"));
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(cp.code().inputOpen());
+        tick();
+        const std::string renamed = cp.code().text();
+        CHECK(renamed.find("twice") == std::string::npos);
+        CHECK(cp.code().buffer().line(1) == "import { doubled } from \"./util\"");
+        CHECK(cp.code().buffer().line(3) == "  const counter = doubled(1)");
+        CHECK(cp.code().buffer().line(4) == "  const other = doubled(counter)");
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{3, 20}); // 새 이름 안의 같은 자리
+        CHECK(cp.text() == renamed);
+        // 다른 파일 — drafts (✎)
+        REQUIRE(cp.scriptDrafts().contains("rpg.util"));
+        CHECK(cp.scriptDrafts().at("rpg.util") == "export function doubled(x: number): number { return x * 2 }\n");
+        CHECK(cp.items()[1].draft);
+        const auto msg = std::ranges::find_if(cp.issueLines(), [](const editor::gui::ContentIssueLine& l) {
+            return l.text.starts_with("'doubled' 로 바꿨다 — 이 파일 3 곳 · 다른 파일 1 개");
+        });
+        CHECK(msg != cp.issueLines().end());
+        // 이 파일의 바꾸기는 한 되돌리기 단계
+        f.feed(key(Key::Z, Modifiers::kCtrl));
+        CHECK(cp.code().text() == store["rpg.tick"]);
+        f.feed(key(Key::Y, Modifiers::kCtrl));
+        CHECK(cp.code().text() == renamed);
+        // 보관한 글이 작업 공간에 — 진단이 rpg.util 의 doubled 를 안다 (오류 없음)
+        client::runGuiScriptAnalysis(cp, host, now + 1.0);
+        CHECK_FALSE(cp.scriptMarksStale());
+        CHECK(cp.scriptMarks().empty());
+        // F12 — rpg.util 을 연다: 보관한 글로 (고침), tick 은 보관으로
+        f.feed(key(Key::Home, Modifiers::kCtrl));
+        for (int i = 0; i < 3; ++i) {
+            f.feed(key(Key::Down));
+        }
+        f.feed(key(Key::Home));
+        f.feed(key(Key::Home));
+        for (int i = 0; i < 20; ++i) {
+            f.feed(key(Key::Right));
+        }
+        f.feed(key(Key::F12));
+        tick();
+        tick();
+        REQUIRE(cp.selected() == "rpg.util");
+        CHECK(cp.code().text() == "export function doubled(x: number): number { return x * 2 }\n");
+        CHECK(cp.dirty());
+        CHECK(cp.scriptDrafts().contains("rpg.tick"));
+        CHECK_FALSE(cp.scriptDrafts().contains("rpg.util"));
+        CHECK(cp.items()[0].draft);
+        // 버리기 — 팩 값으로, 다른 항목으로 옮겨도 보관하지 않는다
+        f.feed(click(paneCenter(d, kContent, cp.discardHandle())));
+        view();
+        CHECK(cp.code().text() == store["rpg.util"]);
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        CHECK_FALSE(cp.scriptDrafts().contains("rpg.util"));
+        CHECK(cp.code().text() == renamed); // tick 은 보관한 글
+        // F2 를 이름이 아닌 곳에서 · Esc 는 바꾸지 않는다
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::End, Modifiers::kCtrl));
+        f.feed(key(Key::F2));
+        CHECK_FALSE(cp.code().inputOpen());
+        CHECK(cp.message().starts_with("F2 — 이름 위에서"));
+        f.feed(key(Key::Up));
+        f.feed(key(Key::Up));
+        f.feed(key(Key::Home));
+        f.feed(key(Key::Right)); // "  const other …" 의 const 안
+        f.feed(key(Key::Right));
+        f.feed(key(Key::Right));
+        f.feed(key(Key::F2));
+        REQUIRE(cp.code().inputOpen());
+        f.feed(key(Key::Escape));
+        tick();
+        CHECK(cp.code().text() == renamed);
         std::filesystem::remove_all(root, ec);
     }
 

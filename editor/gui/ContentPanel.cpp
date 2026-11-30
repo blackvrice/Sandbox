@@ -199,6 +199,13 @@ void ContentPanel::syncFromView() {
             return;
         }
         m_text = m_loaded = current;
+        if (m_kind == content::ContentKind::Script) { // 보관한 고친 글이 있으면 그것으로 (ImGui 창과 같다 — 고침으로 보인다)
+            if (const auto it = m_drafts.find(m_selected); it != m_drafts.end()) {
+                m_text = it->second;
+                m_drafts.erase(it);
+                rebuildItems();
+            }
+        }
         return;
     }
     if (m_pendingFrom) {
@@ -240,10 +247,11 @@ void ContentPanel::rebuildItems() {
         }
         for (const auto& [g, its] : shown) {
             if (shown.size() > 1) { // 팩별 묶음 — 하나면 머리 없이 (ImGui 창과 같다)
-                m_items.push_back({true, g->label, false});
+                m_items.push_back({true, g->label, false, false});
             }
             for (const ContentListItem* it : its) {
-                m_items.push_back({false, it->id, it->overlay});
+                const bool draft = m_kind == content::ContentKind::Script && m_drafts.contains(it->id);
+                m_items.push_back({false, it->id, it->overlay, draft});
             }
         }
     }
@@ -402,6 +410,7 @@ void ContentPanel::selectKind(content::ContentKind k) {
     if (k == m_kind) {
         return;
     }
+    stashDraft();
     m_kind = k;
     m_selected.clear();
     m_isNew = false;
@@ -422,7 +431,9 @@ void ContentPanel::selectItem(usize item) {
     if (m_items[item].text == m_selected && !m_isNew) {
         return; // 같은 항목 — 고친 것을 버리지 않는다
     }
-    m_selected = std::string(m_items[item].text);
+    const std::string next(m_items[item].text); // stashDraft 가 목록을 다시 만든다 — 먼저 복사
+    stashDraft();
+    m_selected = next;
     m_isNew = false;
     m_needLoad = true; // 지금 값은 다음 보기에서 (앱이 이 id 로 만든다)
     m_pendingFrom.reset();
@@ -701,11 +712,9 @@ void ContentPanel::navigateTo(const std::string& id, usize offset) {
         (void)m_host->input().setFocus(m_codeNode);
         return;
     }
-    if (dirty()) { // 고친 글을 잃지 않게 (ImGui 창은 drafts 에 남긴다 — 작업 공간은 아직 없다)
-        m_formError = std::format("'{}' 는 다른 스크립트 — 지금 고친 것을 적용하거나 버린 뒤 다시", id);
-        return;
-    }
-    m_selected = id;
+    const std::string target = id; // stashDraft 가 목록을 다시 만든다 — id 가 그 글을 빌렸을 수 있다
+    stashDraft();               // 고친 글은 남긴다 (ADR-0208 — 다시 열면 그 글)
+    m_selected = target;
     m_isNew = false;
     m_needLoad = true; // 다음 보기에서 그 글 → syncCode 가 m_pendingCaret 로
     m_pendingFrom.reset();
@@ -714,6 +723,95 @@ void ContentPanel::navigateTo(const std::string& id, usize offset) {
     m_issues.clear();
     m_formError.clear();
     m_pendingCaret = offset;
+}
+
+void ContentPanel::stashDraft() {
+    if (m_kind != content::ContentKind::Script || m_selected.empty() || m_isNew || m_needLoad) {
+        return;
+    }
+    if (m_text != m_loaded) {
+        m_drafts[m_selected] = m_text;
+    } else {
+        m_drafts.erase(m_selected);
+    }
+    rebuildItems();
+}
+
+void ContentPanel::startRename() {
+    if (!scriptEditing() || !m_view.editable) {
+        return;
+    }
+    // 캐럿 둘레의 이름 (완성과 같은 이름 글자 — ASCII 이름 · '$' · 비 ASCII 바이트)
+    const auto nameChar = [](char c) {
+        return static_cast<unsigned char>(c) >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               c == '_' || c == '$';
+    };
+    const usize caret = caretOffset();
+    usize b = caret;
+    while (b > 0 && nameChar(m_text[b - 1])) {
+        --b;
+    }
+    usize e = caret;
+    while (e < m_text.size() && nameChar(m_text[e])) {
+        ++e;
+    }
+    if (b == e) {
+        m_formError = "F2 — 이름 위에서 (바꿀 이름에 캐럿을 두십시오)";
+        return;
+    }
+    m_renameOffset = caret;
+    const std::string old = m_text.substr(b, e - b);
+    m_code.openInput(markPos(b), old, "새 이름 — Enter 바꾸기 · Esc 그만", [this, old](std::optional<std::string> name) {
+        if (name && !name->empty() && *name != old) {
+            m_navWanted = ScriptNavRequest{ScriptNavRequest::Kind::Rename, m_selected, m_text, m_renameOffset, *name};
+        }
+    });
+}
+
+void ContentPanel::applyRename(const std::string& newName, std::vector<script::FileEdit> here,
+                               std::map<std::string, std::string, std::less<>> others) {
+    usize hereCount = 0;
+    if (!here.empty() && scriptEditing()) {
+        // 이 파일 — 걸친 구역 하나를 바꾼 글로 (한 되돌리기 단계). 캐럿은 바꾼 이름 자리로 옮겨 간다
+        std::ranges::sort(here, [](const script::FileEdit& a, const script::FileEdit& b) { return a.begin < b.begin; });
+        const usize rb = here.front().begin;
+        usize re = rb;
+        for (const script::FileEdit& e : here) {
+            re = std::max(re, e.end);
+        }
+        if (re <= m_text.size()) {
+            std::string region = m_text.substr(rb, re - rb);
+            for (auto it = here.rbegin(); it != here.rend(); ++it) {
+                region.replace(it->begin - rb, it->end - it->begin, it->text);
+            }
+            // 캐럿 — 앞 편집만큼 밀리고, 바꾼 이름 안이면 새 이름 안의 같은 자리 (넘치면 끝)
+            const usize c = m_renameOffset;
+            i64 delta = 0;
+            std::optional<usize> inside;
+            for (const script::FileEdit& e : here) {
+                if (e.begin <= c && c <= e.end) {
+                    inside = static_cast<usize>(static_cast<i64>(e.begin) + delta) + std::min(c - e.begin, e.text.size());
+                    break;
+                }
+                if (e.end > c) {
+                    break;
+                }
+                delta += static_cast<i64>(e.text.size()) - static_cast<i64>(e.end - e.begin);
+            }
+            const usize caret = inside ? *inside : static_cast<usize>(static_cast<i64>(c) + delta);
+            m_code.replace(markPos(rb), markPos(re), region); // 편집기 글 → m_text (Changed)
+            m_code.buffer().moveTo(markPos(caret), false);
+            m_code.revealCaret();
+            hereCount = here.size();
+        }
+    }
+    for (auto& [id, text] : others) {
+        m_drafts[id] = std::move(text);
+    }
+    rebuildItems();
+    m_issues.push_back({false, std::format("'{}' 로 바꿨다 — 이 파일 {} 곳{}", newName, hereCount,
+                                           others.empty() ? std::string()
+                                                          : std::format(" · 다른 파일 {} 개 (✎ — 열어 [적용])", others.size()))});
 }
 
 void ContentPanel::setReferences(std::string of, std::vector<ScriptReference> refs) {
@@ -1226,6 +1324,11 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
                 }
                 return true;
             };
+            constexpr gui::KeyCode kF2 = 0x71;
+            if (k.chord.key == kF2 && k.chord.modifiers == gui::KeyModifiers::none) {
+                startRename();
+                return true;
+            }
             if (k.chord.key == kF12 && k.chord.modifiers == gui::KeyModifiers::none) {
                 return nav(ScriptNavRequest::Kind::Definition);
             }
@@ -1561,7 +1664,7 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                     d.push_back(gui::FillRect{{b.x, b.y, 2, b.height}, rc(c.accent)});
                 }
                 d.push_back(gui::DrawText{{b.x + 8, b.y + 2, fit(b.width - 14), 16}, kFont, 13.0,
-                                          std::string(it.overlay ? "● " : "   ").append(it.text), rc(c.text)});
+                                          std::string(it.draft ? "✎ " : it.overlay ? "● " : "   ").append(it.text), rc(c.text)});
             }
             if (m_items.empty()) {
                 d.push_back(gui::DrawText{{8, 8, fit(w - 16), 18}, kFont, 13.0,

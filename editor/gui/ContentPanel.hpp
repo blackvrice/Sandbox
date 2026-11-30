@@ -19,7 +19,10 @@
 //   색인 (스크립트 — ADR-0207) ImGui 창과 같은 언어 색인: F12 = 정의로 (이 항목이면 캐럿, 다른 스크립트면 그 항목을 그 자리로 연다 —
 //            고친 것이 있으면 열지 않고 알린다), Shift+F12 = 참조 (문제 칸에 "path:줄 미리보기" — 누르면 그 자리), Ctrl+. = 빠른 수정
 //            (편집기의 떠 있는 목록 — 이 파일만 고치는 것). 물음은 scriptNavDue → 앱 (findDefinition · findReferences · quickFixes) →
-//            navigateTo · setReferences · setQuickFixes · setNavMessage. [계획] F2 이름 바꾸기 (새 이름 칸 · 다른 파일의 고친 글 보관)
+//            navigateTo · setReferences · setQuickFixes · setNavMessage
+//   고친 글 보관 (drafts — ADR-0208) ImGui 창과 같다: 다른 스크립트로 옮기면 지금 고친 글을 남기고 (팩 값과 같으면 지운다), 다시 열면 그
+//            글로 (목록에 ✎). 진단 · 완성 · 색인의 작업 공간에도 들어간다 (scriptDrafts — 앱이 scriptWorkspace 에 준다)
+//   F2 이름 바꾸기 (ADR-0208) 편집기의 떠 있는 입력 칸에 새 이름 → 앱의 renameSymbol → 이 파일은 한 되돌리기 단계, 다른 파일은 drafts
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -87,11 +90,12 @@ struct ScriptHoverRequest { // 앱이 script::hover 를 물을 자리 (ADR-0206)
 };
 
 struct ScriptNavRequest { // 색인 물음 (ADR-0207)
-    enum class Kind : u8 { Definition, References, QuickFix };
+    enum class Kind : u8 { Definition, References, QuickFix, Rename };
     Kind kind = Kind::Definition;
     std::string id;
     std::string text;
     usize offset = 0;
+    std::string newName; // Rename
 };
 
 struct ScriptReference { // 참조 한 곳 (ImGui 창의 참조 목록과 같은 내용)
@@ -151,6 +155,9 @@ public:
     void setReferences(std::string of, std::vector<ScriptReference> refs);
     void setQuickFixes(std::vector<script::QuickFix> fixes);
     void setNavMessage(std::string message); // "정의를 찾지 못했다" 같은 것 (안내 줄 — 고치면 지운다)
+    // F2 의 결과 (ADR-0208) — here = 이 파일의 편집 (글 바이트), others = 다른 스크립트 id → 고친 글 (drafts 에)
+    void applyRename(const std::string& newName, std::vector<script::FileEdit> here, std::map<std::string, std::string, std::less<>> others);
+    [[nodiscard]] const ScriptDrafts& scriptDrafts() const noexcept { return m_drafts; }
     [[nodiscard]] const std::vector<ScriptReference>& references() const noexcept { return m_references; }
     [[nodiscard]] bool quickFixOpen() const noexcept { return m_popupMode == PopupMode::QuickFix; }
 
@@ -163,6 +170,7 @@ public:
         bool header = false;
         std::string_view text; // 머리 글 · id
         bool overlay = false;
+        bool draft = false;    // 고친 글이 보관돼 있다 (✎ — ADR-0208)
     };
     struct Row { // 오른쪽 내용 한 줄
         enum class Kind : u8 { Summary, Header, Field, Text };
@@ -247,6 +255,8 @@ private:
     bool completionKeys(const gui::KeyEvent& k);
     void updateTip();      // 서명 · hover → 편집기의 떠 있는 설명 (layout 마다)
     void applyQuickFix(usize index);
+    void stashDraft();     // 지금 스크립트의 고친 글을 drafts 에 (같으면 지운다)
+    void startRename();    // F2
     void closeSignature();
 
     PanelContext& m_ctx;
@@ -277,6 +287,8 @@ private:
     PopupMode m_popupMode = PopupMode::None;
     std::vector<script::QuickFix> m_fixes;
     usize m_fixSelected = 0;
+    ScriptDrafts m_drafts;       // 다른 스크립트의 고친 글 (ADR-0208)
+    usize m_renameOffset = 0;    // F2 를 누른 캐럿 (글 바이트)
     struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단 · 참조
         bool live = false;
         std::optional<usize> mark;

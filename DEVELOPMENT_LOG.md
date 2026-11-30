@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 drafts · F2 이름 바꾸기 (ADR-0208)
+
+**무엇을**
+
+- `CodeEditor::openInput` — 떠 있는 한 줄 입력 칸 (처음 글 모두 골라짐 · 확정 글자는 칸으로 · Backspace · Enter = done(글) · Esc · 바깥 누르기 ·
+  다시 열기 = done(nullopt), 다른 키는 먹는다), `inputRect`.
+- `ContentPanel` — drafts (`ScriptDrafts`): 항목 · 종류 · 정의로 옮기면 남기고, 다시 불러오면 그 글 (목록 ✎). F2 = 캐럿 둘레 이름으로 칸 →
+  Rename 물음 → `applyRename` (이 파일 = 걸친 구역 하나를 한 단계로 · 캐럿은 새 이름 안 같은 자리, 다른 파일 = drafts, 문제 칸에 결과 줄).
+  F12 의 "고친 것이 있으면 막기" 를 없앴다 (보관하고 간다).
+- `runGuiScriptAnalysis` — Rename (ImGui 와 같은 renameSymbol), 모든 scriptWorkspace 에 drafts.
+- ADR-0208 (ADR-0207 결정 3 일부 Superseded 표시), 문서: TASK_REGISTRY · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 F2 + drafts).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code editor input (ADR-0208)" — 골라진 글 바꾸기 · 이어 치기 · Backspace · 다른 키 · 문서 · 캐럿 그대로 · Enter · Esc · Ctrl+A ·
+  바깥 누르기 (캐럿은 보통대로) · 다시 열기.
+- `unit_client` "content panel (ADR-0208)" — 팩 두 파일: twice → doubled (이 파일 3 곳 · 캐럿 {3, 20} · Ctrl+Z 한 번에 원문 · Ctrl+Y), util 은
+  drafts ✎ 의 글, drafts 를 쓴 진단 오류 없음, F12 → util 을 보관한 글 (고침) 로 · tick 은 보관, 버리기 뒤 보관 안 함, 이름 아닌 곳 안내 · Esc.
+  "content panel (ADR-0207)" 은 "고친 채 F12 → 가고, 돌아오면 그 글" 로 바꿨다.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 포맷 (언어 서비스에 포맷터 없음 — ImGui 에도 없음), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
 ## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 색인 — F12 · Shift+F12 · Ctrl+. (ADR-0207)
 
 **무엇을**

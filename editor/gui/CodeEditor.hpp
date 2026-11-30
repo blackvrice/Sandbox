@@ -13,6 +13,8 @@
 //            팝업 없이 — GUI-UP-03). 열린 동안 키는 PopupKeys 가 먼저, 줄을 누르면 PopupPick
 //   떠 있는 설명 (ADR-0206) CodeTip — 글 줄 (색 갈래 · 폭에 맞춰 낱말 단위로 감음) 을 글자 자리 아래 · 위에. hover · 서명 안내.
 //            마우스가 멈춘 글자 자리는 hoverPos (글 위일 때만 — 줄 끝 너머 · 줄 번호 칸 · 칸 밖이면 nullopt)
+//   떠 있는 입력 칸 (ADR-0208) 한 줄 글 칸 (이름 바꾸기의 새 이름) — 열린 동안 키 · 확정 글자는 이 칸으로 (문서는 고치지 않는다).
+//            처음 글은 모두 골라져 있어 치면 바뀐다, Backspace · Enter (done(글)) · Esc (done(nullopt)), 칸 밖을 누르면 취소
 //   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <functional>
@@ -76,6 +78,7 @@ public:
     using Changed = std::function<void()>; // 글이 바뀐 뒤 (치기 · 지우기 · 붙여넣기 · 되돌리기)
     using KeyHook = std::function<bool(const gui::KeyEvent&)>;
     using PopupPick = std::function<void(usize index)>;
+    using InputDone = std::function<void(std::optional<std::string> text)>; // nullopt = 취소
     static constexpr usize kPopupRows = 8; // 한 번에 보이는 후보 줄
 
     explicit CodeEditor(double emSize = 13.0) : m_em(emSize) {}
@@ -105,6 +108,12 @@ public:
     [[nodiscard]] const std::optional<CodeTip>& tip() const noexcept { return m_tip; }
     [[nodiscard]] std::optional<gui::LayoutRect> tipRect() const noexcept { return m_tipRect; } // 마지막 그리기 (컴포넌트 기준)
     [[nodiscard]] std::optional<CodePos> hoverPos() const noexcept { return m_hoverPos; }
+    // 떠 있는 입력 칸 — 그 글자 줄 아래에. done 은 한 번 (Enter · Esc · 바깥 누르기 · 다시 열기)
+    void openInput(CodePos anchor, std::string initial, std::string label, InputDone done);
+    void cancelInput();
+    [[nodiscard]] bool inputOpen() const noexcept { return m_inputDone != nullptr; }
+    [[nodiscard]] const std::string& inputText() const noexcept { return m_inputText; }
+    [[nodiscard]] std::optional<gui::LayoutRect> inputRect() const noexcept { return m_inputRect; }
     // 바깥이 하는 편집 (완성 넣기 등) — 한 되돌리기 단계, Changed 를 부른다. readOnly 면 하지 않는다
     void replace(CodePos begin, CodePos end, std::string_view text);
     // 마지막 확정 글자 묶음 (글자 대상으로 온 것 — 다른 편집이면 비운다). '.' 완성 같은 것
@@ -138,6 +147,8 @@ private:
     [[nodiscard]] double xOf(CodePos p) const; // 글 칸 기준 (스크롤 전)
     [[nodiscard]] double textLeft() const { return gutterWidth() + 6.0; }
     void clampScroll();
+    bool inputKey(const gui::KeyEvent& k);
+    void finishInput(std::optional<std::string> text);
     [[nodiscard]] usize popupFirst() const; // 보이는 첫 후보 (고른 것이 보이게)
 
     double m_em;
@@ -164,6 +175,12 @@ private:
     std::optional<CodeTip> m_tip;
     std::optional<gui::LayoutRect> m_tipRect;
     std::optional<CodePos> m_hoverPos;
+    InputDone m_inputDone;
+    CodePos m_inputAnchor;
+    std::string m_inputText;
+    std::string m_inputLabel;
+    bool m_inputAll = false; // 글 전부가 골라져 있다 (치면 바뀐다)
+    std::optional<gui::LayoutRect> m_inputRect;
     std::vector<CodeSpan> m_spans; // 그리기 임시
 };
 
