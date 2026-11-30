@@ -1763,13 +1763,15 @@ void Application::autosaveFrame() {
         a->onWorldSaved(s.ok, s.tick, s.worldHash, now);
         if (s.ok) {
             log::info("studio", "자동 저장: tick {} · hash {:016x} → {}", s.tick, s.worldHash, s.dir.generic_string());
+#if SBX_TEST_HOOKS
             if (m_config.abortAfterAutosaves != 0 && a->saves() >= m_config.abortAfterAutosaves) {
-                // (시험용) 충돌 흉내 — 소멸자 · 깨끗한 끝 표시 없이 바로 끝낸다 (studio_recovery)
+                // 시험 훅 (ADR-0216) — 충돌 흉내: 소멸자 · 깨끗한 끝 표시 없이 바로 끝낸다 (studio_recovery). 배포 구성에는 없다
                 log::warn("studio", "--abort-after-autosaves: 정리 없이 끝낸다 (충돌 흉내)");
                 std::fflush(stdout);
                 std::fflush(stderr);
                 std::_Exit(3);
             }
+#endif
         } else {
             log::warn("studio", "자동 저장 실패: {}", s.error);
         }

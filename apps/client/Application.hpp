@@ -141,7 +141,7 @@ struct AppConfig {
     // 바로 받기
     editor::services::AutosaveService* autosave = nullptr;
     bool recoverOnStart = false;
-    u32 abortAfterAutosaves = 0; // (시험용) n 번째 자동 저장 뒤 std::_Exit(3) — 충돌 흉내
+    u32 abortAfterAutosaves = 0; // 시험 훅 (SBX_TEST_HOOKS, ADR-0216): n 번째 자동 저장 뒤 std::_Exit(3) — 충돌 흉내
     // 레이아웃 (v0.8 M6-T6 — ADR-0114): 서비스 (Application 보다 오래 산다 — 없으면 배치를 저장하지 않는다). 시작에
     // 지금 레이아웃을 적용하고, ImGui 가 바뀌었다고 하면 · 끝낼 때 저장한다
     editor::services::LayoutService* layouts = nullptr;

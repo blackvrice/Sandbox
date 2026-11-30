@@ -106,9 +106,11 @@ int main(int argc, char** argv) {
                          argStore,
                          opts->ownerKey.empty() ? std::vector<std::string>{} : std::vector<std::string>{opts->ownerKey},
                          {{opts->connect ? "connect" : "world", opts->connect.value_or(opts->world.value_or(""))}}});
-    if (opts->crashTest) {
+#if SBX_TEST_HOOKS
+    if (opts->crashTest) { // 시험 훅 (ADR-0216)
         sbx::crash::crashForTest();
     }
+#endif
 
     // 사용자 설정 · 안전 모드 (v0.5 M1-T3 — docs/20-CREATOR-ALPHA.md 7.5). 깨진 설정은 옆으로 옮기고 기본값으로
     // 시작한다

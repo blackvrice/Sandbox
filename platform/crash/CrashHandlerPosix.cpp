@@ -93,12 +93,14 @@ void install(CrashConfig config) {
     std::set_terminate(onTerminate);
 }
 
+#if SBX_TEST_HOOKS
 void crashForTest() {
     log::error("crash", "--crash-test: 일부러 잘못된 메모리에 쓴다");
     volatile int* p = nullptr;
     *p = 42;
     std::abort(); // 닿지 않는다
 }
+#endif
 
 void setContext(std::string key, std::string value) {
     setContextImpl(std::move(key), std::move(value));

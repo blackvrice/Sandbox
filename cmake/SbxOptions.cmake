@@ -7,6 +7,9 @@ option(SBX_BUILD_TESTS          "SandboxTests 와 CTest 등록"                 
 option(SBX_BUILD_TOOLS          "개발 도구(sbx_sim_check) 빌드"                          ON)
 option(SBX_BUILD_BENCH          "sbx_bench 벤치마크 빌드 (docs/14-PERFORMANCE.md)"         OFF)
 option(SBX_WARNINGS_AS_ERRORS   "경고를 에러로 (CI 에서 ON)"                            OFF)
+# 시험 훅 (ADR-0216): 일부러 죽이는 옵션 (--crash-test · --abort-after-autosaves) 을 실행 파일에 넣는다. 기본 = 시험을 만드는 구성.
+# 배포 묶음 구성은 OFF — 꺼지면 그 옵션은 "모르는 옵션" 이고, 그 옵션을 쓰는 CTest 는 등록하지 않는다
+option(SBX_ENABLE_TEST_HOOKS    "시험 훅 (--crash-test · --abort-after-autosaves) — 배포 구성은 OFF" ${SBX_BUILD_TESTS})
 
 # 렌더 백엔드 (docs/06-RENDERING.md 5장, ADR-0032). D3D12 는 Windows 에서 언제나. Vulkan 은 Linux 기본, Windows 는 켜서
 # D3D12 와 함께 빌드한다 (--rhi vulkan 으로 고른다 — 같은 기준 이미지로 두 백엔드를 비교). macOS 는 Metal (14C, ADR-0037).

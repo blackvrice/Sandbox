@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-11-30 — 레거시 정리 LC-03: 시험 훅 옵션 SBX_ENABLE_TEST_HOOKS (ADR-0216)
+
+**무엇을**
+- CMake 옵션 `SBX_ENABLE_TEST_HOOKS` (기본 = `SBX_BUILD_TESTS`) 과 INTERFACE 타깃 `sbx_test_hooks` (`SBX_TEST_HOOKS=1|0`) 을 더했다.
+  링크하는 곳: SandboxCrash (PUBLIC) · SandboxClient · SandboxServer · SandboxTests.
+- `#if SBX_TEST_HOOKS` 로 감싼 것: 클라이언트 `--crash-test` · `--abort-after-autosaves` (해석 · 도움말 · `std::_Exit(3)`), 서버 `--crash-test`,
+  `crash::crashForTest` (선언 · Win · POSIX).
+- CTest: `crash_report_*` · `studio_recovery` 는 켜진 구성에만 등록한다. 꺼진 구성은 `server_rejects_crash_test` ·
+  `client_rejects_crash_test` (WILL_FAIL) 로 옵션이 없는지 본다.
+- 배포 묶음: `BUILD.txt` 에 `test hooks on|off` 를 적고, 켜진 구성이면 경고를 낸다.
+- 시험: 옵션 해석 (클라이언트 · 서버 — 구성마다 다른 기대).
+- 문서: 15-BUILD (옵션 표 · 옵션 설명), 13-TESTING, 조사 보고서 (LC-03 ✅).
+
+**왜** — 사용자 요청 ("제품 배포 빌드에는 강제 충돌 · 자동 저장 후 강제 종료 옵션이 포함되지 않아야").
+
+**검증** (Windows MSVC, 2026-11-30)
+- 켜진 구성 (기본): Debug · /WX 빌드. 새 시험 4 케이스 · 36 단언. CTest: `crash_report_server` · `crash_report_client` · `studio_recovery`
+  통과.
+  - 전체 실행은 99/101: `unit_project` 는 병렬에서만 실패하고 혼자 다시 돌리면 통과했다. `studio_test_session` 은 LC-02 와 같은
+    localhost 접속 실패다.
+- 꺼진 구성 (`build/hooks-off`, `-D SBX_ENABLE_TEST_HOOKS=OFF`, Debug): 서버 `--crash-test` · 클라이언트 `--crash-test` ·
+  `--abort-after-autosaves` 모두 종료 코드 2 (모르는 옵션) · 도움말에 없음. CTest `*_rejects_crash_test` · `unit_server` · `unit_client` 통과.
+- Linux · macOS 는 보류 (사용자 지시).
+
+**남은 일** — LC-04 (ImGui 데모 창), LC-09 (CI 의 배포 묶음을 꺼진 구성에서 — [계획]).
+
 ## 2026-11-30 — 레거시 정리 LC-02: Phase 6 디버그 입력 액션 제거 · 옛 바인딩 이전 (ADR-0216)
 
 **무엇을**

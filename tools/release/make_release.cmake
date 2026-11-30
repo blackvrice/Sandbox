@@ -49,11 +49,19 @@ foreach(d content assets samples sdk docs)
 endforeach()
 file(COPY "${SOURCE}/README.md" DESTINATION "${stage}")
 string(TIMESTAMP built "%Y-%m-%dT%H:%M:%SZ" UTC)
+# 시험 훅 (ADR-0216): 켜진 구성의 묶음은 --crash-test · --abort-after-autosaves 를 받는다 — 묶음에 적고 알린다 (배포 구성은 OFF)
+if(TEST_HOOKS)
+    set(_sbx_test_hooks "on (시험 구성 — 배포에는 -D SBX_ENABLE_TEST_HOOKS=OFF)")
+    message(WARNING "sbx_release: 시험 훅이 켜진 구성이다 (SBX_ENABLE_TEST_HOOKS) — 배포 묶음은 OFF 구성에서 만든다 (ADR-0216)")
+else()
+    set(_sbx_test_hooks "off")
+endif()
 file(WRITE "${stage}/BUILD.txt"
     "Sandbox ${VERSION} (${PLATFORM})\n"
     "commit    ${COMMIT}\n"
     "toolchain ${TOOLCHAIN}\n"
     "config    ${CONFIG}\n"
+    "test hooks ${_sbx_test_hooks}\n"
     "built     ${built}\n"
     "\n"
     "실행: SandboxClient --world samples/rabbit_guard  ·  SandboxServer --world samples/rabbit_guard\n"

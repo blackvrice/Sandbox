@@ -25,7 +25,7 @@ struct ClientOptions {
 
     bool console = false;   // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
     bool headless = false;  // OS 창 없이 HeadlessWindow 로 (CI·창 없는 OS)
-    bool crashTest = false; // --crash-test: 충돌 처리기를 단 뒤 일부러 충돌 (v0.5 M1-T1 — 보고 묶음 시험)
+    bool crashTest = false; // --crash-test (시험 훅 — SBX_TEST_HOOKS, ADR-0216): 충돌 처리기를 단 뒤 일부러 충돌 (보고 묶음 시험)
     bool safeMode = false;  // --safe-mode: 사용자 설정 · 키 설정 · UI 배율 · 패키지 캐시 없이 (v0.5 M1-T3)
     std::string updateFeed; // --update-feed <파일>: 릴리스 피드 (client.json updateFeed 보다 먼저 — v0.5 M1-T3)
     std::string locale;     // --locale <BCP 47>: 게임 UI 문자열 표 (client.json locale · OS 보다 먼저 — v0.7 M4-T1)
@@ -73,8 +73,7 @@ struct ClientOptions {
     // 제안을 바로 받아들인다 (헤드리스 시험 studio_recovery · 자동화)
     std::optional<f64> autosaveSeconds;
     bool recover = false;
-    u32 abortAfterAutosaves =
-        0; // (시험용) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 강제 종료 · 충돌 흉내 (studio_recovery)
+    u32 abortAfterAutosaves = 0; // 시험 훅 (SBX_TEST_HOOKS, ADR-0216): n 번째 자동 저장 뒤 정리 없이 끝낸다 (studio_recovery)
     // 레이아웃 (v0.8 M6-T6): --layout <이름> = 이 레이아웃으로 시작하고 지금 것으로 기억한다 (studio.json — 안전 모드면
     // 이 실행만). 이름 [a-z0-9_-] 1 ~ 32
     std::string layout;

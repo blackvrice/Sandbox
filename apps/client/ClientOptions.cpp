@@ -57,8 +57,10 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             opts.console = true;
         } else if (a == "--headless") {
             opts.headless = true;
-        } else if (a == "--crash-test") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--crash-test") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             opts.crashTest = true;
+#endif
         } else if (a == "--log-input") {
             opts.logInput = true;
         } else if (a == "--no-render") {
@@ -348,7 +350,8 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             opts.layout = std::string(*v); // 이름 검사는 LayoutService (main) — 규칙이 한 곳에
         } else if (a == "--recover") {
             opts.recover = true;
-        } else if (a == "--abort-after-autosaves") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--abort-after-autosaves") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             auto v = value();
             if (!v) {
                 return std::unexpected(v.error());
@@ -361,6 +364,7 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
                                  std::format("--abort-after-autosaves '{}' — 1 ~ 1000", text));
             }
             opts.abortAfterAutosaves = static_cast<u32>(n);
+#endif
         } else if (a == "--autosave-seconds") {
             auto v = value();
             if (!v) {
@@ -495,7 +499,9 @@ std::string clientUsage() {
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"
            "      --console          (Windows) 콘솔 창에 로그를 낸다\n"
            "      --headless         OS 창 없이 실행 (CI, 창이 아직 없는 OS)\n"
-           "      --crash-test       (시험용) 충돌 처리기를 단 뒤 일부러 충돌 — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#if SBX_TEST_HOOKS
+           "      --crash-test       (시험 훅) 충돌 처리기를 단 뒤 일부러 충돌 — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#endif
            "      --safe-mode        안전 모드 — 사용자 설정 (client.json) · 키 설정 (input.json) · UI 배율 · 패키지\n"
            "                         캐시를 쓰지 않고 시작 (설정 폴더: SBX_CONFIG_DIR · %APPDATA%\\sandbox · XDG, "
            "v0.5)\n"
@@ -559,8 +565,10 @@ std::string clientUsage() {
            "v0.8)\n"
            "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.ini — v0.8)\n"
            "      --recover          앞 실행이 비정상으로 끝나 남은 복구본을 바로 연다 (worlds/recovered-<n> — v0.8)\n"
-           "      --abort-after-autosaves <n>  (시험용) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "
+#if SBX_TEST_HOOKS
+           "      --abort-after-autosaves <n>  (시험 훅) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "
            "3)\n"
+#endif
            "      --seed <n>         --world 시나리오의 월드 시드 (기본 1)\n"
            "      --threads <n>      --world 시뮬레이션의 Worker 수 (기본: 코어 수 - 2, 1~4. 결과는 같다 — D5)\n"
            "      --content <dir>    콘텐츠 팩 루트 (기본: 빌드 때 정한 저장소의 content/)\n"

@@ -53,7 +53,7 @@
 |------|------|-----------|------|
 | LC-01 데모 삼각형 · 색 도는 바탕 | REMOVE | `TriangleDemo` · `hsv` 없음, 월드 없는 frame = 고정 바탕 지우기, 렌더 시험 · 전체 CTest 통과 | ✅ 2026-11-30 (88cc6f2) |
 | LC-02 Phase 6 디버그 입력 액션 | REMOVE · REPLACE | `debug.*` 액션 · `handleDebugActions` 의 시험 동작 · `m_text` · `typedText` 없음, `app.quit` 그대로, 옛 사용자 바인딩 이전, 시험: F2 · Ctrl+C 가 창 상태 · 클립보드를 바꾸지 않는다. `debug.escape` → `app.cancel` (제품의 취소) | ✅ 2026-11-30 |
-| LC-03 시험 훅 옵션 | TEST_ONLY | `SBX_ENABLE_TEST_HOOKS` (기본 = `SBX_BUILD_TESTS`), 꺼진 빌드는 `--crash-test` · `--abort-after-autosaves` 를 모른다, 훅 CTest 는 켜진 빌드에서만, `BUILD.txt` 에 표시 | 이 작업 |
+| LC-03 시험 훅 옵션 | TEST_ONLY | `SBX_ENABLE_TEST_HOOKS` (기본 = `SBX_BUILD_TESTS`), 꺼진 빌드는 `--crash-test` · `--abort-after-autosaves` 를 모른다, 훅 CTest 는 켜진 빌드에서만 (꺼진 빌드는 `*_rejects_crash_test`), `BUILD.txt` 에 표시 | ✅ 2026-11-30 |
 | LC-04 ImGui 데모 창 | REMOVE | 체크 · `ShowDemoWindow` 없음 | 이 작업 |
 | LC-05 제목의 저장 상태 | REPLACE | 고친 것이 있으면 제목에 표시 | [계획] |
 | LC-06 빈 상태 화면 | REPLACE | 프로젝트 없음 · 읽는 중 · 렌더러 오류 화면 | [계획] — UI-R2 · UI-R7 |
@@ -79,6 +79,6 @@ IME · 클립보드    정상 경로 (게임 UI 글자 칸 · ImGui · GraphicsU
 | Windows MSVC Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외) | 각 커밋의 DEVELOPMENT_LOG 항목 |
 | WorldHash 회귀 (골든) | CTest `unit_core` · 시나리오 골든 — 그대로 |
 | 렌더 시험 (`sbx_render_tests`) | CTest 에 포함 |
-| 훅 꺼진 구성 (`-D SBX_ENABLE_TEST_HOOKS=OFF`) | LC-03 항목 |
+| 훅 꺼진 구성 (`-D SBX_ENABLE_TEST_HOOKS=OFF`) | 2026-11-30 Windows MSVC Debug (`build/hooks-off`): 서버 `--crash-test` · 클라이언트 `--crash-test` · `--abort-after-autosaves` = 종료 코드 2 (모르는 옵션), 도움말에 없음, CTest `server_rejects_crash_test` · `client_rejects_crash_test` · `unit_server` · `unit_client` 통과 |
 | Linux GCC · Clang · macOS | 보류 — 사용자 지시 (리팩토링을 마친 뒤 한꺼번에 확인) |
 | 실제 창의 시작 화면 · GPU 자원 해제 (Debug Layer) | 보류 — 이 세션은 사용자 화면에 창을 띄우지 않는다. 명령: `SandboxClient.exe --rhi-debug --frames 120` (끝날 때 "Debug Layer 경고 0 · 오류 0") |

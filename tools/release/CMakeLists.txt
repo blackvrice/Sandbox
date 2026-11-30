@@ -24,7 +24,7 @@ endif()
 add_custom_target(sbx_release
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_BINARY_DIR}/release/$<CONFIG>"
             "-DVERSION=${PROJECT_VERSION}" "-DPLATFORM=${_sbx_os}-${_sbx_cpu}" "-DCONFIG=$<CONFIG>"
-            "-DCOMMIT=${SBX_GIT_COMMIT}" "-DTOOLCHAIN=${SBX_TOOLCHAIN_KEY}"
+            "-DCOMMIT=${SBX_GIT_COMMIT}" "-DTOOLCHAIN=${SBX_TOOLCHAIN_KEY}" "-DTEST_HOOKS=${SBX_ENABLE_TEST_HOOKS}"
             "-DSERVER=$<TARGET_FILE:SandboxServer>" "-DSBX=$<TARGET_FILE:sbx>" ${_sbx_release_client}
             -P "${CMAKE_CURRENT_SOURCE_DIR}/make_release.cmake"
     DEPENDS ${_sbx_release_deps}

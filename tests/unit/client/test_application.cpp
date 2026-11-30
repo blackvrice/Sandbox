@@ -257,6 +257,25 @@ TEST_SUITE("client") {
         }
     }
 
+    TEST_CASE("client options: --crash-test · --abort-after-autosaves 는 시험 훅 구성에만 (ADR-0216)") {
+        const std::vector<std::string_view> crash{"--crash-test"};
+        const std::vector<std::string_view> abort{"--abort-after-autosaves", "2"};
+        const auto c = parseClientOptions(crash);
+        const auto a = parseClientOptions(abort);
+#if SBX_TEST_HOOKS
+        REQUIRE(c.has_value());
+        CHECK(c->crashTest);
+        REQUIRE(a.has_value());
+        CHECK(a->abortAfterAutosaves == 2);
+        CHECK(clientUsage().find("--crash-test") != std::string::npos);
+#else
+        CHECK_FALSE(c.has_value()); // 배포 구성 — 모르는 옵션
+        CHECK_FALSE(a.has_value());
+        CHECK(clientUsage().find("--crash-test") == std::string::npos);
+        CHECK(clientUsage().find("--abort-after-autosaves") == std::string::npos);
+#endif
+    }
+
     TEST_CASE("client options: --replay 는 기록 폴더를 월드 · 세이브 폴더 · 이름으로 · --net-sim · --test-* (v0.8 "
               "M5-T1 · ST-06-9)") {
         namespace fs = std::filesystem;

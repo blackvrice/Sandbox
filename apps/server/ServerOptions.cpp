@@ -149,8 +149,10 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.exitAtTicks = true;
         } else if (a == "--start-game") {
             opts.startGame = true;
-        } else if (a == "--crash-test") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--crash-test") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             opts.crashTest = true;
+#endif
         } else {
             return makeError(ErrorCode::InvalidArgument, std::format("unknown option '{}'", a));
         }
@@ -223,7 +225,9 @@ std::string serverUsage() {
            "      --start-game         게임 모드가 있는 프로젝트를 Lobby 에서 바로 시작 (없으면 admin 이 \"게임\" "
            "창에서)\n"
            "      Ctrl+C               접속자에게 서버 종료를 알리고 끝낸다\n"
-           "      --crash-test         (시험용) 일부러 충돌 (--world 면 연 뒤) — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#if SBX_TEST_HOOKS
+           "      --crash-test         (시험 훅) 일부러 충돌 (--world 면 연 뒤) — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#endif
            "\n"
            "헤드리스 시나리오 (Phase 3 — 네트워크 없이 최대 속도로)\n"
            "      --scenario <name>    시나리오 실행 (sbx_sim_check --list-scenarios)\n"

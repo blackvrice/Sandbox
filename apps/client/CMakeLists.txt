@@ -76,7 +76,7 @@ add_executable(SandboxClient
     ReleaseFeed.hpp
     ReleaseFeed.cpp
 )
-target_link_libraries(SandboxClient PRIVATE SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxStudioGui SandboxCrash SandboxProcess sbx_imgui sbx_warnings)
+target_link_libraries(SandboxClient PRIVATE SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxStudioGui SandboxCrash SandboxProcess sbx_imgui sbx_test_hooks sbx_warnings)
 target_compile_definitions(SandboxClient PRIVATE SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
                                                  SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"
                                                  SBX_DEFAULT_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")

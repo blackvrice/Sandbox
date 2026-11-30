@@ -250,7 +250,7 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/DefaultInput.cpp")
     # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
 endif()
-target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_warnings)
+target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
 # GXML 시험 폼 → 빌드 때 C++ (UI-R2-02 — uihost::DocumentView 시험, cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 그 시험이 빠진다
 sbx_gxml_core(SandboxTests NAME test_form
     MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.gxml"
@@ -351,13 +351,18 @@ if(TARGET SandboxServer)
     if(TARGET sbx)
         set(_sbx_report_arg "-DSBX=$<TARGET_FILE:sbx>")
     endif()
-    add_test(NAME crash_report_server
-        COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxServer> -DAPP=SandboxServer
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_server"
-                "-DARGS=--world;ecosystem_small;--port;0;--owner-key;SECRETKEY123"
-                "-DCONTEXT=world;packs" ${_sbx_report_arg}
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
-    set_tests_properties(crash_report_server PROPERTIES LABELS "unit;server" TIMEOUT 120)
+    if(SBX_ENABLE_TEST_HOOKS) # --crash-test 는 시험 훅 (ADR-0216)
+        add_test(NAME crash_report_server
+            COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxServer> -DAPP=SandboxServer
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_server"
+                    "-DARGS=--world;ecosystem_small;--port;0;--owner-key;SECRETKEY123"
+                    "-DCONTEXT=world;packs" ${_sbx_report_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
+        set_tests_properties(crash_report_server PROPERTIES LABELS "unit;server" TIMEOUT 120)
+    else() # 배포 구성 — 옵션이 없어야 한다 (모르는 옵션 = 실패 종료)
+        add_test(NAME server_rejects_crash_test COMMAND SandboxServer --crash-test)
+        set_tests_properties(server_rejects_crash_test PROPERTIES LABELS "unit;server" WILL_FAIL TRUE)
+    endif()
 
     add_test(NAME server_scenario_smoke COMMAND SandboxServer --scenario random_walk_1k --ticks 60)
     set_tests_properties(server_scenario_smoke PROPERTIES LABELS "unit;server"
@@ -411,13 +416,18 @@ if(TARGET SandboxClient)
         PASS_REGULAR_EXPRESSION "SandboxClient ${PROJECT_VERSION} .*window (Win32|X11|Wayland|Wayland · X11|Cocoa|none), render (D3D12|Vulkan|Metal|none)")
     add_test(NAME client_rejects_unknown_option COMMAND SandboxClient --no-such-option)
     set_tests_properties(client_rejects_unknown_option PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
-    add_test(NAME crash_report_client
-        COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxClient> -DAPP=SandboxClient
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_client"
-                "-DARGS=--headless;--connect;127.0.0.1:1;--owner-key;SECRETKEY123"
-                "-DCONTEXT=connect" ${_sbx_report_arg}
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
-    set_tests_properties(crash_report_client PROPERTIES LABELS "unit;client" TIMEOUT 120)
+    if(SBX_ENABLE_TEST_HOOKS) # --crash-test 는 시험 훅 (ADR-0216)
+        add_test(NAME crash_report_client
+            COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxClient> -DAPP=SandboxClient
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_client"
+                    "-DARGS=--headless;--connect;127.0.0.1:1;--owner-key;SECRETKEY123"
+                    "-DCONTEXT=connect" ${_sbx_report_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
+        set_tests_properties(crash_report_client PROPERTIES LABELS "unit;client" TIMEOUT 120)
+    else() # 배포 구성 — 옵션이 없어야 한다
+        add_test(NAME client_rejects_crash_test COMMAND SandboxClient --headless --crash-test)
+        set_tests_properties(client_rejects_crash_test PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+    endif()
     # 안전 모드 · 사용자 설정 (깨지면 옮김) · 새 버전 알림 (피드 파일) — v0.5 M1-T3
     add_test(NAME client_safe_mode
         COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient>
@@ -619,11 +629,13 @@ if(TARGET sbx)
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_build.cmake")
         set_tests_properties(studio_build PROPERTIES LABELS "content;client" TIMEOUT 600)
         # 자동 저장 · 크래시 복구 (v0.8 M6-T7 — 28 3장 "복구", 24 D3): 강제 종료 → --recover → 같은 tick · 해시의 세이브 → 깨끗하면 제안 없음
-        add_test(NAME studio_recovery
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
-                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_recovery"
-                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
-        set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
+        if(SBX_ENABLE_TEST_HOOKS) # --abort-after-autosaves 는 시험 훅 (ADR-0216)
+            add_test(NAME studio_recovery
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_recovery"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
+            set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
+        endif()
         # 레이아웃 · Studio 설정 (v0.8 M6-T6 — 25 4장): 저장한 배치 → 적용 · 꺼내기 왕복 · 기억 · 기본 배치로 · 깨진 ini · 안전 모드
         add_test(NAME studio_layout
             COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>

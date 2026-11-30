@@ -162,9 +162,11 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
         packs += (packs.empty() ? "" : ", ") + p;
     }
     sbx::crash::setContext("packs", packs.empty() ? std::string("(내장)") : packs);
-    if (opts.crashTest) {
+#if SBX_TEST_HOOKS
+    if (opts.crashTest) { // 시험 훅 (ADR-0216)
         sbx::crash::crashForTest();
     }
+#endif
     const unsigned hc = std::thread::hardware_concurrency();
     const sbx::u32 workers = opts.threads.value_or(std::clamp(hc > 2 ? hc - 2 : 1u, 1u, 4u));
     sbx::JobSystem jobs(workers);
@@ -326,9 +328,11 @@ int main(int argc, char** argv) {
                          argStore,
                          opts->ownerKey.empty() ? std::vector<std::string>{} : std::vector<std::string>{opts->ownerKey},
                          {{"world", opts->world.value_or(opts->scenario.value_or(""))}}});
+#if SBX_TEST_HOOKS
     if (opts->crashTest && !opts->world) {
         sbx::crash::crashForTest(); // --world 면 월드를 연 뒤 (묶음의 game · packs 문맥까지 — runWorldServer)
     }
+#endif
     if (opts->showHelp) {
         std::fputs(sbx::server::serverUsage().c_str(), stdout);
         return kExitOk;

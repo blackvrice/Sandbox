@@ -88,6 +88,7 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_BUILD_TESTS`        | ON          | SandboxTests + CTest 등록                                                          | 구현                  |
 | `SBX_BUILD_TOOLS`        | ON          | 개발 도구 `sbx_sim_check` · `sbx_net_probe` (9) · `sbx` (v0.2)                     | 구현 (Phase 3)        |
 | `SBX_WARNINGS_AS_ERRORS` | OFF (CI ON) | 경고 = 에러                                                                        | 구현                  |
+| `SBX_ENABLE_TEST_HOOKS`  | = `SBX_BUILD_TESTS` | 시험 훅 — `--crash-test` (클라이언트 · 서버) · `--abort-after-autosaves` 와 그 CTest (`crash_report_*` · `studio_recovery`). 배포 구성은 OFF (옵션 없음 — 모르는 옵션, 묶음 `BUILD.txt` 의 `test hooks off`) — ADR-0216 | 구현 |
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
 | `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client). Platform 은 항상 빌드           | 구현 (Phase 6)        |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
@@ -253,7 +254,7 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     (v0.5 M1-T1) 충돌하면 보고 묶음을 남긴다 — <보고 폴더>/<UTC 시각>-SandboxServer/ (report.json · log.txt · Windows crash.dmp),
     stderr 에 "충돌 보고: <폴더>". 보고 폴더 = SBX_REPORTS_DIR, 아니면 %LOCALAPPDATA%/sandbox/reports (Windows) ·
     $XDG_STATE_HOME/sandbox/reports. 소유자 열쇠 · 사용자 폴더 · 사용자 이름 · IP 주소는 거른다 (덤프는 거르지 않는다).
-    [--crash-test] (시험용): 일부러 충돌 — --world 면 월드를 연 뒤 (묶음 문맥 game · package · packs, M1-T2), 클라이언트는
+    [--crash-test] (시험 훅 — SBX_ENABLE_TEST_HOOKS, ADR-0216): 일부러 충돌 — --world 면 월드를 연 뒤 (묶음 문맥 game · package · packs, M1-T2), 클라이언트는
     처리기를 단 뒤 (20-CREATOR-ALPHA 7.1). 묶음은 sbx report 로 본다 (콜스택 · 마지막 로그).
     (12C) [--owner-key <k>]: 클라이언트가 같은 --owner-key 로 들어오면 owner — "접속자" 패널에서 다른 사람의 역할을 바꾼다
     (owner = 누구든, admin = admin 아래인 사람을 editor 이하로). 틀린 열쇠는 접속 거절. 평문이다 (LAN · 신뢰하는 환경).
@@ -269,8 +270,8 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     --run-command <id> (여러 번 — studio.build · studio.check …) · --quit-after-commands: 들어간 뒤 명령, 끝나면 끝낸다 (실패면 종료 코드 1 —
     헤드리스 시험 studio_build)
     (v0.8 M6-T7) 프로젝트면 자동 저장 (설정 폴더 recovery/<해시>/ — 기본 180 초 · 플레이 시작 전, 안전 모드 · 원격은 끔). --autosave-seconds <s>
-    (0 = 주기 끔), 앞 실행이 비정상으로 끝났으면 "복구" 창 (--recover = 바로 복구 → worlds/recovered-<n> 을 연다). (시험용)
-    --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
+    (0 = 주기 끔), 앞 실행이 비정상으로 끝났으면 "복구" 창 (--recover = 바로 복구 → worlds/recovered-<n> 을 연다). (시험 훅 —
+    SBX_ENABLE_TEST_HOOKS, ADR-0216) --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
     (v0.8 ST-06-9) 프로젝트면 "테스트" 창 · 명령 studio.test-start · studio.test-stop — SandboxServer + SandboxClient 1 ~ 4 를 프로세스로
     (127.0.0.1:<포트>, 저장한 프로젝트, 로그 <임시>/sbx-test-<포트>/). --test-clients <n> (기본 2) · --test-net-sim <글> · --test-port <p>
     (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 서버도 스스로 끝 — --quit-after-commands 가 기다린다, 실패면 1)

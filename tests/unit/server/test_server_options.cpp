@@ -140,4 +140,17 @@ TEST_SUITE("server") {
         CHECK(sbx::server::serverUsage().find("--script") != std::string::npos);
     }
 
+    TEST_CASE("server options: --crash-test 는 시험 훅 구성에만 (ADR-0216)") {
+        const std::vector<std::string_view> args{"--crash-test"};
+        const auto o = parseServerOptions(args);
+#if SBX_TEST_HOOKS
+        REQUIRE(o.has_value());
+        CHECK(o->crashTest);
+        CHECK(sbx::server::serverUsage().find("--crash-test") != std::string::npos);
+#else
+        CHECK_FALSE(o.has_value()); // 배포 구성 — 모르는 옵션
+        CHECK(sbx::server::serverUsage().find("--crash-test") == std::string::npos);
+#endif
+    }
+
 } // TEST_SUITE
