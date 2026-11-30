@@ -2431,6 +2431,143 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(cp.code().buffer().selectedText() == "export const u = 1\n");
     }
 
+    TEST_CASE("content panel (ADR-0213): Ctrl+Shift+F 여러 파일 찾기 — 작업 공간 (drafts 포함) · 대소문자 무시 · 파일 수 · 누르면 그 파일 · 없음") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        test::FakeHost host;
+        const std::filesystem::path root = std::filesystem::temp_directory_path() / "sbx-tests" / "gui-script-search";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root / "rpg" / "scripts");
+        std::ofstream(root / "rpg" / "pack.json", std::ios::binary) << R"({"id": "rpg", "version": "1.0.0"})";
+        std::map<std::string, std::string, std::less<>> store;
+        store["rpg.util"] = "export function twice(x: number): number { return x * 2 }\n";
+        store["rpg.tick"] = "import { defineSystem } from \"sandbox\"\nimport { twice } from \"./util\"\n"
+                            "export default defineSystem({ id: \"rpg.tick\", onTick(ctx) {\n  const counter = twice(1)\n"
+                            "  const other = twice(counter)\n} })\n";
+        std::ofstream(root / "rpg" / "scripts" / "util.ts", std::ios::binary) << store["rpg.util"];
+        std::ofstream(root / "rpg" / "scripts" / "tick.ts", std::ios::binary) << store["rpg.tick"];
+        content::ContentLoadResult loaded = content::ContentLoader::load(root, std::vector<std::string>{"rpg"}, host.cat);
+        REQUIRE_MESSAGE(loaded.ok(), loaded.errorCount());
+        host.contentDb = &loaded.db;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}, {"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (const auto it = store.find(v.selected); it != store.end()) {
+                v.current = it->second;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto at = [&](gui::ComponentHandle listHandle, std::optional<gui::LayoutRect> r) {
+            REQUIRE(r);
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == listHandle) {
+                    list = b.bounds;
+                }
+            }
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        f64 now = 1.0;
+        const auto tick = [&] {
+            now += 0.01;
+            client::runGuiScriptAnalysis(cp, host, now);
+            view();
+        };
+        const auto search = [&](std::u32string_view q) { // Ctrl+Shift+F · 칸 글 바꾸기 · Enter → 앱
+            f.feed(key(Key::F, Modifiers::kCtrl | Modifiers::kShift));
+            REQUIRE(cp.code().inputOpen());
+            f.feed(key(Key::A, Modifiers::kCtrl));
+            f.feed(typed(q));
+            f.feed(key(Key::Enter));
+            tick();
+        };
+        const auto header = [&]() -> std::string {
+            for (const auto& l : cp.issueLines()) {
+                if (l.text.starts_with("찾기 '")) {
+                    return l.text;
+                }
+            }
+            return {};
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        // Ctrl+F (Shift 없이) 는 그대로 파일 안 찾기 줄
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::F, Modifiers::kCtrl));
+        CHECK(cp.code().findOpen());
+        f.feed(key(Key::Escape));
+        // 캐럿의 이름이 처음 글 — "twice" 위 (3 줄 20)
+        f.feed(key(Key::Home, Modifiers::kCtrl));
+        for (int i = 0; i < 3; ++i) {
+            f.feed(key(Key::Down));
+        }
+        f.feed(key(Key::Home));
+        f.feed(key(Key::Home));
+        for (int i = 0; i < 20; ++i) {
+            f.feed(key(Key::Right));
+        }
+        f.feed(key(Key::F, Modifiers::kCtrl | Modifiers::kShift));
+        REQUIRE(cp.code().inputOpen());
+        CHECK(cp.code().inputText() == "twice");
+        f.feed(key(Key::Enter));
+        tick();
+        REQUIRE(cp.references().size() == 4); // tick 3 · util 1
+        CHECK(header().starts_with("찾기 'twice' — 4 곳 · 파일 2 개"));
+        CHECK(cp.code().text() == store["rpg.tick"]); // 글은 그대로
+        // 대소문자 무시
+        search(U"TWICE");
+        CHECK(cp.references().size() == 4);
+        // util 의 결과를 누르면 그 파일 · 그 자리
+        const auto& lines = cp.issueLines();
+        const auto hit = std::ranges::find_if(lines, [](const editor::gui::ContentIssueLine& l) { return l.text.starts_with("scripts/util.ts:1"); });
+        REQUIRE(hit != lines.end());
+        const usize hitAt = static_cast<usize>(hit - lines.begin());
+        // 문제 칸은 작다 (60 px) — 그 줄이 보일 때까지 휠로 내린다 (사람처럼)
+        const Vec2 issuesMid = paneCenter(d, kContent, cp.issuesHandle());
+        for (int i = 0; i < 20 && !cp.issueBounds(hitAt); ++i) {
+            f.feed(std::vector<PlatformEvent>{MouseMove{issuesMid, {}}, MouseWheel{{0.f, -1.f}}});
+        }
+        f.feed(click(at(cp.issuesHandle(), cp.issueBounds(hitAt))));
+        tick();
+        tick();
+        REQUIRE(cp.selected() == "rpg.util");
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{0, 16});
+        // util 을 고친 채 (drafts) tick 으로 — 찾기는 보관한 글에서도
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::End, Modifiers::kCtrl));
+        f.feed(typed(U"// twice again"));
+        REQUIRE(cp.dirty());
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.tick");
+        REQUIRE(cp.scriptDrafts().contains("rpg.util"));
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        search(U"again");
+        REQUIRE(cp.references().size() == 1);
+        CHECK(cp.references()[0].id == "rpg.util");
+        CHECK(cp.references()[0].line == 2);
+        // 없으면 안내
+        search(U"zzz_none");
+        CHECK(cp.references().empty());
+        CHECK(cp.message().starts_with("찾기 — 'zzz_none'"));
+        std::filesystem::remove_all(root, ec);
+    }
+
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
         Fixture f;
         DockWorkspace& d = f.dock();

@@ -793,6 +793,9 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
             return true;
         case 'F':
         case 'H':
+            if (has(mods, gui::KeyModifiers::shift)) {
+                return false; // Ctrl+Shift+F · H = 여러 파일 (소비자 — ADR-0213)
+            }
             openFind(k.chord.key == 'H');
             return true;
         case 0xDB: // Ctrl+Shift+[ — 접기 (uihost::toGuiKey: LeftBracket = VK_OEM_4)

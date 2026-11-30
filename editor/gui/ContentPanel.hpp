@@ -23,6 +23,8 @@
 //   고친 글 보관 (drafts — ADR-0208) ImGui 창과 같다: 다른 스크립트로 옮기면 지금 고친 글을 남기고 (팩 값과 같으면 지운다), 다시 열면 그
 //            글로 (목록에 ✎). 진단 · 완성 · 색인의 작업 공간에도 들어간다 (scriptDrafts — 앱이 scriptWorkspace 에 준다)
 //   F2 이름 바꾸기 (ADR-0208) 편집기의 떠 있는 입력 칸에 새 이름 → 앱의 renameSymbol → 이 파일은 한 되돌리기 단계, 다른 파일은 drafts
+//   여러 파일 찾기 (ADR-0213) Ctrl+Shift+F — 떠 있는 입력 칸 (고른 글 · 캐럿의 이름) → 앱이 작업 공간 (그 팩 + 의존 팩의 스크립트 ·
+//            drafts) 에서 줄마다 → 문제 칸에 "찾기 'x' — n 곳 · 파일 m 개" · "path:줄 미리보기" (참조와 같은 줄 — 누르면 그 자리)
 //   디버거 (ADR-0211) 앱이 빌려 준 ScriptDebugService (ImGui 와 같은 것) — 스크립트 편집기의 줄 번호 칸 왼쪽 끝을 누르면 그 줄의 중단점,
 //            중단점 · 멈춘 줄을 칠한다. 디버거 패널의 [편집기에서 보기] 는 showScriptLine (그 스크립트를 열고 그 줄로 — drafts 를 따른다)
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
@@ -93,12 +95,12 @@ struct ScriptHoverRequest { // 앱이 script::hover 를 물을 자리 (ADR-0206)
 };
 
 struct ScriptNavRequest { // 색인 물음 (ADR-0207)
-    enum class Kind : u8 { Definition, References, QuickFix, Rename };
+    enum class Kind : u8 { Definition, References, QuickFix, Rename, Search };
     Kind kind = Kind::Definition;
     std::string id;
     std::string text;
     usize offset = 0;
-    std::string newName; // Rename
+    std::string newName; // Rename 의 새 이름 · Search 의 찾을 말
 };
 
 struct ScriptReference { // 참조 한 곳 (ImGui 창의 참조 목록과 같은 내용)
@@ -156,6 +158,8 @@ public:
     // 정의 · 참조의 자리로 — 이 항목이면 캐럿 · 포커스, 다른 스크립트면 (고친 것이 없을 때) 그 항목을 열고 그 자리로
     void navigateTo(const std::string& id, usize offset);
     void setReferences(std::string of, std::vector<ScriptReference> refs);
+    // 여러 파일 찾기의 결과 (ADR-0213) — 참조 목록과 같은 자리 · 같은 누르기. capped = 상한에서 멈췄다
+    void setSearchResults(std::string query, std::vector<ScriptReference> hits, bool capped);
     void setQuickFixes(std::vector<script::QuickFix> fixes);
     void setNavMessage(std::string message); // "정의를 찾지 못했다" 같은 것 (안내 줄 — 고치면 지운다)
     // F2 의 결과 (ADR-0208) — here = 이 파일의 편집 (글 바이트), others = 다른 스크립트 id → 고친 글 (drafts 에)
@@ -263,6 +267,7 @@ private:
     void applyQuickFix(usize index);
     void stashDraft();     // 지금 스크립트의 고친 글을 drafts 에 (같으면 지운다)
     void startRename();    // F2
+    void startSearch();    // Ctrl+Shift+F
     void closeSignature();
 
     PanelContext& m_ctx;
@@ -289,6 +294,7 @@ private:
     std::string m_referencesOf;
     std::vector<ScriptReference> m_references;
     bool m_revealRefs = false; // 새 참조 — 문제 칸을 그쪽으로 스크롤
+    std::string m_refsHeader;  // 참조 · 찾기 목록의 머리 줄
     enum class PopupMode : u8 { None, Completion, QuickFix };
     PopupMode m_popupMode = PopupMode::None;
     std::vector<script::QuickFix> m_fixes;

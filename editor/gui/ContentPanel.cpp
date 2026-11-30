@@ -878,9 +878,59 @@ void ContentPanel::setReferences(std::string of, std::vector<ScriptReference> re
     m_referencesOf = std::move(of);
     m_references = std::move(refs);
     m_revealRefs = true;
+    m_refsHeader = std::format("참조 '{}' — {} 곳 (누르면 그 자리로)", m_referencesOf, m_references.size());
     if (m_references.empty()) {
         m_formError = "참조 — 커서가 이름 위가 아니거나 찾지 못했다";
     }
+}
+
+void ContentPanel::setSearchResults(std::string query, std::vector<ScriptReference> hits, bool capped) {
+    std::vector<std::string_view> files;
+    for (const ScriptReference& h : hits) {
+        if (std::ranges::find(files, std::string_view(h.path)) == files.end()) {
+            files.push_back(h.path);
+        }
+    }
+    m_refsHeader = std::format("찾기 '{}' — {} 곳{} · 파일 {} 개 (누르면 그 자리로)", query, hits.size(), capped ? " (처음 것만)" : "", files.size());
+    m_referencesOf = std::move(query);
+    m_references = std::move(hits);
+    m_revealRefs = true;
+    if (m_references.empty()) {
+        m_formError = std::format("찾기 — '{}' 는 작업 공간 (이 팩 · 의존 팩의 스크립트) 에 없다", m_referencesOf);
+    }
+}
+
+void ContentPanel::startSearch() {
+    if (!scriptEditing()) {
+        return;
+    }
+    // 처음 글 — 고른 한 줄 글, 없으면 캐럿의 이름
+    std::string initial;
+    const CodeSelection s = m_code.buffer().selection();
+    if (!s.empty() && s.begin().line == s.end().line) {
+        initial = m_code.buffer().selectedText();
+    } else {
+        const auto nameChar = [](char c) {
+            return static_cast<unsigned char>(c) >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                   c == '_' || c == '$';
+        };
+        const usize caret = caretOffset();
+        usize b = caret;
+        while (b > 0 && nameChar(m_text[b - 1])) {
+            --b;
+        }
+        usize e = caret;
+        while (e < m_text.size() && nameChar(m_text[e])) {
+            ++e;
+        }
+        initial = m_text.substr(b, e - b);
+    }
+    m_code.openInput(m_code.buffer().selection().caret, initial, "모든 스크립트에서 찾기 (이 팩 · 의존 팩) — Enter · Esc",
+                     [this](std::optional<std::string> q) {
+                         if (q && !q->empty()) {
+                             m_navWanted = ScriptNavRequest{ScriptNavRequest::Kind::Search, m_selected, m_text, caretOffset(), *q};
+                         }
+                     });
 }
 
 void ContentPanel::setQuickFixes(std::vector<script::QuickFix> fixes) {
@@ -1380,10 +1430,15 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             constexpr gui::KeyCode kPeriod = 0xBE; // uihost::toGuiKey (VK_OEM_PERIOD)
             const auto nav = [this](ScriptNavRequest::Kind kind) {
                 if (scriptEditing() && m_view.editable) {
-                    m_navWanted = ScriptNavRequest{kind, m_selected, m_text, caretOffset()};
+                    m_navWanted = ScriptNavRequest{kind, m_selected, m_text, caretOffset(), {}};
                 }
                 return true;
             };
+            if (k.chord.key == 'F' && (k.chord.modifiers == (gui::KeyModifiers::control | gui::KeyModifiers::shift) ||
+                                       k.chord.modifiers == (gui::KeyModifiers::meta | gui::KeyModifiers::shift))) {
+                startSearch();
+                return true;
+            }
             constexpr gui::KeyCode kF2 = 0x71;
             if (k.chord.key == kF2 && k.chord.modifiers == gui::KeyModifiers::none) {
                 startRename();
@@ -1556,7 +1611,7 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     std::optional<usize> refsHead;
     if (!m_references.empty() && m_kind == content::ContentKind::Script) {
         refsHead = m_issueLines.size();
-        m_issueLines.push_back({false, std::format("참조 '{}' — {} 곳 (누르면 그 자리로)", m_referencesOf, m_references.size())});
+        m_issueLines.push_back({false, m_refsHeader});
         m_issueRefs.push_back({true, std::nullopt, std::nullopt});
         for (usize i = 0; i < m_references.size(); ++i) {
             const ScriptReference& r = m_references[i];

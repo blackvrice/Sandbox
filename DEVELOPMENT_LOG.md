@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-04 ✅: 여러 파일 찾기 — Ctrl+Shift+F (ADR-0213)
+
+**무엇을**
+
+- `CodeEditor` — Shift 가 있는 Ctrl+F · H 는 소비자에게 (여러 파일).
+- `ContentPanel` — Ctrl+Shift+F = 떠 있는 입력 칸 (처음 글 = 고른 한 줄 · 캐럿의 이름) → 색인 물음 `Search`, `setSearchResults` (참조 목록과 같은
+  자리 · 머리 "찾기 'x' — n 곳 · 파일 m 개" · 누르면 navigateTo), 머리 줄을 `m_refsHeader` 로.
+- `runGuiScriptAnalysis` — Search: scriptWorkspace (drafts) 의 파일마다 (ASCII 대소문자 무시) · 처음 500 곳 · 줄 · 미리보기.
+- 같이: 색인 물음 집합 초기화 `ScriptNavRequest{kind, id, text, offset}` 가 칸 하나를 빼먹었다 — GCC -Wmissing-field-initializers (CI -Werror)
+  를 피하려 채웠다.
+- ADR-0213, 문서: TASK_REGISTRY (R5-04 Done — 40 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 여러 파일 찾기, R5-04 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "content panel (ADR-0213)" — 팩 두 파일: Ctrl+F 는 파일 안 줄, Ctrl+Shift+F 처음 글 "twice", 4 곳 · 파일 2, "TWICE" 도 4, util 결과를
+  누르면 rpg.util {0, 16} (작은 문제 칸이라 처음엔 줄이 보이지 않았다 — 시험이 휠로 내린다), util 을 고친 채 tick 에서 "again" → drafts 의 util 2 줄,
+  없음 안내.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-02 포맷 (포맷터 없음), R5-05 실기 IME · 대용량 (QA Q-06), 여러 파일 바꾸기 · 정규식 ([계획]).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-03 ✅: 디버거 패널의 손 중단점 · logpoint 줄 (ADR-0212)
 
 **무엇을**

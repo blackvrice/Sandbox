@@ -276,6 +276,36 @@ void runGuiScriptAnalysis(editor::gui::ContentPanel& panel, const editor::IEdito
                 }
                 panel.applyRename(n->newName, std::move(here), std::move(others));
             }
+        } else if (n->kind == Kind::Search) {
+            // 여러 파일 찾기 (ADR-0213) — 작업 공간의 파일마다 줄 안에서 (대소문자 무시는 ASCII — 편집기의 찾기와 같다), 처음 500 곳
+            constexpr usize kLimit = 500;
+            const auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
+            std::string needle = n->newName;
+            std::ranges::transform(needle, needle.begin(), lower);
+            std::vector<editor::gui::ScriptReference> hits;
+            bool capped = false;
+            for (usize file = 0; file < ws->files.size() && !capped; ++file) {
+                const std::string& text = ws->files[file].text;
+                std::string folded = text;
+                std::ranges::transform(folded, folded.begin(), lower);
+                const std::optional<std::string> id =
+                    file == ws->file ? std::optional<std::string>(n->id) : editor::scriptIdOfWorkspaceFile(*ws, file, own->pack);
+                if (!id || needle.empty() || needle.find('\n') != std::string::npos) {
+                    continue;
+                }
+                for (usize at = folded.find(needle); at != std::string::npos; at = folded.find(needle, at + needle.size())) {
+                    if (hits.size() == kLimit) {
+                        capped = true;
+                        break;
+                    }
+                    const u32 line = text::lineColAt(text, at).line;
+                    std::string preview(text::lineAt(text, line));
+                    const usize first = preview.find_first_not_of(" \t");
+                    preview = first == std::string::npos ? std::string() : preview.substr(first);
+                    hits.push_back({*id, ws->files[file].path, at, line, std::move(preview)});
+                }
+            }
+            panel.setSearchResults(n->newName, std::move(hits), capped);
         } else if (n->kind == Kind::References) {
             std::string of;
             std::vector<editor::gui::ScriptReference> refs;
