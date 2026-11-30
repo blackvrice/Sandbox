@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R2-04 일부: 작업 공간 메뉴 바 — GraphicsUI OverlayManager (ADR-0215)
+
+**무엇을**
+
+- `DockWorkspace::setMenuBar` — 창 맨 위 28 단위 띠 (칸 폭 80 — MenuMetrics 와 같다), 도킹은 그 아래 (배치 결과를 띠 높이만큼 옮긴다), 펼친 메뉴는
+  GraphicsUI `OverlayManager` (배치 · 입력 · 테마 색 그리기 → overlay). 입력 차례: 메뉴가 먼저 (띠 누르기 · 열린 채 옮기기 · F10 · 열린 동안 포인터 ·
+  키 · 글자 · 휠, 바깥 누르기 = 닫기만, 포커스 잃음 = 닫기), `wantsPointer` · `wantsKeyboard`, `takeMenuCommand` · `menuOpen` · `openMenu` ·
+  `menuTitleBounds` · `menuLayers` · `paneTitle`.
+- `StudioWorkspace::refreshMenu` (refreshShown 이 frame 마다) — ImGui 셸 메뉴와 같은 갈래 · 명령: 파일 · 편집 · 보기 (패널 하위 메뉴 · 배치 프리셋 ·
+  격자 · 월드 맞춤 · 테마) · 실행 · 프로젝트 · 도움말. 이름 · 켜짐은 앱의 CommandService, 단축키는 글로만. takeIntent — 명령 = RunCommand, 패널 = 그
+  탭, 프리셋 = applyPreset.
+- ADR-0215, 문서: TASK_REGISTRY (R2-04 비고) · UI-R2 · FEATURE_MATRIX · UPSTREAM_REQUIREMENTS (GUI-UP-03) · CURRENT_STATUS · 17-SOURCE-MAP ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 OverlayManager 메뉴 바). GraphicsUI 1e071e6 (ADR-0214) 로 GUI-UP-03 이 풀렸다.
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "workspace menu bar (ADR-0215)" — 111 단언: 명령 표로 만든 6 메뉴 (빈 메뉴 꺼짐 · 꺼진 명령 · 단축키 글 · keyHint), 도킹이 띠 아래 ·
+  wantsPointer, 프로젝트 펼치기 · overlay, 꺼진 검사 그대로 · 빌드 = RunCommand studio.build, 같은 칸 닫기 · 옮겨 바꾸기, 보기 › 패널 › 콘텐츠 = 그 탭 ·
+  체크, 배치 play, F10 (켜진 첫 메뉴) · → · Esc · Enter, when 이 참이 되면 켜짐, 바깥 누르기는 닫기만 (포커스 그대로).
+- app (로컬 서버) — 앱의 명령 표로 6 메뉴 · 파일 › 월드 저장 · 프로젝트 › 빌드 · 도킹이 띠 아래. 앞선 1145 케이스 그대로.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — client_graphicsui_world_headless 포함), check_includes · check_docs.
+
+**남은 일** — 툴바 (R2-04), 맥락 메뉴 · 툴팁 (R3-11), 콤보 (R3-03), 끌어다 놓기 (R3-10 · R6-03), 다중 선택 (R3-02).
+
 ## 2026-11-30 — GraphicsUI 통합: Core 를 1e071e6 으로 다시 가져오기 (ADR-0214)
 
 **무엇을**

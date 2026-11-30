@@ -72,6 +72,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 부분 갱신 (2026-11-28, ADR-0191) | /WX 빌드 · 전체 CTest, `unit_client` dock 24 케이스 (3124 단언 — 보이는 · 숨은 패널, 탭을 누른 feed 뒤 세기, 알림 · 프리셋, 앱에서 숨은 편집 탭은 모델 없음 → 누른 frame 에 생김), 벤치 shown=false | 같은 명령 · `sbx_bench --only gui.` |
 | 진행 표시 (2026-11-28, ADR-0190) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (3081 단언 — 빌드 · 테스트 글 · 누르면 그 패널 · 다 끝나면 칸 0) | 같은 명령 |
 | 상태 표시줄 · 알림 (2026-11-28, ADR-0189) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (띠 자리 · ImGui 와 같은 글 · 일시정지 · 배속 · 알림 처음 한 번 · 단추 → 알림 탭 · 포커스 그대로 · 감싸기 · 앱 월드의 모델), 헤드리스 "그룹 4 · 패널 17" | 같은 명령 |
+| 작업 공간 메뉴 바 (2026-11-30, ADR-0215) | /WX 빌드 · 전체 CTest, `unit_client` workspace menu bar (펼치기 · 옮겨 바꾸기 · 명령 · 하위 메뉴 패널 · 프리셋 · 키 · 바깥 · when) · app (로컬 서버 — 앱의 명령 표로 6 메뉴 · 도킹이 띠 아래) | 같은 명령 |
 | GraphicsUI Core 1e071e6 (2026-11-30, ADR-0214) | /WX 빌드 · 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기뿐 · DrawImage) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` 뒤 같은 명령 |
 | 여러 파일 찾기 (2026-11-30, ADR-0213) | /WX 빌드 · 전체 CTest, `unit_client` content panel (ADR-0213 — 팩 두 파일 · 처음 글 · 4 곳 파일 2 · 대소문자 · 누르면 그 파일 · drafts 에서 · 없음) | 같은 명령 |
 | 손 중단점 · logpoint (2026-11-30, ADR-0212) | /WX 빌드 · 전체 CTest, `unit_client` debugger panel (ADR-0212 — 실제 기록: 칸 · Enter · 코드 없는 줄 · 고르면 칸 · 글 고치기 · logpoint 는 끝까지 · 남은 글) | 같은 명령 |

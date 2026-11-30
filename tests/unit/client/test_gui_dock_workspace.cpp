@@ -2568,6 +2568,110 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("workspace menu bar (ADR-0215): GraphicsUI OverlayManager — 띠 · 펼치기 · 옮겨 바꾸기 · 누르면 명령 · 하위 메뉴의 패널 · 프리셋 · 키 · 바깥") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        int built = 0;
+        bool checkable = false;
+        REQUIRE(f.commands.add({"studio.build", "빌드", "Ctrl+B", "global", {}, [&] { ++built; }, {}}));
+        REQUIRE(f.commands.add({"studio.check", "프로젝트 검사", "", "global", [&] { return checkable; }, [] {}, {}}));
+        REQUIRE(f.commands.add({"edit.undo", "되돌리기", "", "global", {}, [] {}, "Ctrl+Z"}));
+        f.ws->refreshShown();
+        f.frame();
+        const auto& menus = f.ws->menus();
+        REQUIRE(menus.size() == 6);
+        CHECK(menus[0].label == "파일");
+        CHECK_FALSE(menus[0].enabled); // 이 명령 표에 파일 명령이 없다 — 빈 메뉴는 꺼진다
+        CHECK(menus[4].label == "프로젝트");
+        REQUIRE(menus[4].items.size() == 2); // 검사 · 빌드 (테스트 명령은 등록되지 않았다)
+        CHECK_FALSE(menus[4].items[0].enabled);
+        CHECK(menus[4].items[1].label == "빌드    Ctrl+B");
+        CHECK(menus[1].items[0].label == "되돌리기    Ctrl+Z"); // keyHint 도 글로
+        // 도킹은 띠 아래
+        CHECK(groupOf(d, kScene).bounds.y >= DockWorkspace::kMenuBarHeight);
+        CHECK(d.wantsPointer({10, 10}));
+        const auto title = [&](usize i) { return center(d.menuTitleBounds(i)); };
+        const auto itemAt = [&](usize layer, const std::vector<gui::MenuItem>& items, usize index) {
+            const auto layers = d.menuLayers();
+            REQUIRE(layers.size() > layer);
+            double y = layers[layer].bounds.y + 4;
+            for (usize i = 0; i < index; ++i) {
+                y += items[i].kind == gui::MenuItemKind::separator ? 9.0 : 28.0;
+            }
+            return Vec2{static_cast<f32>(layers[layer].bounds.x + 20), static_cast<f32>(y + 14)};
+        };
+        // 프로젝트 칸을 누르면 펼친다 — 그리기는 맨 위 (overlay)
+        f.feed(click(title(4)));
+        REQUIRE(d.menuOpen());
+        CHECK(d.openMenu() == std::optional<usize>(4));
+        CHECK_FALSE(f.frame().overlay.empty());
+        // 꺼진 항목 (검사) 은 눌러도 그대로 — 빌드를 누르면 명령 · 닫힘
+        f.feed(click(itemAt(0, menus[4].items, 0)));
+        CHECK(d.menuOpen());
+        CHECK_FALSE(f.ws->takeIntent());
+        f.feed(click(itemAt(0, menus[4].items, 1)));
+        CHECK_FALSE(d.menuOpen());
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::RunCommand);
+        CHECK(intent->command == "studio.build");
+        // 같은 칸을 다시 누르면 닫는다 · 열린 채 다른 칸 위로 옮기면 그 메뉴
+        f.feed(click(title(1)));
+        CHECK(d.openMenu() == std::optional<usize>(1));
+        f.feed(MouseMove{title(2), {}});
+        CHECK(d.openMenu() == std::optional<usize>(2));
+        f.feed(click(title(2)));
+        CHECK_FALSE(d.menuOpen());
+        // 보기 › 패널 (하위 메뉴) › 콘텐츠 — 그 패널을 앞으로
+        REQUIRE(tabOf(d, kContent).group_active != kContent);
+        f.feed(click(title(2)));
+        f.feed(MouseMove{itemAt(0, menus[2].items, 0), {}}); // "패널" 위 = 하위 메뉴
+        REQUIRE(d.menuLayers().size() == 2);
+        const auto& panes = menus[2].items[0].submenu;
+        const auto content = std::ranges::find_if(panes, [](const gui::MenuItem& m) { return m.label == "콘텐츠"; });
+        REQUIRE(content != panes.end());
+        CHECK_FALSE(content->checked);
+        f.feed(MouseMove{itemAt(1, panes, static_cast<usize>(content - panes.begin())), {}});
+        f.feed(click(itemAt(1, panes, static_cast<usize>(content - panes.begin()))));
+        CHECK_FALSE(d.menuOpen());
+        CHECK_FALSE(f.ws->takeIntent()); // 작업 공간 안의 일
+        f.frame();
+        CHECK(groupOf(d, kContent).active == kContent);
+        f.ws->refreshShown();
+        const auto& panes2 = f.ws->menus()[2].items[0].submenu;
+        CHECK(std::ranges::find_if(panes2, [](const gui::MenuItem& m) { return m.label == "콘텐츠"; })->checked); // 보이면 체크
+        // 보기 › 배치: play — 출력 · 도구가 한 그룹 (scene 배치에서는 아니다)
+        CHECK_FALSE(sameGroup(d, kConsole, kShortcuts));
+        f.feed(click(title(2)));
+        const auto play = std::ranges::find_if(menus[2].items, [](const gui::MenuItem& m) { return m.label == "배치: play"; });
+        REQUIRE(play != menus[2].items.end());
+        f.feed(click(itemAt(0, menus[2].items, static_cast<usize>(play - menus[2].items.begin()))));
+        CHECK_FALSE(f.ws->takeIntent());
+        f.frame();
+        CHECK(sameGroup(d, kConsole, kShortcuts));
+        // 키 — F10 = 켜진 첫 메뉴 (편집), → = 다음 메뉴, Esc = 닫기, Enter = 고른 항목
+        f.feed(key(Key::F10));
+        CHECK(d.openMenu() == std::optional<usize>(1));
+        f.feed(key(Key::Right));
+        CHECK(d.openMenu() == std::optional<usize>(2));
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(d.menuOpen());
+        checkable = true; // when 이 참이 되면 다음 refresh 부터 켜진다
+        f.ws->refreshShown();
+        f.feed(click(title(4)));
+        f.feed(key(Key::Enter)); // 처음 고른 = 켜진 첫 항목 (검사)
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->command == "studio.check");
+        // 바깥을 누르면 닫기만 — 아래 패널은 누르지 않는다
+        f.feed(click(title(4)));
+        const gui::DockPaneId before = d.focusedPane();
+        f.feed(click(center(groupOf(d, kScene).content)));
+        CHECK_FALSE(d.menuOpen());
+        CHECK(d.focusedPane() == before);
+        CHECK(built == 0); // 메뉴는 의도만 — 실행은 앱이 (RunCommand)
+    }
+
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -4327,6 +4431,12 @@ TEST_SUITE("graphics ui dock workspace") {
         StudioWorkspace* ws = app.graphicsUiWorkspace();
         REQUIRE(ws != nullptr);
         CHECK(ns->contentRevision() > 0);
+        // 메뉴 바 (ADR-0215) — 앱의 명령 표로 채워진다 (파일 › 월드 저장 · 편집 › 되돌리기 · 프로젝트 › 빌드 …)
+        REQUIRE(ws->menus().size() == 6);
+        CHECK(ws->menus()[0].enabled);
+        CHECK(ws->menus()[0].items.front().label.starts_with("월드 저장"));
+        CHECK(std::ranges::any_of(ws->menus()[4].items, [](const gui::MenuItem& m) { return m.label.starts_with("빌드"); }));
+        CHECK(groupOf(ws->dock(), kScene).bounds.y >= DockWorkspace::kMenuBarHeight);
         const auto inject = [&](const std::vector<PlatformEvent>& events) {
             for (const PlatformEvent& e : events) {
                 window.inject(e);

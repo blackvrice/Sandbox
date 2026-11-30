@@ -1,6 +1,7 @@
 #include "editor/gui/StudioWorkspace.hpp"
 
 #include <algorithm>
+#include <format>
 #include <utility>
 #include <vector>
 
@@ -15,6 +16,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
                                                                    const services::CommandService& commands,
                                                                    std::string engineVersion) {
     std::unique_ptr<StudioWorkspace> ws(new StudioWorkspace());
+    ws->m_commands = &commands;
     auto info = std::make_unique<InfoPanel>(*ws->m_ctx, std::move(engineVersion));
     auto shortcuts = std::make_unique<ShortcutPanel>(*ws->m_ctx, commands);
     auto console = std::make_unique<ConsolePanel>(*ws->m_ctx);
@@ -102,6 +104,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     if (auto r = ws->applyPreset("scene"); !r) {
         return std::unexpected(r.error());
     }
+    ws->refreshMenu();
     return ws;
 }
 
@@ -216,7 +219,134 @@ std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
         (void)m_dock->layout().select(static_cast<gui::DockPaneId>(i->value)); // 그 그룹의 앞 탭으로 (다음 frame 부터 보인다)
         return std::nullopt;
     }
-    return i;
+    if (i) {
+        return i; // 패널의 일이 먼저 — 메뉴의 일은 다음 차례 (작업 공간이 들고 있다)
+    }
+    // 메뉴 바 (ADR-0215) — 고른 항목
+    const std::optional<u32> id = m_dock->takeMenuCommand();
+    if (!id || *id == 0 || *id > m_menuActions.size()) {
+        return std::nullopt;
+    }
+    const MenuAction& a = m_menuActions[*id - 1];
+    switch (a.kind) {
+    case MenuAction::Kind::Command:
+        return WorkspaceIntent::of(WorkspaceIntent::Kind::RunCommand, a.text);
+    case MenuAction::Kind::Pane:
+        (void)m_dock->layout().select(a.pane);
+        return std::nullopt;
+    case MenuAction::Kind::Preset:
+        (void)applyPreset(a.text);
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+void StudioWorkspace::refreshMenu() {
+    if (m_commands == nullptr) {
+        return;
+    }
+    m_menuActions.clear();
+    const auto addAction = [this](MenuAction a) {
+        m_menuActions.push_back(std::move(a));
+        return static_cast<u32>(m_menuActions.size());
+    };
+    // 명령 항목 — 이름 (단축키는 글로 — 실행은 앱의 명령 표가, 메뉴가 같은 키를 또 듣지 않게), 켜짐 = when. 등록되지 않은 명령은 뺀다
+    const auto command = [&](std::vector<gui::MenuItem>& items, std::string_view id) {
+        const services::CommandSpec* c = m_commands->find(id);
+        if (c == nullptr) {
+            return;
+        }
+        const std::string& key = !c->shortcut.empty() ? c->shortcut : c->keyHint;
+        gui::MenuItem item;
+        item.command_id = addAction({MenuAction::Kind::Command, std::string(id), 0});
+        item.label = key.empty() ? c->title : std::format("{}    {}", c->title, key);
+        item.enabled = m_commands->enabled(id);
+        items.push_back(std::move(item));
+    };
+    const auto separator = [](std::vector<gui::MenuItem>& items) {
+        if (!items.empty() && items.back().kind != gui::MenuItemKind::separator) {
+            gui::MenuItem s;
+            s.kind = gui::MenuItemKind::separator;
+            items.push_back(std::move(s));
+        }
+    };
+    const auto pane = [&](std::vector<gui::MenuItem>& items, gui::DockPaneId id, std::string label = {}) {
+        gui::MenuItem item;
+        item.command_id = addAction({MenuAction::Kind::Pane, {}, id});
+        item.label = label.empty() ? m_dock->paneTitle(id) : std::move(label);
+        item.kind = gui::MenuItemKind::checkbox;
+        item.checked = shown(id); // 보이는 패널 (그룹의 앞 탭)
+        items.push_back(std::move(item));
+    };
+    std::vector<gui::MenuBarItem> menus;
+    const auto menu = [&](std::string label, std::vector<gui::MenuItem> items) {
+        while (!items.empty() && items.back().kind == gui::MenuItemKind::separator) {
+            items.pop_back();
+        }
+        gui::MenuBarItem m;
+        m.menu_id = static_cast<u32>(menus.size() + 1);
+        m.label = std::move(label);
+        m.enabled = !items.empty();
+        m.items = std::move(items);
+        menus.push_back(std::move(m));
+    };
+    // ImGui 셸의 메인 메뉴 (StudioShell::mainMenu) 와 같은 갈래 · 같은 명령
+    std::vector<gui::MenuItem> file;
+    command(file, "world.save");
+    command(file, "studio.save-layout");
+    menu("파일", std::move(file));
+    std::vector<gui::MenuItem> editMenu;
+    command(editMenu, "edit.undo");
+    command(editMenu, "edit.redo");
+    separator(editMenu);
+    command(editMenu, "edit.clear-selection");
+    menu("편집", std::move(editMenu));
+    std::vector<gui::MenuItem> view;
+    gui::MenuItem panes;
+    panes.label = "패널";
+    panes.kind = gui::MenuItemKind::submenu;
+    for (const gui::DockPaneId id : {kScene, kHierarchy, kInspector, kTools, kContent, kUiDesigner, kWorld, kGame, kConsole, kBuild, kTest,
+                                     kProfile, kDebugger, kNotices, kStats, kSimulation, kPlayers, kShortcuts, kKeys, kInfo}) {
+        pane(panes.submenu, id);
+    }
+    view.push_back(std::move(panes));
+    separator(view);
+    for (const char* preset : {"scene", "scripting", "play"}) {
+        gui::MenuItem p;
+        p.command_id = addAction({MenuAction::Kind::Preset, preset, 0});
+        p.label = std::format("배치: {}", preset);
+        view.push_back(std::move(p));
+    }
+    command(view, "studio.reset-layout");
+    separator(view);
+    command(view, "view.grid");
+    command(view, "view.fit");
+    separator(view);
+    for (const char* theme : {"view.theme-dark", "view.theme-light", "view.theme-high-contrast"}) {
+        command(view, theme);
+    }
+    menu("보기", std::move(view));
+    std::vector<gui::MenuItem> run;
+    command(run, "world.play");
+    command(run, "world.stop");
+    separator(run);
+    command(run, "world.pause");
+    command(run, "world.step");
+    menu("실행", std::move(run));
+    std::vector<gui::MenuItem> project;
+    command(project, "studio.check");
+    command(project, "studio.build");
+    separator(project);
+    command(project, "studio.test-start");
+    command(project, "studio.test-stop");
+    menu("프로젝트", std::move(project));
+    std::vector<gui::MenuItem> help;
+    pane(help, kShortcuts, "명령 · 단축키 표");
+    pane(help, kKeys, "키 다시 묶기");
+    pane(help, kInfo, "정보");
+    menu("도움말", std::move(help));
+    m_menus = menus;
+    (void)m_dock->setMenuBar(std::move(menus));
 }
 
 void StudioWorkspace::setNotices(std::vector<std::string> notices) {
@@ -244,6 +374,7 @@ void StudioWorkspace::refreshShown() {
             m_shown |= u64{1} << id;
         }
     }
+    refreshMenu(); // 켜짐 (when) · 보이는 패널이 바뀌었을 수 있다 — 같으면 작업 공간이 그대로 둔다
 }
 
 bool StudioWorkspace::shown(gui::DockPaneId pane) const noexcept {

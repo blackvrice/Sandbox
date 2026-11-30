@@ -5,6 +5,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "uihost/InputRouting.hpp"
+
 namespace sbx::editor::gui {
 
 namespace {
@@ -89,6 +91,182 @@ DockWorkspace::~DockWorkspace() {
     }
 }
 
+Expected<void> DockWorkspace::setMenuBar(std::vector<gui::MenuBarItem> menus) {
+    if (menus == m_menus) {
+        return {};
+    }
+    if (!m_overlay && !menus.empty()) {
+        gui::MenuMetrics metrics;
+        metrics.menu_bar_height = kMenuBarHeight;
+        metrics.menu_bar_item_width = kMenuItemWidth;
+        auto made = gui::OverlayManager::create(metrics);
+        if (!made) {
+            return std::unexpected(uihost::toError(made.error(), "OverlayManager::create"));
+        }
+        m_overlay = std::move(*made);
+    }
+    m_menus = std::move(menus);
+    if (m_overlay) {
+        if (m_menus.empty()) {
+            (void)m_overlay->closeAll();
+        }
+        if (auto r = m_overlay->setMenuBar(m_menus); !r) {
+            return std::unexpected(uihost::toError(r.error(), "OverlayManager::setMenuBar"));
+        }
+    }
+    return {};
+}
+
+std::string DockWorkspace::paneTitle(gui::DockPaneId id) const {
+    const Pane* p = pane(id);
+    return p != nullptr ? p->title : std::string();
+}
+
+bool DockWorkspace::menuOpen() const noexcept {
+    return m_overlay && m_overlay->hasOpenOverlays();
+}
+
+std::optional<usize> DockWorkspace::openMenu() const noexcept {
+    if (!menuOpen()) {
+        return std::nullopt;
+    }
+    // 펼친 맨 위 메뉴는 그 칸 아래에 놓인다 (오른쪽 끝에서 밀리면 칸보다 왼쪽 — 그래도 가장 가까운 칸)
+    const std::vector<gui::OverlayLayerSnapshot> layers = m_overlay->layers();
+    if (layers.empty() || layers.front().kind != gui::OverlayKind::menu_dropdown) {
+        return std::nullopt;
+    }
+    const double x = layers.front().bounds.x + 1.0;
+    usize best = 0;
+    double bestDist = 1e30;
+    for (usize i = 0; i < m_menus.size(); ++i) {
+        const double d = std::abs(static_cast<double>(i) * kMenuItemWidth - x);
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+gui::LayoutRect DockWorkspace::menuTitleBounds(usize index) const noexcept {
+    return {static_cast<double>(index) * kMenuItemWidth, 0, kMenuItemWidth, kMenuBarHeight};
+}
+
+std::vector<gui::OverlayLayerSnapshot> DockWorkspace::menuLayers() const {
+    return m_overlay ? m_overlay->layers() : std::vector<gui::OverlayLayerSnapshot>{};
+}
+
+std::optional<usize> DockWorkspace::menuAt(gui::LayoutPoint p) const noexcept {
+    if (!inMenuBar(p) || p.x < 0) {
+        return std::nullopt;
+    }
+    const auto i = static_cast<usize>(p.x / kMenuItemWidth);
+    return i < m_menus.size() ? std::optional<usize>(i) : std::nullopt;
+}
+
+void DockWorkspace::shiftFrame(gui::DockFrame& f) const {
+    const double dy = menuBarHeight();
+    if (dy <= 0.0) {
+        return;
+    }
+    for (gui::DockGroupBox& g : f.groups) {
+        g.bounds.y += dy;
+        g.content.y += dy;
+    }
+    for (gui::DockTabBox& t : f.tabs) {
+        t.bounds.y += dy;
+    }
+    for (gui::DockDividerBox& d : f.dividers) {
+        d.bounds.y += dy;
+        d.track.y += dy;
+    }
+}
+
+bool DockWorkspace::openMenuAt(usize index) {
+    if (!m_overlay || index >= m_menus.size() || !m_menus[index].enabled) {
+        return false;
+    }
+    return m_overlay->openMenuBarMenu(index, m_fullViewport).has_value();
+}
+
+bool DockWorkspace::menuEvent(const platform::PlatformEvent& e) {
+    if (!m_overlay || m_menus.empty()) {
+        return false;
+    }
+    const bool open = m_overlay->hasOpenOverlays();
+    const auto take = [this](const gui::Result<gui::OverlayEventResult>& r) {
+        if (r && r->activated_command_id) {
+            m_menuCommand = r->activated_command_id;
+        }
+        return r && r->consumed;
+    };
+    if (const auto* mv = std::get_if<platform::MouseMove>(&e)) {
+        const gui::LayoutPoint p{mv->position.x / m_scale, mv->position.y / m_scale};
+        if (!open) {
+            return false; // 띠 위 hover 는 frame 이 그린다 (m_pointer — 아래에서 고친다)
+        }
+        m_pointer = p;
+        if (const auto i = menuAt(p)) {
+            if (openMenu() != *i) {
+                (void)openMenuAt(*i); // 열린 채 다른 칸으로 — 그 메뉴로
+            }
+            return true;
+        }
+        (void)take(m_overlay->handlePointer(gui::PointerAction::move, p, m_fullViewport));
+        return true;
+    }
+    if (const auto* down = std::get_if<platform::MouseButtonDown>(&e)) {
+        const gui::LayoutPoint p{down->position.x / m_scale, down->position.y / m_scale};
+        m_pointer = p;
+        if (inMenuBar(p)) {
+            const std::optional<usize> i = menuAt(p);
+            if (open && i == openMenu()) {
+                (void)m_overlay->closeAll(); // 같은 칸을 다시 = 닫기
+            } else if (i) {
+                (void)openMenuAt(*i);
+            } else if (open) {
+                (void)m_overlay->closeAll();
+            }
+            return true; // 띠는 도킹 밖
+        }
+        if (open) {
+            (void)take(m_overlay->handlePointer(gui::PointerAction::down, p, m_fullViewport));
+            return true; // 열린 동안의 누르기는 메뉴가 (바깥이면 닫기만 — 아래 패널을 누르지 않는다)
+        }
+        return false;
+    }
+    if (std::holds_alternative<platform::MouseButtonUp>(e) || std::holds_alternative<platform::MouseWheel>(e) ||
+        std::holds_alternative<platform::TextInput>(e)) {
+        return open;
+    }
+    if (const auto* k = std::get_if<platform::KeyDown>(&e)) {
+        if (!open) {
+            if (k->key == platform::Key::F10 && k->mods.bits == 0) {
+                for (usize i = 0; i < m_menus.size(); ++i) { // 키보드로 메뉴 열기 — 켜진 첫 메뉴
+                    if (m_menus[i].enabled) {
+                        return openMenuAt(i);
+                    }
+                }
+                return false;
+            }
+            return false;
+        }
+        if (platform::modifierBitOf(k->key) != 0) {
+            return false; // 수정자 키 자신은 패널들로 (호스트가 수정자를 기억한다)
+        }
+        const gui::KeyChord chord{uihost::toGuiKey(k->key), uihost::toGuiModifiers(k->mods)};
+        (void)take(m_overlay->handleKey(gui::KeyAction::down, chord, m_fullViewport));
+        return true;
+    }
+    if (const auto* u = std::get_if<platform::KeyUp>(&e)) {
+        return open && platform::modifierBitOf(u->key) == 0;
+    }
+    if (std::holds_alternative<platform::FocusLost>(e) && open) {
+        (void)m_overlay->closeAll();
+    }
+    return false;
+}
+
 Expected<void> DockWorkspace::setFooter(std::unique_ptr<uihost::IUiScreen> screen, double height) {
     if (m_footer && m_footer->host) {
         (void)m_footer->host->setScreen(nullptr);
@@ -147,8 +325,8 @@ bool DockWorkspace::wantsPointer(gui::LayoutPoint logical) const {
         return false;
     }
     const gui::LayoutPoint p{logical.x / m_scale, logical.y / m_scale};
-    if (inFooter(p)) {
-        return true;
+    if (inFooter(p) || inMenuBar(p) || menuOpen()) {
+        return true; // 띠 · 펼친 메뉴 (메뉴가 열린 동안은 바깥 누르기도 닫기)
     }
     for (const gui::DockDividerBox& d : m_frame->dividers) {
         if (contains(d.bounds, p)) {
@@ -163,7 +341,7 @@ bool DockWorkspace::wantsPointer(gui::LayoutPoint logical) const {
 }
 
 bool DockWorkspace::wantsKeyboard() const {
-    return m_focus != 0 && !passthrough(m_focus);
+    return menuOpen() || (m_focus != 0 && !passthrough(m_focus));
 }
 
 void DockWorkspace::setClipboard(const uihost::Clipboard& clipboard) {
@@ -368,6 +546,9 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
         m_divider.reset();
     };
     for (const platform::PlatformEvent& e : events) {
+        if (!m_dragging && !m_divider && m_capture == 0 && menuEvent(e)) {
+            continue; // 메뉴 바 · 펼친 메뉴가 받았다 (ADR-0215)
+        }
         if (const auto* mv = std::get_if<platform::MouseMove>(&e)) {
             m_pointer = {mv->position.x / m_scale, mv->position.y / m_scale};
             if (m_divider) {
@@ -379,6 +560,7 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
                     // 분할 토큰은 개정에 묶인다 — 다시 배치해 같은 차례의 새 토큰으로 이어 끈다
                     if (m_frame) {
                         if (auto fr = m_layout->arrange(m_lastViewport, metrics())) {
+                            shiftFrame(*fr);
                             m_frame = std::move(*fr);
                             for (const gui::DockDividerBox& nd : m_frame->dividers) {
                                 if (nd.key.ordinal == d.key.ordinal) {
@@ -535,15 +717,18 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
         return makeError(ErrorCode::InvalidArgument, "작업 공간 크기가 음수 · NaN");
     }
     const gui::LayoutSize full{logical.width / m_scale, logical.height / m_scale};
-    // 아래 띠는 도킹 밖 — 도킹은 그만큼 위에서 배치한다 (창이 띠보다 낮으면 띠가 창을 다 쓴다)
-    const double footerH = m_footer ? std::min(m_footerHeight, full.height) : 0.0;
-    const gui::LayoutSize vp{full.width, full.height - footerH};
-    m_footerBounds = m_footer ? gui::LayoutRect{0, vp.height, full.width, footerH} : gui::LayoutRect{};
+    m_fullViewport = full;
+    // 위 메뉴 바 · 아래 띠는 도킹 밖 — 도킹은 그 사이에서 배치한다 (창이 띠보다 낮으면 띠가 창을 다 쓴다)
+    const double barH = std::min(menuBarHeight(), full.height);
+    const double footerH = m_footer ? std::min(m_footerHeight, full.height - barH) : 0.0;
+    const gui::LayoutSize vp{full.width, full.height - barH - footerH};
+    m_footerBounds = m_footer ? gui::LayoutRect{0, barH + vp.height, full.width, footerH} : gui::LayoutRect{};
     m_lastViewport = vp;
     auto arranged = m_layout->arrange(vp, metrics());
     if (!arranged) {
         return std::unexpected(uihost::toError(arranged.error(), "DockLayout::arrange"));
     }
+    shiftFrame(*arranged);
     m_frame = std::move(*arranged);
     // 포커스가 보이는 패널이 아니면 (옮긴 뒤 · 처음) 그 패널이 활성인 그룹이 없다 — DockLayout 의 포커스로
     const bool visible = std::any_of(m_frame->groups.begin(), m_frame->groups.end(),
@@ -563,7 +748,25 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
     const bool anyPassthrough = std::any_of(m_frame->groups.begin(), m_frame->groups.end(),
                                             [&](const gui::DockGroupBox& g) { return passthrough(g.active); });
     if (!anyPassthrough) {
-        d.chrome.push_back(gui::FillRect{{0, 0, vp.width, vp.height}, rc(c.background)});
+        d.chrome.push_back(gui::FillRect{{0, barH, vp.width, vp.height}, rc(c.background)});
+    }
+    if (barH > 0.0) {
+        // 메뉴 바 — 띠 · 칸 (펼친 칸은 강조, 닫힌 채 hover 는 옅게, 꺼진 칸은 흐리게)
+        d.chrome.push_back(gui::FillRect{{0, 0, full.width, barH}, rc(c.surface)});
+        d.chrome.push_back(gui::FillRect{{0, fit(barH - 1), full.width, 1}, rc(c.border)});
+        const std::optional<usize> open = openMenu();
+        for (usize i = 0; i < m_menus.size(); ++i) {
+            const gui::LayoutRect b = menuTitleBounds(i);
+            if (open == i) {
+                d.chrome.push_back(gui::FillRect{b, rc(c.header)});
+            } else if (!open && m_pressTab == 0 && contains(b, m_pointer)) {
+                d.chrome.push_back(gui::FillRect{b, rc(c.controlHover)});
+            }
+            const double em = m_compact ? 13.0 : 14.0;
+            const double tw = m_text.measure(m_menus[i].label, em).width;
+            d.chrome.push_back(gui::DrawText{{b.x + fit((b.width - tw) / 2), b.y + fit((b.height - em * 1.25) / 2), fit(tw + 2), em * 1.25}, 1,
+                                             em, m_menus[i].label, m_menus[i].enabled ? rc(c.text) : rc(c.muted)});
+        }
     }
     for (const gui::DockGroupBox& g : m_frame->groups) {
         if (!passthrough(g.active)) {
@@ -613,6 +816,21 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
         }
         if (*list != nullptr) {
             d.panes.push_back({kFooterPane, *list, {m_footerBounds.x, m_footerBounds.y}});
+        }
+    }
+    if (menuOpen()) {
+        // 펼친 메뉴 — OverlayManager 의 그리기 (테마 색으로), 패널 · 크롬 위에
+        gui::OverlayRenderStyle style;
+        style.panel_background = rc(c.elevated);
+        style.panel_border = rc(c.border);
+        style.highlight_background = rc(c.header);
+        style.text_color = rc(c.text);
+        style.disabled_text_color = rc(c.muted);
+        style.separator_color = rc(c.border);
+        style.font = 1;
+        style.font_size = m_compact ? 13.0 : 14.0;
+        if (auto list = m_overlay->buildDisplayList(full, style)) {
+            d.overlay.insert(d.overlay.end(), list->begin(), list->end());
         }
     }
     if (m_dragging && m_drop) {

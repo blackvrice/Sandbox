@@ -9,18 +9,24 @@
 //   분리 창      DockLayout 은 안다 (undock) — 다중 OS 창 (S-01) 이 없어 지금은 쓰지 않는다 (UI-R2-06)
 //   아래 띠      setFooter — 도킹 밖, 창 아래 고정 높이의 화면 하나 (상태 표시줄 — ADR-0189). 포인터만 (키 포커스를 받지 않는다),
 //                frame() 의 panes 에 kFooterPane 으로 (도킹은 그만큼 위에서 배치)
+//   메뉴 바      setMenuBar (ADR-0215) — 창 맨 위 고정 높이 띠. 펼친 메뉴 · 하위 메뉴의 배치 · 입력 · 그리기는 GraphicsUI OverlayManager
+//                (바깥 누르기 · Esc · ←→ 다음 메뉴 · ↑↓ · Enter), 띠 · 띠 위 누르기 · 메뉴가 열린 동안 띠 위로 옮기면 그 메뉴는 여기. F10 = 첫
+//                메뉴. 도킹은 띠 아래에서 배치 (배치 결과를 띠 높이만큼 옮겨 둔다 — 입력 · 그리기 · 시험이 쓰는 좌표 그대로). 메뉴가 열린 동안
+//                포인터 · 키 · 글자는 메뉴가 먼저 (패널로 가지 않는다). 고른 항목의 command_id 는 takeMenuCommand
 //   통과 패널    setPassthrough — 그 패널이 활성인 그룹의 내용 칸 (과 창 전체 바탕) 을 칠하지 않는다. 먼저 그린 월드가 보이고, 그 칸 위의
 //                포인터 · 그 패널에 포커스가 있을 때의 키는 앱이 게임 · 편집으로 보낸다 (wantsPointer · wantsKeyboard — ADR-0179)
 //
 // ImGui · Render 를 모른다 — 그리기는 앱의 렌더 어댑터가 draw() 결과로 (크롬 → 패널 DisplayList (원점 이동) → 끌기 미리보기).
 
 #include <memory>
+#include <utility>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 #include <graphics-ui/core/docking.hpp>
+#include <graphics-ui/core/overlay.hpp>
 
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"
@@ -55,6 +61,8 @@ struct DockDropTarget {
 class DockWorkspace {
 public:
     static constexpr gui::DockPaneId kFooterPane = 0xFFFFFFFFu; // 아래 띠 (도킹 패널 id 와 겹치지 않는다)
+    static constexpr double kMenuBarHeight = 28.0;              // 메뉴 바 (GraphicsUI MenuMetrics 와 같다)
+    static constexpr double kMenuItemWidth = 80.0;              // 메뉴 칸 폭 (같다 — OverlayManager 가 이 폭으로 펼친 메뉴를 놓는다)
 
     [[nodiscard]] static Expected<std::unique_ptr<DockWorkspace>> create(const uihost::ITextMeasure& text,
                                                                          std::vector<DockPaneSpec> panes);
@@ -73,6 +81,14 @@ public:
     Expected<void> setFooter(std::unique_ptr<uihost::IUiScreen> screen, double height);
     // 마지막 frame 의 아래 띠 자리 (UI 단위 — 없으면 0 크기)
     [[nodiscard]] gui::LayoutRect footerBounds() const noexcept { return m_footerBounds; }
+    // 메뉴 바 (ADR-0215) — 빈 목록 = 띠 없음. 같은 목록이면 아무 일도 하지 않는다 (frame 마다 불러도 된다 — 켜짐 · 체크가 바뀌면 다음에 펼칠
+    // 때부터). 고른 항목의 command_id 는 takeMenuCommand 가 한 번 돌려준다
+    Expected<void> setMenuBar(std::vector<gui::MenuBarItem> menus);
+    [[nodiscard]] std::optional<u32> takeMenuCommand() noexcept { return std::exchange(m_menuCommand, std::nullopt); }
+    [[nodiscard]] bool menuOpen() const noexcept;
+    [[nodiscard]] std::optional<usize> openMenu() const noexcept; // 펼친 맨 위 메뉴의 차례
+    [[nodiscard]] gui::LayoutRect menuTitleBounds(usize index) const noexcept; // 띠 위 그 메뉴 칸 (UI 단위)
+    [[nodiscard]] std::vector<gui::OverlayLayerSnapshot> menuLayers() const;   // 펼친 메뉴들 (시험)
     [[nodiscard]] bool passthrough(gui::DockPaneId id) const;
     // 이 포인터 (창 논리 좌표) 를 작업 공간이 가져가나 — 그룹 · 분할선 위이고 통과 칸 밖, 또는 끄는 중 (지난 frame 의 배치)
     // 누른 채면 누른 자리의 주인 (통과 패널 = 게임 · 그 밖 = 작업 공간) 이 놓을 때까지 (ADR-0187)
@@ -97,6 +113,7 @@ public:
     [[nodiscard]] std::vector<gui::DockPaneId> shownPanes() const;
     [[nodiscard]] uihost::UiHost* paneHost(gui::DockPaneId id) const;
     [[nodiscard]] uihost::IUiScreen* paneScreen(gui::DockPaneId id) const;
+    [[nodiscard]] std::string paneTitle(gui::DockPaneId id) const; // 탭 이름 (없으면 빈 글)
 
     [[nodiscard]] Expected<std::vector<std::byte>> save() const;
     Expected<void> restore(std::span<const std::byte> bytes);
@@ -119,6 +136,13 @@ private:
     void forward(gui::DockPaneId id, const platform::PlatformEvent& e);
     [[nodiscard]] bool inFooter(gui::LayoutPoint p) const;
     void cycleTab(int step);
+    [[nodiscard]] double menuBarHeight() const noexcept { return m_menus.empty() ? 0.0 : kMenuBarHeight; }
+    [[nodiscard]] bool inMenuBar(gui::LayoutPoint p) const noexcept { return !m_menus.empty() && p.y >= 0 && p.y < kMenuBarHeight; }
+    [[nodiscard]] std::optional<usize> menuAt(gui::LayoutPoint p) const noexcept;
+    void shiftFrame(gui::DockFrame& f) const; // 도킹 배치를 띠 아래로
+    bool openMenuAt(usize index);
+    // 메뉴가 받은 이벤트면 true (패널 · 도킹으로 보내지 않는다)
+    bool menuEvent(const platform::PlatformEvent& e);
 
     const uihost::ITextMeasure& m_text;
     uihost::Clipboard m_clipboard;
@@ -127,6 +151,10 @@ private:
     std::unique_ptr<Pane> m_footer; // 아래 띠 (도킹 밖 — DockLayout 은 모른다)
     double m_footerHeight = 0;
     gui::LayoutRect m_footerBounds;
+    std::unique_ptr<gui::OverlayManager> m_overlay; // 메뉴 바의 펼친 메뉴 (ADR-0215)
+    std::vector<gui::MenuBarItem> m_menus;
+    std::optional<u32> m_menuCommand;
+    gui::LayoutSize m_fullViewport; // 마지막 frame 의 창 전체 (UI 단위 — 펼친 메뉴의 자리)
     std::optional<gui::DockFrame> m_frame;
     gui::LayoutSize m_lastViewport; // 마지막 frame 의 크기 (UI 단위) — 분할선을 끄는 동안 다시 배치할 때
     WorkspaceDraw m_draw;

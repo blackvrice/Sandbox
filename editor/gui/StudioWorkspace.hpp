@@ -75,7 +75,8 @@ public:
     Expected<void> applyPreset(std::string_view preset);
     [[nodiscard]] static bool isPreset(std::string_view preset) noexcept;
 
-    // 이번까지 패널이 고른 일 — 꺼내면 비운다. 작업 공간 안의 일 (ShowPane) 은 여기서 하고 돌려주지 않는다
+    // 이번까지 패널 · 메뉴 바가 고른 일 — 꺼내면 비운다. 작업 공간 안의 일 (ShowPane · 메뉴의 패널 · 배치 프리셋) 은 여기서 하고 돌려주지
+    // 않는다. 메뉴의 명령 항목은 RunCommand (명령 id — 앱의 CommandService 가 실행, ImGui 셸의 메뉴와 같은 명령)
     [[nodiscard]] std::optional<WorkspaceIntent> takeIntent();
 
     // 앱의 알림 줄 (ImGui 알림 창과 같은 원천) — 처음 생기면 한 번 알림 패널을 보이게 한다 (ImGui 창이 열린 채 시작하듯)
@@ -86,6 +87,9 @@ public:
     // 바뀐 영역만 (UI-R3-12, ADR-0191) — 지금 배치에서 보이는 패널을 다시 센다 (feed 뒤 · 모델 앞에). 숨은 탭은 그리지
     // 않으니 앱은 보이는 패널의 모델만 만든다 — 다시 보이는 frame 에 새로 만든다. 처음 (부르기 전) 은 모두 보인다
     void refreshShown();
+    // 메뉴 바 (ADR-0215) — 명령 표의 이름 · 단축키 · 켜짐 (when) 과 패널 (보이는지) 으로 다시 만든다. refreshShown 이 부른다
+    void refreshMenu();
+    [[nodiscard]] const std::vector<gui::MenuBarItem>& menus() const noexcept { return m_menus; }
     [[nodiscard]] bool shown(gui::DockPaneId pane) const noexcept;
 
     [[nodiscard]] ConsolePanel& console() const noexcept { return *m_console; }
@@ -137,6 +141,16 @@ private:
     KeyBindingsPanel* m_keys = nullptr;
     GameUiDesignerPanel* m_uiDesigner = nullptr;
     DebuggerPanel* m_debugger = nullptr;
+    // 메뉴 바 — 항목 command_id = m_menuActions 의 차례 + 1 (만들 때마다 같은 차례)
+    struct MenuAction {
+        enum class Kind : u8 { Command, Pane, Preset };
+        Kind kind = Kind::Command;
+        std::string text; // 명령 id · 프리셋 이름
+        gui::DockPaneId pane = 0;
+    };
+    const services::CommandService* m_commands = nullptr;
+    std::vector<MenuAction> m_menuActions;
+    std::vector<gui::MenuBarItem> m_menus;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다
     bool m_recoveryShown = false; // 복구 제안을 보이게 했다 (제안이 사라지면 거짓)
     u64 m_shown = ~u64{0};       // 보이는 패널 (비트 = 패널 id — 1 ~ 20)
