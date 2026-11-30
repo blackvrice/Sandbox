@@ -263,4 +263,60 @@ TEST_SUITE("client") {
         CHECK(f.panel.message().starts_with("틱은 수"));
         svc.close();
     }
+
+    TEST_CASE("debugger panel (ADR-0212): 손 중단점 · logpoint — 칸으로 놓기 (Enter), 고르면 칸이 그것으로 · 글 고치기, logpoint 는 멈추지 않고 글을 남긴다") {
+        Recording rec("logpoint");
+        Fixture f;
+        editor::services::ScriptDebugService svc;
+        f.panel.setDebugger(&svc, rec.root / "saves", rec.root / "content");
+        f.frame();
+        const auto field = [&](Part p, std::u32string_view text) {
+            const gui::LayoutRect r = f.boxOf(f.panel.handle(p));
+            f.clickAt({static_cast<f32>(r.x + 10), static_cast<f32>(r.y + r.height / 2)});
+            f.feed(std::array<PlatformEvent, 1>{KeyDown{Key::A, 0, Modifiers{Modifiers::kCtrl}, false}});
+            f.type(text);
+        };
+        CHECK_FALSE(f.panel.enabled(Part::SetBreakpoint));
+        field(Part::BpPack, U"t");
+        field(Part::BpFile, U"scripts/regen.ts");
+        field(Part::BpLine, U"x");
+        CHECK_FALSE(f.panel.enabled(Part::SetBreakpoint)); // 줄은 수
+        field(Part::BpLine, U"5");
+        field(Part::BpLog, U"bonus={bonus}");
+        REQUIRE(f.panel.enabled(Part::SetBreakpoint));
+        f.feed(std::array<PlatformEvent, 1>{KeyDown{Key::Enter, 0, {}, false}}); // Enter = 놓기
+        REQUIRE(svc.breakpoints().size() == 1);
+        CHECK(svc.breakpoints()[0].line == 5);
+        CHECK(svc.breakpoints()[0].log == "bonus={bonus}");
+        REQUIRE(f.find(Kind::Breakpoint, "t scripts/regen.ts:5")); // 세션 전 — 아직 놓인 곳 (sites) 이 없다
+        // 코드 없는 줄 (6 = "}") 도 놓인다 — 세션을 열면 sites 0
+        field(Part::BpLine, U"6");
+        field(Part::BpLog, U"");
+        f.press(Part::SetBreakpoint);
+        REQUIRE(svc.breakpoints().size() == 2);
+        f.press(Part::Open);
+        REQUIRE(svc.isOpen());
+        f.frame();
+        CHECK(f.find(Kind::Breakpoint, "scripts/regen.ts:6 — 그 줄에 코드 없음"));
+        CHECK(f.find(Kind::Breakpoint, "scripts/regen.ts:5 — logpoint \"bonus={bonus}\""));
+        // 고르면 칸이 그 중단점으로 — 글을 고쳐 다시 놓으면 같은 줄의 logpoint 가 바뀐다 (수는 그대로)
+        const auto bp5 = f.find(Kind::Breakpoint, "regen.ts:5");
+        REQUIRE(bp5);
+        f.clickRow(*bp5);
+        field(Part::BpLog, U"b={bonus}");
+        f.press(Part::SetBreakpoint);
+        REQUIRE(svc.breakpoints().size() == 2);
+        CHECK(svc.breakpoints()[0].log == "b={bonus}");
+        // logpoint 는 멈추지 않는다 — 끝까지, 남긴 글
+        f.press(Part::Start);
+        REQUIRE(svc.session()->wait(10s) == DebugSessionState::Finished);
+        f.frame();
+        CHECK(f.find(Kind::Result, "끝 — call 8"));
+        const auto logHead = f.find(Kind::Header, "logpoint 글");
+        REQUIRE(logHead);
+        const auto log = f.find(Kind::Log, "b=");
+        REQUIRE(log);
+        CHECK(*log > *logHead);
+        svc.close();
+    }
 }

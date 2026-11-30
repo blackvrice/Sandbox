@@ -9,6 +9,8 @@
 //           디버그 스레드에 묻는다 — 멈춤 · 프레임 · 식 수가 바뀔 때만) · 중단점 (sites — 0 이면 "그 줄에 코드 없음") · logpoint 글 ·
 //           재생 결과 (해시 일치 · 끝 해시 · 실패 · 그침). 감시 · 중단점 줄을 고르고 [빼기]
 //   아래    감시 칸 · 더하기 (Enter) · 빼기
+//   중단점  팩 · 파일 · 줄 · logpoint 글 칸 · 놓기 (Enter — ADR-0212). 목록의 중단점을 고르면 칸이 그것으로 (글을 고쳐 다시 놓으면 그 줄의
+//           logpoint 가 바뀐다 — 비우면 멈춘다). ImGui 창의 손 중단점 줄과 같다
 //   편집기  중단점은 콘텐츠 패널의 줄 번호 칸 (왼쪽) 으로도 놓는다 · 멈춘 줄을 칠한다 (ContentPanel::setDebugger). [편집기에서 보기] 는
 //           작업 공간이 콘텐츠 패널을 그 스크립트 · 줄로 (showInEditor 콜백)
 //   frame   보이는 동안 layout 마다 service.update() (멈추면 미뤄 둔 중단점 바꾸기를 넣는다 — ImGui 창과 같다)
@@ -27,7 +29,9 @@ namespace sbx::editor::gui {
 
 class DebuggerPanel final : public uihost::IUiScreen {
 public:
-    explicit DebuggerPanel(PanelContext& ctx) : m_ctx(ctx), m_tick("틱에서 멈춤", 13.0), m_watch("감시 식 — m.current · xs[0]", 13.0) {}
+    explicit DebuggerPanel(PanelContext& ctx)
+        : m_ctx(ctx), m_tick("틱에서 멈춤", 13.0), m_watch("감시 식 — m.current · xs[0]", 13.0), m_bpPack("팩", 13.0),
+          m_bpFile("scripts/a.ts", 13.0), m_bpLine("줄", 13.0), m_bpLog("logpoint 글 (비면 멈춤) — x={m.current}", 13.0) {}
 
     // 앱이 빌려 준다 (없으면 "디버거 없음"). savesRoot = 기록을 찾을 폴더, contentRoot = 팩을 읽을 콘텐츠 폴더
     void setDebugger(services::ScriptDebugService* service, std::filesystem::path savesRoot, std::filesystem::path contentRoot);
@@ -52,7 +56,10 @@ public:
     [[nodiscard]] usize frame() const noexcept { return m_frame; }
     [[nodiscard]] std::optional<usize> selectedRow() const noexcept { return m_selRow; }
 
-    enum class Part : u8 { Prev, Next, Open, Rescan, Start, Continue, Over, Into, Out, Stop, Restart, Show, AddWatch, Remove, List, Tick, Watch };
+    enum class Part : u8 {
+        Prev, Next, Open, Rescan, Start, Continue, Over, Into, Out, Stop, Restart, Show, AddWatch, Remove, SetBreakpoint, // 단추
+        List, Tick, Watch, BpPack, BpFile, BpLine, BpLog
+    };
     [[nodiscard]] gui::ComponentHandle handle(Part p) const noexcept;
     [[nodiscard]] bool enabled(Part p) const noexcept;
     [[nodiscard]] std::optional<gui::LayoutRect> rowBounds(usize row) const;
@@ -66,7 +73,7 @@ private:
     gui::EventReply listEvent(const gui::RoutedEvent& ev);
 
     PanelContext& m_ctx;
-    TextField m_tick, m_watch;
+    TextField m_tick, m_watch, m_bpPack, m_bpFile, m_bpLine, m_bpLog;
     services::ScriptDebugService* m_service = nullptr;
     std::filesystem::path m_savesRoot, m_contentRoot;
     std::function<void(const services::DebugLocation&)> m_showInEditor;
@@ -83,9 +90,9 @@ private:
     std::vector<gui::ListItemKey> m_keys;
     std::optional<usize> m_selRow;
     uihost::UiHost* m_host = nullptr;
-    gui::ComponentHandle m_root, m_top, m_name, m_bar, m_bottom, m_listNode, m_status, m_messageNode;
-    std::array<gui::ComponentHandle, 17> m_parts{};
-    std::array<std::unique_ptr<gui::Button>, 14> m_buttons; // Prev ~ Remove
+    gui::ComponentHandle m_root, m_top, m_name, m_bar, m_bottom, m_bpRow, m_listNode, m_status, m_messageNode;
+    std::array<gui::ComponentHandle, 22> m_parts{};
+    std::array<std::unique_ptr<gui::Button>, 15> m_buttons; // Prev ~ SetBreakpoint
     gui::ListView m_list;
     gui::LayoutRect m_listBounds;
 };

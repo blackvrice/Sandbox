@@ -18,7 +18,7 @@ namespace {
 
 constexpr double kLine = 26.0;
 constexpr double kRowH = 20.0;
-constexpr usize kButtons = 14; // Part::Prev ~ Part::Remove
+constexpr usize kButtons = 15; // Part::Prev ~ Part::SetBreakpoint
 
 std::optional<u64> parseNumber(std::string_view s) {
     u64 v = 0;
@@ -60,6 +60,8 @@ const char* labelOf(DebuggerPanel::Part p) {
         return "더하기";
     case P::Remove:
         return "빼기";
+    case P::SetBreakpoint:
+        return "놓기";
     default:
         return "";
     }
@@ -131,7 +133,15 @@ bool DebuggerPanel::enabled(Part p) const noexcept {
         return m_selRow && *m_selRow < m_rows.size() &&
                (m_rows[*m_selRow].kind == Row::Kind::Watch || m_rows[*m_selRow].kind == Row::Kind::Breakpoint);
     case Part::Watch:
+    case Part::BpPack:
+    case Part::BpFile:
+    case Part::BpLine:
+    case Part::BpLog:
         return m_service != nullptr;
+    case Part::SetBreakpoint: {
+        const std::optional<u64> line = parseNumber(m_bpLine.value());
+        return m_service != nullptr && !m_bpPack.value().empty() && !m_bpFile.value().empty() && line && *line > 0;
+    }
     case Part::List:
         return true;
     }
@@ -203,6 +213,10 @@ void DebuggerPanel::act(Part p) {
         m_frameWatchKey = static_cast<usize>(-1);
         break;
     }
+    case Part::SetBreakpoint: // 같은 줄이 있으면 logpoint 글만 바꾼다 (서비스) — 재생 중이면 멈출 때 넣는다
+        m_service->setBreakpoint(m_bpPack.value(), m_bpFile.value(), static_cast<u32>(*parseNumber(m_bpLine.value())), m_bpLog.value());
+        m_message.clear();
+        break;
     case Part::Remove: {
         const Row r = m_rows[*m_selRow];
         if (r.kind == Row::Kind::Watch) {
@@ -325,7 +339,7 @@ void DebuggerPanel::rebuild() {
             add(Row::Kind::Breakpoint, std::move(text), b.sites == 0 ? 1 : 0, i);
         }
         if (bps.empty()) {
-            add(Row::Kind::Hint, "콘텐츠 패널 스크립트 편집기의 줄 번호 칸 (왼쪽 끝) 을 누르면 놓는다", 1);
+            add(Row::Kind::Hint, "콘텐츠 패널 스크립트 편집기의 줄 번호 칸 (왼쪽 끝) 을 누르거나 아래 칸으로 놓는다", 1);
         }
         if (s != nullptr) {
             const std::vector<std::string> logs = s->logs();
@@ -353,6 +367,9 @@ void DebuggerPanel::applyEnabled() {
     }
     m_tick.setEnabled(enabled(Part::Tick));
     m_watch.setEnabled(enabled(Part::Watch));
+    for (TextField* t : {&m_bpPack, &m_bpFile, &m_bpLine, &m_bpLog}) {
+        t->setEnabled(m_service != nullptr);
+    }
 }
 
 void DebuggerPanel::clickRow(usize row) {
@@ -366,6 +383,14 @@ void DebuggerPanel::clickRow(usize row) {
     }
     if (r.kind == Row::Kind::Frame || r.kind == Row::Kind::Watch || r.kind == Row::Kind::Breakpoint) {
         m_selRow = row;
+    }
+    if (r.kind == Row::Kind::Breakpoint && m_service != nullptr && r.index < m_service->breakpoints().size()) {
+        // 고른 중단점을 칸으로 — logpoint 글을 고쳐 다시 놓는다
+        const services::DebugBreakpoint& b = m_service->breakpoints()[r.index];
+        m_bpPack.setValue(b.pack);
+        m_bpFile.setValue(b.file);
+        m_bpLine.setValue(std::to_string(b.line));
+        m_bpLog.setValue(b.log);
     }
     applyEnabled();
 }
@@ -432,7 +457,13 @@ Expected<void> DebuggerPanel::mount(uihost::UiHost& host) {
     const usize watch = add(bottom, 6, 1);
     const usize addWatch = add(bottom, 4, 2);
     const usize remove = add(bottom, 4, 3);
-    const usize message = add(root, 2, 6);
+    const usize bpRow = add(root, 3, 6);
+    const usize bpPack = add(bpRow, 6, 1);
+    const usize bpFile = add(bpRow, 6, 2);
+    const usize bpLine = add(bpRow, 6, 3);
+    const usize bpLog = add(bpRow, 6, 4);
+    const usize bpSet = add(bpRow, 4, 5);
+    const usize message = add(root, 2, 7);
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
@@ -445,6 +476,7 @@ Expected<void> DebuggerPanel::mount(uihost::UiHost& host) {
     m_bar = H[bar];
     m_listNode = H[list];
     m_bottom = H[bottom];
+    m_bpRow = H[bpRow];
     m_messageNode = H[message];
     const auto set = [&](Part p, usize spec) { m_parts[static_cast<usize>(p)] = H[spec]; };
     set(Part::Prev, prev);
@@ -464,6 +496,11 @@ Expected<void> DebuggerPanel::mount(uihost::UiHost& host) {
     set(Part::List, list);
     set(Part::Tick, tick);
     set(Part::Watch, watch);
+    set(Part::SetBreakpoint, bpSet);
+    set(Part::BpPack, bpPack);
+    set(Part::BpFile, bpFile);
+    set(Part::BpLine, bpLine);
+    set(Part::BpLog, bpLog);
     for (usize i = 0; i < kButtons; ++i) {
         const auto p = static_cast<Part>(i);
         m_buttons[i] = kit::bindButton(host, m_parts[i], [this, p] { act(p); });
@@ -492,6 +529,19 @@ Expected<void> DebuggerPanel::mount(uihost::UiHost& host) {
                                });
         !r) {
         return r;
+    }
+    const auto setKeys = [this, enterKey](const gui::KeyEvent& k) {
+        if (enterKey(k)) {
+            act(Part::SetBreakpoint);
+            return true;
+        }
+        return false;
+    };
+    const std::array<std::pair<TextField*, usize>, 4> bpFields{{{&m_bpPack, bpPack}, {&m_bpFile, bpFile}, {&m_bpLine, bpLine}, {&m_bpLog, bpLog}}};
+    for (const auto& [field, spec] : bpFields) {
+        if (auto r = field->mount(host, H[spec], [this](const std::string&) { applyEnabled(); }, setKeys); !r) {
+            return r;
+        }
     }
     applyEnabled();
     (void)host.input().setFocusable(m_listNode, true);
@@ -544,12 +594,19 @@ Expected<void> DebuggerPanel::layout(uihost::UiHost& host, const gui::ComponentS
         leaf(handle(p), unit, kLine);
     }
     leaf(handle(Part::Show), 2 * unit, kLine);
-    // 고정 높이: 여백 16 · 글 줄 2 (16) · 칸 줄 3 (26) · 사이 5
-    leaf(m_listNode, inner, fit(vp.height - 16 - 2 * 16 - 3 * kLine - 5 * kGap));
+    // 고정 높이: 여백 16 · 글 줄 2 (16) · 칸 줄 4 (26) · 사이 6
+    leaf(m_listNode, inner, fit(vp.height - 16 - 2 * 16 - 4 * kLine - 6 * kGap));
     row(m_bottom);
     leaf(handle(Part::Watch), fit(inner - 64 - 56 - 2 * kGap), kLine);
     leaf(handle(Part::AddWatch), 64, kLine);
     leaf(handle(Part::Remove), 56, kLine);
+    row(m_bpRow);
+    const double rest = fit(inner - 70 - 50 - 56 - 4 * kGap);
+    leaf(handle(Part::BpPack), 70, kLine);
+    leaf(handle(Part::BpFile), std::floor(rest * 0.45), kLine);
+    leaf(handle(Part::BpLine), 50, kLine);
+    leaf(handle(Part::BpLog), fit(rest - std::floor(rest * 0.45)), kLine);
+    leaf(handle(Part::SetBreakpoint), 56, kLine);
     leaf(m_messageNode, inner, 16);
     return {};
 }
@@ -604,6 +661,13 @@ Expected<void> DebuggerPanel::paint(uihost::UiHost& host, const gui::LayoutFrame
             m_tick.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_watch.handle()) {
             m_watch.paint(host, box, focus && *focus == box.component, c, out);
+        } else if (box.component == m_bpPack.handle() || box.component == m_bpFile.handle() || box.component == m_bpLine.handle() ||
+                   box.component == m_bpLog.handle()) {
+            TextField& t = box.component == m_bpPack.handle() ? m_bpPack
+                           : box.component == m_bpFile.handle() ? m_bpFile
+                           : box.component == m_bpLine.handle() ? m_bpLine
+                                                                : m_bpLog;
+            t.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_messageNode) {
             out.add(box.component, {gui::DrawText{{0, 0, w, h}, kFont, 12.5, m_message, rc(c.error)}}, true);
         } else if (box.component == m_listNode) {

@@ -7,6 +7,25 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-03 ✅: 디버거 패널의 손 중단점 · logpoint 줄 (ADR-0212)
+
+**무엇을**
+
+- `DebuggerPanel` — 팩 · 파일 · 줄 · logpoint 글 칸 + [놓기] (Enter), 줄이 양수 · 팩 · 파일이 있어야 켜짐, 서비스 `setBreakpoint` (같은 줄은
+  글만 · 재생 중이면 멈출 때). 목록의 중단점을 고르면 네 칸이 그것으로.
+- ADR-0212, 문서: TASK_REGISTRY (R5-03 Done — 39 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 손 중단점 · logpoint, R5-03 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "debugger panel (ADR-0212)" — 실제 기록: 줄 "x" 면 꺼짐, 칸 + Enter 로 5 줄 logpoint, 코드 없는 6 줄 (열면 "그 줄에 코드 없음"),
+  5 줄을 고르면 칸이 채워지고 글을 고쳐 놓으면 같은 줄 (수 2 그대로), logpoint 는 멈추지 않고 끝 (call 8) · "logpoint 글" 에 b= 줄. (처음엔
+  doctest 의 `REQUIRE(a || b)` 가 컴파일되지 않아 고쳤다.)
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-02 포맷 (포맷터 없음), R5-04 다중 파일 찾기, R5-05 실기 IME · 대용량 (QA Q-06).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-03 일부: 작업 공간 "디버거" 패널 · 편집기 줄 번호 칸 중단점 (ADR-0211)
 
 **무엇을**

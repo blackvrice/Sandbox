@@ -33,7 +33,7 @@
 | 12 | 트리거 폼 (`TriggerForm`) | ComboBox · TextInput | 어댑터 | UI-R3-03 |
 | 13 | 트리거 캔버스 (`TriggerCanvas` — 노드 그래프) | 예제만 (game-editor Node Graph — Core 아님) | GUI 개선 (GUI-UP-06) 또는 Sandbox Custom Control | UI-R3 (후속) |
 | 14 | 스크립트 편집기 (`ScriptEditor`) | TextInput = 단일행 · 32 단계 실행 취소 | GUI 개선 (GUI-UP-04 코드 편집기) — **대신 Sandbox Custom Control `CodeEditor` (ADR-0202 — 컨트롤 ✅, 구문 색 · 콘텐츠 패널 연결 ✅ — ADR-0203, 실시간 진단 ✅ — ADR-0204, 완성 ✅ — ADR-0205, hover · 서명 ✅ — ADR-0206, 정의 · 참조 · 빠른 수정 ✅ — ADR-0207, drafts · F2 ✅ — ADR-0208, 찾기 · 바꾸기 ✅ — ADR-0209, 접기 ✅ — ADR-0210, 다중 파일 찾기 · 디버거는 다음)** | UI-R5-01 |
-| 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) — **일부 (작업 공간 "디버거" — 같은 서비스 · 기록 · 단계 · 스택 · 지역 · 감시 · 중단점 · 결과, 콘텐츠 편집기 줄 번호 칸의 중단점 — ADR-0211, logpoint 입력은 다음)** | UI-R5-03 |
+| 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) — **일부 (작업 공간 "디버거" — 같은 서비스 · 기록 · 단계 · 스택 · 지역 · 감시 · 중단점 · 결과, 콘텐츠 편집기 줄 번호 칸의 중단점 — ADR-0211, 손 중단점 · logpoint — ADR-0212 → ImGui 창과 같은 일)** | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) | UI-R3-01 |
 | 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |
 | 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197; 이벤트 · 바인딩 탭 · 화면 비율 "모두" — ADR-0198; 스타일 탭 — ADR-0199). 남음: 에셋 끌어 놓기 (GUI-UP-05) | UI-R6-03 · 04 |
