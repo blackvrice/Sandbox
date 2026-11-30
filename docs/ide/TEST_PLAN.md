@@ -6,7 +6,8 @@
 | 단위 (헤드리스 GUI) | 작업 공간 — 프로젝트 없이 시작 · 메뉴 · 도킹 자리 · 탐색기 누르기 · 치기 (한글) · 고친 표시 · Ctrl+S · Ctrl+Shift+S · Ctrl+W · Ctrl+Q · 문제 패널 | 같은 파일 | ✅ |
 | 단위 (헤드리스 GUI) | 스크립트 — 진단 (300 ms · 밑줄 · 문제 줄), 언어 기능 (F12 · Shift+F12 찾기 결과 · hover · 완성 · 서명 · F2 · Ctrl+. · 설치 패키지 읽기 전용) | 같은 파일 ("ide diagnostics" · "ide language") | ✅ |
 | 단위 (헤드리스 GUI) | 탐색기 — 오른쪽 누르기 맥락 메뉴 · 이름 칸 · 파일 조작 · 열린 문서 · 지킴 · 휴지통 | 같은 파일 ("ide explorer") | ✅ |
-| 실행 파일 (헤드리스) | `--version`, 모르는 옵션, 프로젝트 없이, 샘플 프로젝트 + 파일, 없는 프로젝트 | CTest `ide_*` | ✅ |
+| 단위 (헤드리스) | 설정 — 왕복 · 최근 규칙 · 깨진 파일 · 더 새 판; 시작 화면 — 최근 열기 · 닫기 · Ctrl+O · 새 프로젝트 · 배치 · 테마 복구 | 같은 파일 ("ide settings" · "ide start") | ✅ |
+| 실행 파일 (헤드리스) | `--version`, 모르는 옵션, 프로젝트 없이, 샘플 프로젝트 + 파일, 없는 프로젝트, `--settings` · 헤드리스 기본 설정 없음 · 옵션 충돌 | CTest `ide_*` | ✅ |
 | 경계 | 링크 · include | 구성 단계 · check_includes | ✅ |
 | 실제 창 | D3D12 · Vulkan · Metal 창, IME, DPI, 크기 바꾸기, 최소화 유휴 | [QA_CHECKLIST](QA_CHECKLIST.md) | Todo |
 | 물리 GPU 성능 | 프레임 시간 · 1 % Low · 입력 지연 | [PERFORMANCE_BASELINE](PERFORMANCE_BASELINE.md) | Todo |

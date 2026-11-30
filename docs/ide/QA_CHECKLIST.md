@@ -2,7 +2,9 @@
 
 ```text
 1. 실행
-[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 글, 메뉴 6 개, 상태 표시줄
+[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 화면 (폴더 열기 · 새 프로젝트 · 최근), 메뉴 6 개, 상태 표시줄
+[ ] Ctrl+O 로 폴더 열기 → 끝내기 → 다시 실행: 최근 목록 · 옮긴 탭 · 테마가 남는다 (%APPDATA%\sandbox\ide.json)
+[ ] 새 프로젝트 (빈 폴더 경로 · 게임 id) → 탐색기에 sandbox.project.json · content · worlds
 [ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen — 탐색기 트리, 파일 누르기 = 편집기 탭
 2. 편집
 [ ] 한글 IME 조합 (조합 창이 캐럿 자리), 확정 글자, Backspace

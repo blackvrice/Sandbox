@@ -1,12 +1,14 @@
 # SandboxIDE 의 라이브러리 (ADR-0217, IDE-P1 · P3).
 #
-# SandboxIdeServices — UI 를 모르는 IDE 서비스 (프로젝트 · 문서 · 파일 형식). Editor Services (ProjectFiles · DocumentService) 위.
+# SandboxIdeServices — UI 를 모르는 IDE 서비스 (프로젝트 · 문서 · 파일 형식 · 스크립트 작업 공간 · 사용자 설정 · 새 프로젝트). Editor Services (ProjectFiles · DocumentService) 위.
 #   GraphicsUI · Platform · Render · ImGui · Network 를 모른다 (tools/check_includes 의 ide/services 규칙 · sbx_forbid_link).
 add_library(SandboxIdeServices STATIC
     services/IdeProject.hpp
     services/IdeProject.cpp
     services/IdeScripts.hpp
     services/IdeScripts.cpp
+    services/IdeSettings.hpp
+    services/IdeSettings.cpp
 )
 add_library(Sandbox::IdeServices ALIAS SandboxIdeServices)
 target_link_libraries(SandboxIdeServices PUBLIC SandboxEditorServices PRIVATE sbx_warnings)

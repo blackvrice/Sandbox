@@ -23,6 +23,7 @@
 #include "apps/shell/ImGuiLayer.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "foundation/BuildInfo.hpp"
+#include "foundation/io/AppPaths.hpp"
 #include "foundation/io/Console.hpp"
 #include "foundation/log/Log.hpp"
 #include "ide/gui/IdeWorkspace.hpp"
@@ -113,7 +114,17 @@ int main(int argc, char** argv) {
         return kExitError;
     }
     ide::gui::IdeWorkspace& ws = **made;
-    ws.setTheme(editor::services::studioThemeFromName(opts->theme).value_or(editor::services::StudioTheme::Dark));
+    ws.setTheme(editor::services::studioThemeFromName(opts->theme.value_or("dark")).value_or(editor::services::StudioTheme::Dark));
+    // 사용자 설정 (ADR-0221) — 창이면 <사용자 설정 폴더>/ide.json, 헤드리스는 --settings 를 줄 때만 (시험이 사용자 설정을 건드리지 않게)
+    std::filesystem::path settingsFile;
+    if (opts->settings) {
+        settingsFile = std::filesystem::path(std::u8string(opts->settings->begin(), opts->settings->end()));
+    } else if (!opts->noSettings && !opts->headless) {
+        settingsFile = io::userConfigDir() / "ide.json";
+    }
+    ws.useSettings(settingsFile, !opts->theme.has_value());
+    log::info("ide", "설정: {} · 최근 프로젝트 {}", settingsFile.empty() ? std::string("없음") : settingsFile.generic_string(),
+              ws.settings().recent().size());
     platform::IWindow* win = window.get();
     ws.setClipboard({[win] { return win->clipboardText(); }, [win](std::string_view t) { win->setClipboardText(t); }});
     int exitCode = kExitOk;
@@ -212,6 +223,9 @@ int main(int argc, char** argv) {
         if (!renderer && !opts->headless) {
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
+    }
+    if (auto saved = ws.saveSettings(); !saved) {
+        log::warn("ide", "IDE 설정을 저장하지 못했다: {}", saved.error().describe());
     }
     if (ws.anyDirty()) {
         log::warn("ide", "저장하지 않은 문서가 있다 — 고친 것은 버렸다 ([계획] 끝내기 전 확인 · 작업 복구 IDE-P4)");

@@ -432,6 +432,16 @@ if(TARGET SandboxIDE)
         PASS_REGULAR_EXPRESSION "제목 \"SandboxIDE — stash — bonus.ts\" · 분석 1 · 진단 오류 0")
     add_test(NAME ide_headless_missing_project COMMAND SandboxIDE --headless --frames 5 --project "${PROJECT_SOURCE_DIR}/no/such/dir")
     set_tests_properties(ide_headless_missing_project PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+    # 사용자 설정 (ADR-0221) — 헤드리스는 --settings 를 줄 때만 (빌드 폴더의 파일 — 사용자 설정 폴더를 건드리지 않는다).
+    # 프로젝트를 열면 최근 목록에 들어가고 끝날 때 저장한다
+    add_test(NAME ide_headless_settings COMMAND SandboxIDE --headless --frames 5 --log-level info
+             --settings "${CMAKE_CURRENT_BINARY_DIR}/ide_headless_settings.json" --project "${PROJECT_SOURCE_DIR}/samples/mana_regen")
+    set_tests_properties(ide_headless_settings PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "설정: .*ide_headless_settings.json · 최근 프로젝트 [0-9]+")
+    add_test(NAME ide_headless_no_settings COMMAND SandboxIDE --headless --frames 3 --log-level info)
+    set_tests_properties(ide_headless_no_settings PROPERTIES LABELS "unit;ide" TIMEOUT 60 PASS_REGULAR_EXPRESSION "설정: 없음 · 최근 프로젝트 0")
+    add_test(NAME ide_settings_conflict COMMAND SandboxIDE --settings x.json --no-settings)
+    set_tests_properties(ide_settings_conflict PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
 endif()
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include "foundation/io/AppPaths.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -18,6 +19,46 @@ extern "C" int _NSGetExecutablePath(char* buf, std::uint32_t* bufsize);
 namespace sbx::io {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+std::string env(const char* name) {
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4996) // getenv — 읽기만
+#endif
+    const char* v = std::getenv(name);
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+    return v != nullptr ? std::string(v) : std::string();
+}
+
+} // namespace
+
+fs::path userConfigDir() {
+    if (const std::string d = env("SBX_CONFIG_DIR"); !d.empty()) {
+        return fs::path(d);
+    }
+#ifdef _WIN32
+    if (const std::string d = env("APPDATA"); !d.empty()) {
+        return fs::path(d) / "sandbox";
+    }
+#elif defined(__APPLE__)
+    if (const std::string d = env("HOME"); !d.empty()) {
+        return fs::path(d) / "Library" / "Application Support" / "sandbox"; // 07 8장
+    }
+#else
+    if (const std::string d = env("XDG_CONFIG_HOME"); !d.empty()) {
+        return fs::path(d) / "sandbox";
+    }
+    if (const std::string d = env("HOME"); !d.empty()) {
+        return fs::path(d) / ".config" / "sandbox";
+    }
+#endif
+    std::error_code ec;
+    return fs::temp_directory_path(ec) / "sandbox-config";
+}
 
 fs::path executablePath() {
 #ifdef _WIN32

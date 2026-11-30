@@ -13,6 +13,7 @@
 
 #include "ide/gui/IdeWorkspace.hpp"
 #include "ide/services/IdeProject.hpp"
+#include "ide/services/IdeSettings.hpp"
 #include "platform/common/PlatformEvent.hpp"
 
 using namespace sbx;
@@ -116,6 +117,15 @@ void writePacks(const TempProject& tp) {
     tp.write("content/game/scripts/main.ts", "import { i32 } from \"sandbox\"\nimport { twice } from \"@lib/util\"\nimport { bump } from \"./helper\"\n\n"
                                              "export function four(): i32 {\n  return twice(bump(1))\n}\n");
     tp.write("content/regen/pack.json", R"({"id": "regen", "version": "0.1.0", "requires": []})");
+}
+
+std::u32string widen(std::string_view ascii) {
+    return std::u32string(ascii.begin(), ascii.end());
+}
+
+std::string pathText(const fs::path& p) {
+    const std::u8string u = p.generic_u8string();
+    return std::string(u.begin(), u.end());
 }
 
 std::optional<usize> rowOf(IdeWorkspace& ws, std::string_view text) {
@@ -224,7 +234,8 @@ TEST_SUITE("ide") {
         CHECK(r.ws->editor().tabs()[0].title == "시작");
         CHECK(r.ws->editor().editor().readOnly());
         CHECK(r.ws->editor().editor().text().find("--project") != std::string::npos);
-        CHECK(r.ws->explorer().rows().empty());
+        REQUIRE(r.ws->explorer().rows().size() == 3); // 시작 화면 (ADR-0221) — 폴더 열기 · 새 프로젝트 · 최근 없음
+        CHECK(r.ws->explorer().rows()[0].text == "폴더 열기…");
         CHECK_FALSE(r.ws->openFile("x.ts")); // 프로젝트가 없다
         // 도킹: 탐색기 왼쪽 · 출력 아래
         CHECK(r.content(IdeWorkspace::kExplorer).x < r.content(IdeWorkspace::kEditor).x);
@@ -723,6 +734,184 @@ TEST_SUITE("ide") {
                                    [&r](IdeDocuments::DocId id) { return r.ws->documents().rel(id) == "content/regen/scripts/tick.ts"; }));
         CHECK(logged("휴지통으로: content/regen/scripts/tick.ts"));
         CHECK_FALSE(r.ws->explorerRowOf("content/regen/scripts/tick.ts"));
+    }
+
+    TEST_CASE("ide settings (ADR-0221): 최근 프로젝트 · 테마 · 배치 왕복, 없어진 폴더, 10 개, 깨진 파일 · 더 새 판") {
+        TempProject a;
+        TempProject b(false);
+        const fs::path file = a.root / "cfg" / "ide.json";
+        using ide::services::IdeSettings;
+        IdeSettings s1(file);
+        s1.load(); // 없음 — 기본값, 경고 없음
+        CHECK(s1.recent().empty());
+        CHECK(s1.takeWarnings().empty());
+        s1.remember(a.root, "a", true);
+        s1.remember(b.root, "b", false);
+        s1.remember(a.root, "a", true); // 같은 폴더 — 맨 앞으로, 하나만
+        s1.setTheme("light");
+        s1.setLayout({std::byte{0x01}, std::byte{0xAB}, std::byte{0xFF}}, 7);
+        REQUIRE(s1.save());
+        IdeSettings s2(file);
+        s2.load();
+        REQUIRE(s2.recent().size() == 2);
+        CHECK(s2.recent()[0].name == "a");
+        CHECK(s2.recent()[0].sandbox);
+        CHECK_FALSE(s2.recent()[1].sandbox);
+        CHECK_FALSE(s2.recent()[0].openedAt.empty());
+        CHECK(s2.theme() == "light");
+        CHECK(s2.layout() == std::vector<std::byte>{std::byte{0x01}, std::byte{0xAB}, std::byte{0xFF}});
+        CHECK(s2.layoutVersion() == 7);
+        // 없어진 폴더는 missing (지우지 않는다)
+        {
+            TempProject gone(false);
+            s2.remember(gone.root, "gone", false);
+            REQUIRE(s2.save());
+        }
+        IdeSettings s3(file);
+        s3.load();
+        REQUIRE(s3.recent().size() == 3);
+        CHECK(s3.recent()[0].missing);
+        CHECK_FALSE(s3.recent()[1].missing);
+        s3.forget(s3.recent()[0].dir);
+        CHECK(s3.recent().size() == 2);
+        for (int i = 0; i < 12; ++i) {
+            s3.remember(a.root / std::format("p{}", i), "p", false);
+        }
+        CHECK(s3.recent().size() == IdeSettings::kMaxRecent);
+        // 깨진 파일 — 옆으로 옮기고 기본값
+        a.write("cfg/ide.json", "{ not json");
+        IdeSettings s4(file);
+        s4.load();
+        CHECK(s4.recent().empty());
+        CHECK(s4.takeWarnings().size() == 1);
+        CHECK(fs::exists(a.root / "cfg" / "ide.json.broken"));
+        // 더 새 판 — 읽기만, 저장해도 덮어쓰지 않는다
+        const std::string newer = R"({"format": "sandbox.ide.settings", "version": 9, "recentProjects": [], "theme": "dark"})";
+        a.write("cfg/ide.json", newer);
+        IdeSettings s5(file);
+        s5.load();
+        CHECK(s5.takeWarnings().size() == 1);
+        s5.setTheme("light");
+        REQUIRE(s5.save());
+        CHECK(a.read("cfg/ide.json") == newer);
+        // 파일이 없으면 읽지도 쓰지도 않는다
+        IdeSettings none;
+        none.remember(a.root, "a", true);
+        CHECK(none.save());
+    }
+
+    TEST_CASE("ide start (ADR-0221): 시작 화면 · 최근 열기 · 프로젝트 닫기 · 새 프로젝트 (이름 칸 둘) · Ctrl+O · 목록에서 빼기 · 배치 · 테마 저장") {
+        TempProject tp;
+        TempProject other(false);
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            r.frame();
+            // 시작 화면 — 폴더 열기 · 새 프로젝트 · "최근 프로젝트 없음"
+            REQUIRE(r.ws->startRows().size() == 3);
+            CHECK(r.ws->startRows()[0].action == IdeWorkspace::StartAction::OpenFolder);
+            CHECK(r.ws->explorer().rows()[2].text == "최근 프로젝트 없음");
+            CHECK(r.ws->menus()[0].items[0].enabled); // 파일 › 폴더 열기… (켜짐)
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->settings().recent().size() == 1);
+            // 고친 문서가 있으면 닫지 않는다
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.type(U"x");
+            CHECK_FALSE(r.ws->closeProject());
+            REQUIRE(r.ws->saveActive());
+            REQUIRE(r.ws->closeProject());
+            CHECK(r.ws->project() == nullptr);
+            CHECK_FALSE(r.ws->activeDocument());
+            r.frame();
+            // 최근 줄 누르기 = 열기
+            REQUIRE(r.ws->startRows().size() == 4);
+            CHECK(r.ws->startRows()[3].action == IdeWorkspace::StartAction::Recent);
+            const auto row = r.ws->explorer().rowBounds(3);
+            REQUIRE(row);
+            r.click(centerIn(r.content(IdeWorkspace::kExplorer), *row));
+            REQUIRE(r.ws->project() != nullptr);
+            CHECK(r.ws->project()->root() == fs::weakly_canonical(tp.root));
+            // 파일 › 최근 프로젝트 (하위 메뉴)
+            const gui::MenuItem& recent = r.ws->menus()[0].items[2];
+            CHECK(recent.kind == gui::MenuItemKind::submenu);
+            REQUIRE(recent.submenu.size() == 1);
+            // Ctrl+O — 탐색기 칸에 경로 → 다른 폴더
+            r.ctrl(Key::O);
+            REQUIRE(r.ws->explorer().prompting());
+            CHECK(r.ws->explorer().promptLabel().starts_with("열 폴더"));
+            r.type(widen(pathText(other.root)));
+            r.key(Key::Enter);
+            REQUIRE(r.ws->project() != nullptr);
+            CHECK(r.ws->project()->root() == fs::weakly_canonical(other.root));
+            CHECK(r.ws->settings().recent().size() == 2);
+            // 배치 · 테마 — 문제 탭을 앞으로, 밝게
+            REQUIRE(r.ws->dock().layout().select(IdeWorkspace::kProblems));
+            r.ws->setTheme(editor::services::StudioTheme::Light);
+            r.frame();
+            REQUIRE(r.ws->saveSettings());
+        }
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            r.frame();
+            CHECK(r.ws->settings().theme() == "light");
+            const auto shown = r.ws->dock().shownPanes();
+            CHECK(std::ranges::find(shown, IdeWorkspace::kProblems) != shown.end()); // 저장한 배치
+            CHECK(std::ranges::find(shown, IdeWorkspace::kOutput) == shown.end());
+            REQUIRE(r.ws->startRows().size() == 5); // 최근 2
+            CHECK(r.ws->explorer().rows()[3].text == pathText(other.root.filename())); // 마지막으로 연 것이 맨 위
+            // 오른쪽 누르기 › 목록에서 빼기
+            const auto row = r.ws->explorer().rowBounds(3);
+            REQUIRE(row);
+            r.rightClick(centerIn(r.content(IdeWorkspace::kExplorer), *row));
+            REQUIRE(r.ws->dock().menuOpen());
+            const gui::LayoutRect m = r.ws->dock().menuLayers()[0].bounds;
+            CHECK(r.ws->dock().menuLayers()[0].item_count == 2);
+            r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + 4 + 28 + 14)});
+            CHECK(r.ws->settings().recent().size() == 1);
+            CHECK(r.ws->startRows().size() == 4);
+            // 다른 판의 배치는 쓰지 않는다
+        }
+        {
+            ide::services::IdeSettings s(file);
+            s.load();
+            CHECK(s.recent().size() == 1);
+            s.setLayout(s.layout(), IdeWorkspace::kLayoutVersion + 1);
+            REQUIRE(s.save());
+            Rig r;
+            r.ws->useSettings(file, false);
+            r.frame();
+            const auto shown = r.ws->dock().shownPanes();
+            CHECK(std::ranges::find(shown, IdeWorkspace::kOutput) != shown.end()); // 기본 배치
+            CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.starts_with("저장한 배치는 다른 판"); }));
+        }
+        {
+            // 새 프로젝트 — "새 프로젝트…" 줄 → 폴더 칸 → 게임 id 칸 → 만들고 연다 (sbx new 와 같은 빈 월드)
+            Rig r;
+            r.ws->useSettings(file, true);
+            r.frame();
+            const auto row = r.ws->explorer().rowBounds(1);
+            REQUIRE(row);
+            r.click(centerIn(r.content(IdeWorkspace::kExplorer), *row));
+            REQUIRE(r.ws->explorer().prompting());
+            CHECK(r.ws->explorer().promptLabel().starts_with("새 프로젝트 폴더"));
+            const fs::path dir = cfg.root / "made";
+            r.type(widen(pathText(dir)));
+            r.key(Key::Enter);
+            REQUIRE(r.ws->explorer().prompting());
+            CHECK(r.ws->explorer().promptLabel().starts_with("게임 id"));
+            CHECK(r.ws->explorer().promptText() == "me.made");
+            r.key(Key::Enter);
+            REQUIRE(r.ws->project() != nullptr);
+            CHECK(r.ws->project()->sandboxProject());
+            CHECK(fs::exists(dir / "sandbox.project.json"));
+            CHECK(r.ws->settings().recent().front().name == r.ws->project()->name());
+            // 이미 있는 (비지 않은) 폴더에는 만들지 않는다
+            REQUIRE(r.ws->closeProject());
+            CHECK_FALSE(r.ws->newProject(dir, "me.again"));
+        }
     }
 
 } // TEST_SUITE

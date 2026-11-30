@@ -5,21 +5,24 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 25 (48 %) |
-| Partial | 5 — IDE-P2-05 (과도기 렌더) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-06 (끌어다 놓기 — 맥락 메뉴는 됨) · P4-09 (최근 파일) |
+| Done | 26 (50 %) |
+| Partial | 6 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-06 (끌어다 놓기 — 맥락 메뉴는 됨) · P4-09 (최근 파일) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
-| Todo | 21 |
-| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 5/12 · P4 4/9 (+ Partial 3) · P5 2/4 · P7 2/3 · 그 밖 시작 전 |
+| Todo | 19 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 6/12 (+ Partial 2) · P4 4/9 (+ Partial 3) · P5 2/4 · P7 2/3 · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
 ```text
-SandboxIDE.exe                                 프로젝트 없이 시작 (시작 글 — --project 안내)
+SandboxIDE.exe                                 시작 화면 (폴더 열기 · 새 프로젝트 · 최근 프로젝트)
 SandboxIDE.exe --project samples/mana_regen    프로젝트 (sandbox.project.json) 또는 아무 폴더
 SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
+SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용자 설정 폴더>/ide.json — 헤드리스는 --settings 를 줄 때만)
 ```
 
 - 할 수 있는 것
+  - 시작 화면 (ADR-0221): 폴더 열기 (Ctrl+O — 경로를 적는다) · 새 프로젝트 (폴더 · 게임 id — sbx new 와 같은 빈 월드) · 최근 프로젝트 (오른쪽
+    누르기 = 목록에서 빼기). 파일 메뉴에 최근 프로젝트 · 프로젝트 닫기. 다음 실행이 최근 목록 · 배치 · 테마를 기억한다.
   - 프로젝트 탐색기: 트리 · 누르기 · Enter 로 열기. 이진 · 16 MB 넘는 파일 · 프로젝트 밖 경로는 거절한다.
   - 탐색기 파일 조작 (ADR-0220): 오른쪽 누르기 · Shift+F10 맥락 메뉴 — 새 파일 · 새 폴더 · 이름 바꾸기 (F2) · 옮기기 · 복제 · 휴지통 (Delete).
     이름은 탐색기 위 글 칸에 묻는다. 열린 문서는 새 경로로 따라가고, 고친 문서가 걸리면 거절한다. 휴지통은 `.sandbox/trash` (되살릴 수 있다).
@@ -39,8 +42,8 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
   - 여러 파일 찾기 (IDE-P4-07) — 그동안은 SandboxClient 의 Studio 콘텐츠 패널 (Ctrl+Shift+F) 에서 한다.
   - 의존 팩에 선언된 이름 바꾸기 — 그 팩의 파일에서 바꾼다 (언어 서비스의 규칙, Studio 와 같다).
   - Formatter, 빌드 · 실행, 디버거.
-  - 시작 화면의 최근 · 새 프로젝트, 폴더 열기 대화 상자.
-  - 탐색기 끌어다 놓기 · 휴지통에서 되살리기 UI, 끝내기 전 확인, 작업 복구, 레이아웃 저장.
+  - OS 폴더 고르기 대화 상자 (IDE-UP-02 — 그동안 경로를 적는다).
+  - 탐색기 끌어다 놓기 · 휴지통에서 되살리기 UI, 끝내기 전 확인, 작업 복구.
 
 ## 3. 막힌 것 · 위험
 
@@ -60,4 +63,5 @@ SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
 | 2026-11-30 | `unit_ide` 7 케이스 · 175 단언 (진단 — ADR-0218 더함), CTest `ide_headless_project` · `ide_headless_installed_package` | 통과 — samples/mana_regen 3 스크립트 · samples/stash bonus.ts (설치 패키지 inventory) 진단 오류 0 |
 | 2026-11-30 | `unit_ide` 9 케이스 · 306 단언 (언어 기능 — ADR-0219 더함) | 통과 — F12 · Shift+F12 · hover · 완성 · 서명 · F2 · Ctrl+. · 설치 패키지 읽기 전용 |
 | 2026-11-30 | `unit_ide` 10 케이스 · 398 단언 (탐색기 — ADR-0220 더함), `unit_editor` createProjectFile | 통과 — 맥락 메뉴 · 이름 칸 · 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 지킴 · 열린 문서 |
+| 2026-11-30 | `unit_ide` 12 케이스 · 503 단언 (설정 · 시작 화면 — ADR-0221 더함), CTest `ide_headless_settings` · `ide_headless_no_settings` · `ide_settings_conflict` | 통과 |
 | 2026-11-30 | 실제 창 · GPU | 하지 않았다 |

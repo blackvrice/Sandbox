@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "editor/services/ProjectFiles.hpp"
+#include "editor/services/ProjectHome.hpp"
 #include "foundation/text/Utf8.hpp"
 
 namespace sbx::ide::gui {
@@ -18,6 +19,16 @@ namespace {
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
 constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E;
+constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
+
+std::string utf8Path(const fs::path& p) {
+    const std::u8string s = p.generic_u8string();
+    return std::string(s.begin(), s.end());
+}
+
+fs::path pathFrom(std::string_view s) {
+    return fs::path(std::u8string(s.begin(), s.end()));
+}
 
 // rel 이 base 자신이거나 그 아래인가 ('/' 경계)
 bool underRel(std::string_view rel, std::string_view base) {
@@ -56,10 +67,13 @@ std::string fileName(std::string_view rel) {
 std::string welcome(const services::IdeProject* project) {
     if (project == nullptr) {
         return "Sandbox IDE\n\n"
-               "열린 프로젝트가 없다.\n\n"
-               "  SandboxIDE --project <폴더>     프로젝트 (또는 아무 폴더) 를 열고 시작\n\n"
+               "열린 프로젝트가 없다. 왼쪽 시작 목록에서 고른다:\n\n"
+               "  폴더 열기…       프로젝트 (sandbox.project.json) 또는 아무 폴더 — 경로를 적는다\n"
+               "  새 프로젝트…     빈 Sandbox 프로젝트를 만들고 연다 (sbx new 와 같다)\n"
+               "  최근 프로젝트    누르면 연다 (오른쪽 누르기 = 목록에서 빼기)\n\n"
+               "  SandboxIDE --project <폴더>     명령줄로 열기\n\n"
                "이 IDE 는 게임 월드 · 서버를 띄우지 않는다 — 스크립트 · 데이터 파일을 고친다.\n"
-               "[계획] 시작 화면의 최근 프로젝트 · 새 프로젝트 · 폴더 열기 대화 상자 (IDE-P3-07)\n";
+               "[계획] OS 폴더 고르기 대화 상자 (IDE-UP-02)\n";
     }
     return std::format("{}\n\n왼쪽 프로젝트 탐색기에서 파일을 누르면 연다.\n\n"
                        "  Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서\n"
@@ -105,6 +119,10 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     }
     ws->layoutDefault();
     ws->m_explorer->setActivate([self](usize row) {
+        if (!self->m_project) {
+            self->startActivate(row); // 시작 화면
+            return;
+        }
         if (row < self->m_explorerEntries.size() && !self->m_explorerEntries[row].folder) {
             if (auto r = self->openFile(self->m_explorerEntries[row].rel); !r) {
                 self->log("열지 못했다: " + r.error().describe());
@@ -149,6 +167,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     };
     hooks.message = [self](std::string line) { self->log(std::move(line)); };
     ws->m_editor->assist().attach(ws->m_editor->editor(), std::move(hooks));
+    ws->refreshExplorer();
     ws->loadActive();
     ws->refreshMenu();
     ws->log("SandboxIDE 시작 — 게임 월드 · 서버 없이 (프로젝트 · 파일 편집)");
@@ -178,6 +197,155 @@ void IdeWorkspace::layoutDefault() {
 void IdeWorkspace::setTheme(editor::services::StudioTheme theme) {
     m_ctx->theme = theme;
     m_dock->setTheme(theme);
+    m_settings.setTheme(std::string(editor::services::studioThemeName(theme)));
+}
+
+// ---- 설정 · 시작 화면 (IDE-P3-07 · 08, ADR-0221) ----
+
+void IdeWorkspace::useSettings(fs::path file, bool applyTheme) {
+    m_settings = services::IdeSettings(std::move(file));
+    m_settings.load();
+    for (const std::string& w : m_settings.takeWarnings()) {
+        log(w);
+    }
+    if (applyTheme) {
+        if (const auto t = editor::services::studioThemeFromName(m_settings.theme())) {
+            setTheme(*t);
+        }
+    }
+    if (!m_settings.layout().empty()) {
+        if (m_settings.layoutVersion() != kLayoutVersion) {
+            log(std::format("저장한 배치는 다른 판 ({}) — 기본 배치로", m_settings.layoutVersion()));
+        } else if (auto r = m_dock->restore(m_settings.layout()); !r) {
+            log("저장한 배치를 읽지 못했다 — 기본 배치로: " + r.error().describe());
+            layoutDefault();
+        }
+    }
+    refreshExplorer();
+}
+
+Expected<void> IdeWorkspace::saveSettings() {
+    m_settings.setTheme(std::string(editor::services::studioThemeName(m_ctx->theme))); // 지금 테마 (기본값이어도 적는다)
+    if (auto bytes = m_dock->save(); bytes) {
+        m_settings.setLayout(std::move(*bytes), kLayoutVersion);
+    }
+    return m_settings.save();
+}
+
+fs::path IdeWorkspace::suggestFolder(std::string_view leaf) const {
+    // 가장 최근 프로젝트의 부모 폴더 (없으면 지금 작업 폴더) — Studio 홈의 suggestProjectDir 과 같은 기준
+    std::error_code ec;
+    fs::path base = m_settings.recent().empty() ? fs::current_path(ec) : m_settings.recent().front().dir.parent_path();
+    return leaf.empty() ? base : base / pathFrom(leaf);
+}
+
+void IdeWorkspace::startActivate(usize row) {
+    if (row >= m_startRows.size()) {
+        return;
+    }
+    const StartRow r = m_startRows[row];
+    switch (r.action) {
+    case StartAction::OpenFolder:
+        startCommand(Command::OpenFolder);
+        return;
+    case StartAction::NewProject:
+        startCommand(Command::NewProject);
+        return;
+    case StartAction::Recent:
+        (void)openRecent(r.recent);
+        return;
+    case StartAction::None:
+        return;
+    }
+}
+
+void IdeWorkspace::startCommand(Command c) {
+    const auto ask = [this](std::string label, std::string initial, std::function<void(std::string)> then) {
+        (void)m_dock->focusPane(kExplorer);
+        m_explorer->prompt(std::move(label), std::move(initial), [then = std::move(then)](std::optional<std::string> text) {
+            if (text && !text->empty()) {
+                then(*text);
+            }
+        });
+    };
+    if (c == Command::OpenFolder) {
+        if (anyDirty()) {
+            log("고친 문서가 있다 — 저장하거나 닫은 뒤 다른 폴더를 연다");
+            return;
+        }
+        ask("열 폴더 (절대 경로 — OS 대화 상자는 [계획]) — Enter 열기 · Esc 그만", utf8Path(suggestFolder({})) + "/", [this](std::string path) {
+            if (auto r = openProject(pathFrom(path)); !r) {
+                log("열지 못했다: " + r.error().describe());
+            }
+        });
+    } else if (c == Command::NewProject) {
+        if (anyDirty()) {
+            log("고친 문서가 있다 — 저장하거나 닫은 뒤 새 프로젝트를 만든다");
+            return;
+        }
+        ask("새 프로젝트 폴더 (없거나 빈 폴더) — Enter 다음 · Esc 그만", utf8Path(suggestFolder("new-game")), [this, ask](std::string path) {
+            const fs::path dir = pathFrom(path);
+            const std::string id = editor::services::suggestGameId(utf8Path(dir.filename()));
+            ask(std::format("게임 id (<작성자>.<게임>) — {} — Enter 만들기 · Esc 그만", path), id, [this, dir](std::string gameId) {
+                if (auto r = newProject(dir, gameId); !r) {
+                    log("새 프로젝트 실패: " + r.error().describe());
+                }
+            });
+        });
+    }
+}
+
+Expected<void> IdeWorkspace::openRecent(usize index) {
+    if (index >= m_settings.recent().size()) {
+        return makeError(ErrorCode::NotFound, "최근 목록에 없다");
+    }
+    const services::IdeRecent r = m_settings.recent()[index];
+    std::error_code ec;
+    if (!fs::is_directory(r.dir, ec)) {
+        log(std::format("폴더가 없다: {} — 목록에서 빼려면 오른쪽 누르기 › 목록에서 빼기", utf8Path(r.dir)));
+        return makeError(ErrorCode::NotFound, "폴더가 없다");
+    }
+    auto opened = openProject(r.dir);
+    if (!opened) {
+        log("열지 못했다: " + opened.error().describe());
+    }
+    return opened;
+}
+
+Expected<void> IdeWorkspace::newProject(const fs::path& dir, std::string_view gameId) {
+    if (anyDirty()) {
+        return makeError(ErrorCode::InvalidArgument, "고친 문서가 있다 — 먼저 저장하거나 닫는다");
+    }
+    if (auto r = services::createSandboxProject(dir, gameId); !r) {
+        return r;
+    }
+    log(std::format("새 프로젝트: {} ({})", utf8Path(dir), gameId));
+    return openProject(dir);
+}
+
+Expected<void> IdeWorkspace::closeProject() {
+    if (!m_project) {
+        return {};
+    }
+    if (anyDirty()) {
+        log("고친 문서가 있다 — 저장하거나 닫은 뒤 프로젝트를 닫는다");
+        return makeError(ErrorCode::InvalidArgument, "고친 문서가 있다");
+    }
+    for (const IdeDocuments::DocId id : m_order) {
+        (void)m_docs.close(id, true);
+    }
+    m_order.clear();
+    m_active.reset();
+    m_activeEdited = false;
+    log("프로젝트 닫기: " + m_project->name());
+    m_project.reset();
+    m_scripts = {};
+    m_locations.clear();
+    m_references->setRows({});
+    clearProblems();
+    refreshExplorer();
+    loadActive();
+    return {};
 }
 
 Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
@@ -195,6 +363,10 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     m_active.reset();
     m_activeEdited = false;
     m_project = std::move(*p);
+    m_settings.remember(m_project->root(), m_project->name(), m_project->sandboxProject());
+    if (auto saved = m_settings.save(); !saved) {
+        log("최근 목록을 저장하지 못했다: " + saved.error().describe());
+    }
     m_scripts.rebuild(*m_project);
     m_locations.clear();
     m_references->setRows({});
@@ -241,7 +413,22 @@ void IdeWorkspace::refreshExplorer() {
         }
         m_explorer->setHeader(std::format("{} — {}", m_project->name(), m_project->sandboxProject() ? "Sandbox 프로젝트" : "폴더"));
     } else {
-        m_explorer->setHeader("프로젝트 없음 — SandboxIDE --project <폴더>");
+        // 시작 화면 — 폴더 열기 · 새 프로젝트 · 최근 프로젝트
+        m_startRows.clear();
+        const auto add = [&](IdeRow row, StartRow action) {
+            rows.push_back(std::move(row));
+            m_startRows.push_back(action);
+        };
+        add({"폴더 열기…", "Ctrl+O", 0, IdeTone::Accent}, {StartAction::OpenFolder, 0});
+        add({"새 프로젝트…", {}, 0, IdeTone::Accent}, {StartAction::NewProject, 0});
+        add({m_settings.recent().empty() ? std::string("최근 프로젝트 없음") : std::string("최근 프로젝트"), {}, 0, IdeTone::Muted},
+            {StartAction::None, 0});
+        for (usize i = 0; i < m_settings.recent().size(); ++i) {
+            const services::IdeRecent& r = m_settings.recent()[i];
+            add({r.name + (r.missing ? "  (없음)" : ""), utf8Path(r.dir), 1, r.missing ? IdeTone::Muted : IdeTone::Text},
+                {StartAction::Recent, i});
+        }
+        m_explorer->setHeader("시작 — 프로젝트를 고른다");
     }
     m_explorer->setRows(std::move(rows));
 }
@@ -442,6 +629,17 @@ std::string IdeWorkspace::targetFolder() const {
 
 void IdeWorkspace::openExplorerContext(std::optional<usize> row) {
     if (!m_project) {
+        // 시작 화면 — 최근 줄이면 열기 · 목록에서 빼기
+        if (!row || *row >= m_startRows.size() || m_startRows[*row].action != StartAction::Recent) {
+            return;
+        }
+        m_targetRecent = m_startRows[*row].recent;
+        std::vector<gui::MenuItem> items(2);
+        items[0].command_id = kRecentCommand + static_cast<u32>(*m_targetRecent);
+        items[0].label = "열기";
+        items[1].command_id = static_cast<u32>(Command::ForgetRecent);
+        items[1].label = "목록에서 빼기";
+        (void)m_dock->openContextMenu(std::move(items));
         return;
     }
     m_target = row && *row < m_explorerEntries.size() ? std::optional(m_explorerEntries[*row]) : std::nullopt;
@@ -849,6 +1047,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Close);
     } else if (command(m) && k.chord.key == kKeyQ) {
         run(Command::Quit);
+    } else if (command(m) && k.chord.key == 'O') {
+        run(Command::OpenFolder);
     } else if ((command(m) || commandShift(m)) && k.chord.key == kKeyTab) {
         if (!m_order.empty() && m_active) {
             const auto at = static_cast<usize>(std::ranges::find(m_order, *m_active) - m_order.begin());
@@ -936,6 +1136,23 @@ void IdeWorkspace::run(Command c) {
     case Command::TrashEntry:
         explorerCommand(c);
         break;
+    case Command::OpenFolder:
+    case Command::NewProject:
+        startCommand(c);
+        break;
+    case Command::CloseProject:
+        (void)closeProject();
+        break;
+    case Command::ForgetRecent:
+        if (m_targetRecent && *m_targetRecent < m_settings.recent().size()) {
+            const fs::path dir = m_settings.recent()[*m_targetRecent].dir;
+            m_settings.forget(dir);
+            (void)m_settings.save();
+            log("최근 목록에서 뺐다: " + utf8Path(dir));
+            refreshExplorer();
+        }
+        m_targetRecent.reset();
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -976,7 +1193,20 @@ void IdeWorkspace::refreshMenu() {
         m.items = std::move(items);
         menus.push_back(std::move(m));
     };
-    menu("파일", {note("폴더 열기… (IDE-P3-07 [계획])"), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
+    MenuItem recent;
+    recent.kind = MenuItemKind::submenu;
+    recent.label = "최근 프로젝트";
+    for (usize i = 0; i < m_settings.recent().size(); ++i) {
+        const services::IdeRecent& r = m_settings.recent()[i];
+        MenuItem e;
+        e.command_id = kRecentCommand + static_cast<u32>(i);
+        e.label = r.name + (r.missing ? "  (없음)" : "");
+        e.enabled = !r.missing;
+        recent.submenu.push_back(std::move(e));
+    }
+    recent.enabled = !recent.submenu.empty();
+    menu("파일", {item(Command::OpenFolder, "폴더 열기…    Ctrl+O"), item(Command::NewProject, "새 프로젝트…"), recent,
+                  item(Command::CloseProject, "프로젝트 닫기", proj), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
                   item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
                   item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
@@ -1040,6 +1270,8 @@ void IdeWorkspace::refreshStatus() {
 Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize logical) {
     if (const auto id = m_dock->takeMenuCommand(); id && *id >= 1 && *id <= static_cast<u32>(Command::About)) {
         run(static_cast<Command>(*id));
+    } else if (id && *id >= kRecentCommand && *id < kRecentCommand + services::IdeSettings::kMaxRecent) {
+        (void)openRecent(*id - kRecentCommand);
     }
     // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
     const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();

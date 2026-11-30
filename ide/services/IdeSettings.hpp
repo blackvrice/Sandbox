@@ -1,0 +1,73 @@
+#pragma once
+// SandboxIDE 사용자 설정 (IDE-P3-07 · P3-08, ADR-0221) — 사용자 설정 폴더의 ide.json (io::userConfigDir — 클라이언트 · Studio 와 같은
+// 폴더, 파일은 따로). 게임 프로젝트 데이터는 쓰지 않는다.
+//
+//   {"format": "sandbox.ide.settings", "version": 1,
+//    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z"}],
+//    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>"}
+//
+//   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
+//   깨진 파일  옆으로 옮기고 (ide.json.broken) 기본값 + 경고. 더 새 판이면 읽기만 하고 덮어쓰지 않는다 (경고)
+//   파일 없음  file 이 비면 읽지도 쓰지도 않는다 (헤드리스 시험 · --no-settings)
+
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "foundation/types/Error.hpp"
+
+namespace sbx::ide::services {
+
+struct IdeRecent {
+    std::filesystem::path dir;
+    std::string name;
+    bool sandbox = false;  // sandbox.project.json 이 있는 프로젝트 (아니면 그냥 폴더)
+    std::string openedAt;  // UTC "2026-11-30T09:12:03Z"
+    bool missing = false;  // 읽을 때 폴더가 없었다
+};
+
+class IdeSettings {
+public:
+    static constexpr usize kMaxRecent = 10;
+    static constexpr int kVersion = 1;
+
+    IdeSettings() = default;
+    explicit IdeSettings(std::filesystem::path file) : m_file(std::move(file)) {}
+
+    void load(); // 경고는 takeWarnings
+    Expected<void> save() const;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept { return m_file; }
+
+    void remember(const std::filesystem::path& dir, std::string name, bool sandbox);
+    void forget(const std::filesystem::path& dir);
+    [[nodiscard]] const std::vector<IdeRecent>& recent() const noexcept { return m_recent; }
+
+    [[nodiscard]] const std::string& theme() const noexcept { return m_theme; }
+    void setTheme(std::string theme) { m_theme = std::move(theme); }
+    // 배치 (DockWorkspace::save 바이트) 와 그 판 — 패널을 더하거나 빼면 IDE 가 판을 올리고, 다른 판의 배치는 쓰지 않는다
+    [[nodiscard]] const std::vector<std::byte>& layout() const noexcept { return m_layout; }
+    [[nodiscard]] u32 layoutVersion() const noexcept { return m_layoutVersion; }
+    void setLayout(std::vector<std::byte> layout, u32 version) {
+        m_layout = std::move(layout);
+        m_layoutVersion = version;
+    }
+
+    [[nodiscard]] std::vector<std::string> takeWarnings();
+
+private:
+    std::filesystem::path m_file;
+    std::vector<IdeRecent> m_recent;
+    std::string m_theme;
+    std::vector<std::byte> m_layout;
+    u32 m_layoutVersion = 0;
+    bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
+    std::vector<std::string> m_warnings;
+};
+
+// 새 Sandbox 프로젝트 (IDE-P3-07) — sbx new 와 같은 core::createProject (빈 월드 · 엔진 컴포넌트 카탈로그 · 이 빌드의 엔진 판).
+// dir 은 없거나 비어 있어야 한다 (덮어쓰지 않는다). name 이 비면 gameId 의 마지막 마디
+[[nodiscard]] Expected<void> createSandboxProject(const std::filesystem::path& dir, std::string_view gameId, std::string_view name = {});
+
+} // namespace sbx::ide::services

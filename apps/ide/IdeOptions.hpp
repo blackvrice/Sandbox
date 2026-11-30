@@ -22,7 +22,9 @@ struct IdeOptions {
     std::optional<std::string> open;    // --open <프로젝트 기준 경로>: 그 파일도 연다 (--project 와 함께)
     std::optional<u64> frames;          // 이만큼 돌고 끝 (시험)
     std::string font;                   // --font <ttf|ttc> (비면 OS 한글 글꼴)
-    std::string theme = "dark";         // --theme dark|light|high-contrast
+    std::optional<std::string> theme;   // --theme dark|light|high-contrast (없으면 설정의 테마 → dark)
+    std::optional<std::string> settings; // --settings <파일> — IDE 설정 (최근 · 테마 · 배치, ADR-0221)
+    bool noSettings = false;             // --no-settings — 읽지도 쓰지도 않는다 (헤드리스의 기본)
     u32 width = 1600;
     u32 height = 900;
 };

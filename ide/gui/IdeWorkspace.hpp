@@ -27,6 +27,7 @@
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeScripts.hpp"
+#include "ide/services/IdeSettings.hpp"
 
 namespace sbx::ide::gui {
 
@@ -39,8 +40,30 @@ public:
     IdeWorkspace(const IdeWorkspace&) = delete;
     IdeWorkspace& operator=(const IdeWorkspace&) = delete;
 
-    // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다)
+    // 배치 판 — 패널을 더하거나 빼면 올린다 (저장한 다른 판의 배치는 쓰지 않는다)
+    static constexpr u32 kLayoutVersion = 1;
+
+    // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다). 열면 최근 목록 맨 앞 (설정이 있으면 저장)
     Expected<void> openProject(const std::filesystem::path& dir);
+    // 프로젝트를 닫고 시작 화면으로 — 고친 문서가 있으면 거절
+    Expected<void> closeProject();
+    // 새 Sandbox 프로젝트 (sbx new 와 같은 규칙 — 빈 월드) 를 만들고 연다. dir 은 없거나 비어 있어야
+    Expected<void> newProject(const std::filesystem::path& dir, std::string_view gameId);
+    Expected<void> openRecent(usize index); // 최근 목록의 그 차례 (없어진 폴더면 거절)
+
+    // 사용자 설정 (IDE-P3-07 · 08, ADR-0221) — 최근 프로젝트 · 테마 · 배치. file 이 비면 읽지도 쓰지도 않는다.
+    // applyTheme = 설정의 테마를 쓴다 (명령줄 --theme 이 없을 때). 저장한 배치가 이 판이면 그 배치로
+    void useSettings(std::filesystem::path file, bool applyTheme);
+    Expected<void> saveSettings(); // 지금 배치 · 테마를 적어 저장
+    [[nodiscard]] const services::IdeSettings& settings() const noexcept { return m_settings; }
+
+    // 시작 화면 (프로젝트가 없을 때 탐색기 자리) 의 줄
+    enum class StartAction : u8 { None, OpenFolder, NewProject, Recent };
+    struct StartRow {
+        StartAction action = StartAction::None;
+        usize recent = 0;
+    };
+    [[nodiscard]] const std::vector<StartRow>& startRows() const noexcept { return m_startRows; }
     [[nodiscard]] const services::IdeProject* project() const noexcept { return m_project ? &*m_project : nullptr; }
     void refreshProject(); // 트리를 다시 읽는다
 
@@ -117,7 +140,9 @@ private:
         Save = 1, SaveAll, Close, Refresh, Quit, Find, Replace, ShowExplorer, ShowEditor, ShowOutput, ShowProblems,
         ThemeDark, ThemeLight, ThemeHighContrast, Complete, Definition, References, Rename, QuickFix, ShowReferences,
         // 탐색기 (맥락 메뉴 · 파일 메뉴 — ADR-0220). 대상은 m_target (맥락을 연 줄 — 없으면 맨 위)
-        OpenEntry, NewFile, NewFolder, RenameEntry, MoveEntry, DuplicateEntry, TrashEntry, About
+        OpenEntry, NewFile, NewFolder, RenameEntry, MoveEntry, DuplicateEntry, TrashEntry,
+        // 시작 · 프로젝트 (ADR-0221)
+        OpenFolder, NewProject, CloseProject, ForgetRecent, About
     };
 
     IdeWorkspace() = default;
@@ -126,6 +151,9 @@ private:
     void syncEditor();      // 편집기 글을 실린 문서로 (저장 · 문서 바꾸기 · 닫기 전에)
     void loadActive();      // 실린 문서를 편집기로 (없으면 시작 글)
     void refreshExplorer();
+    void startActivate(usize row);              // 시작 화면 줄 누르기
+    void startCommand(Command c);               // 폴더 열기 · 새 프로젝트 — 탐색기 칸에 묻는다
+    [[nodiscard]] std::filesystem::path suggestFolder(std::string_view leaf) const; // 최근 프로젝트의 부모 / leaf
     void openExplorerContext(std::optional<usize> row); // 맥락 메뉴 — 그 줄 (없으면 맨 위) 의 일
     bool explorerKey(const gui::KeyEvent& k);           // F2 · Delete
     void explorerCommand(Command c);                    // 맥락 · 파일 메뉴의 일 — 이름이 필요하면 탐색기 칸에 묻는다
@@ -162,6 +190,9 @@ private:
     std::optional<services::IdeProject> m_project;
     std::vector<ExplorerEntry> m_explorerEntries; // 탐색기 줄 → 항목
     std::optional<ExplorerEntry> m_target;        // 맥락 메뉴 · F2 · Delete 의 대상 (없으면 맨 위)
+    std::vector<StartRow> m_startRows;            // 시작 화면 줄 (프로젝트가 없을 때)
+    std::optional<usize> m_targetRecent;          // 시작 화면 맥락 메뉴의 최근 차례
+    services::IdeSettings m_settings;
     services::IdeDocuments m_docs;
     std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
     std::optional<services::IdeDocuments::DocId> m_active;

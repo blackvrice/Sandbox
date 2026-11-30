@@ -98,6 +98,14 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
                 return makeError(ErrorCode::InvalidArgument, std::format("--theme '{}' — dark | light | high-contrast", *v));
             }
             opts.theme = std::string(*v);
+        } else if (a == "--settings") {
+            auto v = value();
+            if (!v) {
+                return std::unexpected(v.error());
+            }
+            opts.settings = std::string(*v);
+        } else if (a == "--no-settings") {
+            opts.noSettings = true;
         } else if (a == "--size") {
             auto v = value();
             if (!v) {
@@ -118,6 +126,9 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
     if (opts.open && !opts.project) {
         return makeError(ErrorCode::InvalidArgument, "--open 은 --project 와 함께");
     }
+    if (opts.settings && opts.noSettings) {
+        return makeError(ErrorCode::InvalidArgument, "--settings 와 --no-settings 는 함께 쓰지 않는다");
+    }
     return opts;
 }
 
@@ -129,7 +140,9 @@ std::string ideUsage() {
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"
            "      --project <폴더>   시작할 때 이 프로젝트 (또는 아무 폴더) 를 연다\n"
            "      --open <경로>      그 프로젝트 기준 파일도 연다 (예: content/regen/scripts/regen.ts)\n"
-           "      --theme <이름>     dark | light | high-contrast (기본 dark)\n"
+           "      --theme <이름>     dark | light | high-contrast (없으면 설정의 테마, 그것도 없으면 dark)\n"
+           "      --settings <파일>  IDE 설정 파일 (최근 프로젝트 · 테마 · 배치 — 기본 <사용자 설정 폴더>/ide.json)\n"
+           "      --no-settings      설정을 읽지도 쓰지도 않는다 (--headless 의 기본)\n"
            "      --font <ttf|ttc>   UI 글꼴 (비면 OS 한글 글꼴 → 내장)\n"
            "      --size <W>x<H>     창 크기 (논리 단위, 기본 1600x900)\n"
            "      --headless         OS 창 · GPU 없이 (CI · 자동 시험)\n"

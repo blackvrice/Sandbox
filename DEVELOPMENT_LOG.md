@@ -7,6 +7,47 @@
 
 ---
 
+## 2026-11-30 — IDE-P3-07 · P3-08: SandboxIDE 시작 화면 · 사용자 설정 (최근 프로젝트 · 테마 · 배치) (ADR-0221)
+
+**무엇을**
+- `io::userConfigDir` (foundation/io/AppPaths): 클라이언트의 `defaultConfigRoot` 규칙을 옮겼다. 클라이언트는 이것을 부른다 — 동작 그대로.
+- `IdeSettings` (ide/services): 사용자 설정 폴더의 ide.json.
+  - 내용: 최근 프로젝트 (맨 앞 · 같은 폴더 하나 · 10 개 · missing) · 테마 · 배치 (16 진수) · 배치 판.
+  - 깨진 파일 → ide.json.broken + 경고. 더 새 판 → 읽기만.
+  - `createSandboxProject`: core::createProject — sbx new 와 같은 빈 월드.
+- IdeWorkspace
+  - 시작 화면 (프로젝트가 없을 때 탐색기): 폴더 열기 · 새 프로젝트 · 최근 (누르기 = 열기, 맥락 = 열기 · 목록에서 빼기).
+  - 파일 메뉴: 폴더 열기 Ctrl+O · 새 프로젝트 · 최근 프로젝트 하위 메뉴 · 프로젝트 닫기.
+  - 경로 · 게임 id 는 탐색기 이름 칸 (OS 대화 상자는 IDE-UP-02).
+  - `useSettings` (테마 · 배치 복구 — 다른 판이면 기본), `saveSettings`, 열면 최근 목록 저장.
+- SandboxIDE
+  - `--settings <파일>` · `--no-settings`. `--theme` 이 없으면 설정의 테마.
+  - 창은 <설정 폴더>/ide.json, 헤드리스는 --settings 때만. 끝날 때 저장.
+- ADR-0221, docs/ide (P3-07 Partial · P3-08 Done — 26/52), 07-PLATFORM, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서).
+- 프로젝트 없이 시작하면 다시 시작해야 프로젝트를 열 수 있었다.
+- 끝내면 배치 · 테마를 잊었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 12 케이스 · 503 단언. 새 케이스 둘:
+  - "ide settings": 왕복 · 같은 폴더 하나 · missing · forget · 10 개 · 깨진 파일 · 더 새 판 덮어쓰지 않음 · 파일 없음.
+  - "ide start":
+    - 시작 줄 · 최근 누르기 · 고친 문서면 닫기 거절 · 최근 하위 메뉴.
+    - Ctrl+O 경로 → 배치 (문제 탭) · 테마 밝게 저장 → 다음 Rig 에서 복구.
+    - 목록에서 빼기 (맥락 메뉴) · 다른 판의 배치는 기본 + 알림.
+    - 새 프로젝트 (폴더 · 제안 id me.made · sandbox.project.json) · 비지 않은 폴더 거절.
+  - 바꾼 기대: "프로젝트 없이 시작" 의 탐색기는 이제 시작 줄 3 개 (빈 목록이 아니다).
+- CTest `ide_headless_settings` (빌드 폴더의 파일 — 최근 mana_regen · 판 · 테마 dark 를 적는다) · `ide_headless_no_settings` · `ide_settings_conflict`.
+- 고친 것: 기본 테마일 때 테마가 빈 글로 저장됐다 → saveSettings 가 지금 테마를 적는다.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1. `client_safe_mode` · `unit_client` (설정 폴더 규칙을 옮김) 통과.
+- check_includes 880 파일 0 위반 · check_docs 394 파일 0 문제.
+
+**남은 일**
+- OS 폴더 고르기 대화 상자 (IDE-UP-02).
+- 끝내기 전 확인 · 작업 복구 (IDE-P4-08).
+- 실제 창에서 시작 화면 · 설정 복구 (QA_CHECKLIST 1).
+
 ## 2026-11-30 — IDE-P4-05 · P4-06: SandboxIDE 탐색기 파일 조작 · 맥락 메뉴 (ADR-0220)
 
 **무엇을**
