@@ -23,6 +23,8 @@
 //   고친 글 보관 (drafts — ADR-0208) ImGui 창과 같다: 다른 스크립트로 옮기면 지금 고친 글을 남기고 (팩 값과 같으면 지운다), 다시 열면 그
 //            글로 (목록에 ✎). 진단 · 완성 · 색인의 작업 공간에도 들어간다 (scriptDrafts — 앱이 scriptWorkspace 에 준다)
 //   F2 이름 바꾸기 (ADR-0208) 편집기의 떠 있는 입력 칸에 새 이름 → 앱의 renameSymbol → 이 파일은 한 되돌리기 단계, 다른 파일은 drafts
+//   디버거 (ADR-0211) 앱이 빌려 준 ScriptDebugService (ImGui 와 같은 것) — 스크립트 편집기의 줄 번호 칸 왼쪽 끝을 누르면 그 줄의 중단점,
+//            중단점 · 멈춘 줄을 칠한다. 디버거 패널의 [편집기에서 보기] 는 showScriptLine (그 스크립트를 열고 그 줄로 — drafts 를 따른다)
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -43,6 +45,7 @@
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/DataForm.hpp"
 #include "editor/services/ScriptAssist.hpp"
+#include "editor/services/ScriptDebugService.hpp"
 
 namespace sbx::editor::gui {
 
@@ -158,6 +161,9 @@ public:
     // F2 의 결과 (ADR-0208) — here = 이 파일의 편집 (글 바이트), others = 다른 스크립트 id → 고친 글 (drafts 에)
     void applyRename(const std::string& newName, std::vector<script::FileEdit> here, std::map<std::string, std::string, std::less<>> others);
     [[nodiscard]] const ScriptDrafts& scriptDrafts() const noexcept { return m_drafts; }
+    void setDebugger(services::ScriptDebugService* debugger); // 없으면 줄 번호 칸 왼쪽 끝도 줄 고르기
+    // 그 스크립트를 그 줄 (1 부터) 로 — 이 항목이면 캐럿, 아니면 (종류도) 바꿔 연다 (고친 글은 drafts 에)
+    void showScriptLine(const std::string& id, u32 line);
     [[nodiscard]] const std::vector<ScriptReference>& references() const noexcept { return m_references; }
     [[nodiscard]] bool quickFixOpen() const noexcept { return m_popupMode == PopupMode::QuickFix; }
 
@@ -289,6 +295,8 @@ private:
     usize m_fixSelected = 0;
     ScriptDrafts m_drafts;       // 다른 스크립트의 고친 글 (ADR-0208)
     usize m_renameOffset = 0;    // F2 를 누른 캐럿 (글 바이트)
+    services::ScriptDebugService* m_debugger = nullptr; // 빌림 (ADR-0211)
+    std::optional<usize> m_pendingLine; // 다른 스크립트를 연 뒤 글이 오면 그 줄 (0 부터)
     struct IssueRef {           // 문제 줄의 갈래 — 실시간 진단의 머리 · 그 진단 · 참조
         bool live = false;
         std::optional<usize> mark;

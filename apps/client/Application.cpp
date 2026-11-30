@@ -2527,6 +2527,9 @@ bool Application::ensureGuiWorkspace() {
         }
         m_guiWorkspace = std::move(*made);
         m_guiContentKey = {}; // 새 패널 — 보기를 다시 준다
+        // 스크립트 디버거 (ADR-0211) — ImGui 창과 같은 서비스를 빌려 준다 (중단점 · 세션은 두 UI 가 같이 본다)
+        m_guiWorkspace->debugger().setDebugger(&m_scriptDebug, m_config.savesRoot, m_config.contentRoot);
+        m_guiWorkspace->content().setDebugger(&m_scriptDebug);
         m_guiWorkspace->dock().setClipboard({[this] { return m_window.clipboardText(); },
                                              [this](std::string_view t) { m_window.setClipboardText(t); }});
     }

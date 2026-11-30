@@ -74,6 +74,7 @@ constexpr gui::DockPaneId kGame = StudioWorkspace::kGame;
 constexpr gui::DockPaneId kNotices = StudioWorkspace::kNotices;
 constexpr gui::DockPaneId kKeys = StudioWorkspace::kKeys;
 constexpr gui::DockPaneId kUiDesigner = StudioWorkspace::kUiDesigner;
+constexpr gui::DockPaneId kDebuggerPane = StudioWorkspace::kDebugger;
 
 bool sameGroup(const DockWorkspace& d, gui::DockPaneId a, gui::DockPaneId b);
 
@@ -243,7 +244,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, onInfoTab});
         CHECK_FALSE(d.dragging());
         CHECK(d.lastFrame()->groups.size() == 4); // 목록 · 장면 · 도구 + 콘솔 · 빌드 + 테스트
-        CHECK(d.lastFrame()->tabs.size() == 19);
+        CHECK(d.lastFrame()->tabs.size() == 20); // 디버거 (ADR-0211) 까지
         CHECK(sameGroup(d, kBuild, kTest));
         CHECK(d.focusedPane() == kConsole);
         CHECK(sameGroup(d, kConsole, kInfo));
@@ -2356,6 +2357,78 @@ TEST_SUITE("graphics ui dock workspace") {
         tick();
         CHECK(cp.code().text() == renamed);
         std::filesystem::remove_all(root, ec);
+    }
+
+    TEST_CASE("content panel (ADR-0211): 디버거 — 줄 번호 칸 왼쪽 끝 = 중단점 (ImGui 와 같은 서비스), 칠하기, showScriptLine, 디버거 탭 자리") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        // 디버거 탭 — 출력 그룹의 알림 뒤
+        CHECK(sameGroup(d, kDebuggerPane, kNotices));
+        CHECK(tabOf(d, kDebuggerPane).bounds.x > tabOf(d, kNotices).bounds.x);
+        f.show(kContent);
+        const std::map<std::string, std::string, std::less<>> store{
+            {"rpg.tick", "export function tick() {\n  let a = 1\n  a = a + 1\n}\n"}, {"rpg.util", "export const u = 1\n"}};
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = true;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.tick", false}, {"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (const auto it = store.find(v.selected); it != store.end()) {
+                v.current = it->second;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        editor::services::ScriptDebugService svc; // 열지 않은 서비스 — 중단점은 세션 사이에 남는다
+        cp.setDebugger(&svc);
+        view();
+        // [편집기에서 보기] 길 — 종류가 규칙이어도 스크립트로 바꿔 그 줄로
+        REQUIRE(cp.kind() != content::ContentKind::Script);
+        cp.showScriptLine("rpg.tick", 3);
+        view();
+        view();
+        REQUIRE(cp.kind() == content::ContentKind::Script);
+        REQUIRE(cp.selected() == "rpg.tick");
+        REQUIRE(cp.codeMode());
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{2, 0});
+        // 줄 번호 칸 왼쪽 끝을 누르면 그 줄 (1 부터) 의 중단점 — 다시 누르면 지운다
+        const gui::DockGroupBox g = groupOf(d, kContent);
+        gui::LayoutRect code{};
+        for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+            if (b.component == cp.codeHandle()) {
+                code = b.bounds;
+            }
+        }
+        const auto gutterAt = [&](usize line) {
+            return Vec2{static_cast<f32>(g.content.x + code.x + 6),
+                        static_cast<f32>(g.content.y + code.y + (static_cast<double>(line) + 0.5) * cp.code().lineHeight() - cp.code().scrollY())};
+        };
+        const auto clickAt = [&](Vec2 p) {
+            f.feed(std::vector<PlatformEvent>{MouseMove{p, {}}, MouseButtonDown{MouseButton::Left, p, 1}, MouseButtonUp{MouseButton::Left, p}});
+        };
+        clickAt(gutterAt(1));
+        CHECK(svc.breakpointLines("rpg", "scripts/tick.ts") == std::vector<u32>{2});
+        CHECK(cp.code().breakpoints() == std::vector<usize>{1}); // 편집기가 칠한다 (0 부터)
+        CHECK(cp.code().text() == store.at("rpg.tick"));         // 글 · 선택은 그대로
+        clickAt(gutterAt(1));
+        CHECK(svc.breakpointLines("rpg", "scripts/tick.ts").empty());
+        f.frame();
+        CHECK(cp.code().breakpoints().empty());
+        CHECK_FALSE(cp.code().currentLine()); // 멈춘 세션이 없다
+        // 같은 항목이면 캐럿만 · 다른 스크립트면 연다
+        cp.showScriptLine("rpg.tick", 1);
+        CHECK(cp.code().buffer().selection().caret == editor::gui::CodePos{0, 0});
+        cp.showScriptLine("rpg.util", 1);
+        view();
+        view();
+        CHECK(cp.selected() == "rpg.util");
+        // 디버거를 빼면 그 칸은 줄 고르기
+        cp.setDebugger(nullptr);
+        clickAt(gutterAt(0));
+        CHECK(cp.code().buffer().selectedText() == "export const u = 1\n");
     }
 
     TEST_CASE("simulation · players panels (ADR-0183): run control like the developer window, role buttons by the server rule") {

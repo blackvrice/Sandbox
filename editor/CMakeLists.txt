@@ -85,6 +85,8 @@ add_library(SandboxStudioGui STATIC
     gui/ToolPanel.cpp
     gui/WorldPanel.hpp
     gui/WorldPanel.cpp
+    gui/DebuggerPanel.hpp
+    gui/DebuggerPanel.cpp
     gui/StudioWorkspace.cpp
 )
 add_library(Sandbox::StudioGui ALIAS SandboxStudioGui)

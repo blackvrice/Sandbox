@@ -15,6 +15,7 @@ constexpr gui::KeyCode kF1Key = 0x70;
 constexpr gui::KeyCode kF24Key = 0x87;
 constexpr double kGutterPad = 10.0;
 constexpr double kFoldW = 12.0; // 줄 번호 칸 오른쪽 끝의 접기 표시 (▾ / ▸)
+constexpr double kBreakW = 16.0; // 줄 번호 칸 왼쪽 끝의 중단점 칸 (점은 4 ~ 12)
 
 gui::RenderColor rc(services::Rgba8 c, u8 alpha = 255) {
     return {c.r, c.g, c.b, alpha};
@@ -895,8 +896,12 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             }
             return {true, true};
         }
-        if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기 (오른쪽 끝 ▾ / ▸ = 접기 · 펴기)
+        if (lx < gutterWidth()) { // 줄 번호 칸 = 그 줄 고르기 (왼쪽 끝 = 중단점, 오른쪽 끝 ▾ / ▸ = 접기 · 펴기)
             const CodePos at = posAt(textLeft(), ly);
+            if (lx < kBreakW && m_breakpointToggle && static_cast<usize>(std::max(0.0, std::floor((ly + m_scrollY) / lineHeight()))) < rowCount()) {
+                m_breakpointToggle(at.line);
+                return {true, true};
+            }
             if (lx >= gutterWidth() - kFoldW && (folded(at.line) || foldable(at.line))) {
                 folded(at.line) ? (void)unfoldAt(at.line) : (void)foldAt(at.line);
                 return {true, true};

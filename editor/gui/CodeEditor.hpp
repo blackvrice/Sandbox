@@ -103,7 +103,11 @@ public:
     void setMarks(std::vector<CodeMark> marks) { m_marks = std::move(marks); }
     [[nodiscard]] const std::vector<CodeMark>& marks() const noexcept { return m_marks; }
     void setBreakpoints(std::vector<usize> lines) { m_breakpoints = std::move(lines); }
+    [[nodiscard]] const std::vector<usize>& breakpoints() const noexcept { return m_breakpoints; }
+    [[nodiscard]] std::optional<usize> currentLine() const noexcept { return m_currentLine; }
     void setCurrentLine(std::optional<usize> line) noexcept { m_currentLine = line; } // 디버거가 멈춘 줄
+    // 줄 번호 칸 왼쪽 끝 (중단점 칸) 을 눌렀다 — 소비자가 중단점을 바꾼다 (ADR-0211). 없으면 그 칸도 줄 고르기
+    void setBreakpointToggle(std::function<void(usize line)> toggle) { m_breakpointToggle = std::move(toggle); }
     void setReadOnly(bool readOnly) noexcept { m_readOnly = readOnly; }
     // 떠 있는 목록 (nullopt = 닫기). keys = 열린 동안 먼저 받을 키 (처리하면 true), pick = 줄을 눌렀다
     void setPopup(std::optional<CodePopup> popup) { m_popup = std::move(popup); }
@@ -201,6 +205,7 @@ private:
     std::vector<CodeMark> m_marks;
     std::vector<usize> m_breakpoints;
     std::optional<usize> m_currentLine;
+    std::function<void(usize)> m_breakpointToggle;
     bool m_readOnly = false;
     gui::LayoutRect m_bounds;  // 마지막 배치 (호스트 좌표 — 포인터를 컴포넌트 기준으로)
     double m_scrollY = 0.0;

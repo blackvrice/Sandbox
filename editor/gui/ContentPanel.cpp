@@ -602,7 +602,30 @@ void ContentPanel::syncCode() {
             (void)m_host->input().setFocus(m_codeNode);
             m_pendingCaret.reset();
         }
+        if (m_pendingLine) { // 디버거의 [편집기에서 보기]
+            m_code.buffer().moveTo({*m_pendingLine, 0}, false);
+            m_code.revealCaret();
+            (void)m_host->input().setFocus(m_codeNode);
+            m_pendingLine.reset();
+        }
     }
+    // 디버거 (ADR-0211) — 이 스크립트의 중단점 · 멈춘 줄 (서비스의 줄은 1 부터)
+    std::vector<usize> bps;
+    std::optional<usize> paused;
+    if (m_debugger != nullptr && m_kind == content::ContentKind::Script) {
+        if (const auto path = content::scriptOverlayPath(m_selected)) {
+            for (const u32 l : m_debugger->breakpointLines(path->pack, path->rel)) {
+                if (l > 0) {
+                    bps.push_back(l - 1);
+                }
+            }
+            if (const auto at = m_debugger->pausedAt(); at && at->pack == path->pack && at->file == path->rel && at->line > 0) {
+                paused = at->line - 1;
+            }
+        }
+    }
+    m_code.setBreakpoints(std::move(bps));
+    m_code.setCurrentLine(paused);
     // 완성이 열린 동안 — 편집기가 포커스를 잃으면 닫고, 아니면 글 · 커서로 다시 거른다 (ImGui 편집기와 같다)
     if (m_assist.completionOpen()) {
         const auto focus = m_host->input().focus();
@@ -723,6 +746,43 @@ void ContentPanel::navigateTo(const std::string& id, usize offset) {
     m_issues.clear();
     m_formError.clear();
     m_pendingCaret = offset;
+}
+
+void ContentPanel::setDebugger(services::ScriptDebugService* debugger) {
+    m_debugger = debugger;
+    if (debugger == nullptr) {
+        m_code.setBreakpointToggle({});
+        return;
+    }
+    m_code.setBreakpointToggle([this](usize line) {
+        if (m_kind != content::ContentKind::Script) {
+            return;
+        }
+        if (const auto path = content::scriptOverlayPath(m_selected)) {
+            (void)m_debugger->toggleBreakpoint(path->pack, path->rel, static_cast<u32>(line + 1));
+        }
+    });
+}
+
+void ContentPanel::showScriptLine(const std::string& id, u32 line) {
+    const usize at = line > 0 ? line - 1 : 0;
+    if (m_kind == content::ContentKind::Script && id == m_selected && scriptEditing()) {
+        m_code.buffer().moveTo({at, 0}, false);
+        m_code.revealCaret();
+        (void)m_host->input().setFocus(m_codeNode);
+        return;
+    }
+    selectKind(content::ContentKind::Script); // 스크립트 종류가 아니면 (고친 스크립트는 drafts 에)
+    stashDraft();
+    m_selected = id;
+    m_isNew = false;
+    m_needLoad = true;
+    m_pendingFrom.reset();
+    m_text.clear();
+    m_loaded.clear();
+    m_issues.clear();
+    m_formError.clear();
+    m_pendingLine = at;
 }
 
 void ContentPanel::stashDraft() {

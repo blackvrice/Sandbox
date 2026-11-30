@@ -51,6 +51,15 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     ws->m_keys = keys.get();
     auto uiDesigner = std::make_unique<GameUiDesignerPanel>(*ws->m_ctx);
     ws->m_uiDesigner = uiDesigner.get();
+    auto debugger = std::make_unique<DebuggerPanel>(*ws->m_ctx);
+    ws->m_debugger = debugger.get();
+    // [편집기에서 보기] — 콘텐츠 패널을 그 스크립트 · 줄로, 콘텐츠 탭을 앞으로 (ImGui 셸의 showScriptLine 과 같은 일)
+    debugger->setShowInEditor([raw = ws.get()](const services::DebugLocation& at) {
+        if (const std::optional<std::string> id = content::scriptOverlayId(at.pack, at.file)) {
+            raw->m_content->showScriptLine(*id, at.line);
+            (void)raw->m_dock->layout().select(kContent);
+        }
+    });
     ws->m_status = status.get();
     ws->m_info = info.get();
     ws->m_shortcuts = shortcuts.get();
@@ -76,6 +85,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     panes.push_back({kNotices, "알림", std::move(notices)}); // ImGui 창 이름과 같다
     panes.push_back({kKeys, "키", std::move(keys)});          // ImGui 창 이름과 같다
     panes.push_back({kUiDesigner, "UI 디자이너", std::move(uiDesigner)}); // ImGui 창 이름과 같다
+    panes.push_back({kDebugger, "디버거", std::move(debugger)});
     auto dock = DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -119,7 +129,8 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
                  {kGame, kWorld, gui::DockSide::tab_after},       {kNotices, kProfile, gui::DockSide::tab_after},
                  {kHierarchy, kScene, gui::DockSide::left},     {kInspector, kConsole, gui::DockSide::tab_before},
                  {kTools, kInspector, gui::DockSide::tab_after},  {kContent, kScene, gui::DockSide::tab_after},
-                 {kKeys, kShortcuts, gui::DockSide::tab_after},   {kUiDesigner, kContent, gui::DockSide::tab_after}};
+                 {kKeys, kShortcuts, gui::DockSide::tab_after},   {kUiDesigner, kContent, gui::DockSide::tab_after},
+                 {kDebugger, kNotices, gui::DockSide::tab_after}};
     } else {
         // scene (기본 · default · 모르는 이름) = 도구가 오른쪽, scripting = 도구가 왼쪽 (명령 표를 쓰며 찾기)
         const gui::DockSide tools = preset == "scripting" ? gui::DockSide::left : gui::DockSide::right;
@@ -140,6 +151,7 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
         moves.push_back({kNotices, kProfile, gui::DockSide::tab_after}); // 출력 그룹 끝 = 알림 (시작 알림 — ADR-0189)
         moves.push_back({kKeys, kShortcuts, gui::DockSide::tab_after});  // 단축키 바로 뒤 = 키 (다시 묶기 — ADR-0194)
         moves.push_back({kUiDesigner, kContent, gui::DockSide::tab_after}); // 콘텐츠 뒤 = UI 디자이너 (ADR-0196)
+        moves.push_back({kDebugger, kNotices, gui::DockSide::tab_after});   // 출력 그룹 끝 = 디버거 (ADR-0211)
     }
     for (const Move& m : moves) {
         if (auto r = layout.dock(m.pane, m.target, m.side); !r) {

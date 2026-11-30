@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-03 일부: 작업 공간 "디버거" 패널 · 편집기 줄 번호 칸 중단점 (ADR-0211)
+
+**무엇을**
+
+- `editor/gui/DebuggerPanel` (작업 공간 id 20 "디버거" — 출력 그룹의 알림 뒤) — 앱이 빌려 준 `ScriptDebugService` (ImGui 창과 같은 것):
+  기록 ‹ › · 열기 · 다시 찾기, 틱 칸 · 시작 · 계속 · 한 줄 · 들어가기 · 나가기 · 그만 · 처음부터 · 편집기에서 보기 (상태마다), 가상 목록 (멈춘
+  자리 · 호출 스택 · 지역 · 감시 · 중단점 · logpoint 글 · 결과), 감시 칸 · 더하기 · 빼기 (Delete), 보이는 동안 service.update().
+- `CodeEditor::setBreakpointToggle` (줄 번호 칸 왼쪽 끝 16 px) · `breakpoints()` · `currentLine()`.
+- `ContentPanel::setDebugger` (있을 때만 줄 번호 칸 왼쪽 끝 = toggleBreakpoint, layout 마다 breakpointLines · pausedAt 칠하기) ·
+  `showScriptLine` (종류도 스크립트로 · drafts). 작업 공간이 디버거의 [편집기에서 보기] 를 showScriptLine + 콘텐츠 탭으로 잇는다.
+- 앱 — 작업 공간을 만들 때 두 패널에 `m_scriptDebug` 를 빌려 준다.
+- ADR-0211, 문서: TASK_REGISTRY (R5-03 Planned → Partial — Partial 15) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 디버거).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "debugger panel (ADR-0211)" (새 파일 test_gui_debugger.cpp — 서비스 시험과 같은 방법의 실제 기록): 86 단언 — 디버거 없음, 기록
+  찾기, 열기 전 중단점, 감시 Enter, 열기 "rec1 · call 8 · 준비", 시작 → "중단점 scripts/regen.ts:5", gain 프레임에선 m.ticks 실패 → onTick 을
+  누르면 "m.ticks = 1", 편집기에서 보기 콜백, 계속 → 안쪽 프레임, 중단점 빼기 → 끝 · 해시 일치, 처음부터, Delete 감시, 틱 칸 오류.
+- `unit_client` "content panel (ADR-0211)" — 디버거 탭 자리, showScriptLine (종류 바꿔 그 줄 · 같은 항목 캐럿 · 다른 스크립트), 줄 번호 칸 왼쪽
+  끝 중단점 놓기 · 지우기 · 칠하기, 디버거를 빼면 줄 고르기. 작업 공간 탭 수 시험 19 → 20.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — logpoint 글 · 손 중단점 입력 (R5-03), 다중 파일 찾기 (R5-04), 실기 IME (R5-05).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-01 ✅: 코드 편집 컨트롤의 접기 — 들여쓰기 기준 · 행 (ADR-0210)
 
 **무엇을**

@@ -31,6 +31,7 @@
 #include "editor/gui/StudioPanels.hpp"
 #include "editor/gui/ToolPanel.hpp"
 #include "editor/gui/WorldPanel.hpp"
+#include "editor/gui/DebuggerPanel.hpp"
 
 namespace sbx::editor::gui {
 
@@ -55,6 +56,7 @@ public:
     static constexpr gui::DockPaneId kNotices = 17;
     static constexpr gui::DockPaneId kKeys = 18; // 키 다시 묶기 (ADR-0194) — 도구 그룹의 단축키 뒤
     static constexpr gui::DockPaneId kUiDesigner = 19; // 게임 UI 디자이너 (UI-R6-03, ADR-0196) — 장면 그룹의 콘텐츠 뒤
+    static constexpr gui::DockPaneId kDebugger = 20;   // 스크립트 디버거 (UI-R5-03, ADR-0211) — 출력 그룹의 알림 뒤
 
     [[nodiscard]] static Expected<std::unique_ptr<StudioWorkspace>> create(const uihost::ITextMeasure& text,
                                                                            const services::CommandService& commands,
@@ -106,6 +108,7 @@ public:
     [[nodiscard]] ScenePanel& scene() const noexcept { return *m_scene; }
     [[nodiscard]] KeyBindingsPanel& keys() const noexcept { return *m_keys; }
     [[nodiscard]] GameUiDesignerPanel& uiDesigner() const noexcept { return *m_uiDesigner; }
+    [[nodiscard]] DebuggerPanel& debugger() const noexcept { return *m_debugger; }
 
 private:
     StudioWorkspace() = default;
@@ -133,9 +136,10 @@ private:
     ScenePanel* m_scene = nullptr;
     KeyBindingsPanel* m_keys = nullptr;
     GameUiDesignerPanel* m_uiDesigner = nullptr;
+    DebuggerPanel* m_debugger = nullptr;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다
     bool m_recoveryShown = false; // 복구 제안을 보이게 했다 (제안이 사라지면 거짓)
-    u64 m_shown = ~u64{0};       // 보이는 패널 (비트 = 패널 id — 1 ~ 17)
+    u64 m_shown = ~u64{0};       // 보이는 패널 (비트 = 패널 id — 1 ~ 20)
     std::vector<std::byte> m_fresh; // 패널이 모두 한 그룹인 처음 배치 (프리셋은 여기서 시작한다)
 };
 
