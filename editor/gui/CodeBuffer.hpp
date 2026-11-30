@@ -24,6 +24,13 @@ struct CodePos {
     auto operator<=>(const CodePos&) const = default;
 };
 
+struct CodeRange { // 한 줄 안 [begin, end) 바이트 (찾기의 일치)
+    usize line = 0;
+    usize begin = 0;
+    usize end = 0;
+    bool operator==(const CodeRange&) const = default;
+};
+
 struct CodeSelection {
     CodePos anchor;
     CodePos caret;
@@ -71,6 +78,12 @@ public:
     void eraseForward(bool word = false);
     void indent();                      // Tab
     void unindent();                    // Shift+Tab
+    // 찾기 (UI-R5-04, ADR-0209) — 줄마다 겹치지 않게 앞에서부터. needle 은 한 줄 (줄바꿈이 있으면 없음), 대소문자 무시는 ASCII 만
+    // (비 ASCII 바이트는 그대로 견준다). limit 개에서 멈춘다
+    [[nodiscard]] std::vector<CodeRange> findAll(std::string_view needle, bool caseSensitive, usize limit = 100000) const;
+    // 여러 곳을 text 로 — 한 되돌리기 단계 (걸친 줄 구역 하나를 바꾼 글로). ranges 는 findAll 차례 (줄 · 자리 오름, 겹치지 않음).
+    // 캐럿은 마지막 바꾼 곳 끝. 바꾼 수
+    usize replaceRanges(const std::vector<CodeRange>& ranges, std::string_view text);
     bool undo();
     bool redo();
     [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }

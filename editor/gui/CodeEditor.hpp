@@ -15,8 +15,13 @@
 //            마우스가 멈춘 글자 자리는 hoverPos (글 위일 때만 — 줄 끝 너머 · 줄 번호 칸 · 칸 밖이면 nullopt)
 //   떠 있는 입력 칸 (ADR-0208) 한 줄 글 칸 (이름 바꾸기의 새 이름) — 열린 동안 키 · 확정 글자는 이 칸으로 (문서는 고치지 않는다).
 //            처음 글은 모두 골라져 있어 치면 바뀐다, Backspace · Enter (done(글)) · Esc (done(nullopt)), 칸 밖을 누르면 취소
+//   찾기 · 바꾸기 (UI-R5-04, ADR-0209) Ctrl+F = 찾기 줄 (고른 한 줄 글이 있으면 그것), Ctrl+H = 바꾸기 칸까지. 열린 동안 키 · 글자는 줄로
+//            (치는 대로 연 자리부터 가까운 일치를 고른다), Enter · ↓ · F3 = 다음, Shift+Enter · ↑ · Shift+F3 = 이전, 바꾸기 칸의 Enter =
+//            하나 바꾸고 다음, Ctrl+Enter = 모두 바꾸기 (한 되돌리기 단계), Tab = 칸 바꾸기, Alt+C = 대소문자, Esc · 줄 밖 누르기 = 닫기
+//            (고른 일치는 남는다). 닫힌 뒤에도 F3 · Shift+F3. 보이는 줄의 일치를 칠하고 "3 / 12"
 //   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -114,6 +119,19 @@ public:
     [[nodiscard]] bool inputOpen() const noexcept { return m_inputDone != nullptr; }
     [[nodiscard]] const std::string& inputText() const noexcept { return m_inputText; }
     [[nodiscard]] std::optional<gui::LayoutRect> inputRect() const noexcept { return m_inputRect; }
+    // 찾기 · 바꾸기 (ADR-0209)
+    void openFind(bool replace);
+    void closeFind() noexcept { m_find.open = false; }
+    [[nodiscard]] bool findOpen() const noexcept { return m_find.open; }
+    [[nodiscard]] bool replaceOpen() const noexcept { return m_find.open && m_find.replace; }
+    [[nodiscard]] const std::string& findQuery() const noexcept { return m_find.query; }
+    [[nodiscard]] const std::string& replaceText() const noexcept { return m_find.replacement; }
+    [[nodiscard]] bool findCaseSensitive() const noexcept { return m_find.caseSensitive; }
+    [[nodiscard]] const std::vector<CodeRange>& findMatches() const; // 지금 찾을 말 · 문서의 일치 (캐시)
+    [[nodiscard]] std::optional<usize> currentMatch() const;         // 고른 것이 일치면 그 차례
+    [[nodiscard]] const std::string& findNote() const noexcept { return m_find.note; } // "12 곳을 바꿨다"
+    bool findNext(bool backwards); // 일치가 없으면 false
+    [[nodiscard]] std::optional<gui::LayoutRect> findRect() const noexcept { return m_findRect; }
     // 바깥이 하는 편집 (완성 넣기 등) — 한 되돌리기 단계, Changed 를 부른다. readOnly 면 하지 않는다
     void replace(CodePos begin, CodePos end, std::string_view text);
     // 마지막 확정 글자 묶음 (글자 대상으로 온 것 — 다른 편집이면 비운다). '.' 완성 같은 것
@@ -148,6 +166,10 @@ private:
     [[nodiscard]] double textLeft() const { return gutterWidth() + 6.0; }
     void clampScroll();
     bool inputKey(const gui::KeyEvent& k);
+    bool findKey(const gui::KeyEvent& k);
+    void findFrom(CodePos start); // start 이후 첫 일치 (끝이면 처음으로)
+    void replaceCurrent();
+    void replaceAll();
     void finishInput(std::optional<std::string> text);
     [[nodiscard]] usize popupFirst() const; // 보이는 첫 후보 (고른 것이 보이게)
 
@@ -181,6 +203,22 @@ private:
     std::string m_inputLabel;
     bool m_inputAll = false; // 글 전부가 골라져 있다 (치면 바뀐다)
     std::optional<gui::LayoutRect> m_inputRect;
+    struct Find {
+        bool open = false;
+        bool replace = false;
+        std::string query;
+        std::string replacement;
+        usize field = 0; // 0 = 찾기, 1 = 바꾸기
+        std::array<bool, 2> all{}; // 칸 글 전부가 골라져 있다
+        bool caseSensitive = false;
+        CodePos start;             // 연 자리 (치는 대로 여기부터)
+        std::string note;
+    } m_find;
+    mutable std::vector<CodeRange> m_matches; // 캐시 — (찾을 말 · 대소문자 · 편집 번호) 가 같으면 그대로
+    mutable std::string m_matchesQuery;
+    mutable bool m_matchesCase = false;
+    mutable u64 m_matchesRevision = static_cast<u64>(-1);
+    std::optional<gui::LayoutRect> m_findRect;
     std::vector<CodeSpan> m_spans; // 그리기 임시
 };
 

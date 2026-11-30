@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-11-30 — GraphicsUI 통합 UI-R5-04 일부: 코드 편집 컨트롤의 찾기 · 바꾸기 (ADR-0209)
+
+**무엇을**
+
+- `CodeBuffer::findAll` (줄마다 겹치지 않게 · 대소문자 무시는 ASCII · 상한) · `replaceRanges` (걸친 줄 구역 하나 = 한 되돌리기 단계).
+- `CodeEditor` 찾기 줄 — Ctrl+F · Ctrl+H (고른 한 줄 글이 찾을 말), 증분 고르기, Enter / Shift+Enter · ↑↓ · F3 / Shift+F3 (끝에서 돌기), 바꾸기 칸의
+  Enter = 하나 바꾸고 다음, Ctrl+Enter = 모두 ("n 곳을 바꿨다"), Tab · Alt+C · Esc · 줄 밖 누르기, 일치 칠하기 · "n / m" · "Aa", 일치 캐시.
+- ADR-0209, 문서: TASK_REGISTRY (R5-04 Planned → Partial — Partial 15) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("진행해줘" — 지난 보고에서 제안한 찾기 · 바꾸기). 파일 안 찾기 · 바꾸기는 컨트롤 혼자 할 수 있다 (앱 · 언어 서비스 없이).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code buffer find (ADR-0209)" — 대소문자 · "aaa" 의 "aa" 하나 · 줄바꿈 말 · 빈 말 · 상한 · 모두 바꾸기 한 단계 · 캐럿 · 되돌리기 ·
+  10 만 줄에서 11 개.
+- `unit_client` "code editor find (ADR-0209)" — 증분 · 다음 · 이전 · 돌기 · Alt+C · Backspace · Esc 뒤 고른 것 · F3 · 닫힌 뒤 키는 문서로,
+  Ctrl+H 고른 글 · 하나 바꾸고 다음 · Ctrl+Enter 모두 (대소문자 지킴) · 한 단계 · Tab · 줄 밖 누르기 · 되돌리기 둘, 보기만은 찾기만.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 다중 파일 찾기 (팩 스크립트 · drafts), 정규식 · 낱말 단위 (R5-04), 접기 (R5-01), 디버거 (R5-03).
+
 ## 2026-11-30 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 drafts · F2 이름 바꾸기 (ADR-0208)
 
 **무엇을**

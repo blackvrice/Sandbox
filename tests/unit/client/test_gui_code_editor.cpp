@@ -752,4 +752,117 @@ TEST_SUITE("client") {
         ed.cancelInput();
         CHECK(done.size() == 5);
     }
+
+    TEST_CASE("code buffer find (ADR-0209): findAll — 대소문자 · 겹치지 않음 · 줄바꿈 없음 · 상한, replaceRanges 는 한 되돌리기 단계") {
+        CodeBuffer b("aaa Foo foo\nfoofoo\n\nFOO");
+        const auto all = b.findAll("foo", false);
+        REQUIRE(all.size() == 5);
+        CHECK(all[0] == editor::gui::CodeRange{0, 4, 7});
+        CHECK(all[2] == editor::gui::CodeRange{1, 0, 3});
+        CHECK(all[3] == editor::gui::CodeRange{1, 3, 6});
+        CHECK(all[4] == editor::gui::CodeRange{3, 0, 3});
+        CHECK(b.findAll("foo", true).size() == 3);
+        CHECK(b.findAll("aa", true).size() == 1); // "aaa" — 겹치지 않게
+        CHECK(b.findAll("o\nf", false).empty());
+        CHECK(b.findAll("", false).empty());
+        CHECK(b.findAll("o", false, 4).size() == 4);
+        const usize depth = b.undoDepth();
+        CHECK(b.replaceRanges(all, "바") == 5);
+        CHECK(b.text() == "aaa 바 바\n바바\n\n바");
+        CHECK(b.undoDepth() == depth + 1);
+        CHECK(b.selection().caret == CodePos{3, 3}); // 마지막 바꾼 곳 끝
+        REQUIRE(b.undo());
+        CHECK(b.text() == "aaa Foo foo\nfoofoo\n\nFOO");
+        CHECK(b.replaceRanges({}, "x") == 0);
+
+        CodeBuffer big(lines(100000));
+        CHECK(big.findAll("line 9999", true).size() == 11); // 9999 · 99990 ~ 99999
+    }
+
+    TEST_CASE("code editor find (ADR-0209): Ctrl+F 찾기 줄 — 치는 대로 고르기 · 다음 · 이전 · 돌아가기 · 대소문자 · Esc · F3, Ctrl+H 바꾸기 · 모두") {
+        Fixture f("foo bar foo\nFoo baz\nqux foo");
+        CodeEditor& ed = f.screen.ed;
+        const auto selected = [&] {
+            const CodeSelection& s = ed.buffer().selection();
+            return editor::gui::CodeRange{s.begin().line, s.begin().byte, s.end().byte};
+        };
+        f.key(Key::F, Modifiers::kCtrl);
+        REQUIRE(ed.findOpen());
+        CHECK_FALSE(ed.replaceOpen());
+        REQUIRE(ed.findRect());
+        f.type(U"foo");
+        CHECK(ed.findQuery() == "foo");
+        CHECK(ed.text() == "foo bar foo\nFoo baz\nqux foo"); // 글자는 줄로 — 문서는 그대로
+        CHECK(selected() == editor::gui::CodeRange{0, 0, 3});
+        CHECK(ed.findMatches().size() == 4); // 대소문자 무시 (Foo 포함)
+        CHECK(ed.currentMatch() == std::optional<usize>(0));
+        f.key(Key::Enter);
+        CHECK(selected() == editor::gui::CodeRange{0, 8, 11});
+        f.key(Key::Down);
+        CHECK(selected() == editor::gui::CodeRange{1, 0, 3});
+        f.key(Key::Enter, Modifiers::kShift);
+        CHECK(selected() == editor::gui::CodeRange{0, 8, 11});
+        f.key(Key::Up);
+        f.key(Key::Up); // 처음 — 끝으로
+        CHECK(selected() == editor::gui::CodeRange{2, 4, 7});
+        f.key(Key::Down); // 끝 — 처음으로
+        CHECK(selected() == editor::gui::CodeRange{0, 0, 3});
+        f.key(Key::C, Modifiers::kAlt);
+        CHECK(ed.findCaseSensitive());
+        CHECK(ed.findMatches().size() == 3);
+        f.key(Key::Backspace); // 골라진 글이 아니다 — 한 글자
+        CHECK(ed.findQuery() == "fo");
+        f.type(U"o");
+        // Esc — 닫고 고른 일치는 남는다, F3 은 닫힌 뒤에도
+        f.key(Key::Escape);
+        CHECK_FALSE(ed.findOpen());
+        CHECK(selected() == editor::gui::CodeRange{0, 0, 3});
+        f.key(Key::F3);
+        CHECK(selected() == editor::gui::CodeRange{0, 8, 11});
+        f.key(Key::F3, Modifiers::kShift);
+        CHECK(selected() == editor::gui::CodeRange{0, 0, 3});
+        f.key(Key::Right); // 닫힌 뒤 키는 문서로
+        CHECK(f.sel().empty());
+
+        // Ctrl+H — 고른 한 줄 글이 찾을 말, 바꾸기 칸에 포커스: Enter = 하나 바꾸고 다음, Ctrl+Enter = 모두 (한 단계)
+        f.key(Key::Left);
+        f.key(Key::Left);
+        f.key(Key::Left);
+        f.key(Key::Right, Modifiers::kShift);
+        f.key(Key::Right, Modifiers::kShift);
+        f.key(Key::Right, Modifiers::kShift);
+        REQUIRE(ed.buffer().selectedText() == "foo");
+        f.key(Key::H, Modifiers::kCtrl);
+        REQUIRE(ed.replaceOpen());
+        CHECK(ed.findQuery() == "foo");
+        CHECK(ed.findCaseSensitive()); // 앞에서 켠 대소문자는 남는다
+        f.type(U"X");
+        CHECK(ed.replaceText() == "X");
+        f.key(Key::Enter);
+        CHECK(ed.text() == "X bar foo\nFoo baz\nqux foo");
+        CHECK(selected() == editor::gui::CodeRange{0, 6, 9}); // 다음 일치
+        const usize depth = ed.buffer().undoDepth();
+        f.key(Key::Enter, Modifiers::kCtrl);
+        CHECK(ed.text() == "X bar X\nFoo baz\nqux X"); // 대소문자 — Foo 는 그대로
+        CHECK(ed.findNote() == "2 곳을 바꿨다");
+        CHECK(ed.buffer().undoDepth() == depth + 1);
+        CHECK(f.screen.changes > 0);
+        // Tab — 칸 바꾸기, 줄 밖 누르기 = 닫기
+        f.key(Key::Tab);
+        f.type(U"q");
+        CHECK(ed.findQuery() == "q"); // 찾기 칸 (골라진 글이 바뀌었다)
+        const Vec2 p = f.at(2, 1);
+        f.feed(std::array<PlatformEvent, 3>{MouseMove{p, {}}, MouseButtonDown{MouseButton::Left, p, 1}, MouseButtonUp{MouseButton::Left, p}});
+        CHECK_FALSE(ed.findOpen());
+        CHECK(f.sel().caret == CodePos{2, 1});
+        f.key(Key::Z, Modifiers::kCtrl);
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "foo bar foo\nFoo baz\nqux foo");
+        // 보기만 — 바꾸기 칸은 열리지 않는다
+        ed.setReadOnly(true);
+        f.key(Key::H, Modifiers::kCtrl);
+        CHECK(ed.findOpen());
+        CHECK_FALSE(ed.replaceOpen());
+        f.key(Key::Escape);
+    }
 }

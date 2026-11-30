@@ -72,6 +72,18 @@ Expected<void> CodeEditor::mount(uihost::UiHost& host, gui::ComponentHandle hand
     }
     uihost::TextTarget target;
     target.insert = [this](std::string_view utf8) {
+        if (m_find.open) { // 찾기 줄의 칸으로 (줄바꿈은 뺀다) — 찾을 말이면 연 자리부터 다시 고른다
+            std::string add(utf8);
+            std::erase_if(add, [](char c) { return c == '\n' || c == '\r'; });
+            std::string& field = m_find.field == 0 ? m_find.query : m_find.replacement;
+            field = m_find.all[m_find.field] ? add : field + add;
+            m_find.all[m_find.field] = false;
+            m_find.note.clear();
+            if (m_find.field == 0) {
+                findFrom(m_find.start);
+            }
+            return;
+        }
         if (inputOpen()) { // 떠 있는 입력 칸 — 문서는 그대로 (줄바꿈은 뺀다)
             std::string add(utf8);
             std::erase_if(add, [](char c) { return c == '\n' || c == '\r'; });
@@ -308,9 +320,191 @@ bool CodeEditor::inputKey(const gui::KeyEvent& k) {
     }
 }
 
+const std::vector<CodeRange>& CodeEditor::findMatches() const {
+    if (m_matchesQuery != m_find.query || m_matchesCase != m_find.caseSensitive || m_matchesRevision != m_buffer.revision()) {
+        m_matches = m_buffer.findAll(m_find.query, m_find.caseSensitive);
+        m_matchesQuery = m_find.query;
+        m_matchesCase = m_find.caseSensitive;
+        m_matchesRevision = m_buffer.revision();
+    }
+    return m_matches;
+}
+
+std::optional<usize> CodeEditor::currentMatch() const {
+    const CodeSelection& s = m_buffer.selection();
+    if (s.empty() || s.begin().line != s.end().line) {
+        return std::nullopt;
+    }
+    const std::vector<CodeRange>& m = findMatches();
+    const CodeRange want{s.begin().line, s.begin().byte, s.end().byte};
+    const auto it = std::ranges::lower_bound(m, want, [](const CodeRange& a, const CodeRange& b) {
+        return a.line != b.line ? a.line < b.line : a.begin < b.begin;
+    });
+    if (it != m.end() && *it == want) {
+        return static_cast<usize>(it - m.begin());
+    }
+    return std::nullopt;
+}
+
+void CodeEditor::openFind(bool replace) {
+    cancelInput();
+    const CodeSelection& s = m_buffer.selection();
+    if (!s.empty() && s.begin().line == s.end().line) {
+        m_find.query = m_buffer.selectedText(); // 고른 한 줄 글을 찾을 말로
+    }
+    m_find.open = true;
+    m_find.replace = replace && !m_readOnly;
+    m_find.field = m_find.replace && !m_find.query.empty() ? 1 : 0;
+    m_find.all = {true, true};
+    m_find.start = s.begin();
+    m_find.note.clear();
+}
+
+void CodeEditor::findFrom(CodePos start) {
+    const std::vector<CodeRange>& m = findMatches();
+    if (m.empty()) {
+        return;
+    }
+    auto it = std::ranges::find_if(m, [&](const CodeRange& r) { return CodePos{r.line, r.begin} >= start; });
+    if (it == m.end()) {
+        it = m.begin(); // 끝 — 처음으로
+    }
+    m_buffer.setSelection({{it->line, it->begin}, {it->line, it->end}});
+    m_wantX.reset();
+    revealCaret();
+}
+
+bool CodeEditor::findNext(bool backwards) {
+    const std::vector<CodeRange>& m = findMatches();
+    if (m.empty()) {
+        return false;
+    }
+    const CodeSelection s = m_buffer.selection();
+    const CodeRange* pick = nullptr;
+    if (backwards) {
+        for (auto it = m.rbegin(); it != m.rend(); ++it) {
+            if (CodePos{it->line, it->begin} < s.begin()) {
+                pick = &*it;
+                break;
+            }
+        }
+        pick = pick != nullptr ? pick : &m.back(); // 처음 — 끝으로
+    } else {
+        // 고른 것이 일치면 그 뒤부터 (아니면 캐럿부터)
+        const CodePos from = currentMatch() ? s.end() : s.caret;
+        for (const CodeRange& r : m) {
+            if (CodePos{r.line, r.begin} >= from) { // 일치는 겹치지 않는다 — 지금 일치의 시작은 그 끝보다 앞이라 다시 고르지 않는다
+                pick = &r;
+                break;
+            }
+        }
+        pick = pick != nullptr ? pick : &m.front();
+    }
+    m_buffer.setSelection({{pick->line, pick->begin}, {pick->line, pick->end}});
+    m_wantX.reset();
+    revealCaret();
+    return true;
+}
+
+void CodeEditor::replaceCurrent() {
+    if (m_readOnly) {
+        return;
+    }
+    if (const std::optional<usize> cur = currentMatch()) {
+        const CodeRange r = findMatches()[*cur];
+        replace({r.line, r.begin}, {r.line, r.end}, m_find.replacement); // 한 단계 · Changed — 캐럿은 바꾼 글 끝
+    }
+    (void)findNext(false);
+}
+
+void CodeEditor::replaceAll() {
+    if (m_readOnly) {
+        return;
+    }
+    const std::vector<CodeRange> m = findMatches(); // 복사 — 바꾸면 캐시가 바뀐다
+    const usize n = m_buffer.replaceRanges(m, m_find.replacement);
+    m_find.note = n == 0 ? std::string("바꿀 곳이 없다") : std::format("{} 곳을 바꿨다", n);
+    if (n > 0) {
+        edited();
+    }
+}
+
+bool CodeEditor::findKey(const gui::KeyEvent& k) {
+    const gui::KeyModifiers mods = k.chord.modifiers;
+    const bool shift = has(mods, gui::KeyModifiers::shift);
+    const bool primary = has(mods, gui::KeyModifiers::control) || has(mods, gui::KeyModifiers::meta);
+    const bool alt = has(mods, gui::KeyModifiers::alt);
+    std::string& field = m_find.field == 0 ? m_find.query : m_find.replacement;
+    switch (k.chord.key) {
+    case gui::escape_key:
+        m_find.open = false;
+        return true;
+    case gui::enter_key:
+        if (primary && m_find.replace) {
+            replaceAll();
+        } else if (m_find.field == 1 && m_find.replace && !shift) {
+            replaceCurrent();
+        } else {
+            (void)findNext(shift);
+        }
+        return true;
+    case gui::up_key:
+    case gui::down_key:
+        (void)findNext(k.chord.key == gui::up_key);
+        return true;
+    case kTabKey:
+        if (m_find.replace) {
+            m_find.field ^= 1U;
+            m_find.all[m_find.field] = true;
+        }
+        return true;
+    case gui::backspace_key:
+        if (m_find.all[m_find.field]) {
+            field.clear();
+        } else if (!field.empty()) {
+            usize cut = field.size() - 1;
+            while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xC0) == 0x80) {
+                --cut;
+            }
+            field.resize(cut);
+        }
+        m_find.all[m_find.field] = false;
+        m_find.note.clear();
+        return true;
+    default:
+        break;
+    }
+    if (k.chord.key == kF1Key + 2) { // F3
+        (void)findNext(shift);
+        return true;
+    }
+    if (primary && !alt && (k.chord.key == 'F' || k.chord.key == 'H')) {
+        m_find.replace = k.chord.key == 'H' && !m_readOnly;
+        m_find.field = m_find.replace && !m_find.query.empty() ? 1 : 0;
+        m_find.all = {true, true};
+        return true;
+    }
+    if (primary && k.chord.key == 'A') {
+        m_find.all[m_find.field] = true;
+        return true;
+    }
+    if (alt && k.chord.key == 'C') {
+        m_find.caseSensitive = !m_find.caseSensitive;
+        return true;
+    }
+    return true; // 열린 동안 다른 키는 줄이 먹는다
+}
+
 bool CodeEditor::onKey(const gui::KeyEvent& k) {
     if (inputOpen()) {
         return inputKey(k);
+    }
+    if (m_find.open) {
+        return findKey(k);
+    }
+    if (k.chord.key == kF1Key + 2 && !m_find.query.empty()) { // F3 · Shift+F3 — 닫힌 뒤에도
+        (void)findNext(has(k.chord.modifiers, gui::KeyModifiers::shift));
+        return true;
     }
     if (m_popup && m_popupKeys && m_popupKeys(k)) {
         return true; // 떠 있는 목록이 먼저 (↑↓ · Enter · Esc …)
@@ -388,6 +582,10 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
             m_buffer.selectAll();
             m_wantX.reset();
             return true;
+        case 'F':
+        case 'H':
+            openFind(k.chord.key == 'H');
+            return true;
         case 'C':
         case 'X': {
             if (m_buffer.selection().empty()) {
@@ -462,6 +660,12 @@ gui::EventReply CodeEditor::onEvent(const gui::RoutedEvent& ev) {
             return {};
         }
         (void)m_host->input().setFocus(m_handle);
+        if (m_find.open) {
+            if (const auto r = m_findRect; r && lx >= r->x && lx < r->x + r->width && ly >= r->y && ly < r->y + r->height) {
+                return {true, true}; // 줄 안 — 그대로
+            }
+            m_find.open = false; // 줄 밖 — 닫고 보통 누르기로
+        }
         if (inputOpen()) {
             const auto r = m_inputRect;
             if (r && lx >= r->x && lx < r->x + r->width && ly >= r->y && ly < r->y + r->height) {
@@ -554,6 +758,16 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
             d.push_back(gui::FillRect{{gutter, y, fit(w - gutter), lh}, rc(c.warning, 46)});
         } else if (i == sel.caret.line && sel.empty()) {
             d.push_back(gui::FillRect{{gutter, y, fit(w - gutter), lh}, rc(c.elevated)});
+        }
+        if (m_find.open && !m_find.query.empty()) {
+            // 그 줄의 일치 (지금 고른 것은 선택이 칠한다)
+            const std::vector<CodeRange>& all = findMatches();
+            auto it = std::ranges::lower_bound(all, i, {}, &CodeRange::line);
+            for (; it != all.end() && it->line == i; ++it) {
+                const double x0 = measure(line.substr(0, it->begin));
+                const double x1 = measure(line.substr(0, it->end));
+                d.push_back(gui::FillRect{{left + x0, y + 1, fit(x1 - x0), lh - 2}, rc(c.warning, 70)});
+            }
         }
         if (!sel.empty() && i >= sb.line && i <= se.line) {
             const double x0 = i == sb.line ? measure(line.substr(0, sb.byte)) : 0.0;
@@ -657,6 +871,57 @@ void CodeEditor::paint(const uihost::UiHost& host, const gui::LayoutBox& box, bo
                 }
             }
         }
+    }
+    m_findRect.reset();
+    if (m_find.open) {
+        // 찾기 줄 — 오른쪽 위: [찾기 칸] n / m · Aa, (바꾸기 칸), 안내 · 알림
+        const double rowH = lh + 6;
+        const double bw = std::min(400.0, std::max(160.0, w - gutter - 16));
+        const double rows = m_find.replace ? 3 : 2;
+        const double bh = rows * rowH + 6;
+        const double bx = std::max(gutter + 4, w - bw - 8);
+        const double by = 4;
+        m_findRect = gui::LayoutRect{bx, by, bw, bh};
+        d.push_back(gui::FillRect{{bx - 1, by - 1, bw + 2, bh + 2}, rc(c.border)});
+        d.push_back(gui::FillRect{{bx, by, bw, bh}, rc(c.elevated)});
+        const std::vector<CodeRange>& all = findMatches();
+        const std::optional<usize> cur = currentMatch();
+        const std::string count = m_find.query.empty() ? std::string()
+                                  : all.empty()        ? std::string("없음")
+                                  : cur                ? std::format("{} / {}", *cur + 1, all.size())
+                                                       : std::format("? / {}", all.size());
+        const double countW = measure("9999 / 9999") + 8;
+        const double labelW = measure("바꾸기") + 10;
+        const auto fieldRow = [&](double ry, const std::string& label, const std::string& text, usize index) {
+            d.push_back(gui::DrawText{{bx + 6, ry + 3 + textY, labelW, m_em * 1.25}, 1, m_em * 0.92, label, rc(c.muted)});
+            const double fx = bx + 6 + labelW;
+            const double fw = fit(bw - 12 - labelW - (index == 0 ? countW + 28 : 0));
+            const bool on = m_find.field == index;
+            d.push_back(gui::FillRect{{fx, ry + 2, fw, lh + 2}, rc(c.background)});
+            d.push_back(gui::FillRect{{fx, ry + lh + 3, fw, 1}, on ? rc(c.accent) : rc(c.border)});
+            const double tw = measure(text);
+            if (on && m_find.all[index] && !text.empty()) {
+                d.push_back(gui::FillRect{{fx + 4, ry + 3, std::min(tw, fw - 8), lh}, rc(c.accent, 90)});
+            }
+            d.push_back(gui::DrawText{{fx + 4, ry + 3 + textY, fw - 8, m_em * 1.25}, 1, m_em, text, rc(c.text)});
+            if (on && focused) {
+                d.push_back(gui::FillRect{{fx + 4 + std::min(tw, fw - 8), ry + 4, 1.5, lh - 2}, rc(c.text)});
+            }
+            return fx + fw;
+        };
+        const double afterQuery = fieldRow(by + 3, "찾기", m_find.query, 0);
+        d.push_back(gui::DrawText{{afterQuery + 6, by + 6 + textY, countW, m_em * 1.25}, 1, m_em * 0.92, count,
+                                  all.empty() && !m_find.query.empty() ? rc(c.error) : rc(c.muted)});
+        d.push_back(gui::DrawText{{afterQuery + 6 + countW, by + 6 + textY, 24, m_em * 1.25}, 1, m_em * 0.92, "Aa",
+                                  m_find.caseSensitive ? rc(c.accent) : rc(c.muted)});
+        if (m_find.replace) {
+            (void)fieldRow(by + 3 + rowH, "바꾸기", m_find.replacement, 1);
+        }
+        const std::string hint = !m_find.note.empty() ? m_find.note
+                                 : m_find.replace     ? std::string("Enter 바꾸고 다음 · Ctrl+Enter 모두 · Tab 칸 · Alt+C 대소문자 · Esc")
+                                                      : std::string("Enter · ↓ 다음 · Shift+Enter · ↑ 이전 · Alt+C 대소문자 · Esc");
+        d.push_back(gui::DrawText{{bx + 8, by + 3 + (rows - 1) * rowH + textY, bw - 16, m_em * 1.25}, 1, m_em * 0.85, hint,
+                                  m_find.note.empty() ? rc(c.muted) : rc(c.success)});
     }
     m_inputRect.reset();
     if (inputOpen()) {

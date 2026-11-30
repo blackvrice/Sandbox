@@ -525,6 +525,61 @@ void CodeBuffer::unindent() {
     replace({b.line, 0}, {last, m_lines[last].size()}, text, after, Merge::None);
 }
 
+std::vector<CodeRange> CodeBuffer::findAll(std::string_view needle, bool caseSensitive, usize limit) const {
+    std::vector<CodeRange> out;
+    if (needle.empty() || needle.find('\n') != std::string_view::npos) {
+        return out;
+    }
+    const auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; };
+    std::string folded;
+    std::string pattern(needle);
+    if (!caseSensitive) {
+        std::ranges::transform(pattern, pattern.begin(), lower);
+    }
+    for (usize l = 0; l < m_lines.size() && out.size() < limit; ++l) {
+        std::string_view hay = m_lines[l];
+        if (!caseSensitive) {
+            folded.assign(hay.begin(), hay.end());
+            std::ranges::transform(folded, folded.begin(), lower);
+            hay = folded;
+        }
+        for (usize at = hay.find(pattern); at != std::string_view::npos && out.size() < limit; at = hay.find(pattern, at + pattern.size())) {
+            out.push_back({l, at, at + pattern.size()});
+        }
+    }
+    return out;
+}
+
+usize CodeBuffer::replaceRanges(const std::vector<CodeRange>& ranges, std::string_view text) {
+    if (ranges.empty()) {
+        return 0;
+    }
+    const usize first = ranges.front().line;
+    const usize last = ranges.back().line;
+    std::string rebuilt;
+    usize r = 0;
+    CodePos caret{first, 0};
+    for (usize l = first; l <= last; ++l) {
+        if (l > first) {
+            rebuilt += '\n';
+        }
+        const std::string& src = m_lines[l];
+        const usize lineStart = rebuilt.size();
+        usize at = 0;
+        while (r < ranges.size() && ranges[r].line == l) {
+            const CodeRange& g = ranges[r];
+            rebuilt.append(src, at, g.begin - at);
+            rebuilt += text;
+            at = g.end;
+            caret = {l, rebuilt.size() - lineStart};
+            ++r;
+        }
+        rebuilt.append(src, at, std::string::npos);
+    }
+    replace({first, 0}, {last, m_lines[last].size()}, rebuilt, {caret, caret}, Merge::None);
+    return ranges.size();
+}
+
 bool CodeBuffer::undo() {
     if (m_undo.empty()) {
         return false;

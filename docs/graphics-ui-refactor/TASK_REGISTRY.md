@@ -15,13 +15,13 @@
 | UI-R2 Studio Shell | 10 | 7 | 2 | 1 | R2-01 · 02 · 03 · 05 · 07 · 09 · 10 ✅, R2-04 상태 표시줄 · R2-08 단축키 일부 |
 | UI-R3 편집 패널 | 12 | 3 | 5 | 3 | R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅, R3-02 목록 · 03 인스펙터 · 05 콘텐츠 · 07 빌드 · 08 테스트 일부 |
 | UI-R4 Viewport | 6 | 2 | 2 | 1 | R4-03 장면 칸 편집 도구 · R4-04 입력 나누기 ✅, R4-01 과도기 (통과 장면), R4-06 월드 패널 (테스트 플레이 · 멈춤) |
-| UI-R5 Script IDE | 5 | 0 | 2 | 0 | R5-01 코드 편집 컨트롤 (Sandbox Custom Control — ADR-0202) · R5-02 실시간 진단 (ADR-0204) |
+| UI-R5 Script IDE | 5 | 0 | 3 | 0 | R5-01 코드 편집 컨트롤 (ADR-0202) · R5-02 진단 · 완성 · hover · 색인 · F2 (ADR-0204 ~ 0208) · R5-04 찾기 · 바꾸기 (ADR-0209) |
 | UI-R6 Game UI Designer | 4 | 3 | 1 | 0 | R6-01 형식 결정 ✅ (ADR-0196 — Sandbox 형식 유지) · R6-02 왕복 시험 ✅ · R6-03 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) |
 | UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 1 | 0 | 0 | R9-03 대량 목록 · 바인딩 ✅ (ADR-0188 · 0192 · 0200) |
 | UI-R10 기존 UI 제거 | 5 | 0 | 0 | 5 | 기능 동등 · GUI-UP-01 뒤 |
-| **합계** | **81** | **37 (46 %)** | 14 | 18 | |
+| **합계** | **81** | **37 (46 %)** | 15 | 18 | |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -86,7 +86,7 @@
 | UI-R5-01 | 코드 편집기 컨트롤 (여러 줄 · 구문 색 · 접기 · 대용량) | Partial | GUI-UP-04 (대신 Sandbox Custom Control — ADR-0202) | editor/gui | 단일행 TextInput 으로 대신하지 않는다. `CodeBuffer` (줄 버퍼 · 확장 그래핌 경계 · CRLF 보존 · 반대 바꾸기 되돌리기 1000 단계 · 이어 치기 합치기 · 들여쓰기 잇기 · Tab / Shift+Tab 여러 줄) + `CodeEditor` (보이는 줄만 그리기 · 줄 번호 칸 · 중단점 · 멈춘 줄 · 선택 · 진단 밑줄 · ICodeHighlighter 구간 · 글자 대상 (IME 확정) · 키 · Ctrl 조합 · 클립보드 · 누르기 · 끌기 · 휠 · 보기만). `unit_client` code buffer · code editor (8 케이스), 벤치 `gui.code_editor` — 10 만 줄 frame 0.037 ms · 치기 0.042 ms. 구문 색 — 줄 단위 훑기 (SandboxScript · JSON, 줄 처음 상태 캐시 · 바뀐 줄 뒤만 — `typing_highlight` 1 만 줄 0.033 ms) · 콘텐츠 패널의 JSON · 스크립트 편집 (ADR-0203). 남음: 접기 |
 | UI-R5-02 | LanguageService 연결 (완성 · 서명 · hover · 정의 · 진단 · 포맷) | Partial | R5-01 | editor/gui · apps/client | script/lang/LanguageService 그대로. **실시간 진단** (ADR-0204) — 콘텐츠 패널이 ScriptAssist 로 때 (입력 300 ms 멈춤 · 다른 글이면 곧), 앱의 `runGuiScriptAnalysis` 가 ImGui 편집기와 같은 scriptWorkspace · analyzeScript 로 답, 편집기 밑줄 · 문제 칸의 "실시간 진단" 줄 · 누르면 그 자리 (`unit_client` content panel (ADR-0204) 둘 — 패널 · 팩을 읽은 검사기). **완성** (ADR-0205) — 편집기 안의 떠 있는 목록 (CodePopup), '.' · Ctrl+Space 로 앱에 묻고 (같은 scriptWorkspace) ScriptAssist 세션으로 거르기 · ↑↓ · Enter/Tab · 누르기 · Esc (`unit_client` code editor popup · content panel (ADR-0205)). **hover · 서명** (ADR-0206) — 편집기 안의 떠 있는 설명 (CodeTip), 0.35 초 멈추면 진단 + script::hover, '(' 뒤 서명 (그 줄 위) (`unit_client` code editor tip · content panel (ADR-0206)). **색인** (ADR-0207) — F12 정의로 (다른 스크립트면 그 항목을 그 자리로 · 고친 것이 있으면 알림) · Shift+F12 참조 (문제 칸 · 누르면 그 자리) · Ctrl+. 빠른 수정 (떠 있는 목록), 작업 공간 파일 → id 는 서비스 (`unit_client` content panel (ADR-0207)). **drafts · F2** (ADR-0208) — 고친 글 보관 (✎ · 작업 공간에), 편집기 안의 떠 있는 입력 칸으로 새 이름 → renameSymbol (이 파일 한 단계 · 다른 파일 drafts) (`unit_client` code editor input · content panel (ADR-0208)). 남음: 포맷 (언어 서비스에 포맷터 없음) |
 | UI-R5-03 | 디버거 (중단점 · 단계 · 변수) | Planned | R5-01 | editor/ | ScriptDebugService 그대로 |
-| UI-R5-04 | 검색 · 치환 · 다중 파일 · Undo | Planned | R5-01 | editor/ | |
+| UI-R5-04 | 검색 · 치환 · 다중 파일 · Undo | Partial | R5-01 | editor/gui | **파일 안 찾기 · 바꾸기** (ADR-0209) — 편집기 안의 찾기 줄 (Ctrl+F · Ctrl+H · 증분 · Enter / Shift+Enter · ↑↓ · F3 / Shift+F3 · Alt+C 대소문자 · Tab · Esc), 일치 칠하기 · "n / m", 하나 바꾸고 다음 · Ctrl+Enter 모두 바꾸기 (한 되돌리기 단계 — `CodeBuffer::replaceRanges`) (`unit_client` code buffer find · code editor find). 남음: 다중 파일 찾기 (팩 스크립트 · drafts), 정규식 · 낱말 단위 |
 | UI-R5-05 | 한국어 IME · 대용량 문서 | Planned | R1-08 · R5-01 | uihost | |
 | UI-R6-01 | GXML · GCSS 와 Sandbox 게임 UI 문서 (ui/) 비교 · 통합 방식 ADR | Done | R2-02 | ui/ · docs | ADR-0196 — (b) Sandbox 형식 유지 (노드 13 · 앵커 배치 · 바인딩 · U1 ~ U8 · 런타임 로드 — GXML Core 노드 8 · AOT 는 덮지 못한다), GraphicsUI 는 그리기 (`IUiRenderer` 어댑터) · 입력 · 디자이너 화면. 기존 데이터 변경 없음 |
 | UI-R6-02 | 마이그레이션 경로 (변환기 · 왕복 시험) | Done | R6-01 | tests · editor/services | 형식을 바꾸지 않아 변환기 없음 (ADR-0196) — 왕복 시험 `unit_editor` "ui designer (UI-R6-02)": samples · content 의 presentation/ui 문서 전부 — 편집 없는 저장 = 바이트 그대로, 디자이너가 다시 쓰고 · 옮겼다 되돌린 글 = 같은 JSON 값 · 같은 모델 (id · layer · 노드 수) · 같은 검사 결과 · 같은 배치, 되돌리기 끝 = 원래 글 |

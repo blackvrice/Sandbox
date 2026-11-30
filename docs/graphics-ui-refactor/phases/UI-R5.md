@@ -8,4 +8,5 @@
   Control (TextInput 의 그래핌 편집 엔진 위) 을 ADR 로 결정한다.
 - **R5-01 일부 (2026-11-29, ADR-0202)** — 업스트림 대신 Sandbox Custom Control: `editor/gui/CodeBuffer` (줄 버퍼 · 그래핌 · 되돌리기) · `editor/gui/CodeEditor` (가상 그리기 · 줄 번호 · 진단 밑줄 · 구문 색 구간 · 글자 대상 · 키 · 끌기). 10 만 줄 frame 0.037 ms (벤치 `gui.code_editor`). 구문 색 · 콘텐츠 패널 연결 (2026-11-29, ADR-0203 — 줄 단위 훑기, 바뀐 줄 뒤만). 남음: 접기.
 - **R5-02 일부 (2026-11-29, ADR-0204)** — 실시간 진단: 패널이 ScriptAssist 로 때를 잡고 앱이 같은 검사기 (scriptWorkspace · analyzeScript) 로 답 — 밑줄 · "실시간 진단" 줄 · 누르면 그 자리. 완성 (2026-11-29, ADR-0205 — 편집기 안의 떠 있는 목록, ImGui 와 같은 ScriptAssist 세션), hover · 서명 (ADR-0206 — 편집기 안의 떠 있는 설명), 색인 F12 · Shift+F12 · Ctrl+. (ADR-0207), drafts · F2 이름 바꾸기 (ADR-0208 — 떠 있는 입력 칸). 남음: 포맷 (언어 서비스에 포맷터 없음).
+- **R5-04 일부 (2026-11-30, ADR-0209)** — 편집기 안의 찾기 줄 (Ctrl+F · Ctrl+H · 증분 · 다음 / 이전 · 대소문자), 모두 바꾸기는 한 되돌리기 단계. 남음: 다중 파일 찾기 · 정규식.
 - 완료 조건: 기존 unit_script · unit_editor 의 IDE 시험이 새 편집기로 통과, 대용량 문서 (10 만 줄) · 한국어 IME 실기 (QA Q-06).
