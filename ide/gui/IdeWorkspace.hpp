@@ -26,6 +26,7 @@
 #include "editor/gui/DockWorkspace.hpp"
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
+#include "ide/services/IdeRun.hpp"
 #include "ide/services/IdeScripts.hpp"
 #include "ide/services/IdeSettings.hpp"
 
@@ -56,6 +57,17 @@ public:
     void useSettings(std::filesystem::path file, bool applyTheme);
     Expected<void> saveSettings(); // 지금 배치 · 테마를 적어 저장
     [[nodiscard]] const services::IdeSettings& settings() const noexcept { return m_settings; }
+
+    // 검사 · 빌드 · 실행 (IDE-P8, ADR-0222). 디스크의 프로젝트로 (저장하지 않은 문서는 알린다). Sandbox 프로젝트만
+    void setBuild(std::filesystem::path engineAssets);                                  // 검사의 엔진 에셋 (sbx check 와 같게)
+    void setRunner(editor::services::IProcessLauncher* launcher, services::IdeRunPaths paths); // 앱의 프로세스 런처 (없으면 실행 꺼짐)
+    std::optional<editor::services::BuildReport> checkProject();                         // 검사 (이 스레드) — 문제 패널 · 출력
+    bool buildProject();                                                                 // 빌드 (일꾼 스레드 — frame 이 보고를 받는다)
+    Expected<void> runProject(services::IdeRunKind kind);
+    void stopRun();
+    [[nodiscard]] bool building() const noexcept { return m_build && m_build->running(); }
+    [[nodiscard]] const std::optional<editor::services::BuildReport>& lastBuild() const noexcept { return m_lastBuild; }
+    [[nodiscard]] const services::IdeRunner* runner() const noexcept { return m_runner.get(); }
 
     // 시작 화면 (프로젝트가 없을 때 탐색기 자리) 의 줄
     enum class StartAction : u8 { None, OpenFolder, NewProject, Recent };
@@ -142,7 +154,9 @@ private:
         // 탐색기 (맥락 메뉴 · 파일 메뉴 — ADR-0220). 대상은 m_target (맥락을 연 줄 — 없으면 맨 위)
         OpenEntry, NewFile, NewFolder, RenameEntry, MoveEntry, DuplicateEntry, TrashEntry,
         // 시작 · 프로젝트 (ADR-0221)
-        OpenFolder, NewProject, CloseProject, ForgetRecent, About
+        OpenFolder, NewProject, CloseProject, ForgetRecent,
+        // 검사 · 빌드 · 실행 (ADR-0222)
+        Check, Build, Run, RunSession, StopRun, About
     };
 
     IdeWorkspace() = default;
@@ -172,6 +186,11 @@ private:
     void showDiagnostics(); // 문제 패널의 진단 줄 (밑줄은 스크립트 편집 도움이)
     void refreshProblems();
     void goTo(const std::string& rel, usize offset);
+    void goToLine(const std::string& rel, u32 line, u32 column); // 1 부터
+    void showBuildReport(const editor::services::BuildReport& r);
+    void pumpRunner();             // 끝난 프로세스 · 새 로그 줄 → 출력
+    [[nodiscard]] bool canBuild() const; // 열린 Sandbox 프로젝트
+    void warnUnsaved(std::string_view what);
     void assistAction(editor::gui::ScriptCodeAssist::Action a); // 메뉴 — 편집기로 포커스 후 그 일
     [[nodiscard]] services::IdeUnsaved unsavedOthers() const;    // 열린 다른 문서의 저장 안 한 글
     void showReferences(std::string symbol, const editor::ScriptWorkspace& ws, std::vector<editor::gui::ScriptRefLine> refs);
@@ -193,6 +212,12 @@ private:
     std::vector<StartRow> m_startRows;            // 시작 화면 줄 (프로젝트가 없을 때)
     std::optional<usize> m_targetRecent;          // 시작 화면 맥락 메뉴의 최근 차례
     services::IdeSettings m_settings;
+    std::filesystem::path m_engineAssets;
+    std::unique_ptr<services::IdeBuild> m_build; // 처음 검사 · 빌드에 만든다 (카탈로그)
+    std::optional<editor::services::BuildReport> m_lastBuild;
+    editor::services::IProcessLauncher* m_launcher = nullptr;
+    services::IdeRunPaths m_runPaths;
+    std::unique_ptr<services::IdeRunner> m_runner;
     services::IdeDocuments m_docs;
     std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
     std::optional<services::IdeDocuments::DocId> m_active;
@@ -202,7 +227,9 @@ private:
         std::string rel;
         std::optional<usize> offset; // 진단 자리 (바이트) — 저장 실패는 없다
         IdeRow row;
+        std::optional<std::pair<u32, u32>> lineCol; // 검사 문제의 "줄:칸" (1 부터)
     };
+    std::vector<Problem> m_buildProblems; // 마지막 검사 · 빌드의 문제 (다시 검사할 때까지)
     std::vector<Problem> m_saveProblems; // 저장 · 검사 실패 (지울 때까지)
     std::vector<Problem> m_diagProblems; // 지금 문서의 진단 (분석마다 다시)
     std::vector<Problem> m_problemList;  // 패널 차례 = 진단 → 저장 실패

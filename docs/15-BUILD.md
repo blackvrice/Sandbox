@@ -155,7 +155,7 @@ SandboxNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Tr
 SandboxEditor             STATIC     PUBLIC Core Render, PRIVATE sbx_imgui (Phase 12A). 항상 빌드 (툴 단위 테스트). Network 를 모른다
 sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
 SandboxServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
-SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render (SBX_BUILD_IDE=ON — ADR-0217. Network · Editor · StudioGui 를 링크하지
+SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
                                      않는다). WIN32: GUI 서브시스템 · SandboxIDE.manifest
 SandboxClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
                                      /ENTRY:mainCRTStartup (MSVC), SandboxClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·

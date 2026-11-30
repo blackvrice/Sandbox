@@ -18,7 +18,7 @@ namespace {
 
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
-constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E;
+constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76;
 constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
 
 std::string utf8Path(const fs::path& p) {
@@ -135,7 +135,14 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
         // 문제 줄 — 그 파일을 열고, 진단이면 그 자리로
         if (row < self->m_problemList.size() && self->m_project) {
             const Problem p = self->m_problemList[row];
-            self->goTo(p.rel, p.offset.value_or(0));
+            if (p.rel.empty()) {
+                return; // 자리가 없는 문제 (빌드 실패 등)
+            }
+            if (p.lineCol) {
+                self->goToLine(p.rel, p.lineCol->first, p.lineCol->second);
+            } else {
+                self->goTo(p.rel, p.offset.value_or(0));
+            }
         }
     });
     ws->m_references->setActivate([self](usize row) {
@@ -915,7 +922,8 @@ void IdeWorkspace::clearProblems() {
 }
 
 void IdeWorkspace::refreshProblems() {
-    m_problemList = m_diagProblems;
+    m_problemList = m_diagProblems; // 차례: 지금 문서의 진단 → 검사 · 빌드 → 저장 실패
+    m_problemList.insert(m_problemList.end(), m_buildProblems.begin(), m_buildProblems.end());
     m_problemList.insert(m_problemList.end(), m_saveProblems.begin(), m_saveProblems.end());
     std::vector<IdeRow> rows;
     usize errors = 0;
@@ -926,6 +934,206 @@ void IdeWorkspace::refreshProblems() {
     }
     m_problems->setRows(std::move(rows));
     m_problems->setHeader(m_problemList.empty() ? std::string("문제 없음") : std::format("오류 {} · 경고 {}", errors, warnings));
+}
+
+void IdeWorkspace::goToLine(const std::string& rel, u32 line, u32 column) {
+    if (!m_active || m_docs.rel(*m_active) != rel) {
+        if (auto r = openFile(rel); !r) {
+            log("열지 못했다: " + r.error().describe());
+            return;
+        }
+    }
+    auto& buf = m_editor->editor().buffer();
+    // 검사기의 칸은 글자 차례 (1 부터) — 그 줄의 UTF-8 바이트로
+    const usize l = line > 0 ? line - 1 : 0;
+    const std::string_view text = buf.line(std::min(l, buf.lineCount() - 1));
+    usize byte = 0;
+    for (u32 c = 1; c < column && byte < text.size(); ++c) {
+        (void)utf8::decodeNext(text, byte); // 한 글자 앞으로
+    }
+    buf.moveTo(buf.clamp({l, byte}), false);
+    m_editor->editor().revealCaret();
+    (void)m_dock->focusPane(kEditor);
+    m_editor->focusEditor();
+}
+
+// ---- 검사 · 빌드 · 실행 (IDE-P8, ADR-0222) ----
+
+void IdeWorkspace::setBuild(fs::path engineAssets) {
+    m_engineAssets = std::move(engineAssets);
+    m_build.reset();
+}
+
+void IdeWorkspace::setRunner(editor::services::IProcessLauncher* launcher, services::IdeRunPaths paths) {
+    m_runner.reset(); // 남은 것을 끝낸다 (옛 런처로)
+    m_launcher = launcher;
+    m_runPaths = std::move(paths);
+    if (m_launcher != nullptr) {
+        m_runner = std::make_unique<services::IdeRunner>(*m_launcher);
+    }
+}
+
+bool IdeWorkspace::canBuild() const {
+    return m_project && m_project->sandboxProject();
+}
+
+void IdeWorkspace::warnUnsaved(std::string_view what) {
+    if (anyDirty()) {
+        log(std::format("{} — 저장하지 않은 문서는 들어가지 않는다 (디스크의 프로젝트로 — 모두 저장 Ctrl+Shift+S)", what));
+    }
+}
+
+std::optional<editor::services::BuildReport> IdeWorkspace::checkProject() {
+    if (!canBuild()) {
+        log("검사 — Sandbox 프로젝트 (sandbox.project.json) 를 연 때만");
+        return std::nullopt;
+    }
+    if (building()) {
+        log("검사 — 빌드가 돌고 있다");
+        return std::nullopt;
+    }
+    if (!m_build) {
+        m_build = std::make_unique<services::IdeBuild>(m_engineAssets);
+    }
+    syncEditor();
+    warnUnsaved("검사");
+    log("검사: " + m_project->name() + " …");
+    editor::services::BuildReport r = m_build->check(m_project->root());
+    showBuildReport(r);
+    return r;
+}
+
+bool IdeWorkspace::buildProject() {
+    if (!canBuild()) {
+        log("빌드 — Sandbox 프로젝트 (sandbox.project.json) 를 연 때만");
+        return false;
+    }
+    if (!m_build) {
+        m_build = std::make_unique<services::IdeBuild>(m_engineAssets);
+    }
+    syncEditor();
+    warnUnsaved("빌드");
+    editor::services::BuildRequest req;
+    req.project = m_project->root();
+    if (!m_build->start(std::move(req))) {
+        log("빌드 — 이미 돌고 있다");
+        return false;
+    }
+    log("빌드 시작: " + m_project->name() + " (검사 → 패키지 — sbx build 와 같다)");
+    return true;
+}
+
+void IdeWorkspace::showBuildReport(const editor::services::BuildReport& r) {
+    m_lastBuild = r;
+    m_buildProblems.clear();
+    const auto parseLineCol = [](std::string_view p) -> std::optional<std::pair<u32, u32>> {
+        const usize colon = p.find(':');
+        if (colon == std::string_view::npos || colon == 0 || colon + 1 >= p.size()) {
+            return std::nullopt;
+        }
+        u32 line = 0;
+        u32 col = 0;
+        for (const char c : p.substr(0, colon)) {
+            if (c < '0' || c > '9') {
+                return std::nullopt;
+            }
+            line = line * 10 + static_cast<u32>(c - '0');
+        }
+        for (const char c : p.substr(colon + 1)) {
+            if (c < '0' || c > '9') {
+                return std::nullopt;
+            }
+            col = col * 10 + static_cast<u32>(c - '0');
+        }
+        return std::pair{line, col};
+    };
+    usize issueErrors = 0;
+    usize issueWarnings = 0;
+    for (const editor::services::BuildIssue& i : r.issues) {
+        (i.error ? issueErrors : issueWarnings) += 1;
+        // 프로젝트 안의 파일이면 누르면 그 파일 (스크립트 "줄:칸" 이면 그 자리) — JSON pointer 는 파일 처음
+        std::string rel;
+        if (m_project && !i.file.empty()) {
+            std::error_code ec;
+            if (auto at = m_project->resolve(i.file); at && fs::is_regular_file(*at, ec)) {
+                rel = i.file;
+            }
+        }
+        IdeRow row{std::format("{}:{}: {} {} — {}", i.file, i.pointer.empty() ? "/" : i.pointer, i.error ? "오류" : "경고", i.rule, i.message),
+                   "검사", 0, i.error ? IdeTone::Error : IdeTone::Warning};
+        m_buildProblems.push_back({rel, std::nullopt, std::move(row), rel.empty() ? std::nullopt : parseLineCol(i.pointer)});
+    }
+    // 자리가 없는 문장 (빌드 실패 · 프로필) — errors · warnings 의 검사 문제 뒤
+    for (usize k = issueErrors; k < r.errors.size(); ++k) {
+        m_buildProblems.push_back({{}, std::nullopt, IdeRow{r.errors[k], "빌드", 0, IdeTone::Error}, std::nullopt});
+    }
+    for (usize k = issueWarnings; k < r.warnings.size(); ++k) {
+        m_buildProblems.push_back({{}, std::nullopt, IdeRow{r.warnings[k], "빌드", 0, IdeTone::Warning}, std::nullopt});
+    }
+    refreshProblems();
+    if (r.checkOnly) {
+        log(std::format("검사 {}: 오류 {} · 경고 {} ({:.2f} 초)", r.ok ? "통과" : "실패", r.errors.size(), r.warnings.size(), r.seconds));
+    } else if (r.ok) {
+        log(std::format("빌드 완료: {} — 파일 {} · {} 바이트 · {} ({:.2f} 초)", r.file.generic_string(), r.files, r.bytes, r.digest, r.seconds));
+    } else {
+        log(std::format("빌드 실패: 오류 {} · 경고 {} — 문제 패널", r.errors.size(), r.warnings.size()));
+    }
+    if (!r.errors.empty()) {
+        (void)m_dock->layout().select(kProblems); // 보이게 (키보드는 그대로)
+    }
+}
+
+Expected<void> IdeWorkspace::runProject(services::IdeRunKind kind) {
+    if (!canBuild()) {
+        return makeError(ErrorCode::InvalidArgument, "실행 — Sandbox 프로젝트를 연 때만");
+    }
+    if (!m_runner) {
+        return makeError(ErrorCode::Unsupported, "실행 — 프로세스 런처가 없다");
+    }
+    syncEditor();
+    warnUnsaved("실행");
+    auto plan = services::planIdeRun(kind, m_project->root(), m_runPaths);
+    if (!plan) {
+        log("실행 못 함: " + plan.error().describe());
+        return std::unexpected(plan.error());
+    }
+    if (auto r = m_runner->start(*plan); !r) {
+        log("실행 못 함: " + r.error().describe());
+        return r;
+    }
+    for (const editor::services::TestLaunch& l : *plan) {
+        std::string cmd;
+        for (const std::string& a : l.argv) {
+            cmd += (cmd.empty() ? "" : " ") + a;
+        }
+        log(std::format("실행: {} — {}", l.label, cmd));
+    }
+    (void)m_dock->layout().select(kOutput);
+    return {};
+}
+
+void IdeWorkspace::stopRun() {
+    if (m_runner && m_runner->running()) {
+        m_runner->stopAll();
+        log("실행 중지 — 모두 끝냈다");
+    }
+}
+
+void IdeWorkspace::pumpRunner() {
+    if (m_build) {
+        if (auto r = m_build->poll()) {
+            showBuildReport(*r);
+        }
+    }
+    if (!m_runner) {
+        return;
+    }
+    for (services::IdeRunner::Line& l : m_runner->tail()) {
+        log(std::format("[{}] {}", l.label, l.text));
+    }
+    for (std::string& e : m_runner->poll()) {
+        log(std::move(e));
+    }
 }
 
 void IdeWorkspace::goTo(const std::string& rel, usize offset) {
@@ -1049,6 +1257,16 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Quit);
     } else if (command(m) && k.chord.key == 'O') {
         run(Command::OpenFolder);
+    } else if (m == gui::KeyModifiers::none && k.chord.key == kF7) {
+        run(Command::Check);
+    } else if (commandShift(m) && k.chord.key == 'B') {
+        run(Command::Build);
+    } else if (m == gui::KeyModifiers::none && k.chord.key == kF5) {
+        run(Command::Run);
+    } else if (command(m) && k.chord.key == kF5) {
+        run(Command::RunSession);
+    } else if (m == gui::KeyModifiers::shift && k.chord.key == kF5) {
+        run(Command::StopRun);
     } else if ((command(m) || commandShift(m)) && k.chord.key == kKeyTab) {
         if (!m_order.empty() && m_active) {
             const auto at = static_cast<usize>(std::ranges::find(m_order, *m_active) - m_order.begin());
@@ -1153,6 +1371,21 @@ void IdeWorkspace::run(Command c) {
         }
         m_targetRecent.reset();
         break;
+    case Command::Check:
+        (void)checkProject();
+        break;
+    case Command::Build:
+        (void)buildProject();
+        break;
+    case Command::Run:
+        (void)runProject(services::IdeRunKind::Play);
+        break;
+    case Command::RunSession:
+        (void)runProject(services::IdeRunKind::TestSession);
+        break;
+    case Command::StopRun:
+        stopRun();
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -1217,7 +1450,14 @@ void IdeWorkspace::refreshMenu() {
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
                   item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
                   item(Command::ThemeLight, "테마: 밝게"), item(Command::ThemeHighContrast, "테마: 고대비")});
-    menu("빌드", {note("프로젝트 검사 (IDE-P8 [계획])"), note("빌드 (IDE-P8 [계획])"), note("실행 (IDE-P8 [계획])")});
+    const bool build = canBuild();
+    const bool idle = !building();
+    const bool runnable = build && m_runner && !m_runner->running();
+    menu("빌드", {item(Command::Check, "프로젝트 검사    F7", build && idle), item(Command::Build, "빌드 (패키지)    Ctrl+Shift+B", build && idle), sep(),
+                  item(Command::Run, "게임 실행    F5", runnable && !m_runPaths.clientExe.empty()),
+                  item(Command::RunSession, "테스트 세션 (서버 + 클라이언트 2)    Ctrl+F5",
+                       runnable && !m_runPaths.clientExe.empty() && !m_runPaths.serverExe.empty()),
+                  item(Command::StopRun, "실행 중지    Shift+F5", m_runner && m_runner->running())});
     menu("도움말", {item(Command::About, "정보")});
     if (menus != m_menus) {
         m_menus = menus;
@@ -1255,6 +1495,14 @@ void IdeWorkspace::refreshStatus() {
     if (m_active && m_editor->editor().readOnly()) {
         left += "  ·  읽기 전용 (설치 패키지)";
     }
+    if (building()) {
+        left += "  ·  빌드 중";
+    }
+    if (m_runner && m_runner->running()) {
+        const auto n = std::ranges::count_if(m_runner->processes(),
+                                             [](const editor::services::TestProcess& p) { return p.state == editor::services::TestProcessState::Running; });
+        left += std::format("  ·  실행 중 {}", n);
+    }
     if (m_active) {
         const editor::gui::CodePos caret = m_editor->editor().buffer().selection().caret;
         const std::string_view line = m_editor->editor().buffer().line(caret.line);
@@ -1278,6 +1526,7 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     if (m_editor->assist().frame(m_now, focused)) {
         showDiagnostics();
     }
+    pumpRunner(); // 빌드 보고 · 끝난 프로세스 · 새 로그 줄
     refreshTabs();
     refreshStatus();
     refreshMenu();

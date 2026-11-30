@@ -7,6 +7,42 @@
 
 ---
 
+## 2026-11-30 — IDE-P8: SandboxIDE 검사 · 빌드 · 실행 (ADR-0222)
+
+**무엇을**
+- BuildService: 자리가 있는 문제 `BuildIssue` (파일 · pointer · 규칙 · 글 · 고치는 법) 를 BuildReport 에 더했다. 글 목록은 그대로 (Studio 무변).
+- ide/services/IdeRun
+  - IdeBuild: BuildService + 엔진 카탈로그. 검사는 그 자리, 빌드는 일꾼 스레드.
+  - planIdeRun: 게임 실행 = SandboxClient --world, 테스트 세션 = Studio 의 planTestSession. 로그는 .sandbox/run.
+  - IdeRunner: 상태 · 끝 · 중지 · 로그 꼬리 (끝난 줄만).
+- IdeWorkspace
+  - 빌드 메뉴: 검사 F7 · 빌드 Ctrl+Shift+B · 게임 실행 F5 · 테스트 세션 Ctrl+F5 · 중지 Shift+F5. Sandbox 프로젝트만 켜진다.
+  - 문제 패널의 검사 줄 → 파일 (스크립트 "줄:칸" 이면 그 자리 — 글자 칸 → 바이트).
+  - 출력에 "[게임] …" 로그 · 끝남. 상태 표시줄 "빌드 중" · "실행 중 n". 저장 안 한 문서가 있으면 알린다.
+- SandboxIDE: IdeProcessLauncher (spawnProcess), 실행 파일은 IDE 옆, 엔진 에셋은 sbx check 와 같은 곳, 끝날 때 중지 · 런처를 먼저 뗀다.
+- ADR-0222, docs/ide (P8-01 Done · P8-02 Partial — 27/52), 15-BUILD, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). 검사 · 빌드 · 실행은 sbx · Studio 로 가야 했다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 14 케이스 · 569 단언. 새 케이스 둘:
+  - "ide run plan": 인자 · 로그 자리 · 실행 파일이 없으면 거절.
+  - "ide build" — samples/mana_regen 의 임시 사본 (샘플은 그대로):
+    - F7 통과. 모르는 이름 → 검사 실패 · 그 줄의 문제 행 누르기 → mana.ts 그 줄.
+    - 고쳐서 빌드 (한 번에 하나) → 패키지 파일.
+    - 가짜 런처: F5 인자 · 실행 중 1 · 로그 꼬리 (CRLF · 쓰는 중인 줄은 다음에) · 끝남 (0) · Ctrl+F5 = 3 · Shift+F5 중지 3.
+  - 바꾼 기대: "프로젝트 없이" 의 빌드 메뉴 꺼짐 검사는 가름줄을 뺀다.
+- 수동: IDE 가 띄울 인자로 `SandboxClient --world samples/mana_regen --headless --frames 60` → 끝 0, samples 그대로.
+- 진짜 창 실행 (IDE → 게임 창) 은 하지 않았다 (사용자 화면) — QA_CHECKLIST.
+- Debug · /WX 빌드 통과. CTest 111 개 모두 통과 (건너뜀 1 — `studio_gui_smoke`; 앞 커밋들에서 실패하던 localhost UDP 시험 2 개도 이번엔 통과).
+- check_includes 884 파일 0 위반 · check_docs 395 파일 0 문제.
+
+**남은 일**
+- 실행 구성 편집 (클라이언트 수 · 네트워크 흉내 · 헤드리스 프레임).
+- Studio · IDE 의 ProcessLauncher 를 한 곳으로.
+- IDE 에서 진짜 창으로 실행 (QA_CHECKLIST).
+- 다음: IDE-P9-01 디버거.
+
 ## 2026-11-30 — IDE-P3-07 · P3-08: SandboxIDE 시작 화면 · 사용자 설정 (최근 프로젝트 · 테마 · 배치) (ADR-0221)
 
 **무엇을**

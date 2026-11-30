@@ -18,6 +18,7 @@
 #include <imgui.h>
 
 #include "apps/ide/IdeOptions.hpp"
+#include "apps/ide/IdeProcessLauncher.hpp"
 #include "apps/ide/IdeRenderer.hpp"
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "apps/shell/ImGuiLayer.hpp"
@@ -123,6 +124,23 @@ int main(int argc, char** argv) {
         settingsFile = io::userConfigDir() / "ide.json";
     }
     ws.useSettings(settingsFile, !opts->theme.has_value());
+    // 검사 · 빌드 · 실행 (ADR-0222) — 엔진 에셋은 sbx check 와 같은 곳, 실행 파일은 IDE 옆 (같은 빌드 · 같은 배포 묶음)
+    ws.setBuild(io::dataDir("assets", SBX_DEFAULT_ASSETS_DIR));
+    ide::IdeProcessLauncher launcher;
+    {
+        const std::filesystem::path self = io::executablePath();
+        const std::filesystem::path dir = self.parent_path();
+        const std::filesystem::path ext = self.extension();
+        std::error_code ec;
+        const auto exe = [&](std::string_view name) {
+            std::filesystem::path p = dir / (std::string(name) + ext.string());
+            return std::filesystem::is_regular_file(p, ec) ? p : std::filesystem::path();
+        };
+        ide::services::IdeRunPaths paths{exe("SandboxClient"), exe("SandboxServer")};
+        log::info("ide", "실행 파일: 클라이언트 {} · 서버 {}", paths.clientExe.empty() ? "없음" : paths.clientExe.generic_string(),
+                  paths.serverExe.empty() ? "없음" : paths.serverExe.generic_string());
+        ws.setRunner(&launcher, std::move(paths));
+    }
     log::info("ide", "설정: {} · 최근 프로젝트 {}", settingsFile.empty() ? std::string("없음") : settingsFile.generic_string(),
               ws.settings().recent().size());
     platform::IWindow* win = window.get();
@@ -234,6 +252,8 @@ int main(int argc, char** argv) {
     for (const editor::ScriptMark& m : ws.diagnostics()) {
         diagErrors += m.error ? 1 : 0;
     }
+    ws.stopRun();               // 띄운 게임 · 서버를 남기지 않는다
+    ws.setRunner(nullptr, {});  // 작업 공간 (먼저 만들었다) 이 런처보다 오래 산다 — 런처가 없어지기 전에 떼어 둔다
     log::info("ide", "SandboxIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
               ws.documents().openDocuments().size(), lastTitle, ws.analyses(), diagErrors, ws.diagnostics().size() - diagErrors);
     if (renderer) {

@@ -11,6 +11,8 @@
 [ ] Ctrl+C · V · X · Z · Y, Ctrl+F · H, Ctrl+Shift+[ ]
 [ ] 고치면 탭 · 제목에 ●, Ctrl+S 뒤 사라진다. 메모장으로 바꾼 뒤 저장 → 거절 (문제 패널)
 [ ] 탐색기 오른쪽 누르기 — 맥락 메뉴 자리 (창 끝에서 뒤집힘), 새 파일 · 이름 바꾸기 칸 (한글 IME 는 P4 규칙으로 거절되는 것까지), Delete
+[ ] samples/mana_regen: F7 검사 (문제 패널) · Ctrl+Shift+B 빌드 (build/*.sbpkg) · F5 게임 창이 뜨고 출력에 [게임] 로그 · Shift+F5 로 닫힘
+[ ] Ctrl+F5 테스트 세션 — 서버 + 클라이언트 창 2, Shift+F5 · IDE 끝내기에 남는 프로세스 없음 (작업 관리자)
 [ ] 팩 스크립트 (samples/mana_regen 의 scripts/*.ts): '.' · Ctrl+Space 완성 목록 자리 · ↑↓ · Enter, 마우스 hover 설명, '(' 서명 (줄 위)
 [ ] F12 (다른 파일로) · Shift+F12 (찾기 결과 패널 → 누르기) · F2 (입력 칸 · 다른 파일 탭 ●) · Ctrl+. (빠른 수정 목록)
 3. 창

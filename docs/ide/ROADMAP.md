@@ -12,7 +12,7 @@
 | IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 2/3 (진단 ✅ — ADR-0218, 완성 · 탐색 ✅ — ADR-0219) |
-| IDE-P8 | 빌드 · 실행 관리 | 시작 전 |
+| IDE-P8 | 빌드 · 실행 관리 | 1/2 (+ Partial 1 — ADR-0222) |
 | IDE-P9 | 디버거 · 프로파일러 | 시작 전 |
 | IDE-P10 | Studio 연동 · IPC | 시작 전 ([IPC_DESIGN](IPC_DESIGN.md) 초안) |
 | IDE-P11 | Git · 터미널 | 시작 전 |
@@ -36,5 +36,6 @@
 2. ✅ IDE-P7-02 — 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 (ADR-0219 — 공용 ScriptCodeAssist).
 3. ✅ IDE-P4-05 · P4-06 (맥락 메뉴) — 탐색기 파일 조작 (ADR-0220). 끌어다 놓기는 남음.
 4. ✅ IDE-P3-07 · P3-08 — 시작 화면 (최근 · 새 프로젝트) · 레이아웃 저장 (ADR-0221). OS 폴더 대화 상자는 IDE-UP-02.
-5. IDE-P8 — 검사 · 빌드 · 실행.
-6. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+5. ✅ IDE-P8 — 검사 · 빌드 · 실행 (ADR-0222). 실행 구성 편집은 남음.
+6. IDE-P9-01 — 디버거 (Studio 디버거 패널을 IDE 로 — 리플레이 · 중단점).
+7. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 (ADR-0219 결정 3 — 같은 동작을 한 벌로).

@@ -5,7 +5,10 @@
 
 #include <filesystem>
 #include <format>
+#include <chrono>
 #include <fstream>
+#include <map>
+#include <thread>
 #include <random>
 #include <sstream>
 #include <string>
@@ -13,6 +16,7 @@
 
 #include "ide/gui/IdeWorkspace.hpp"
 #include "ide/services/IdeProject.hpp"
+#include "ide/services/IdeRun.hpp"
 #include "ide/services/IdeSettings.hpp"
 #include "platform/common/PlatformEvent.hpp"
 
@@ -117,6 +121,31 @@ void writePacks(const TempProject& tp) {
     tp.write("content/game/scripts/main.ts", "import { i32 } from \"sandbox\"\nimport { twice } from \"@lib/util\"\nimport { bump } from \"./helper\"\n\n"
                                              "export function four(): i32 {\n  return twice(bump(1))\n}\n");
     tp.write("content/regen/pack.json", R"({"id": "regen", "version": "0.1.0", "requires": []})");
+}
+
+// 프로세스를 띄우지 않는 런처 — 띄운 인자를 적고, 시험이 로그 · 끝을 정한다
+struct FakeLauncher final : editor::services::IProcessLauncher {
+    std::vector<editor::services::TestLaunch> launched;
+    std::map<u32, std::optional<int>> exits;
+    std::vector<u32> stopped;
+    Expected<u32> launch(const editor::services::TestLaunch& spec) override {
+        launched.push_back(spec);
+        const u32 h = static_cast<u32>(launched.size());
+        exits[h] = std::nullopt;
+        return h;
+    }
+    std::optional<int> exitCode(u32 handle) override { return exits[handle]; }
+    void stop(u32 handle) override {
+        stopped.push_back(handle);
+        exits[handle] = 1;
+    }
+};
+
+// 샘플 프로젝트를 임시 폴더로 (검사 · 빌드가 쓰는 build/ · .sandbox/ 가 샘플을 건드리지 않게)
+fs::path copySample(const fs::path& to, std::string_view name) {
+    const fs::path from = fs::path(SBX_SAMPLES_DIR) / name;
+    fs::copy(from, to, fs::copy_options::recursive);
+    return to;
 }
 
 std::u32string widen(std::string_view ascii) {
@@ -228,7 +257,9 @@ TEST_SUITE("ide") {
         CHECK(menus[2].label == "이동");
         CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled; })); // 문서가 없다
         CHECK(menus[4].label == "빌드");
-        CHECK(std::ranges::none_of(menus[4].items, [](const gui::MenuItem& m) { return m.enabled; })); // [계획] — 꺼짐
+        CHECK(std::ranges::none_of(menus[4].items, [](const gui::MenuItem& m) { // 프로젝트가 없다 — 검사 · 빌드 · 실행 꺼짐
+            return m.enabled && m.kind != gui::MenuItemKind::separator;
+        }));
         CHECK(r.ws->statusBar().left().find("프로젝트 없음") != std::string::npos);
         REQUIRE(r.ws->editor().tabs().size() == 1);
         CHECK(r.ws->editor().tabs()[0].title == "시작");
@@ -912,6 +943,126 @@ TEST_SUITE("ide") {
             REQUIRE(r.ws->closeProject());
             CHECK_FALSE(r.ws->newProject(dir, "me.again"));
         }
+    }
+
+    TEST_CASE("ide run plan (ADR-0222): 게임 실행 = SandboxClient --world, 테스트 세션 = 서버 + 클라이언트 2, 로그는 .sandbox/run") {
+        using ide::services::IdeRunKind;
+        const ide::services::IdeRunPaths paths{"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"};
+        const auto play = ide::services::planIdeRun(IdeRunKind::Play, "C:/proj", paths);
+        REQUIRE(play);
+        REQUIRE(play->size() == 1);
+        CHECK((*play)[0].argv == std::vector<std::string>{"C:/bin/SandboxClient.exe", "--world", "C:/proj"});
+        CHECK((*play)[0].log == fs::path("C:/proj") / ".sandbox" / "run" / "play.log");
+        const auto session = ide::services::planIdeRun(IdeRunKind::TestSession, "C:/proj", paths);
+        REQUIRE(session);
+        REQUIRE(session->size() == 3);
+        CHECK((*session)[0].label == "서버");
+        CHECK((*session)[0].argv[0] == "C:/bin/SandboxServer.exe");
+        CHECK((*session)[2].label == "player-2");
+        CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::Play, "C:/proj", {}));
+        CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::TestSession, "C:/proj", {"C:/bin/SandboxClient.exe", {}}));
+        CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::Play, {}, paths));
+    }
+
+    TEST_CASE("ide build (ADR-0222): F7 검사 · 문제 패널 (스크립트 줄:칸 → 그 자리) · 빌드 (일꾼 스레드) · 실행 · 로그 꼬리 · 중지") {
+        TempProject tmp(false);
+        const fs::path proj = copySample(tmp.root / "mana", "mana_regen");
+        Rig r;
+        REQUIRE(r.ws->openProject(proj));
+        r.frame();
+        const auto menuItem = [&r](std::string_view label) -> const gui::MenuItem* {
+            for (const gui::MenuItem& i : r.ws->menus()[4].items) {
+                if (i.label.starts_with(label)) {
+                    return &i;
+                }
+            }
+            return nullptr;
+        };
+        REQUIRE(r.ws->menus()[4].label == "빌드");
+        CHECK(menuItem("프로젝트 검사")->enabled);
+        CHECK_FALSE(menuItem("게임 실행")->enabled); // 런처가 없다
+        const auto logged = [&r](std::string_view part) {
+            return std::ranges::any_of(r.ws->output().rows(), [part](const ide::gui::IdeRow& row) { return row.text.find(part) != std::string::npos; });
+        };
+
+        // F7 — 성한 샘플: 오류 0
+        r.key(Key::F7);
+        REQUIRE(r.ws->lastBuild());
+        CHECK(r.ws->lastBuild()->checkOnly);
+        CHECK(r.ws->lastBuild()->errors.empty());
+        CHECK(logged("검사 통과: 오류 0"));
+
+        // 스크립트에 모르는 이름 — 검사 실패, 문제 줄 (검사) 을 누르면 그 파일 · 줄로
+        const std::string rel = "content/ecosystem/scripts/mana.ts";
+        const std::string good = tmp.read("mana/" + rel);
+        const std::string src = good + "\nexport function broken(): void {\n  nosuchname()\n}\n";
+        tmp.write("mana/" + rel, src);
+        const usize bad = src.find("nosuchname");
+        const u32 badLine = static_cast<u32>(std::count(src.begin(), src.begin() + static_cast<std::ptrdiff_t>(bad), '\n')) + 1;
+        r.key(Key::F7);
+        REQUIRE(r.ws->lastBuild());
+        CHECK_FALSE(r.ws->lastBuild()->ok);
+        REQUIRE_FALSE(r.ws->lastBuild()->issues.empty());
+        const auto& rows = r.ws->problems().rows();
+        usize at = rows.size();
+        for (usize i = 0; i < rows.size(); ++i) {
+            if (rows[i].detail == "검사" && rows[i].text.starts_with(rel + ":" + std::to_string(badLine) + ":")) {
+                at = i;
+            }
+        }
+        REQUIRE_MESSAGE(at < rows.size(), "검사 문제 줄 (" << rel << ":" << badLine << ") — " << (rows.empty() ? std::string() : rows[0].text));
+        CHECK(logged("검사 실패"));
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kProblems));
+        r.frame();
+        const auto rb = r.ws->problems().rowBounds(at);
+        REQUIRE(rb);
+        r.click(centerIn(r.content(IdeWorkspace::kProblems), *rb));
+        REQUIRE(r.ws->activeDocument());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == rel);
+        CHECK(r.ws->editor().editor().buffer().selection().caret.line == badLine - 1);
+
+        // 고쳐서 빌드 — 일꾼 스레드, frame 이 보고를 받는다 (패키지는 프로젝트의 build/)
+        tmp.write("mana/" + rel, good);
+        REQUIRE(r.ws->buildProject());
+        CHECK_FALSE(r.ws->buildProject()); // 한 번에 하나
+        for (int i = 0; i < 600 && r.ws->building(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        r.frame();
+        REQUIRE(r.ws->lastBuild());
+        CHECK_FALSE(r.ws->lastBuild()->checkOnly);
+        REQUIRE_MESSAGE(r.ws->lastBuild()->ok, (r.ws->lastBuild()->errors.empty() ? std::string() : r.ws->lastBuild()->errors[0]));
+        CHECK(fs::exists(r.ws->lastBuild()->file));
+        CHECK(logged("빌드 완료"));
+
+        // 실행 — 가짜 런처: 띄운 인자, 로그 꼬리 (끝난 줄만), 끝, 중지
+        FakeLauncher fake;
+        r.ws->setRunner(&fake, {"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"});
+        r.frame();
+        CHECK(menuItem("게임 실행")->enabled);
+        r.key(Key::F5);
+        REQUIRE(fake.launched.size() == 1);
+        CHECK(fake.launched[0].argv == std::vector<std::string>{"C:/bin/SandboxClient.exe", "--world", pathText(r.ws->project()->root())});
+        CHECK(r.ws->statusBar().left().find("실행 중 1") != std::string::npos);
+        CHECK_FALSE(menuItem("게임 실행")->enabled); // 돌고 있다
+        fs::create_directories(fake.launched[0].log.parent_path());
+        std::ofstream(fake.launched[0].log, std::ios::binary) << "첫 줄\r\n둘째 줄\n쓰는 중";
+        r.frame();
+        CHECK(logged("[게임] 첫 줄"));
+        CHECK(logged("[게임] 둘째 줄"));
+        CHECK_FALSE(logged("쓰는 중"));
+        fake.exits[1] = 0;
+        r.frame();
+        CHECK(logged("게임 끝남 (종료 코드 0)"));
+        CHECK(r.ws->statusBar().left().find("실행 중") == std::string::npos);
+        // 테스트 세션 (Ctrl+F5) → Shift+F5 중지
+        r.ctrl(Key::F5);
+        REQUIRE(fake.launched.size() == 4);
+        CHECK(fake.launched[1].label == "서버");
+        r.key(Key::F5, Modifiers::kShift);
+        CHECK(fake.stopped.size() == 3);
+        CHECK(logged("실행 중지"));
+        r.ws->setRunner(nullptr, {}); // 가짜 런처보다 먼저 뗀다
     }
 
 } // TEST_SUITE

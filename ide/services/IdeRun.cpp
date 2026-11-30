@@ -1,0 +1,166 @@
+#include "ide/services/IdeRun.hpp"
+
+#include <algorithm>
+#include <format>
+#include <fstream>
+#include <utility>
+
+#include "core/components/RegisterCoreComponents.hpp"
+#include "core/ecs/ComponentCatalog.hpp"
+#include "foundation/BuildInfo.hpp"
+
+namespace sbx::ide::services {
+
+namespace fs = std::filesystem;
+using editor::services::TestLaunch;
+using editor::services::TestProcess;
+using editor::services::TestProcessState;
+
+namespace {
+
+std::string utf8(const fs::path& p) {
+    const std::u8string s = p.generic_u8string();
+    return std::string(s.begin(), s.end());
+}
+
+} // namespace
+
+// ---- IdeBuild ----
+
+IdeBuild::IdeBuild(fs::path engineAssets) : m_catalog(std::make_unique<ecs::ComponentCatalog>()) {
+    (void)comp::registerCoreComponents(*m_catalog); // 엔진 컴포넌트 — 실패는 검사가 모르는 컴포넌트로 알린다
+    m_service = std::make_unique<editor::services::BuildService>(
+        *m_catalog, SemVer{build::kVersionMajor, build::kVersionMinor, build::kVersionPatch, {}, {}}, std::move(engineAssets));
+}
+
+IdeBuild::~IdeBuild() = default; // 서비스 (일꾼을 기다린다) 가 카탈로그보다 먼저 — 멤버 차례의 거꾸로
+
+editor::services::BuildReport IdeBuild::check(const fs::path& project) const {
+    return m_service->check(project);
+}
+
+bool IdeBuild::start(editor::services::BuildRequest request) {
+    return m_service->start(std::move(request));
+}
+
+bool IdeBuild::running() const noexcept {
+    return m_service->running();
+}
+
+std::optional<editor::services::BuildReport> IdeBuild::poll() {
+    return m_service->poll();
+}
+
+editor::services::BuildReport IdeBuild::buildNow(const editor::services::BuildRequest& request) const {
+    return m_service->buildNow(request);
+}
+
+// ---- 실행 계획 ----
+
+Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& project, const IdeRunPaths& paths, u32 clients) {
+    if (project.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "프로젝트가 없다");
+    }
+    if (paths.clientExe.empty()) {
+        return makeError(ErrorCode::NotFound, "SandboxClient 실행 파일을 모른다 (IDE 옆에 없다)");
+    }
+    const fs::path logDir = project / ".sandbox" / "run";
+    if (kind == IdeRunKind::Play) {
+        return std::vector<TestLaunch>{
+            TestLaunch{"게임", {utf8(paths.clientExe), "--world", utf8(project)}, logDir / "play.log"}};
+    }
+    if (paths.serverExe.empty()) {
+        return makeError(ErrorCode::NotFound, "SandboxServer 실행 파일을 모른다 (IDE 옆에 없다)");
+    }
+    editor::services::TestPlan plan;
+    plan.project = project;
+    plan.clients = clients;
+    plan.serverExe = paths.serverExe;
+    plan.clientExe = paths.clientExe;
+    plan.logDir = logDir;
+    return editor::services::planTestSession(plan);
+}
+
+// ---- IdeRunner ----
+
+IdeRunner::~IdeRunner() {
+    stopAll();
+}
+
+Expected<void> IdeRunner::start(const std::vector<TestLaunch>& launches) {
+    if (running()) {
+        return makeError(ErrorCode::AlreadyExists, "이미 실행 중이다 — 먼저 중지한다 (Shift+F5)");
+    }
+    m_processes.clear();
+    m_read.clear();
+    for (const TestLaunch& l : launches) {
+        Expected<u32> h = m_launcher.launch(l);
+        if (!h) {
+            stopAll();
+            return makeError(h.error().code, std::format("{} 을 띄우지 못했다 — {}", l.label, h.error().message), h.error().context);
+        }
+        m_processes.push_back({l.label, l.log, *h, TestProcessState::Running, 0});
+        m_read.push_back(0);
+    }
+    return {};
+}
+
+std::vector<std::string> IdeRunner::poll() {
+    std::vector<std::string> events;
+    for (TestProcess& p : m_processes) {
+        if (p.state != TestProcessState::Running) {
+            continue;
+        }
+        if (const std::optional<int> code = m_launcher.exitCode(p.handle)) {
+            p.state = TestProcessState::Exited;
+            p.exitCode = *code;
+            events.push_back(std::format("{} 끝남 (종료 코드 {}) — 로그 {}", p.label, *code, utf8(p.log)));
+        }
+    }
+    return events;
+}
+
+std::vector<IdeRunner::Line> IdeRunner::tail(usize maxLines) {
+    std::vector<Line> out;
+    for (usize i = 0; i < m_processes.size() && out.size() < maxLines; ++i) {
+        std::ifstream in(m_processes[i].log, std::ios::binary);
+        if (!in) {
+            continue; // 아직 만들지 않았다
+        }
+        in.seekg(0, std::ios::end);
+        const auto size = static_cast<u64>(in.tellg());
+        if (size <= m_read[i]) {
+            continue;
+        }
+        in.seekg(static_cast<std::streamoff>(m_read[i]));
+        std::string chunk(static_cast<usize>(std::min<u64>(size - m_read[i], u64{1} << 20)), '\0');
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        // 끝난 줄만 — 마지막 줄바꿈 뒤 (아직 쓰는 중) 는 다음에
+        usize at = 0;
+        for (usize nl = chunk.find('\n'); nl != std::string::npos && out.size() < maxLines; nl = chunk.find('\n', at)) {
+            std::string line = chunk.substr(at, nl - at);
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            out.push_back({m_processes[i].label, std::move(line)});
+            at = nl + 1;
+        }
+        m_read[i] += at;
+    }
+    return out;
+}
+
+void IdeRunner::stopAll() {
+    for (TestProcess& p : m_processes) {
+        if (p.state == TestProcessState::Running) {
+            m_launcher.stop(p.handle);
+            p.state = TestProcessState::Stopped;
+        }
+    }
+}
+
+bool IdeRunner::running() const noexcept {
+    return std::ranges::any_of(m_processes, [](const TestProcess& p) { return p.state == TestProcessState::Running; });
+}
+
+} // namespace sbx::ide::services

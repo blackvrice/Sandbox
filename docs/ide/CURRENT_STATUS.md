@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 26 (50 %) |
-| Partial | 6 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-06 (끌어다 놓기 — 맥락 메뉴는 됨) · P4-09 (최근 파일) |
+| Done | 27 (52 %) |
+| Partial | 7 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P4-04 (바깥 변경) · P4-06 (끌어다 놓기 — 맥락 메뉴는 됨) · P4-09 (최근 파일) · P8-02 (실행 구성 편집 · 창 실행 QA) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
-| Todo | 19 |
-| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 6/12 (+ Partial 2) · P4 4/9 (+ Partial 3) · P5 2/4 · P7 2/3 · 그 밖 시작 전 |
+| Todo | 17 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 6/12 (+ Partial 2) · P4 4/9 (+ Partial 3) · P5 2/4 · P7 2/3 · P8 1/2 (+ Partial 1) · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
@@ -36,12 +36,15 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
     - Ctrl+Space · '.' 완성 (↑↓ · Enter · Tab · Esc), 마우스 hover 0.35 초 (진단 + 서명 · 설명), '(' 서명.
     - F12 정의로 (다른 파일 · 의존 팩이면 그 파일을 연다 — 설치 패키지는 읽기 전용), Shift+F12 참조 (찾기 결과 패널 — 누르면 그 자리).
     - F2 이름 바꾸기 (같은 팩의 다른 파일은 고친 채 열린다 — 저장은 사용자가), Ctrl+. 빠른 수정. 편집 · 이동 메뉴에도 있다.
+  - 검사 · 빌드 · 실행 (ADR-0222 — Sandbox 프로젝트): F7 검사 · Ctrl+Shift+B 빌드 (sbx check · sbx build 와 같다 — 문제 패널, 누르면 그 파일 · 스크립트
+    줄), F5 게임 실행 (SandboxClient --world) · Ctrl+F5 테스트 세션 (서버 + 클라이언트 2) · Shift+F5 중지 — 로그는 출력 패널에 "[게임] …".
+    디스크의 프로젝트로 (저장하지 않은 문서는 알린다).
   - 출력 · 문제 패널: 저장 실패도 그 파일 줄로 보이고, 누르면 그 파일을 연다.
   - 메뉴 바, 상태 표시줄 (줄 · 칸 · 형식), 테마 3 종, 도킹 (탭 옮기기 · 분할선).
 - 아직 없는 것 (있다고 하지 않는다)
   - 여러 파일 찾기 (IDE-P4-07) — 그동안은 SandboxClient 의 Studio 콘텐츠 패널 (Ctrl+Shift+F) 에서 한다.
   - 의존 팩에 선언된 이름 바꾸기 — 그 팩의 파일에서 바꾼다 (언어 서비스의 규칙, Studio 와 같다).
-  - Formatter, 빌드 · 실행, 디버거.
+  - Formatter, 디버거, 실행 구성 편집 (클라이언트 수 · 네트워크 흉내).
   - OS 폴더 고르기 대화 상자 (IDE-UP-02 — 그동안 경로를 적는다).
   - 탐색기 끌어다 놓기 · 휴지통에서 되살리기 UI, 끝내기 전 확인, 작업 복구.
 
@@ -64,4 +67,5 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 | 2026-11-30 | `unit_ide` 9 케이스 · 306 단언 (언어 기능 — ADR-0219 더함) | 통과 — F12 · Shift+F12 · hover · 완성 · 서명 · F2 · Ctrl+. · 설치 패키지 읽기 전용 |
 | 2026-11-30 | `unit_ide` 10 케이스 · 398 단언 (탐색기 — ADR-0220 더함), `unit_editor` createProjectFile | 통과 — 맥락 메뉴 · 이름 칸 · 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 지킴 · 열린 문서 |
 | 2026-11-30 | `unit_ide` 12 케이스 · 503 단언 (설정 · 시작 화면 — ADR-0221 더함), CTest `ide_headless_settings` · `ide_headless_no_settings` · `ide_settings_conflict` | 통과 |
+| 2026-11-30 | `unit_ide` 14 케이스 · 569 단언 (검사 · 빌드 · 실행 — ADR-0222 더함), 수동 `SandboxClient --world samples/mana_regen --headless --frames 60` (IDE 가 띄울 인자) | 통과 — 끝 0 |
 | 2026-11-30 | 실제 창 · GPU | 하지 않았다 |
