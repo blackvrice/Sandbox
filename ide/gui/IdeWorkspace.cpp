@@ -18,7 +18,7 @@ namespace {
 
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
-constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76;
+constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
 constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
 
 std::string utf8Path(const fs::path& p) {
@@ -96,17 +96,21 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     auto output = std::make_unique<IdeListPanel>(*ws->m_ctx, "출력");
     auto problems = std::make_unique<IdeListPanel>(*ws->m_ctx, "문제 없음");
     auto references = std::make_unique<IdeListPanel>(*ws->m_ctx, "찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
+    auto debugger = std::make_unique<editor::gui::DebuggerPanel>(ws->m_ctx->theme); // Studio 와 같은 패널 (SandboxGuiKit — ADR-0223)
     ws->m_explorer = explorer.get();
     ws->m_editor = editorPanel.get();
     ws->m_output = output.get();
     ws->m_problems = problems.get();
     ws->m_references = references.get();
+    ws->m_debugger = debugger.get();
+    ws->m_debug = std::make_unique<editor::services::ScriptDebugService>();
     std::vector<editor::gui::DockPaneSpec> panes;
     panes.push_back({kEditor, "편집기", std::move(editorPanel)});
     panes.push_back({kExplorer, "프로젝트 탐색기", std::move(explorer)});
     panes.push_back({kOutput, "출력", std::move(output)});
     panes.push_back({kProblems, "문제", std::move(problems)});
     panes.push_back({kReferences, "찾기 결과", std::move(references)});
+    panes.push_back({kDebugger, "디버거", std::move(debugger)});
     auto dock = editor::gui::DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -173,6 +177,10 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
         return self->renameOthers(ws, edited);
     };
     hooks.message = [self](std::string line) { self->log(std::move(line)); };
+    // 디버거 — 줄 번호 칸 왼쪽 끝 = 중단점, [편집기에서 보기] = 그 스크립트 · 줄
+    ws->m_editor->editor().setBreakpointToggle([self](usize line) { (void)self->toggleBreakpoint(line); });
+    ws->m_debugger->setShowInEditor([self](const editor::services::DebugLocation& at) { self->showDebugLocation(at); });
+    ws->attachDebugger();
     ws->m_editor->assist().attach(ws->m_editor->editor(), std::move(hooks));
     ws->refreshExplorer();
     ws->loadActive();
@@ -187,6 +195,7 @@ void IdeWorkspace::layoutDefault() {
     (void)layout.dock(kOutput, kEditor, gui::DockSide::bottom);
     (void)layout.dock(kProblems, kOutput, gui::DockSide::tab_after);
     (void)layout.dock(kReferences, kProblems, gui::DockSide::tab_after);
+    (void)layout.dock(kDebugger, kReferences, gui::DockSide::tab_after);
     // 크기 — 탐색기 22 %, 편집기 : 아래 = 72 : 28. 분할 토큰은 개정에 묶여 바꿀 때마다 다시 배치한다 (Studio 프리셋과 같은 방법)
     constexpr gui::LayoutSize kNominal{1600, 900};
     for (usize i = 0;; ++i) {
@@ -346,6 +355,7 @@ Expected<void> IdeWorkspace::closeProject() {
     m_activeEdited = false;
     log("프로젝트 닫기: " + m_project->name());
     m_project.reset();
+    attachDebugger();
     m_scripts = {};
     m_locations.clear();
     m_references->setRows({});
@@ -375,6 +385,7 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
         log("최근 목록을 저장하지 못했다: " + saved.error().describe());
     }
     m_scripts.rebuild(*m_project);
+    attachDebugger();
     m_locations.clear();
     m_references->setRows({});
     m_references->setHeader("찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
@@ -814,6 +825,9 @@ void IdeWorkspace::loadActive() {
     m_activeEdited = false;
     m_editor->assist().setEnabled(script);
     m_editor->assist().reset(); // 다른 글 — 진단 · 목록 · 설명을 지우고 곧 분석
+    if (m_debug) {
+        syncDebugMarks(); // 이 문서의 중단점 · 멈춘 줄 (다른 문서의 것을 남기지 않는다)
+    }
     m_diagProblems.clear();
     refreshProblems();
     refreshTabs();
@@ -1119,6 +1133,62 @@ void IdeWorkspace::stopRun() {
     }
 }
 
+// ---- 디버거 (IDE-P9-01, ADR-0223) ----
+
+void IdeWorkspace::attachDebugger() {
+    m_debug->close(); // 다른 프로젝트의 세션 · 기록은 놓는다 (중단점은 서비스에 남는다 — 팩 · 파일 · 줄)
+    if (m_project && m_project->sandboxProject()) {
+        // 기록 = 프로젝트의 worlds/ (서버 · 싱글플레이의 세이브 · 리플레이 기본 폴더 — projectSavesRoot), 팩 = 프로젝트의 content/
+        m_debugger->setDebugger(m_debug.get(), m_project->root() / "worlds", m_project->root() / "content");
+    } else {
+        m_debugger->setDebugger(nullptr, {}, {});
+    }
+}
+
+bool IdeWorkspace::toggleBreakpoint(usize line) {
+    if (!m_active) {
+        return false;
+    }
+    const auto own = m_scripts.scriptOf(m_docs.rel(*m_active));
+    if (!own) {
+        log("중단점 — 팩 스크립트 (pack.json 이 있는 폴더의 scripts/*.ts) 에서만");
+        return false;
+    }
+    const bool on = m_debug->toggleBreakpoint(own->first->id, own->second, static_cast<u32>(line + 1));
+    log(std::format("중단점 {}: {} {}:{}", on ? "놓음" : "뺌", own->first->id, own->second, line + 1));
+    syncDebugMarks();
+    return true;
+}
+
+void IdeWorkspace::syncDebugMarks() {
+    std::vector<usize> lines;
+    std::optional<usize> paused;
+    if (m_active) {
+        if (const auto own = m_scripts.scriptOf(m_docs.rel(*m_active))) {
+            for (const u32 l : m_debug->breakpointLines(own->first->id, own->second)) {
+                if (l > 0) {
+                    lines.push_back(l - 1);
+                }
+            }
+            if (const auto at = m_debug->pausedAt(); at && at->pack == own->first->id && at->file == own->second && at->line > 0) {
+                paused = at->line - 1;
+            }
+        }
+    }
+    m_editor->editor().setBreakpoints(std::move(lines));
+    m_editor->editor().setCurrentLine(paused);
+}
+
+void IdeWorkspace::showDebugLocation(const editor::services::DebugLocation& at) {
+    for (const services::IdePack& p : m_scripts.packs()) {
+        if (p.id == at.pack) {
+            goToLine(p.folder.empty() ? at.file : p.folder + "/" + at.file, at.line, 1);
+            return;
+        }
+    }
+    log(std::format("편집기에서 보기 — 팩 '{}' 를 이 프로젝트에서 찾지 못했다", at.pack));
+}
+
 void IdeWorkspace::pumpRunner() {
     if (m_build) {
         if (auto r = m_build->poll()) {
@@ -1267,6 +1337,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::RunSession);
     } else if (m == gui::KeyModifiers::shift && k.chord.key == kF5) {
         run(Command::StopRun);
+    } else if (m == gui::KeyModifiers::none && k.chord.key == kF9) {
+        run(Command::ToggleBreakpoint);
     } else if ((command(m) || commandShift(m)) && k.chord.key == kKeyTab) {
         if (!m_order.empty() && m_active) {
             const auto at = static_cast<usize>(std::ranges::find(m_order, *m_active) - m_order.begin());
@@ -1386,6 +1458,14 @@ void IdeWorkspace::run(Command c) {
     case Command::StopRun:
         stopRun();
         break;
+    case Command::ShowDebugger:
+        (void)m_dock->focusPane(kDebugger);
+        break;
+    case Command::ToggleBreakpoint:
+        if (m_active) {
+            (void)toggleBreakpoint(m_editor->editor().buffer().selection().caret.line);
+        }
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -1448,7 +1528,7 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::Rename, "이름 바꾸기    F2", writable)});
     menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
-                  item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
+                  item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
                   item(Command::ThemeLight, "테마: 밝게"), item(Command::ThemeHighContrast, "테마: 고대비")});
     const bool build = canBuild();
     const bool idle = !building();
@@ -1457,7 +1537,9 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::Run, "게임 실행    F5", runnable && !m_runPaths.clientExe.empty()),
                   item(Command::RunSession, "테스트 세션 (서버 + 클라이언트 2)    Ctrl+F5",
                        runnable && !m_runPaths.clientExe.empty() && !m_runPaths.serverExe.empty()),
-                  item(Command::StopRun, "실행 중지    Shift+F5", m_runner && m_runner->running())});
+                  item(Command::StopRun, "실행 중지    Shift+F5", m_runner && m_runner->running()), sep(),
+                  item(Command::ToggleBreakpoint, "중단점 놓기 · 빼기    F9", doc && m_editor->assist().enabled()),
+                  item(Command::ShowDebugger, "디버거 (기록 재생)", build)});
     menu("도움말", {item(Command::About, "정보")});
     if (menus != m_menus) {
         m_menus = menus;
@@ -1527,6 +1609,10 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
         showDiagnostics();
     }
     pumpRunner(); // 빌드 보고 · 끝난 프로세스 · 새 로그 줄
+    if (m_debug->isOpen()) {
+        m_debug->update(); // 멈췄으면 미뤄 둔 중단점 바꾸기 (패널이 보이지 않아도)
+    }
+    syncDebugMarks();
     refreshTabs();
     refreshStatus();
     refreshMenu();

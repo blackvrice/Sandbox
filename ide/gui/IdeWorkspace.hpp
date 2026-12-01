@@ -23,7 +23,9 @@
 #include <string_view>
 #include <vector>
 
+#include "editor/gui/DebuggerPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
+#include "editor/services/ScriptDebugService.hpp"
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
@@ -34,7 +36,7 @@ namespace sbx::ide::gui {
 
 class IdeWorkspace {
 public:
-    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5 };
+    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5, kDebugger = 6 };
 
     [[nodiscard]] static Expected<std::unique_ptr<IdeWorkspace>> create(const uihost::ITextMeasure& text);
     ~IdeWorkspace();
@@ -42,7 +44,7 @@ public:
     IdeWorkspace& operator=(const IdeWorkspace&) = delete;
 
     // 배치 판 — 패널을 더하거나 빼면 올린다 (저장한 다른 판의 배치는 쓰지 않는다)
-    static constexpr u32 kLayoutVersion = 1;
+    static constexpr u32 kLayoutVersion = 2; // 2 = 디버거 패널 (ADR-0223)
 
     // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다). 열면 최근 목록 맨 앞 (설정이 있으면 저장)
     Expected<void> openProject(const std::filesystem::path& dir);
@@ -144,6 +146,11 @@ public:
     [[nodiscard]] IdeListPanel& output() noexcept { return *m_output; }
     [[nodiscard]] IdeListPanel& problems() noexcept { return *m_problems; }
     [[nodiscard]] IdeListPanel& references() noexcept { return *m_references; }
+    [[nodiscard]] editor::gui::DebuggerPanel& debugger() noexcept { return *m_debugger; }
+    // 스크립트 디버거 (IDE-P9-01, ADR-0223) — Studio 와 같은 ScriptDebugService (리플레이 재생 · 중단점 · 단계). Sandbox 프로젝트의 worlds/ 기록
+    [[nodiscard]] editor::services::ScriptDebugService& debugService() noexcept { return *m_debug; }
+    // 지금 문서 (팩 스크립트) 의 그 줄 (0 부터) 중단점 — F9 · 줄 번호 칸 왼쪽 끝. 팩 스크립트가 아니면 false
+    bool toggleBreakpoint(usize line);
     [[nodiscard]] IdeStatusBar& statusBar() noexcept { return *m_status; }
     [[nodiscard]] const std::vector<gui::MenuBarItem>& menus() const noexcept { return m_menus; }
 
@@ -156,7 +163,9 @@ private:
         // 시작 · 프로젝트 (ADR-0221)
         OpenFolder, NewProject, CloseProject, ForgetRecent,
         // 검사 · 빌드 · 실행 (ADR-0222)
-        Check, Build, Run, RunSession, StopRun, About
+        Check, Build, Run, RunSession, StopRun,
+        // 디버거 (ADR-0223)
+        ShowDebugger, ToggleBreakpoint, About
     };
 
     IdeWorkspace() = default;
@@ -191,6 +200,9 @@ private:
     void pumpRunner();             // 끝난 프로세스 · 새 로그 줄 → 출력
     [[nodiscard]] bool canBuild() const; // 열린 Sandbox 프로젝트
     void warnUnsaved(std::string_view what);
+    void showDebugLocation(const editor::services::DebugLocation& at); // [편집기에서 보기] — 팩 id · 팩 안 경로 → 프로젝트 파일 · 줄
+    void syncDebugMarks();                                              // 지금 문서의 중단점 · 멈춘 줄 → 편집기 줄 번호 칸
+    void attachDebugger();                                              // 프로젝트를 열고 닫을 때 — 기록 · 콘텐츠 폴더
     void assistAction(editor::gui::ScriptCodeAssist::Action a); // 메뉴 — 편집기로 포커스 후 그 일
     [[nodiscard]] services::IdeUnsaved unsavedOthers() const;    // 열린 다른 문서의 저장 안 한 글
     void showReferences(std::string symbol, const editor::ScriptWorkspace& ws, std::vector<editor::gui::ScriptRefLine> refs);
@@ -204,6 +216,8 @@ private:
     IdeListPanel* m_output = nullptr;
     IdeListPanel* m_problems = nullptr;
     IdeListPanel* m_references = nullptr;
+    editor::gui::DebuggerPanel* m_debugger = nullptr;
+    std::unique_ptr<editor::services::ScriptDebugService> m_debug;
     IdeStatusBar* m_status = nullptr;
 
     std::optional<services::IdeProject> m_project;

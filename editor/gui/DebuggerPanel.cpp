@@ -612,7 +612,7 @@ Expected<void> DebuggerPanel::layout(uihost::UiHost& host, const gui::ComponentS
 }
 
 Expected<void> DebuggerPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
-    const services::StudioColors& c = services::studioColors(m_ctx.theme);
+    const services::StudioColors& c = services::studioColors(m_theme);
     const auto focusR = host.input().focus();
     const std::optional<gui::ComponentHandle> focus = focusR ? *focusR : std::nullopt;
     const auto toneColor = [&](u8 tone) {

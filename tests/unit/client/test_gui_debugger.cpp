@@ -107,8 +107,8 @@ export const Mana = defineComponent({ id: "t.mana", fields: { current: field.f32
 struct Fixture {
     uihost::ApproxTextMeasure text;
     std::unique_ptr<uihost::UiHost> host;
-    editor::gui::PanelContext ctx;
-    DebuggerPanel panel{ctx};
+    editor::services::StudioTheme theme = editor::services::StudioTheme::Dark;
+    DebuggerPanel panel{theme};
 
     Fixture() {
         auto h = uihost::UiHost::create(text);

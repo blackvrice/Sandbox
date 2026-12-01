@@ -46,7 +46,7 @@ target_link_libraries(SandboxEditorServices PUBLIC SandboxCore PRIVATE sbx_warni
 # SandboxStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
 # uihost (GraphicsUI 호스트 · 입력) 위. ImGui · Render · 나머지 editor/ (ImGui 패널) 를 모른다 — check_includes · sbx_forbid_link.
 # SandboxGuiKit — Studio 화면 · SandboxIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
-# 코드 편집 컨트롤 · 구문 색 · 한 줄 글 칸 · 패널 도우미 · 스크립트 편집 도움 (ScriptCodeAssist — ADR-0219). 파일은 editor/gui 그대로 (Studio 패널을 include 하지 않는다)
+# 코드 편집 컨트롤 · 구문 색 · 한 줄 글 칸 · 패널 도우미 · 스크립트 편집 도움 (ScriptCodeAssist — ADR-0219) · 스크립트 디버거 패널 (DebuggerPanel — ADR-0223). 파일은 editor/gui 그대로 (Studio 패널을 include 하지 않는다)
 add_library(SandboxGuiKit STATIC
     gui/PanelKit.hpp
     gui/TextField.hpp
@@ -61,6 +61,8 @@ add_library(SandboxGuiKit STATIC
     gui/DockWorkspace.cpp
     gui/ScriptCodeAssist.hpp
     gui/ScriptCodeAssist.cpp
+    gui/DebuggerPanel.hpp
+    gui/DebuggerPanel.cpp
 )
 add_library(Sandbox::GuiKit ALIAS SandboxGuiKit)
 target_link_libraries(SandboxGuiKit PUBLIC SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
@@ -94,8 +96,6 @@ add_library(SandboxStudioGui STATIC
     gui/ToolPanel.cpp
     gui/WorldPanel.hpp
     gui/WorldPanel.cpp
-    gui/DebuggerPanel.hpp
-    gui/DebuggerPanel.cpp
     gui/StudioWorkspace.cpp
 )
 add_library(Sandbox::StudioGui ALIAS SandboxStudioGui)

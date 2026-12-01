@@ -14,6 +14,11 @@
 #include <string>
 #include <vector>
 
+#include "core/components/RegisterCoreComponents.hpp"
+#include "core/content/ContentLoader.hpp"
+#include "core/persist/WorldSave.hpp"
+#include "core/replay/Replay.hpp"
+#include "core/simulation/SimulationWorld.hpp"
 #include "ide/gui/IdeWorkspace.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
@@ -147,6 +152,74 @@ fs::path copySample(const fs::path& to, std::string_view name) {
     fs::copy(from, to, fs::copy_options::recursive);
     return to;
 }
+
+// 디버거 시험의 프로젝트 — Studio 디버거 패널 시험 (test_gui_debugger) 과 같은 팩 · 기록. <root>/worlds/rec1 (start/ + replay.sbxr)
+constexpr std::string_view kDebugRegen = R"(import { defineSystem, i32 } from "sandbox"
+import { Mana } from "./mana"
+function gain(current: number, ticks: i32): number {
+  const bonus = ticks % 3 === 0 ? 2 : 1
+  return current + bonus
+}
+export default defineSystem({
+  id: "t.regen",
+  onTick(ctx) {
+    for (const e of ctx.query(Mana)) {
+      const m = ctx.read(e, Mana)
+      if (m !== null) {
+        m.ticks = m.ticks + 1
+        m.current = gain(m.current, m.ticks)
+        ctx.write(e, Mana, m)
+      }
+    }
+  },
+})
+)";
+
+struct DebugProject {
+    fs::path root;
+    DebugProject() {
+        root = fs::temp_directory_path() / std::format("sbx_ide_dbg_{}", std::random_device{}());
+        const auto put = [&](const std::string& rel, std::string_view text) {
+            fs::create_directories((root / rel).parent_path());
+            std::ofstream(root / rel, std::ios::binary) << text;
+        };
+        put("sandbox.project.json", R"({"format":"sandbox.project","version":1})");
+        put("content/t/pack.json", R"({"id": "t", "version": "1"})");
+        put("content/t/scripts/mana.ts", R"(import { defineComponent, field } from "sandbox"
+export const Mana = defineComponent({ id: "t.mana", fields: { current: field.f32(1), ticks: field.i32(0) } })
+)");
+        put("content/t/scripts/regen.ts", kDebugRegen);
+        put("content/t/prefabs/wisp.json", R"({"id": "t.wisp", "components": {"core.transform": {}, "t.mana": {}}})");
+        ecs::ComponentCatalog cat;
+        REQUIRE(comp::registerCoreComponents(cat));
+        content::ContentLoadResult r = content::ContentLoader::load(root / "content", std::vector<std::string>{"t"}, cat);
+        REQUIRE(r.ok());
+        sim::WorldDesc d;
+        d.bounds = world::GridBounds{world::ChunkCoord{-1, -1}, world::ChunkCoord{0, 0}};
+        d.fillMaterial = "core.grass";
+        sim::SimulationWorld w(cat, r.db, d);
+        const fs::path rec = root / "worlds" / "rec1";
+        REQUIRE(persist::saveWorld(w, rec / "start").has_value());
+        replay::ReplayHeader h;
+        h.startWorld = "start";
+        h.startWorldHash = *w.worldHash();
+        h.hashInterval = 2;
+        replay::ReplayRecorder recorder(w, h);
+        for (u64 c = 0; c < 8; ++c) {
+            if (c == 0) {
+                w.enqueue(cmd::SimCommand{cmd::CommandHeader{w.currentTick() + 1, 1, 1}, cmd::CreateEntity{Vec2{0.5f, 0.5f}, {}, "t.wisp"}});
+            }
+            w.tick();
+            REQUIRE(recorder.afterTick().has_value());
+        }
+        REQUIRE(recorder.finish().has_value());
+        REQUIRE(replay::writeReplay(recorder.replay(), rec / "replay.sbxr").has_value());
+    }
+    ~DebugProject() {
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+};
 
 std::u32string widen(std::string_view ascii) {
     return std::u32string(ascii.begin(), ascii.end());
@@ -1063,6 +1136,76 @@ TEST_SUITE("ide") {
         CHECK(fake.stopped.size() == 3);
         CHECK(logged("실행 중지"));
         r.ws->setRunner(nullptr, {}); // 가짜 런처보다 먼저 뗀다
+    }
+
+    TEST_CASE("ide debugger (ADR-0223): F9 중단점 (편집기 줄 번호 칸) · 디버거 패널 기록 열기 · 시작 · 멈춘 줄 칠하기 · 편집기에서 보기 · 프로젝트 닫기") {
+        using namespace std::chrono_literals;
+        using editor::gui::DebuggerPanel;
+        DebugProject dp;
+        Rig r;
+        REQUIRE(r.ws->openProject(dp.root));
+        REQUIRE(r.ws->openFile("content/t/scripts/regen.ts"));
+        r.frame();
+        auto& ed = r.ws->editor().editor();
+        auto& svc = r.ws->debugService();
+        // F9 — 캐럿 줄 (gain 안 "return current + bonus" = 5 줄) 에 중단점: 서비스 (팩 t · scripts/regen.ts · 5) 와 줄 번호 칸 (4)
+        ed.buffer().moveTo({4, 2}, false);
+        r.key(Key::F9);
+        REQUIRE(svc.breakpoints().size() == 1);
+        CHECK(svc.breakpoints()[0].pack == "t");
+        CHECK(svc.breakpoints()[0].file == "scripts/regen.ts");
+        CHECK(svc.breakpoints()[0].line == 5);
+        CHECK(ed.breakpoints() == std::vector<usize>{4});
+        // 팩 스크립트가 아니면 중단점을 놓지 않는다
+        REQUIRE(r.ws->openFile("sandbox.project.json"));
+        CHECK_FALSE(r.ws->toggleBreakpoint(0));
+        CHECK(ed.breakpoints().empty()); // json 문서 — 칠하지 않는다
+        REQUIRE(r.ws->openFile("content/t/scripts/regen.ts"));
+        r.frame();
+        CHECK(ed.breakpoints() == std::vector<usize>{4});
+
+        // 디버거 패널 — 프로젝트의 worlds/ 기록
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kDebugger));
+        r.frame();
+        DebuggerPanel& panel = r.ws->debugger();
+        REQUIRE(panel.recordings().size() == 1);
+        CHECK(panel.recordings()[0].name == "rec1");
+        const auto press = [&](DebuggerPanel::Part part) {
+            const gui::LayoutRect pane = r.content(IdeWorkspace::kDebugger);
+            for (const gui::LayoutBox& b : r.ws->dock().paneHost(IdeWorkspace::kDebugger)->lastLayout()->boxes()) {
+                if (b.component == panel.handle(part)) {
+                    r.click({static_cast<f32>(pane.x + b.bounds.x + b.bounds.width / 2), static_cast<f32>(pane.y + b.bounds.y + b.bounds.height / 2)});
+                    return;
+                }
+            }
+            FAIL("단추가 보이지 않는다");
+        };
+        press(DebuggerPanel::Part::Open);
+        REQUIRE(svc.isOpen());
+        CHECK(svc.breakpoints()[0].sites == 1); // 그 줄에 코드가 있다
+        press(DebuggerPanel::Part::Start);
+        REQUIRE(svc.session()->wait(10s) == script::DebugSessionState::Paused);
+        r.frame();
+        // 멈춘 줄 — 편집기가 칠한다 (지금 문서가 그 스크립트)
+        REQUIRE(svc.pausedAt());
+        CHECK(svc.pausedAt()->line == 5);
+        CHECK(ed.currentLine() == std::optional<usize>{4});
+        // 다른 문서로 갔다가 [편집기에서 보기] — 그 스크립트 · 줄로
+        REQUIRE(r.ws->openFile("content/t/scripts/mana.ts"));
+        r.frame();
+        CHECK_FALSE(ed.currentLine()); // 그 스크립트가 아니다
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kDebugger));
+        r.frame();
+        press(DebuggerPanel::Part::Show);
+        REQUIRE(r.ws->activeDocument());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "content/t/scripts/regen.ts");
+        CHECK(ed.buffer().selection().caret.line == 4);
+        CHECK(ed.currentLine() == std::optional<usize>{4});
+        // 프로젝트를 닫으면 세션을 닫고 패널은 "디버거 없음"
+        REQUIRE(r.ws->closeProject());
+        CHECK_FALSE(svc.isOpen());
+        r.frame();
+        CHECK(panel.status().starts_with("디버거 없음"));
     }
 
 } // TEST_SUITE

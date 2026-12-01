@@ -53,7 +53,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     ws->m_keys = keys.get();
     auto uiDesigner = std::make_unique<GameUiDesignerPanel>(*ws->m_ctx);
     ws->m_uiDesigner = uiDesigner.get();
-    auto debugger = std::make_unique<DebuggerPanel>(*ws->m_ctx);
+    auto debugger = std::make_unique<DebuggerPanel>(ws->m_ctx->theme);
     ws->m_debugger = debugger.get();
     // [편집기에서 보기] — 콘텐츠 패널을 그 스크립트 · 줄로, 콘텐츠 탭을 앞으로 (ImGui 셸의 showScriptLine 과 같은 일)
     debugger->setShowInEditor([raw = ws.get()](const services::DebugLocation& at) {

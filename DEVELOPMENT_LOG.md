@@ -7,6 +7,38 @@
 
 ---
 
+## 2026-12-01 — IDE-P9-01: SandboxIDE 스크립트 디버거 — Studio 디버거 패널을 SandboxGuiKit 으로 (ADR-0223)
+
+**무엇을**
+- DebuggerPanel (editor/gui): SandboxStudioGui → SandboxGuiKit (CMake 목록만). 생성자가 PanelContext 대신 테마 참조를 받는다.
+  Studio 작업 공간 · test_gui_debugger 는 생성만 바꿨다 (동작 그대로).
+- IdeWorkspace
+  - ScriptDebugService 하나 + "디버거" 패널 (kDebugger). 배치 판 2.
+  - Sandbox 프로젝트를 열면 기록 = worlds/ · 팩 = content/. 닫거나 바꾸면 세션을 닫는다.
+  - 중단점: F9 · 줄 번호 칸 왼쪽 끝 (팩 스크립트 → 팩 id · scripts/…).
+  - 편집기: 중단점 · 멈춘 줄을 frame 마다 · 문서를 바꿀 때 칠한다.
+  - [편집기에서 보기] → 그 팩 폴더의 파일 · 줄. 서비스 update 는 frame 마다.
+  - 메뉴: 빌드 › 중단점 · 디버거, 보기 › 디버거.
+- ADR-0223, docs/ide (P9-01 Done — 28/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 15 케이스 · 629 단언. 새 케이스 "ide debugger" — test_gui_debugger 와 같은 팩 · 기록을 임시 프로젝트의 worlds/rec1 에:
+  - F9 → (t · scripts/regen.ts · 5) · 줄 번호 칸 {4}. JSON 문서는 거절 · 칠하지 않는다.
+  - 기록 1 · 열기 (sites 1) · 시작 → Paused · 편집기 멈춘 줄 4.
+  - mana.ts 로 가면 칠하지 않는다 · [편집기에서 보기] → regen.ts 줄 4.
+  - 프로젝트 닫기 → 세션 닫힘 · "디버거 없음".
+- 고친 것: 문서를 바꿔도 다음 frame 까지 앞 문서의 중단점 점이 남았다 → loadActive 가 칠한다.
+- `unit_client` debugger panel · dock workspace (옮긴 뒤) 통과.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋에서는 통과 · 그 앞에서는 실패하던 같은 시험 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 884 파일 0 위반 · check_docs 396 파일 0 문제.
+
+**남은 일**
+- 설치 패키지의 팩을 쓰는 기록 (콘텐츠 폴더가 하나).
+- IDE 에서 기록 만들기 · 라이브 프로세스 디버그 (IDE-P10 IPC).
+- 실제 창에서 디버거 (QA_CHECKLIST).
+
 ## 2026-11-30 — IDE-P8: SandboxIDE 검사 · 빌드 · 실행 (ADR-0222)
 
 **무엇을**
