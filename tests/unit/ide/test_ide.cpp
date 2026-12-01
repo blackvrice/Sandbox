@@ -1328,4 +1328,151 @@ TEST_SUITE("ide") {
         }
     }
 
+    TEST_CASE("ide quit (ADR-0225): 고친 문서가 있으면 고르기 — 취소 · 모두 저장하고 끝내기 · 저장하지 않고 끝내기, 없으면 곧 끝") {
+        const auto pick = [](Rig& r, std::string_view label) {
+            REQUIRE(r.ws->dock().menuOpen());
+            const auto layers = r.ws->dock().menuLayers();
+            REQUIRE(layers.size() == 1);
+            CHECK(layers[0].item_count == 5); // 제목 · ─ · 모두 저장 · 버리기 · 취소
+            const gui::LayoutRect m = layers[0].bounds;
+            const double y = label == "save" ? 4 + 28 + 9 + 14 : label == "discard" ? 4 + 28 + 9 + 28 + 14 : 4 + 28 + 9 + 56 + 14;
+            r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + y)});
+        };
+        {
+            TempProject tp;
+            Rig r;
+            REQUIRE(r.ws->openProject(tp.root));
+            r.ctrl(Key::Q); // 고친 것 없음 — 곧
+            CHECK(r.ws->quitRequested());
+        }
+        {
+            TempProject tp;
+            Rig r;
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.type(U"가");
+            r.ctrl(Key::Q);
+            CHECK_FALSE(r.ws->quitRequested());
+            CHECK(r.ws->quitConfirmOpen());
+            pick(r, "cancel");
+            CHECK_FALSE(r.ws->quitRequested());
+            CHECK_FALSE(r.ws->quitConfirmOpen());
+            // 창 닫기와 같은 길 (앱이 CloseRequested 에 부른다) → 모두 저장하고 끝내기
+            r.ws->requestQuit();
+            r.frame();
+            pick(r, "save");
+            CHECK(r.ws->quitRequested());
+            CHECK(tp.read("notes.md").starts_with("가"));
+            CHECK_FALSE(r.ws->anyDirty());
+        }
+        {
+            TempProject tp;
+            Rig r;
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.type(U"x");
+            r.ctrl(Key::Q);
+            pick(r, "discard");
+            CHECK(r.ws->quitRequested());
+            CHECK(r.ws->quitDiscarded());
+            CHECK(tp.read("notes.md") == "# 메모\n"); // 디스크는 그대로
+        }
+    }
+
+    TEST_CASE("ide recovery (ADR-0225): 저장 안 한 글을 복구본에 (바뀌었을 때만) · 비정상 종료 뒤 제안 · 복구 = 고친 채 · 버리기 · 깨끗이 끝나면 제안 없음") {
+        TempProject tp;
+        TempProject cfg(false);
+        const fs::path root = cfg.root / "ide-recovery";
+        {
+            // 첫 실행 — 고치고 3 초 뒤 복구본, 그리고 "충돌" (finish 없이 없어진다)
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK_FALSE(r.ws->recoveryPending());
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.ws->setTime(1.0);
+            r.type(U"고친 글 ");
+            r.ws->setTime(1.0 + IdeWorkspace::kRecoveryInterval + 0.1);
+            r.frame();
+            const fs::path folder = editor::services::AutosaveService::folderFor(root, fs::weakly_canonical(tp.root));
+            REQUIRE(fs::exists(folder / "recovery.json"));
+            REQUIRE(fs::exists(folder / "documents" / "0.txt"));
+            CHECK(tp.read("notes.md") == "# 메모\n"); // 디스크는 그대로
+        }
+        {
+            // 다시 시작 — 열면 제안 (맥락 메뉴 · 파일 메뉴), 복구 = 그 글로 고친 채 열림
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->recoveryPending());
+            CHECK(r.ws->dock().menuOpen());
+            r.frame();
+            const auto& file = r.ws->menus()[0].items;
+            const auto it = std::ranges::find_if(file, [](const gui::MenuItem& i) { return i.label.starts_with("복구 — 저장하지 않은 문서 1 개"); });
+            REQUIRE(it != file.end());
+            CHECK(it->enabled);
+            const auto n = r.ws->restoreRecovery();
+            REQUIRE(n);
+            CHECK(*n == 1);
+            CHECK_FALSE(r.ws->recoveryPending());
+            REQUIRE(r.ws->activeDocument());
+            CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+            CHECK(r.ws->editor().editor().text().starts_with("고친 글 "));
+            CHECK(r.ws->dirty(*r.ws->activeDocument()));
+            CHECK(tp.read("notes.md") == "# 메모\n");
+            // 저장하고 깨끗이 끝낸다
+            REQUIRE(r.ws->saveActive());
+            r.ws->finish();
+        }
+        {
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK_FALSE(r.ws->recoveryPending()); // 깨끗이 끝났다
+            // 고치고 버리기 (끝내기) 를 고르면 복구본도 지운다
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.type(U"z");
+            r.ws->setTime(10.0);
+            r.frame();
+            r.ws->setTime(10.0 + IdeWorkspace::kRecoveryInterval + 0.1);
+            r.frame();
+            r.ctrl(Key::Q);
+            REQUIRE(r.ws->quitConfirmOpen());
+            const gui::LayoutRect m = r.ws->dock().menuLayers()[0].bounds;
+            r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + 4 + 28 + 9 + 28 + 14)});
+            REQUIRE(r.ws->quitDiscarded());
+            r.ws->finish();
+        }
+        {
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK_FALSE(r.ws->recoveryPending());
+        }
+        {
+            // 남긴 채 끝 (헤드리스 frame 끝처럼 — finish 가 남긴다) → 다음에 제안 → 버리기
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.type(U"w");
+            r.ws->finish();
+        }
+        {
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->recoveryPending());
+            r.ws->discardRecovery();
+            CHECK_FALSE(r.ws->recoveryPending());
+        }
+        {
+            Rig r;
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK_FALSE(r.ws->recoveryPending());
+        }
+    }
+
 } // TEST_SUITE
+

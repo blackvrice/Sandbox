@@ -25,6 +25,7 @@
 
 #include "editor/gui/DebuggerPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
+#include "editor/services/AutosaveService.hpp"
 #include "editor/services/ScriptDebugService.hpp"
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
@@ -140,8 +141,23 @@ public:
     Expected<const editor::gui::WorkspaceDraw*> frame(gui::LayoutSize logical);
 
     [[nodiscard]] std::string title() const;     // 창 제목 — "SandboxIDE — <프로젝트> — <문서>●"
+    // 끝내기 (IDE-P4-08, ADR-0225) — 고친 문서가 없으면 곧, 있으면 고르기 (모두 저장하고 끝내기 · 저장하지 않고 끝내기 · 취소 — 맥락 메뉴).
+    // Ctrl+Q · 파일 › 끝내기 · 창 닫기 (앱이 CloseRequested 에 부른다). quitRequested = 끝내도 된다 (골랐다)
+    void requestQuit();
     [[nodiscard]] bool quitRequested() const noexcept { return m_quit; }
-    void requestQuit() noexcept { m_quit = true; }
+    [[nodiscard]] bool quitConfirmOpen() const noexcept { return m_quitAsked && !m_quit; }
+    [[nodiscard]] bool quitDiscarded() const noexcept { return m_quitDiscard; } // 저장하지 않고 끝내기를 골랐다
+
+    // 작업 복구 (ADR-0225) — Studio 의 AutosaveService (문서 부분): 저장하지 않은 문서의 글을 root/<프로젝트 해시>/ 에 (바뀌었을 때만,
+    // kRecoveryInterval 마다). 깨끗이 끝나지 않은 복구본이 있으면 프로젝트를 열 때 제안 — 복구 = 그 글로 문서를 연다 (고친 채, 디스크는 그대로).
+    // root 가 비면 꺼짐 (헤드리스 시험 · --no-settings)
+    static constexpr f64 kRecoveryInterval = 3.0;
+    void useRecovery(std::filesystem::path root);
+    [[nodiscard]] bool recoveryPending() const;
+    Expected<usize> restoreRecovery(); // 연 문서 수
+    void discardRecovery();
+    // 앱이 끝날 때 — 고친 문서가 남았으면 (헤드리스 frame 끝 · 강제) 복구본에 남기고, 아니면 깨끗이 (다음 시작에 제안하지 않는다)
+    void finish();
 
     [[nodiscard]] editor::gui::DockWorkspace& dock() noexcept { return *m_dock; }
     [[nodiscard]] IdeListPanel& explorer() noexcept { return *m_explorer; }
@@ -170,7 +186,9 @@ private:
         // 디버거 (ADR-0223)
         ShowDebugger, ToggleBreakpoint,
         // 실행 구성 (ADR-0224)
-        EditRunConfig, About
+        EditRunConfig,
+        // 끝내기 · 복구 (ADR-0225)
+        QuitSaveAll, QuitDiscard, QuitCancel, RecoverRestore, RecoverDiscard, About
     };
 
     IdeWorkspace() = default;
@@ -208,6 +226,9 @@ private:
     void showDebugLocation(const editor::services::DebugLocation& at); // [편집기에서 보기] — 팩 id · 팩 안 경로 → 프로젝트 파일 · 줄
     void syncDebugMarks();                                              // 지금 문서의 중단점 · 멈춘 줄 → 편집기 줄 번호 칸
     void attachDebugger();                                              // 프로젝트를 열고 닫을 때 — 기록 · 콘텐츠 폴더
+    void pumpRecovery();                                                // 바뀐 저장 안 한 글을 복구본에
+    void offerRecovery();                                               // 복구 제안 (맥락 메뉴 · 출력)
+    [[nodiscard]] gui::LayoutPoint menuPoint() const;                   // 고르기 메뉴 자리 — 편집기 가운데
     [[nodiscard]] std::string explorerDropFolder(std::optional<usize> to) const; // 끌어다 놓은 자리 → 폴더 (빈 곳 = 맨 위)
     void assistAction(editor::gui::ScriptCodeAssist::Action a); // 메뉴 — 편집기로 포커스 후 그 일
     [[nodiscard]] services::IdeUnsaved unsavedOthers() const;    // 열린 다른 문서의 저장 안 한 글
@@ -259,6 +280,11 @@ private:
     f64 m_now = 0;
     std::vector<gui::MenuBarItem> m_menus;
     bool m_quit = false;
+    bool m_quitAsked = false;   // 끝내기 고르기를 열었다
+    bool m_quitDiscard = false; // 저장하지 않고 끝내기 — 복구본도 버린다
+    std::unique_ptr<editor::services::AutosaveService> m_autosave;
+    f64 m_lastRecovery = 0;
+    u64 m_recoverySig = 0; // 마지막으로 복구본에 쓴 글들의 지문 (같으면 다시 쓰지 않는다)
 };
 
 } // namespace sbx::ide::gui

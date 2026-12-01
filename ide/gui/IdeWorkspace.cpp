@@ -6,6 +6,7 @@
 
 #include "editor/services/ProjectFiles.hpp"
 #include "editor/services/ProjectHome.hpp"
+#include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
 
 namespace sbx::ide::gui {
@@ -388,6 +389,10 @@ Expected<void> IdeWorkspace::closeProject() {
     m_order.clear();
     m_active.reset();
     m_activeEdited = false;
+    if (m_autosave) {
+        (void)m_autosave->saveDocuments(m_docs.service()); // 고친 것 없이 닫는다 — 깨끗이
+        m_autosave->finishClean();
+    }
     log("프로젝트 닫기: " + m_project->name());
     m_project.reset();
     attachDebugger();
@@ -414,6 +419,10 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     m_order.clear();
     m_active.reset();
     m_activeEdited = false;
+    if (m_autosave && m_project) {
+        (void)m_autosave->saveDocuments(m_docs.service()); // 앞 프로젝트는 고친 것 없이 닫았다 — 깨끗이
+        m_autosave->finishClean();
+    }
     m_project = std::move(*p);
     m_settings.remember(m_project->root(), m_project->name(), m_project->sandboxProject());
     if (auto saved = m_settings.save(); !saved) {
@@ -432,6 +441,11 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     loadActive();
     log(std::format("{} 열기: {} (파일 · 폴더 {})", m_project->sandboxProject() ? "Sandbox 프로젝트" : "폴더",
                     m_project->root().generic_string(), m_project->files().size()));
+    if (m_autosave) {
+        m_autosave->begin(m_project->root(), m_now); // 깨끗이 끝나지 않은 복구본이 있으면 제안
+        m_recoverySig = 0;
+        offerRecovery();
+    }
     return {};
 }
 
@@ -1189,6 +1203,163 @@ void IdeWorkspace::stopRun() {
     }
 }
 
+// ---- 끝내기 · 작업 복구 (IDE-P4-08, ADR-0225) ----
+
+gui::LayoutPoint IdeWorkspace::menuPoint() const {
+    if (const auto ed = m_dock->paneContent(kEditor)) {
+        return {ed->x + ed->width / 2 - 140, ed->y + ed->height / 3};
+    }
+    return {200, 160};
+}
+
+void IdeWorkspace::requestQuit() {
+    syncEditor();
+    if (!anyDirty()) {
+        m_quit = true;
+        return;
+    }
+    usize dirtyDocs = 0;
+    for (const IdeDocuments::DocId id : m_order) {
+        dirtyDocs += dirty(id) ? 1 : 0;
+    }
+    std::vector<gui::MenuItem> items(5);
+    items[0].label = std::format("저장하지 않은 문서 {} 개 — 끝내기 전에", dirtyDocs);
+    items[0].enabled = false; // 제목 줄
+    items[1].kind = gui::MenuItemKind::separator;
+    items[2].command_id = static_cast<u32>(Command::QuitSaveAll);
+    items[2].label = "모두 저장하고 끝내기";
+    items[3].command_id = static_cast<u32>(Command::QuitDiscard);
+    items[3].label = "저장하지 않고 끝내기 (고친 것을 버린다)";
+    items[4].command_id = static_cast<u32>(Command::QuitCancel);
+    items[4].label = "취소";
+    m_quitAsked = true;
+    log(std::format("끝내기 — 저장하지 않은 문서 {} 개: 모두 저장 · 버리기 · 취소 중에서 고른다", dirtyDocs));
+    (void)m_dock->openContextMenu(std::move(items), menuPoint());
+}
+
+void IdeWorkspace::useRecovery(fs::path root) {
+    m_autosave = root.empty() ? nullptr : std::make_unique<editor::services::AutosaveService>(std::move(root), 0.0);
+    if (m_autosave && m_project) {
+        m_autosave->begin(m_project->root(), m_now);
+        offerRecovery();
+    }
+}
+
+bool IdeWorkspace::recoveryPending() const {
+    return m_autosave && m_autosave->pending() && !m_autosave->pending()->documents.empty();
+}
+
+void IdeWorkspace::offerRecovery() {
+    if (!recoveryPending()) {
+        if (m_autosave && m_autosave->pending()) {
+            m_autosave->discard(m_now); // 문서 없는 복구본 (IDE 는 월드를 남기지 않는다) — 쓸 데가 없다
+        }
+        return;
+    }
+    const editor::services::RecoveryInfo& info = *m_autosave->pending();
+    log(std::format("앞 실행이 깨끗이 끝나지 않았다 — 저장하지 않은 문서 {} 개의 복구본 ({}). 파일 › 복구 · 복구본 버리기",
+                    info.documents.size(), info.savedAt));
+    std::vector<gui::MenuItem> items(4);
+    items[0].label = std::format("복구본 — 저장하지 않은 문서 {} 개 ({})", info.documents.size(), info.savedAt);
+    items[0].enabled = false;
+    items[1].kind = gui::MenuItemKind::separator;
+    items[2].command_id = static_cast<u32>(Command::RecoverRestore);
+    items[2].label = "복구 (고친 채 연다 — 디스크는 그대로)";
+    items[3].command_id = static_cast<u32>(Command::RecoverDiscard);
+    items[3].label = "버리기";
+    (void)m_dock->openContextMenu(std::move(items), menuPoint());
+}
+
+Expected<usize> IdeWorkspace::restoreRecovery() {
+    if (!recoveryPending() || !m_project) {
+        return makeError(ErrorCode::NotFound, "복구할 문서가 없다");
+    }
+    const editor::services::RecoveryInfo info = *m_autosave->pending();
+    usize opened = 0;
+    for (const editor::services::RecoveredDocument& d : info.documents) {
+        std::error_code ec;
+        const fs::path rel = fs::relative(d.path, m_project->root(), ec);
+        const std::string relText = utf8Path(rel);
+        auto text = io::readFile(info.folder / d.file);
+        if (ec || relText.empty() || relText.starts_with("..") || !text) {
+            log("복구하지 못했다: " + utf8Path(d.path));
+            continue;
+        }
+        auto id = m_docs.open(*m_project, relText);
+        if (!id) {
+            log(std::format("복구하지 못했다: {} — {}", relText, id.error().describe()));
+            continue;
+        }
+        (void)m_docs.setText(*id, std::move(*text));
+        if (std::ranges::find(m_order, *id) == m_order.end()) {
+            m_order.push_back(*id);
+        }
+        m_active = *id;
+        ++opened;
+        log("복구: " + relText + " (고친 채 — 저장하면 디스크에)");
+    }
+    m_autosave->discard(m_now); // 복구본은 썼다 — 이제 이 글들이 다음 복구본이 된다
+    m_recoverySig = 0;
+    loadActive();
+    return opened;
+}
+
+void IdeWorkspace::discardRecovery() {
+    if (m_autosave && m_autosave->pending()) {
+        m_autosave->discard(m_now);
+        log("복구본을 버렸다");
+    }
+}
+
+void IdeWorkspace::pumpRecovery() {
+    if (!m_autosave || !m_autosave->enabled() || !m_project || m_autosave->pending() || m_now - m_lastRecovery < kRecoveryInterval) {
+        return;
+    }
+    m_lastRecovery = m_now;
+    syncEditor();
+    // 지문 — 저장하지 않은 문서의 경로 · 글 (FNV-1a). 같으면 다시 쓰지 않는다 (디스크 쓰기를 줄인다)
+    u64 sig = 1469598103934665603ULL;
+    const auto mix = [&sig](std::string_view s) {
+        for (const char c : s) {
+            sig = (sig ^ static_cast<unsigned char>(c)) * 1099511628211ULL;
+        }
+        sig = (sig ^ 0xFF) * 1099511628211ULL;
+    };
+    for (const IdeDocuments::DocId id : m_order) {
+        if (m_docs.isOpen(id) && m_docs.dirty(id)) {
+            mix(m_docs.rel(id));
+            mix(m_docs.text(id));
+        }
+    }
+    if (sig == m_recoverySig) {
+        return;
+    }
+    m_recoverySig = sig;
+    (void)m_autosave->saveDocuments(m_docs.service());
+    for (const std::string& w : m_autosave->takeWarnings()) {
+        log(w);
+    }
+}
+
+void IdeWorkspace::finish() {
+    if (!m_autosave || !m_project) {
+        return;
+    }
+    if (m_quitDiscard) {
+        m_autosave->discard(m_now); // 버리기를 골랐다 — 다음 시작에 제안하지 않는다
+        return;
+    }
+    syncEditor();
+    if (anyDirty()) {
+        m_recoverySig = 0;
+        m_lastRecovery = -kRecoveryInterval;
+        pumpRecovery(); // 남긴다 — 다음 시작이 제안한다
+        return;
+    }
+    (void)m_autosave->saveDocuments(m_docs.service()); // 고친 것 없음 — 빈 목록
+    m_autosave->finishClean();
+}
+
 // ---- 디버거 (IDE-P9-01, ADR-0223) ----
 
 void IdeWorkspace::attachDebugger() {
@@ -1424,7 +1595,30 @@ void IdeWorkspace::run(Command c) {
         refreshProject();
         break;
     case Command::Quit:
+        requestQuit();
+        break;
+    case Command::QuitSaveAll:
+        if (auto n = saveAll(); n && !anyDirty()) {
+            m_quit = true;
+        } else {
+            m_quitAsked = false;
+            log("모두 저장하지 못했다 — 끝내지 않는다 (문제 패널)");
+        }
+        break;
+    case Command::QuitDiscard:
+        m_quitDiscard = true;
         m_quit = true;
+        break;
+    case Command::QuitCancel:
+        m_quitAsked = false;
+        break;
+    case Command::RecoverRestore:
+        if (auto n = restoreRecovery(); !n) {
+            log("복구 실패: " + n.error().describe());
+        }
+        break;
+    case Command::RecoverDiscard:
+        discardRecovery();
         break;
     case Command::Find:
     case Command::Replace:
@@ -1583,8 +1777,12 @@ void IdeWorkspace::refreshMenu() {
         recent.submenu.push_back(std::move(e));
     }
     recent.enabled = !recent.submenu.empty();
+    const bool pending = recoveryPending();
     menu("파일", {item(Command::OpenFolder, "폴더 열기…    Ctrl+O"), item(Command::NewProject, "새 프로젝트…"), recent,
-                  item(Command::CloseProject, "프로젝트 닫기", proj), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
+                  item(Command::CloseProject, "프로젝트 닫기", proj), sep(),
+                  item(Command::RecoverRestore, pending ? std::format("복구 — 저장하지 않은 문서 {} 개", m_autosave->pending()->documents.size())
+                                                        : std::string("복구 (복구본 없음)"), pending),
+                  item(Command::RecoverDiscard, "복구본 버리기", pending), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
                   item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
                   item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
@@ -1674,7 +1872,8 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     if (m_editor->assist().frame(m_now, focused)) {
         showDiagnostics();
     }
-    pumpRunner(); // 빌드 보고 · 끝난 프로세스 · 새 로그 줄
+    pumpRunner();   // 빌드 보고 · 끝난 프로세스 · 새 로그 줄
+    pumpRecovery(); // 바뀐 저장 안 한 글 → 복구본
     if (m_debug->isOpen()) {
         m_debug->update(); // 멈췄으면 미뤄 둔 중단점 바꾸기 (패널이 보이지 않아도)
     }

@@ -124,6 +124,8 @@ int main(int argc, char** argv) {
         settingsFile = io::userConfigDir() / "ide.json";
     }
     ws.useSettings(settingsFile, !opts->theme.has_value());
+    // 작업 복구 (ADR-0225) — 설정과 같은 폴더의 ide-recovery/ (설정이 없으면 — 헤드리스 기본 · --no-settings — 꺼짐)
+    ws.useRecovery(settingsFile.empty() ? std::filesystem::path() : settingsFile.parent_path() / "ide-recovery");
     // 검사 · 빌드 · 실행 (ADR-0222) — 엔진 에셋은 sbx check 와 같은 곳, 실행 파일은 IDE 옆 (같은 빌드 · 같은 배포 묶음)
     ws.setBuild(io::dataDir("assets", SBX_DEFAULT_ASSETS_DIR));
     ide::IdeProcessLauncher launcher;
@@ -179,8 +181,11 @@ int main(int argc, char** argv) {
             if (const auto* r = std::get_if<platform::Resized>(&e); r != nullptr && renderer) {
                 renderer->resize(r->framebuffer.width, r->framebuffer.height);
             }
+            if (std::holds_alternative<platform::CloseRequested>(e)) {
+                ws.requestQuit(); // 창 닫기 — 고친 문서가 있으면 고르기 (모두 저장 · 버리기 · 취소), 없으면 곧 끝
+            }
         }
-        if (window->shouldClose() || ws.quitRequested()) {
+        if (ws.quitRequested()) {
             break;
         }
         if (window->minimized() && !opts->headless) {
@@ -246,8 +251,12 @@ int main(int argc, char** argv) {
         log::warn("ide", "IDE 설정을 저장하지 못했다: {}", saved.error().describe());
     }
     if (ws.anyDirty()) {
-        log::warn("ide", "저장하지 않은 문서가 있다 — 고친 것은 버렸다 ([계획] 끝내기 전 확인 · 작업 복구 IDE-P4)");
+        log::warn("ide", "저장하지 않은 문서가 있다 — {}",
+                  ws.quitDiscarded()     ? "버리기를 골랐다"
+                  : settingsFile.empty() ? "복구본 없이 끝낸다 (설정 · 복구 꺼짐)"
+                                         : "복구본에 남겼다 — 다음에 열면 복구를 제안한다");
     }
+    ws.finish(); // 고친 것이 없으면 깨끗이 (다음 시작에 제안하지 않는다)
     usize diagErrors = 0;
     for (const editor::ScriptMark& m : ws.diagnostics()) {
         diagErrors += m.error ? 1 : 0;
