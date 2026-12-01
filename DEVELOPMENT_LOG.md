@@ -7,6 +7,21 @@
 
 ---
 
+## 2026-12-01 — tests: unit_project · unit_ide 를 같이 돌리지 않는다 (패키지 빌드 임시 폴더 셈)
+
+**무엇을** — CTest `RESOURCE_LOCK sbx_package_staging` 을 unit_project · unit_ide 에.
+
+**왜**
+- `-j 6` 전체 CTest 에서 unit_project "package: 빌드 스냅숏" 이 실패했다 (`stagingDirs() == stagingBefore`).
+- 그 시험은 임시 폴더의 `.sbx-build-*` 수를 센다. unit_ide "ide build" (ADR-0222 — d130b98) 가 같은 때 패키지를 빌드하면 셈이 어긋난다.
+- 혼자 돌리면 통과 (95 케이스) — 시험끼리의 경쟁이다.
+
+**검증** (Windows MSVC, 2026-12-01)
+- 전체 CTest (-j 6) 에서 unit_project · unit_ide 통과.
+- 남은 실패 2 개는 앞 커밋들과 같은 localhost UDP (`net_server_probe_smoke` · `studio_test_session`).
+
+**남은 일** — 다른 스위트 (unit_editor · unit_client 의 빌드 시험) 와의 같은 경쟁은 보지 못했다. 생기면 같은 잠금에 넣는다.
+
 ## 2026-12-01 — IDE-P4-07: SandboxIDE 프로젝트 안 검색 · 바꾸기 (ADR-0226)
 
 **무엇을**

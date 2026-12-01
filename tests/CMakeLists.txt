@@ -327,6 +327,9 @@ foreach(suite IN ITEMS ${_sbx_suites})
     # 케이스가 0 개면 실패 (예: 스위트를 등록했는데 실행 파일이 옛것 — doctest 는 0 개도 성공으로 친다)
     set_tests_properties(unit_${suite} PROPERTIES LABELS "unit" FAIL_REGULAR_EXPRESSION "test cases: +0 \\|")
 endforeach()
+# 패키지 빌드의 임시 폴더 (.sbx-build-*) 를 세는 시험 (unit_project — 빌드 스냅숏) 과 패키지를 빌드하는 IDE 시험 (unit_ide "ide build" — ADR-0222)
+# 이 함께 돌면 셈이 어긋난다 — 같이 돌리지 않는다 (-j 에서도)
+set_tests_properties(unit_project unit_ide PROPERTIES RESOURCE_LOCK sbx_package_staging)
 
 # 복제 수렴 (08 12장 L3′): 서버 + 클라이언트, Loopback 과 Simulated(100 ms ± 20, 5 % 손실, 예산) — 수 초
 add_test(NAME net_convergence COMMAND SandboxTests --test-suite=net --no-intro --no-version)
