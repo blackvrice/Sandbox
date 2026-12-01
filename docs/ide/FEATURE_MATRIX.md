@@ -6,7 +6,7 @@
 | 프로젝트 / 폴더 열기 · 최근 · 새 프로젝트 | ✅ (시작 화면 · 파일 메뉴 · `--project` — ADR-0221) | ✅ (홈) | IDE 는 경로를 적는다 (OS 대화 상자 — IDE-UP-02). 최근 목록은 따로 (ide.json · studio.json) |
 | 파일 트리 | ✅ | ✅ (Project Explorer — ImGui) | |
 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 맥락 메뉴 | ✅ (ADR-0220 — GraphicsUI OverlayManager) | ✅ (ImGui — 새 파일은 스크립트만) | 같은 ProjectFiles 규칙 |
-| 탐색기 끌어다 놓기 | ❌ (IDE-P4-06) | ✅ (ImGui) | |
+| 탐색기 끌어다 놓기 | ✅ (GraphicsUI DragDropManager — ADR-0224) | ✅ (ImGui) | |
 | 여러 문서 탭 | ✅ | 한 문서 + drafts | |
 | 구문 색 (SandboxScript · JSON) · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME | ✅ | ✅ | 같은 컨트롤 (SandboxGuiKit) |
 | 원자적 저장 · 바깥 변경 거절 · JSON 검사 | ✅ | ✅ | 같은 DocumentService |
@@ -15,7 +15,7 @@
 | 여러 파일 찾기 | ❌ (IDE-P4-07) | ✅ | |
 | Formatter | ❌ | ❌ | 없다 — IDE-P7-03 |
 | 검사 · 빌드 (패키지) · 오류에서 소스로 | ✅ (ADR-0222 — 같은 BuildService) | ✅ | IDE 는 스크립트 줄:칸으로 간다 |
-| 게임 실행 · 테스트 세션 · 중지 · 로그 | ✅ (자식 프로세스 — ADR-0222) | ✅ (테스트 세션) | 실행 구성 편집은 [계획] |
+| 게임 실행 · 테스트 세션 · 중지 · 로그 · 구성 (클라이언트 수 · 흉내) | ✅ (자식 프로세스 — ADR-0222 · 0224) | ✅ (테스트 세션) | IDE 의 진짜 프로세스 실행은 QA |
 | 디버거 (기록 재생 · 중단점 · 단계 · 감시) | ✅ (ADR-0223 — 같은 패널 · 서비스) | ✅ | IDE 는 F9 · 편집기 줄 번호 칸 |
 | 메뉴 바 · 상태 표시줄 · 테마 3 종 · 도킹 | ✅ | ✅ | |
 | 레이아웃 · 테마 저장 | ✅ (ide.json — ADR-0221) | ✅ (studio.json · layouts) | |

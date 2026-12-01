@@ -311,11 +311,11 @@
 | `editor/gui/GamePanel.{hpp,cpp}` | 작업 공간 "게임" 패널 (ADR-0186) — 게임 상태 · 점수 · 시작 · 중단 · 재시작 + PlayerAction 쥐기 · 놓기 (의도 GameCommand · ArmAction) | SandboxStudioGui |
 | `editor/gui/HierarchyPanel.{hpp,cpp}` | 작업 공간 "목록" 패널 (UI-R3-02) — HierarchyService 의 줄 · 검색 · 그룹, 선택 · 맞추기 · 지우기 · 묶기는 의도로 (Application 이 Editor · IEditorHost) | SandboxStudioGui |
 | `apps/ide/` (`main.cpp` · `IdeOptions` · `IdeRenderer` · `IdeProcessLauncher`) | SandboxIDE (ADR-0217) — 명령줄 · 앱 루프 (창 · ImGui 입력 · IdeWorkspace · 과도기 렌더) · 렌더러 (바탕 + UI 패스) · 실행의 프로세스 런처 (spawnProcess — ADR-0222) | SandboxIDE |
-| `ide/services/IdeRun.{hpp,cpp}` | 검사 · 빌드 (IdeBuild — BuildService + 엔진 카탈로그) · 실행 계획 (planIdeRun — 게임 · 테스트 세션) · IdeRunner (상태 · 끝 · 로그 꼬리) — ADR-0222 | SandboxIdeServices |
+| `ide/services/IdeRun.{hpp,cpp}` | 검사 · 빌드 (IdeBuild — BuildService + 엔진 카탈로그) · 실행 구성 (IdeRunConfig — ADR-0224) · 실행 계획 (planIdeRun — 게임 · 테스트 세션) · IdeRunner (상태 · 끝 · 로그 꼬리) — ADR-0222 | SandboxIdeServices |
 | `ide/services/IdeScripts.{hpp,cpp}` | 스크립트 작업 공간 (ADR-0218) — 프로젝트 · 설치 패키지의 pack.json · scripts → 검사기 입력 (의존 팩 · 저장 안 한 글), 작업 공간 경로 → 프로젝트 경로 `relOf` · 설치 패키지 경로 (ADR-0219) | SandboxIdeServices |
 | `ide/services/IdeSettings.{hpp,cpp}` | IDE 사용자 설정 ide.json (최근 프로젝트 · 테마 · 배치 · 깨진 파일 · 더 새 판) · 새 Sandbox 프로젝트 (core::createProject) — ADR-0221 | SandboxIdeServices |
 | `ide/services/IdeProject.{hpp,cpp}` | IDE 서비스 — 파일 형식 · 지원 수준 (`ideSupport`), 프로젝트 (폴더 트리 · 경로 검사), 문서 (DocumentService 위) | SandboxIdeServices |
-| `ide/gui/IdePanels.{hpp,cpp}` · `ide/gui/IdeWorkspace.{hpp,cpp}` | IDE 화면 — 목록 패널 (탐색기 · 출력 · 문제 · 찾기 결과 — 맥락 · 이름 칸, ADR-0220) · 편집기 패널 (탭 + CodeEditor + ScriptCodeAssist) · 상태 표시줄 · 작업 공간 (도킹 · 메뉴 · 단축키 · 저장 · 정의로 · 참조 · 이름 바꾸기의 다른 파일 · 탐색기 맥락 메뉴 · 파일 조작) | SandboxIdeGui |
+| `ide/gui/IdePanels.{hpp,cpp}` · `ide/gui/IdeWorkspace.{hpp,cpp}` | IDE 화면 — 목록 패널 (탐색기 · 출력 · 문제 · 찾기 결과 — 맥락 · 이름 칸 · 끌어다 놓기, ADR-0220 · 0224) · 편집기 패널 (탭 + CodeEditor + ScriptCodeAssist) · 상태 표시줄 · 작업 공간 (도킹 · 메뉴 · 단축키 · 저장 · 정의로 · 참조 · 이름 바꾸기의 다른 파일 · 탐색기 맥락 메뉴 · 파일 조작) | SandboxIdeGui |
 | `tests/unit/ide/test_ide.cpp` | 스위트 ide — IDE 서비스 · 헤드리스 작업 공간 | SandboxTests |
 | `apps/shell/CMakeLists.txt` | SandboxAppShell (ADR-0217) — 창을 가진 앱 (클라이언트 · SandboxIDE) 의 ImGuiLayer · 글꼴 사슬 · 과도기 렌더 경로 (GraphicsUI → ImDrawList). Core · Network · Editor · Studio 화면을 모른다 | SandboxAppShell |
 | `editor/CMakeLists.txt` 의 SandboxGuiKit | 공용 GraphicsUI 컨트롤 (ADR-0217 — 파일은 editor/gui 그대로): DockWorkspace · CodeEditor · CodeBuffer · SyntaxHighlighter · TextField · PanelKit · ScriptCodeAssist · DebuggerPanel (ADR-0223). SandboxStudioGui · SandboxIdeGui 가 쓴다 | SandboxGuiKit |

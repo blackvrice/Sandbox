@@ -70,6 +70,9 @@ public:
     [[nodiscard]] bool building() const noexcept { return m_build && m_build->running(); }
     [[nodiscard]] const std::optional<editor::services::BuildReport>& lastBuild() const noexcept { return m_lastBuild; }
     [[nodiscard]] const services::IdeRunner* runner() const noexcept { return m_runner.get(); }
+    // 테스트 세션 구성 (ADR-0224) — 설정에 저장 (빌드 › 실행 구성…)
+    Expected<void> setRunConfig(std::string_view text);
+    [[nodiscard]] const services::IdeRunConfig& runConfig() const noexcept { return m_runConfig; }
 
     // 시작 화면 (프로젝트가 없을 때 탐색기 자리) 의 줄
     enum class StartAction : u8 { None, OpenFolder, NewProject, Recent };
@@ -165,7 +168,9 @@ private:
         // 검사 · 빌드 · 실행 (ADR-0222)
         Check, Build, Run, RunSession, StopRun,
         // 디버거 (ADR-0223)
-        ShowDebugger, ToggleBreakpoint, About
+        ShowDebugger, ToggleBreakpoint,
+        // 실행 구성 (ADR-0224)
+        EditRunConfig, About
     };
 
     IdeWorkspace() = default;
@@ -203,6 +208,7 @@ private:
     void showDebugLocation(const editor::services::DebugLocation& at); // [편집기에서 보기] — 팩 id · 팩 안 경로 → 프로젝트 파일 · 줄
     void syncDebugMarks();                                              // 지금 문서의 중단점 · 멈춘 줄 → 편집기 줄 번호 칸
     void attachDebugger();                                              // 프로젝트를 열고 닫을 때 — 기록 · 콘텐츠 폴더
+    [[nodiscard]] std::string explorerDropFolder(std::optional<usize> to) const; // 끌어다 놓은 자리 → 폴더 (빈 곳 = 맨 위)
     void assistAction(editor::gui::ScriptCodeAssist::Action a); // 메뉴 — 편집기로 포커스 후 그 일
     [[nodiscard]] services::IdeUnsaved unsavedOthers() const;    // 열린 다른 문서의 저장 안 한 글
     void showReferences(std::string symbol, const editor::ScriptWorkspace& ws, std::vector<editor::gui::ScriptRefLine> refs);
@@ -232,6 +238,7 @@ private:
     editor::services::IProcessLauncher* m_launcher = nullptr;
     services::IdeRunPaths m_runPaths;
     std::unique_ptr<services::IdeRunner> m_runner;
+    services::IdeRunConfig m_runConfig;
     services::IdeDocuments m_docs;
     std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
     std::optional<services::IdeDocuments::DocId> m_active;

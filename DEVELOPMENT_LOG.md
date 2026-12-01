@@ -7,6 +7,40 @@
 
 ---
 
+## 2026-12-01 — IDE-P4-06 · P8-02: SandboxIDE 탐색기 끌어다 놓기 · 테스트 세션 구성 (ADR-0224)
+
+**무엇을**
+- IdeListPanel
+  - 끌어다 놓기 (setDragDrop): GraphicsUI DragDropManager. 목록 하나가 놓을 곳이고, 줄은 놓을 때 패널이 고른다.
+  - 4 px 넘게 움직이면 끌기. 놓을 줄 테두리 (받아들이면 강조 · 아니면 오류) · 포인터 옆 이름. Esc 그만.
+  - 누르기의 일 (activate) 은 끌지 않고 같은 줄에서 뗀 때로 — 전에는 누를 때.
+- IdeWorkspace 탐색기
+  - 폴더 줄 = 그 폴더 · 파일 줄 = 그 폴더 · 빈 곳 = 맨 위. 같은 폴더 · 자기 안은 놓지 않는다. 지킴 항목은 끌 수 없다.
+  - 옮기기는 moveEntry (ADR-0220 규칙 그대로).
+- IdeRunConfig (ide/services/IdeRun)
+  - 글 "<클라이언트 1~4> [latency=…,jitter=…,loss=…]" — planTestSession 범위. 부동소수는 strtod (macOS libc++).
+  - ide.json 의 runConfig.
+  - 빌드 › 실행 구성… (탐색기 칸). 메뉴 이름에 구성. 테스트 세션 계획에 들어간다.
+- ADR-0224, docs/ide (P4-06 Done · P8-02 Partial — 진짜 프로세스 QA 만 — 29/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 Partial 정리를 먼저 하겠다고 했다).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 17 케이스 · 744 단언. 새 케이스 둘:
+  - "ide explorer drag":
+    - notes.md → docs (폴더 줄 · 열지 않음 · 고른 줄) · → 빈 곳 (맨 위).
+    - 끄는 동안 dragging · dropRow · 같은 폴더 놓지 않음 · Esc 그만.
+    - 폴더 자기 안 거절 · content (지킴) 끌 수 없음 · 끌지 않고 떼면 열기.
+  - "ide run config": 글 · 범위 거절 6 · 세션 계획 (4 프로세스 · 흉내 인자) · 저장 → 다음 실행 · 메뉴 이름 · 틀린 구성 거절.
+  - 바꾼 기대: "프로젝트 없이" 의 빌드 메뉴 꺼짐 검사는 "실행 구성…" (사용자 설정 — 늘 켜짐) 을 뺀다.
+- 그 밖의 IDE 목록 시험 (탐색기 · 문제 · 찾기 결과 · 시작 화면 누르기) 은 떼기로 바꾼 뒤 그대로 통과.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 884 파일 0 위반 · check_docs 397 파일 0 문제.
+
+**남은 일**
+- IDE 에서 진짜 게임 · 서버 프로세스 실행 확인 (QA — P8-02 의 남은 것).
+- 다음 후보: IDE-P4-07 프로젝트 안 검색 · 바꾸기, P4-08 끝내기 전 확인 · 작업 복구, P10 IPC.
+
 ## 2026-12-01 — IDE-P9-01: SandboxIDE 스크립트 디버거 — Studio 디버거 패널을 SandboxGuiKit 으로 (ADR-0223)
 
 **무엇을**

@@ -109,6 +109,38 @@ bool IdeListPanel::promptKey(const gui::KeyEvent& k) {
     return false;
 }
 
+std::optional<usize> IdeListPanel::rowAt(double x, double y) const {
+    if (x < m_listBounds.x || y < m_listBounds.y || x >= m_listBounds.x + m_listBounds.width || y >= m_listBounds.y + m_listBounds.height) {
+        return std::nullopt;
+    }
+    if (const auto row = m_list.hitTest({x - m_listBounds.x, y - m_listBounds.y}); row && row->key < m_rows.size()) {
+        return static_cast<usize>(row->key);
+    }
+    return std::nullopt;
+}
+
+void IdeListPanel::endDrag(bool commit) {
+    if (!m_drag) {
+        return;
+    }
+    const gui::DragSessionId id = *m_drag;
+    m_drag.reset();
+    const std::optional<usize> to = m_dropRow;
+    const usize from = m_dragFrom;
+    m_dropRow.reset();
+    m_press.reset();
+    if (!commit) {
+        (void)m_dnd->cancel(id);
+        return;
+    }
+    // 놓을 곳은 목록 하나 — DragDropManager 가 받아들였으면 (목록 위에서 뗐다) 그 자리의 줄로
+    const auto r = m_dnd->drop(id);
+    if (r && r->outcome == gui::DragSessionOutcome::committed && m_dragHooks.drop &&
+        (!m_dragHooks.canDrop || m_dragHooks.canDrop(from, to))) {
+        m_dragHooks.drop(from, to);
+    }
+}
+
 void IdeListPanel::focusList() {
     if (m_host != nullptr && m_listNode != gui::ComponentHandle{}) {
         (void)m_host->input().setFocus(m_listNode);
@@ -151,15 +183,45 @@ gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
                 finishPrompt(std::nullopt); // 칸 밖 누르기 = 그만
             }
             (void)m_host->input().setFocus(m_listNode);
-            if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y})) {
-                const usize at = static_cast<usize>(row->key);
-                if (at < m_rows.size()) {
-                    m_selected = at;
-                    if (m_activate) {
-                        m_activate(at); // 한 번 누르기 = 열기 (탐색기 · 문제)
-                    }
+            m_press = rowAt(p->x, p->y);
+            m_pressAt = {p->x, p->y};
+            if (m_press) {
+                m_selected = m_press;
+            }
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::move && m_press && !m_drag && m_dnd && m_dragHooks.label &&
+            std::abs(p->x - m_pressAt.x) + std::abs(p->y - m_pressAt.y) > kDragThreshold) {
+            // 끌기 시작 — 페이로드는 줄 차례 (같은 패널 안 — 놓을 때 이 패널이 줄을 고른다)
+            if (const std::optional<std::string> label = m_dragHooks.label(*m_press)) {
+                const std::string key = std::to_string(*m_press);
+                std::vector<std::byte> bytes;
+                for (const char c : key) {
+                    bytes.push_back(static_cast<std::byte>(c));
+                }
+                auto id = m_dnd->beginDrag(m_listNode, gui::DragPayload{"application/x-sandbox-list-row", std::move(bytes)},
+                                           gui::DragOperation::move, m_pressAt, *label);
+                if (id) {
+                    m_drag = *id;
+                    m_dragFrom = *m_press;
+                    m_dragLabel = *label;
                 }
             }
+        }
+        if (p->action == gui::PointerAction::move && m_drag) {
+            m_dragAt = {p->x, p->y};
+            (void)m_dnd->updatePointer(*m_drag, m_dragAt, p->modifiers);
+            m_dropRow = rowAt(p->x, p->y);
+            m_dropOk = !m_dragHooks.canDrop || m_dragHooks.canDrop(m_dragFrom, m_dropRow);
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::up && p->button == gui::PointerButton::primary) {
+            if (m_drag) {
+                endDrag(true);
+            } else if (m_press && rowAt(p->x, p->y) == m_press && m_activate) {
+                m_activate(*m_press); // 누르기 = 열기 (탐색기 · 문제) — 끌지 않고 같은 줄에서 뗐다
+            }
+            m_press.reset();
             return {true, true};
         }
         return {};
@@ -169,6 +231,10 @@ gui::EventReply IdeListPanel::listEvent(const gui::RoutedEvent& ev) {
         return {};
     }
     const bool plain = k->chord.modifiers == gui::KeyModifiers::none;
+    if (m_drag && plain && k->chord.key == gui::escape_key) {
+        endDrag(false); // 끌기 그만
+        return {true, true};
+    }
     if (plain && (k->chord.key == gui::up_key || k->chord.key == gui::down_key) && !m_rows.empty()) {
         const bool up = k->chord.key == gui::up_key;
         usize at = m_selected.value_or(up ? m_rows.size() : static_cast<usize>(-1));
@@ -211,6 +277,9 @@ Expected<void> IdeListPanel::mount(uihost::UiHost& host) {
     }
     (void)host.input().setFocusable(m_promptNode, prompting());
     kit::setIndexKeys(m_list, m_keys, m_rows.size());
+    if (auto dnd = gui::DragDropManager::create(host.tree()); dnd) {
+        m_dnd = std::move(*dnd);
+    }
     (void)host.input().setFocusable(m_listNode, true);
     (void)host.input().setHandler(m_listNode, [this](const gui::RoutedEvent& ev) { return listEvent(ev); });
     (void)host.setWheelHandler(m_listNode, [this](f32, f32 dy) {
@@ -269,6 +338,18 @@ Expected<void> IdeListPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
         } else if (box.component == m_listNode) {
             m_listBounds = box.bounds;
             (void)m_list.resize({w, h}, kRowHeight);
+            if (m_dnd && m_dragHooks.drop && !(box.bounds == m_targetBounds)) {
+                // 놓을 곳 = 목록 (자리가 바뀌면 다시 건다 — 끄는 동안 히트 테스트가 쓴다)
+                (void)m_dnd->unregisterTarget(m_listNode);
+                gui::DropTargetSpec spec;
+                spec.handle = m_listNode;
+                spec.bounds = box.bounds;
+                spec.accepted_mime_types = {"application/x-sandbox-list-row"};
+                spec.allowed_operations = gui::DragOperation::move;
+                if (m_dnd->registerTarget(std::move(spec))) {
+                    m_targetBounds = box.bounds;
+                }
+            }
             std::vector<gui::DrawCommand> d;
             d.push_back(gui::FillRect{{0, 0, w, h}, kit::rc(c.background)});
             const gui::ListRange range = m_list.visibleRange();
@@ -284,6 +365,14 @@ Expected<void> IdeListPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                     d.push_back(gui::FillRect{b, focused ? kit::rc(c.header) : kit::rc(c.headerHover)});
                     d.push_back(gui::FillRect{{b.x, b.y, 2, b.height}, kit::rc(c.accent)});
                 }
+                if (m_drag && m_dropRow == at) {
+                    // 놓을 줄 — 받아들이면 강조 색 테두리, 아니면 오류 색
+                    const gui::RenderColor edge = m_dropOk ? kit::rc(c.accent) : kit::rc(c.error);
+                    d.push_back(gui::FillRect{{b.x, b.y, b.width, 1}, edge});
+                    d.push_back(gui::FillRect{{b.x, b.y + b.height - 1, b.width, 1}, edge});
+                    d.push_back(gui::FillRect{{b.x, b.y, 1, b.height}, edge});
+                    d.push_back(gui::FillRect{{b.x + b.width - 1, b.y, 1, b.height}, edge});
+                }
                 const double x = b.x + 6 + 14.0 * row.indent;
                 const double detailW = row.detail.empty() ? 0.0 : std::min(160.0, std::floor(b.width * 0.35));
                 d.push_back(gui::DrawText{{x, b.y + 3, kit::fit(b.x + b.width - detailW - x - 6), 16}, kit::kFont, 13.0, row.text,
@@ -292,6 +381,15 @@ Expected<void> IdeListPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                     d.push_back(gui::DrawText{{b.x + b.width - detailW, b.y + 3, kit::fit(detailW - 6), 16}, kit::kFont, 12.0,
                                               row.detail, kit::rc(c.muted)});
                 }
+            }
+            if (m_drag) {
+                // 끄는 것의 이름 — 포인터 옆 (목록 기준)
+                const double lw = std::clamp(host.text().measure(m_dragLabel, 12.5).width + 16.0, 40.0, 320.0);
+                const double lx = m_dragAt.x - m_listBounds.x + 12;
+                const double ly = m_dragAt.y - m_listBounds.y + 8;
+                d.push_back(gui::FillRect{{lx, ly, lw, 20}, kit::rc(c.elevated)});
+                d.push_back(gui::FillRect{{lx, ly, 2, 20}, m_dropOk ? kit::rc(c.accent) : kit::rc(c.error)});
+                d.push_back(gui::DrawText{{lx + 8, ly + 2, kit::fit(lw - 12), 16}, kit::kFont, 12.5, m_dragLabel, kit::rc(c.text)});
             }
             out.add(box.component, std::move(d), true);
         }

@@ -4,7 +4,7 @@
 //
 //   {"format": "sandbox.ide.settings", "version": 1,
 //    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z"}],
-//    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>"}
+//    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80"}
 //
 //   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
 //   깨진 파일  옆으로 옮기고 (ide.json.broken) 기본값 + 경고. 더 새 판이면 읽기만 하고 덮어쓰지 않는다 (경고)
@@ -54,6 +54,10 @@ public:
         m_layoutVersion = version;
     }
 
+    // 테스트 세션 구성 글 (IdeRunConfig — 비면 기본 "2")
+    [[nodiscard]] const std::string& runConfig() const noexcept { return m_runConfig; }
+    void setRunConfig(std::string text) { m_runConfig = std::move(text); }
+
     [[nodiscard]] std::vector<std::string> takeWarnings();
 
 private:
@@ -62,6 +66,7 @@ private:
     std::string m_theme;
     std::vector<std::byte> m_layout;
     u32 m_layoutVersion = 0;
+    std::string m_runConfig;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
     std::vector<std::string> m_warnings;
 };

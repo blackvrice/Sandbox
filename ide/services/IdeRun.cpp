@@ -1,6 +1,8 @@
 #include "ide/services/IdeRun.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <utility>
@@ -55,9 +57,69 @@ editor::services::BuildReport IdeBuild::buildNow(const editor::services::BuildRe
     return m_service->buildNow(request);
 }
 
+// ---- 실행 구성 ----
+
+Expected<IdeRunConfig> parseIdeRunConfig(std::string_view text) {
+    const auto bad = [](std::string why) {
+        return makeError(ErrorCode::InvalidArgument, why + " — 예: \"2\" · \"3 latency=80,jitter=10,loss=0.05\"");
+    };
+    while (!text.empty() && text.front() == ' ') {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && text.back() == ' ') {
+        text.remove_suffix(1);
+    }
+    const usize space = text.find(' ');
+    const std::string_view count = text.substr(0, space);
+    std::string_view rest = space == std::string_view::npos ? std::string_view() : text.substr(space + 1);
+    IdeRunConfig c;
+    u32 n = 0;
+    if (count.empty() || std::from_chars(count.data(), count.data() + count.size(), n).ptr != count.data() + count.size()) {
+        return bad(std::format("클라이언트 수 '{}' 가 수가 아니다", count));
+    }
+    if (n < 1 || n > editor::services::TestService::kMaxClients) {
+        return bad(std::format("클라이언트 수 {} — 1 ~ {}", n, editor::services::TestService::kMaxClients));
+    }
+    c.clients = n;
+    while (!rest.empty() && rest.front() == ' ') {
+        rest.remove_prefix(1);
+    }
+    while (!rest.empty()) {
+        const usize comma = rest.find(',');
+        const std::string_view kv = rest.substr(0, comma);
+        rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+        const usize eq = kv.find('=');
+        if (eq == std::string_view::npos) {
+            return bad(std::format("'{}' — 키=값", kv));
+        }
+        const std::string_view key = kv.substr(0, eq);
+        const std::string value(kv.substr(eq + 1));
+        // strtod — 부동소수 from_chars 가 없는 표준 라이브러리 (macOS libc++) 가 있다 (ClientOptions · SimulatedTransport 와 같은 길)
+        char* end = nullptr;
+        const f64 v = value.empty() ? 0.0 : std::strtod(value.c_str(), &end);
+        if (value.empty() || end != value.c_str() + value.size()) {
+            return bad(std::format("{} 의 값 '{}' 가 수가 아니다", key, value));
+        }
+        if (key == "latency" && v >= 0 && v <= 2000) {
+            c.netSim.latencyMs = v;
+        } else if (key == "jitter" && v >= 0 && v <= 2000) {
+            c.netSim.jitterMs = v;
+        } else if (key == "loss" && v >= 0 && v <= 0.5) {
+            c.netSim.lossRate = v;
+        } else {
+            return bad(std::format("'{}' — latency · jitter 0 ~ 2000 (ms), loss 0 ~ 0.5", kv));
+        }
+    }
+    return c;
+}
+
+std::string formatIdeRunConfig(const IdeRunConfig& config) {
+    return config.netSim.active() ? std::format("{} {}", config.clients, config.netSim.arg()) : std::to_string(config.clients);
+}
+
 // ---- 실행 계획 ----
 
-Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& project, const IdeRunPaths& paths, u32 clients) {
+Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& project, const IdeRunPaths& paths, const IdeRunConfig& config) {
     if (project.empty()) {
         return makeError(ErrorCode::InvalidArgument, "프로젝트가 없다");
     }
@@ -74,7 +136,8 @@ Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& pr
     }
     editor::services::TestPlan plan;
     plan.project = project;
-    plan.clients = clients;
+    plan.clients = config.clients;
+    plan.netSim = config.netSim;
     plan.serverExe = paths.serverExe;
     plan.clientExe = paths.clientExe;
     plan.logDir = logDir;

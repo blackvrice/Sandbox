@@ -4,6 +4,8 @@
 //   IdeListPanel    한 줄 머리글 + 줄 목록 (들여쓰기 · 보조 글 · 색). 누르기 · Enter = 그 줄 (activate), ↑ ↓ = 고르기, 휠 = 스크롤.
 //                   오른쪽 누르기 · Shift+F10 = 맥락 (setContext — 그 줄을 고르고, 빈 곳이면 nullopt). 패널 키 (setKeys — F2 · Delete 같은 것).
 //                   이름 묻기 (prompt — 머리글 아래 한 줄 글 칸: Enter = 그 글 · Esc = 그만, ADR-0220).
+//                   끌어다 놓기 (setDragDrop — GraphicsUI DragDropManager, ADR-0224): 줄을 누른 채 4 px 넘게 움직이면 끌기, 놓은 자리의
+//                   줄 (없으면 빈 곳) 로 drop, Esc = 그만. 누르기의 일 (activate) 은 끌지 않고 뗀 때
 //                   프로젝트 탐색기 · 출력 · 문제 · 찾기 결과가 같이 쓴다
 //   IdeEditorPanel  열린 문서 탭 줄 + 코드 편집 컨트롤 (CodeEditor — 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME). 편집기 하나에 문서를
 //                   바꿔 싣는다 — 문서를 바꾸면 그 문서의 되돌리기 기록은 남지 않는다 (DocumentService 의 글은 남는다, [계획] 문서마다 편집기).
@@ -20,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include <graphics-ui/core/drag_drop.hpp>
 #include <graphics-ui/core/scroll.hpp>
 
 #include "editor/gui/CodeEditor.hpp"
@@ -56,6 +59,12 @@ public:
     using Context = std::function<void(std::optional<usize> row)>;      // 맥락 메뉴를 열 곳 (줄 · 빈 곳)
     using Keys = std::function<bool(const gui::KeyEvent& k)>;           // 목록이 처리하지 않은 키 (globalKey 보다 먼저)
     using PromptDone = std::function<void(std::optional<std::string>)>; // nullopt = 그만
+    struct DragDrop {
+        std::function<std::optional<std::string>(usize row)> label;              // 끌 수 있으면 미리 보기 글 (nullopt = 끌 수 없다)
+        std::function<bool(usize from, std::optional<usize> to)> canDrop;      // 놓을 수 있는 자리 (칠하기)
+        std::function<void(usize from, std::optional<usize> to)> drop;         // 놓았다 (to = 줄 · 빈 곳이면 nullopt)
+    };
+    static constexpr double kDragThreshold = 4.0; // px — 이보다 적게 움직이면 누르기
 
     IdeListPanel(IdeContext& ctx, std::string header) : m_ctx(ctx), m_header(std::move(header)) {}
 
@@ -73,6 +82,9 @@ public:
     [[nodiscard]] const std::string& promptLabel() const noexcept { return m_promptLabel; }
     [[nodiscard]] const std::string& promptText() const noexcept { return m_field.value(); }
     void focusList();
+    void setDragDrop(DragDrop hooks) { m_dragHooks = std::move(hooks); }
+    [[nodiscard]] bool dragging() const noexcept { return m_drag.has_value(); }
+    [[nodiscard]] std::optional<usize> dropRow() const noexcept { return m_dropRow; } // 끄는 동안 놓을 줄
     [[nodiscard]] std::optional<usize> selected() const noexcept { return m_selected; }
     void select(std::optional<usize> row);
     void reveal(usize row);
@@ -87,6 +99,8 @@ private:
     gui::EventReply listEvent(const gui::RoutedEvent& ev);
     bool promptKey(const gui::KeyEvent& k);
     void finishPrompt(std::optional<std::string> text);
+    [[nodiscard]] std::optional<usize> rowAt(double x, double y) const; // 호스트 좌표
+    void endDrag(bool commit);
 
     IdeContext& m_ctx;
     std::string m_header;
@@ -99,6 +113,18 @@ private:
     std::string m_promptLabel;
     PromptDone m_promptDone;
     std::vector<gui::ListItemKey> m_keys;
+    // 끌어다 놓기 — 누른 줄 · 자리, 끄는 세션 (GraphicsUI DragDropManager — 목록 하나가 놓을 곳, 줄은 놓을 때 이 패널이 고른다)
+    DragDrop m_dragHooks;
+    std::unique_ptr<gui::DragDropManager> m_dnd;
+    std::optional<usize> m_press;
+    gui::LayoutPoint m_pressAt;
+    std::optional<gui::DragSessionId> m_drag;
+    usize m_dragFrom = 0;
+    std::string m_dragLabel;
+    gui::LayoutPoint m_dragAt;
+    std::optional<usize> m_dropRow;
+    bool m_dropOk = false;
+    gui::LayoutRect m_targetBounds; // 등록한 놓을 곳 (바뀌면 다시)
     uihost::UiHost* m_host = nullptr;
     gui::ComponentHandle m_root, m_headerNode, m_promptNode, m_listNode;
     gui::ListView m_list;

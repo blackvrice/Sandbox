@@ -67,7 +67,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P4-03 | 고친 표시 (탭 ● · 제목 ● · 상태) · 저장 · 모두 저장 | Done | 단위 시험 | — |
 | IDE-P4-04 | 바깥 변경 — 저장 때 덮어쓰지 않는다 | Partial | DocumentService (단위 시험). 파일 감시 · 다시 읽기 제안은 Todo | — |
 | IDE-P4-05 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 | Done | ADR-0220 — ProjectFiles (+ createProjectFile), 열린 문서 따라가기 · 고친 문서 거절. `unit_ide` "ide explorer" · `unit_editor` project files | R3-06 |
-| IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Partial | 맥락 메뉴 ✅ (OverlayManager — `DockWorkspace::openContextMenu`, ADR-0220). 끌어다 놓기 (DragDropManager) 는 Todo | R3-10 · R3-11 |
+| IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Done | 맥락 메뉴 (OverlayManager — ADR-0220) · 끌어다 놓기 (GraphicsUI DragDropManager — ADR-0224). `unit_ide` "ide explorer" · "ide explorer drag" | R3-10 · R3-11 |
 | IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Todo | Studio 의 여러 파일 찾기 (ADR-0213) 를 IDE 서비스로 | R5-04 |
 | IDE-P4-08 | 끝내기 전 확인 · 비정상 종료 작업 복구 | Todo | 지금은 끝낼 때 경고 로그만 | — |
 | IDE-P4-09 | 최근 파일 · 열린 파일 목록 | Partial | 탭 = 열린 파일. 최근 파일은 Todo | — |
@@ -85,7 +85,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Done | ADR-0219 — 공용 ScriptCodeAssist (SandboxGuiKit), `unit_ide` "ide language" 2 케이스. 실제 창 확인은 [QA_CHECKLIST](QA_CHECKLIST.md) 2 | R5-02 |
 | IDE-P7-03 | SandboxScript Formatter (AST 왕복 · 컴파일 결과 같음 검증) | Todo | LanguageService 에도 ImGui 편집기에도 없다 — 새로 | R5-02 |
 | IDE-P8-01 | 검사 · 빌드 · 패키지 (BuildService · sbx 와 같은 길) · 오류 목록 · 소스로 이동 | Done | ADR-0222 — F7 · Ctrl+Shift+B, 문제 패널 (BuildIssue — 스크립트 줄:칸으로). `unit_ide` "ide build" (samples/mana_regen 사본 — 검사 통과 · 실패 · 누르기 · 패키지) | R4 |
-| IDE-P8-02 | 실행 구성 · SandboxClient / SandboxServer 프로세스 시작 · 중지 · 로그 | Partial | ADR-0222 — F5 게임 · Ctrl+F5 테스트 세션 (planTestSession) · Shift+F5 · 로그 꼬리 (가짜 런처 시험 · 인자는 헤드리스 수동 실행). 남은 것: 구성 편집 · IDE 에서 진짜 창 실행 확인 (QA) | — |
+| IDE-P8-02 | 실행 구성 · SandboxClient / SandboxServer 프로세스 시작 · 중지 · 로그 | Partial | ADR-0222 — F5 게임 · Ctrl+F5 테스트 세션 · Shift+F5 · 로그 꼬리 (가짜 런처 시험 · 인자는 헤드리스 수동 실행). 구성 편집 ✅ (ADR-0224 — 클라이언트 수 · 흉내, ide.json). 남은 것: IDE 에서 진짜 프로세스 실행 확인 (QA) | — |
 | IDE-P9-01 | 리플레이 디버거 (ScriptDebugService) | Done | ADR-0223 — Studio 디버거 패널을 SandboxGuiKit 으로 옮겨 같이 쓴다, F9 · 줄 번호 칸 중단점 · 멈춘 줄 · 편집기에서 보기. `unit_ide` "ide debugger" (진짜 기록 · 디버그 스레드) | R5-03 |
 | IDE-P10-01 | IPC 계약 (ADR) · Studio ↔ IDE 파일 · 줄 열기 | Todo | [IPC_DESIGN](IPC_DESIGN.md) 은 초안 | — |
 | IDE-P11-01 | Git · 터미널 | Todo | | — |

@@ -135,6 +135,33 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     });
     ws->m_explorer->setContext([self](std::optional<usize> row) { self->openExplorerContext(row); });
     ws->m_explorer->setKeys([self](const gui::KeyEvent& k) { return self->explorerKey(k); });
+    // 끌어다 놓기 (ADR-0224) — 파일 · 폴더를 폴더 줄 (파일 줄이면 그 폴더, 빈 곳이면 맨 위) 로 옮긴다. 지킴 항목은 끌 수 없다
+    IdeListPanel::DragDrop dnd;
+    dnd.label = [self](usize row) -> std::optional<std::string> {
+        if (!self->m_project || row >= self->m_explorerEntries.size()) {
+            return std::nullopt;
+        }
+        const std::string& rel = self->m_explorerEntries[row].rel;
+        if (editor::services::checkProjectEdit(self->m_project->root(), rel, true)) {
+            return std::nullopt;
+        }
+        return fileName(rel);
+    };
+    dnd.canDrop = [self](usize from, std::optional<usize> to) {
+        if (!self->m_project || from >= self->m_explorerEntries.size()) {
+            return false;
+        }
+        const ExplorerEntry& e = self->m_explorerEntries[from];
+        const std::string dest = self->explorerDropFolder(to);
+        return dest != parentRel(e.rel) && !underRel(dest, e.rel); // 같은 폴더 · 자기 안으로는 아니다
+    };
+    dnd.drop = [self](usize from, std::optional<usize> to) {
+        if (from < self->m_explorerEntries.size()) {
+            const std::string rel = self->m_explorerEntries[from].rel; // 복사 — 옮기면 목록이 바뀐다
+            (void)self->moveEntry(rel, self->explorerDropFolder(to));
+        }
+    };
+    ws->m_explorer->setDragDrop(std::move(dnd));
     ws->m_problems->setActivate([self](usize row) {
         // 문제 줄 — 그 파일을 열고, 진단이면 그 자리로
         if (row < self->m_problemList.size() && self->m_project) {
@@ -227,6 +254,14 @@ void IdeWorkspace::useSettings(fs::path file, bool applyTheme) {
     if (applyTheme) {
         if (const auto t = editor::services::studioThemeFromName(m_settings.theme())) {
             setTheme(*t);
+        }
+    }
+    m_runConfig = {};
+    if (!m_settings.runConfig().empty()) {
+        if (auto c = services::parseIdeRunConfig(m_settings.runConfig())) {
+            m_runConfig = *c;
+        } else {
+            log("저장한 실행 구성을 읽지 못했다 — 기본 (클라이언트 2): " + c.error().message);
         }
     }
     if (!m_settings.layout().empty()) {
@@ -635,6 +670,27 @@ Expected<void> IdeWorkspace::trashEntry(std::string_view relView) {
     log(std::format("휴지통으로: {} → {} (되살리려면 그 자리에서 옮긴다)", rel, ec ? at->generic_string() : shown.generic_string()));
     afterFileChange(parentRel(rel));
     loadActiveOrLast();
+    return {};
+}
+
+std::string IdeWorkspace::explorerDropFolder(std::optional<usize> to) const {
+    if (!to || *to >= m_explorerEntries.size()) {
+        return {};
+    }
+    const ExplorerEntry& e = m_explorerEntries[*to];
+    return e.folder ? e.rel : parentRel(e.rel);
+}
+
+Expected<void> IdeWorkspace::setRunConfig(std::string_view text) {
+    auto c = services::parseIdeRunConfig(text);
+    if (!c) {
+        log("실행 구성: " + c.error().message);
+        return std::unexpected(c.error());
+    }
+    m_runConfig = *c;
+    m_settings.setRunConfig(services::formatIdeRunConfig(m_runConfig));
+    (void)m_settings.save();
+    log("실행 구성: 테스트 세션 = 서버 + 클라이언트 " + services::formatIdeRunConfig(m_runConfig));
     return {};
 }
 
@@ -1106,7 +1162,7 @@ Expected<void> IdeWorkspace::runProject(services::IdeRunKind kind) {
     }
     syncEditor();
     warnUnsaved("실행");
-    auto plan = services::planIdeRun(kind, m_project->root(), m_runPaths);
+    auto plan = services::planIdeRun(kind, m_project->root(), m_runPaths, m_runConfig);
     if (!plan) {
         log("실행 못 함: " + plan.error().describe());
         return std::unexpected(plan.error());
@@ -1466,6 +1522,15 @@ void IdeWorkspace::run(Command c) {
             (void)toggleBreakpoint(m_editor->editor().buffer().selection().caret.line);
         }
         break;
+    case Command::EditRunConfig:
+        (void)m_dock->focusPane(kExplorer);
+        m_explorer->prompt("테스트 세션 구성 — <클라이언트 1~4> [latency=80,jitter=10,loss=0.05] — Enter 저장 · Esc 그만",
+                           services::formatIdeRunConfig(m_runConfig), [this](std::optional<std::string> text) {
+                               if (text) {
+                                   (void)setRunConfig(*text);
+                               }
+                           });
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -1535,9 +1600,10 @@ void IdeWorkspace::refreshMenu() {
     const bool runnable = build && m_runner && !m_runner->running();
     menu("빌드", {item(Command::Check, "프로젝트 검사    F7", build && idle), item(Command::Build, "빌드 (패키지)    Ctrl+Shift+B", build && idle), sep(),
                   item(Command::Run, "게임 실행    F5", runnable && !m_runPaths.clientExe.empty()),
-                  item(Command::RunSession, "테스트 세션 (서버 + 클라이언트 2)    Ctrl+F5",
+                  item(Command::RunSession, std::format("테스트 세션 (서버 + 클라이언트 {})    Ctrl+F5", services::formatIdeRunConfig(m_runConfig)),
                        runnable && !m_runPaths.clientExe.empty() && !m_runPaths.serverExe.empty()),
-                  item(Command::StopRun, "실행 중지    Shift+F5", m_runner && m_runner->running()), sep(),
+                  item(Command::StopRun, "실행 중지    Shift+F5", m_runner && m_runner->running()),
+                  item(Command::EditRunConfig, "실행 구성…"), sep(),
                   item(Command::ToggleBreakpoint, "중단점 놓기 · 빼기    F9", doc && m_editor->assist().enabled()),
                   item(Command::ShowDebugger, "디버거 (기록 재생)", build)});
     menu("도움말", {item(Command::About, "정보")});

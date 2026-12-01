@@ -88,6 +88,7 @@ void IdeSettings::load() {
     m_theme.clear();
     m_layout.clear();
     m_layoutVersion = 0;
+    m_runConfig.clear();
     m_readOnly = false;
     if (m_file.empty()) {
         return;
@@ -126,6 +127,7 @@ void IdeSettings::load() {
         }
     }
     m_theme = j.value("theme", std::string());
+    m_runConfig = j.value("runConfig", std::string());
     m_layoutVersion = j.value("layoutVersion", 0U);
     if (const auto layout = fromHex(j.value("layout", std::string()))) {
         m_layout = *layout;
@@ -143,7 +145,7 @@ Expected<void> IdeSettings::save() const {
         recent.push_back({{"path", utf8(r.dir)}, {"name", r.name}, {"sandbox", r.sandbox}, {"openedAt", r.openedAt}});
     }
     nlohmann::json j = {{"format", kFormat}, {"version", kVersion}, {"recentProjects", recent}, {"theme", m_theme},
-                        {"layoutVersion", m_layoutVersion}, {"layout", toHex(m_layout)}};
+                        {"layoutVersion", m_layoutVersion}, {"layout", toHex(m_layout)}, {"runConfig", m_runConfig}};
     std::error_code ec;
     fs::create_directories(m_file.parent_path(), ec);
     return io::writeFileAtomic(m_file, j.dump(2) + "\n");

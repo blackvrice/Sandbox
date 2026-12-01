@@ -331,7 +331,7 @@ TEST_SUITE("ide") {
         CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled; })); // 문서가 없다
         CHECK(menus[4].label == "빌드");
         CHECK(std::ranges::none_of(menus[4].items, [](const gui::MenuItem& m) { // 프로젝트가 없다 — 검사 · 빌드 · 실행 꺼짐
-            return m.enabled && m.kind != gui::MenuItemKind::separator;
+            return m.enabled && m.kind != gui::MenuItemKind::separator && !m.label.starts_with("실행 구성"); // 구성은 사용자 설정 — 늘 켜짐
         }));
         CHECK(r.ws->statusBar().left().find("프로젝트 없음") != std::string::npos);
         REQUIRE(r.ws->editor().tabs().size() == 1);
@@ -1206,6 +1206,126 @@ TEST_SUITE("ide") {
         CHECK_FALSE(svc.isOpen());
         r.frame();
         CHECK(panel.status().starts_with("디버거 없음"));
+    }
+
+    TEST_CASE("ide explorer drag (ADR-0224): 파일을 폴더로 끌어다 놓기 · 같은 폴더 · 자기 안 · 지킴은 끌 수 없음 · Esc 그만 · 끌지 않고 떼면 열기") {
+        TempProject tp;
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->createFolder("", "docs"));
+        r.frame();
+        const gui::LayoutRect pane = r.content(IdeWorkspace::kExplorer);
+        const auto center = [&](std::string_view rel) {
+            const auto row = r.ws->explorerRowOf(rel);
+            REQUIRE(row);
+            r.ws->explorer().reveal(*row);
+            r.frame();
+            const auto rb = r.ws->explorer().rowBounds(*row);
+            REQUIRE(rb);
+            return centerIn(pane, *rb);
+        };
+        const auto drag = [&](Vec2 from, Vec2 to, bool release = true) {
+            const Vec2 mid{(from.x + to.x) / 2, (from.y + to.y) / 2};
+            std::vector<PlatformEvent> ev{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}, MouseMove{mid, {}}, MouseMove{to, {}}};
+            r.feed(std::move(ev));
+            if (release) {
+                r.feed({MouseButtonUp{MouseButton::Left, to}});
+            }
+        };
+        // notes.md → docs (폴더 줄)
+        drag(center("notes.md"), center("docs"));
+        CHECK(fs::exists(tp.root / "docs" / "notes.md"));
+        CHECK_FALSE(fs::exists(tp.root / "notes.md"));
+        CHECK_FALSE(r.ws->activeDocument()); // 끌었다 — 열지 않는다
+        CHECK(r.ws->explorerRowOf("docs/notes.md") == r.ws->explorer().selected());
+        // docs/notes.md → 빈 곳 (맨 위)
+        drag(center("docs/notes.md"), {static_cast<f32>(pane.x + 40), static_cast<f32>(pane.y + pane.height - 8)});
+        CHECK(fs::exists(tp.root / "notes.md"));
+        // 끄는 동안 — 미리 보기 · 놓을 줄, 같은 폴더 (맨 위 파일 줄 위) 는 놓지 않는다
+        drag(center("notes.md"), center("icon.png"), false);
+        REQUIRE(r.ws->explorer().dragging());
+        CHECK(r.ws->explorer().dropRow() == r.ws->explorerRowOf("icon.png"));
+        r.feed({MouseButtonUp{MouseButton::Left, center("icon.png")}});
+        CHECK_FALSE(r.ws->explorer().dragging());
+        CHECK(fs::exists(tp.root / "notes.md"));
+        // Esc = 그만
+        drag(center("notes.md"), center("docs"), false);
+        REQUIRE(r.ws->explorer().dragging());
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->explorer().dragging());
+        r.feed({MouseButtonUp{MouseButton::Left, center("docs")}});
+        CHECK(fs::exists(tp.root / "notes.md"));
+        // 폴더를 자기 안으로는 놓지 않는다 · 지킴 (content) 은 끌 수 없다
+        REQUIRE(r.ws->createFolder("docs", "inner"));
+        r.frame();
+        drag(center("docs"), center("docs/inner"));
+        CHECK(fs::is_directory(tp.root / "docs" / "inner"));
+        drag(center("content"), center("docs"));
+        CHECK(fs::is_directory(tp.root / "content"));
+        CHECK_FALSE(fs::exists(tp.root / "docs" / "content"));
+        // 끌지 않고 떼면 열기 (누르기)
+        r.click(center("notes.md"));
+        REQUIRE(r.ws->activeDocument());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+    }
+
+    TEST_CASE("ide run config (ADR-0224): 글 읽기 · 범위 · 테스트 세션 계획 · 설정에 저장 · 메뉴 이름") {
+        using ide::services::parseIdeRunConfig;
+        const auto c1 = parseIdeRunConfig("3 latency=80,jitter=10,loss=0.05");
+        REQUIRE(c1);
+        CHECK(c1->clients == 3);
+        CHECK(c1->netSim.latencyMs == 80);
+        CHECK(c1->netSim.jitterMs == 10);
+        CHECK(c1->netSim.lossRate == doctest::Approx(0.05));
+        CHECK(ide::services::formatIdeRunConfig(*c1) == "3 latency=80,jitter=10,loss=0.05");
+        CHECK(parseIdeRunConfig(" 1 ")->clients == 1);
+        CHECK(ide::services::formatIdeRunConfig(*parseIdeRunConfig("2")) == "2");
+        CHECK_FALSE(parseIdeRunConfig(""));
+        CHECK_FALSE(parseIdeRunConfig("0"));
+        CHECK_FALSE(parseIdeRunConfig("5"));
+        CHECK_FALSE(parseIdeRunConfig("two"));
+        CHECK_FALSE(parseIdeRunConfig("2 loss=0.9"));
+        CHECK_FALSE(parseIdeRunConfig("2 latency=abc"));
+        CHECK_FALSE(parseIdeRunConfig("2 speed=3"));
+        // 계획 — 클라이언트 수 · 흉내가 서버 · 클라이언트 인자로
+        const auto plan = ide::services::planIdeRun(ide::services::IdeRunKind::TestSession, "C:/proj",
+                                                    {"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"}, *c1);
+        REQUIRE(plan);
+        CHECK(plan->size() == 4);
+        CHECK(std::ranges::find((*plan)[0].argv, std::string("latency=80,jitter=10,loss=0.05")) != (*plan)[0].argv.end());
+        // 작업 공간 — 실행 구성… (탐색기 칸) → 설정에 저장 → 다음 실행이 읽는다
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            r.frame();
+            CHECK(r.ws->runConfig().clients == 2);
+            const auto menuLabel = [&r](std::string_view prefix) {
+                for (const gui::MenuItem& i : r.ws->menus()[4].items) {
+                    if (i.label.starts_with(prefix)) {
+                        return i.label;
+                    }
+                }
+                return std::string();
+            };
+            CHECK(menuLabel("테스트 세션").starts_with("테스트 세션 (서버 + 클라이언트 2)"));
+            const auto& items = r.ws->menus()[4].items;
+            const auto it = std::ranges::find_if(items, [](const gui::MenuItem& i) { return i.label.starts_with("실행 구성"); });
+            REQUIRE(it != items.end());
+            CHECK(it->enabled);
+            CHECK_FALSE(r.ws->setRunConfig("9"));
+            CHECK(r.ws->runConfig().clients == 2);
+            REQUIRE(r.ws->setRunConfig("4 latency=120"));
+            r.frame();
+            CHECK(menuLabel("테스트 세션").starts_with("테스트 세션 (서버 + 클라이언트 4 latency=120,jitter=0,loss=0)"));
+        }
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            CHECK(r.ws->runConfig().clients == 4);
+            CHECK(r.ws->runConfig().netSim.latencyMs == 120);
+        }
     }
 
 } // TEST_SUITE

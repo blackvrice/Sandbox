@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "editor/services/BuildService.hpp"
@@ -47,13 +48,23 @@ private:
 
 enum class IdeRunKind : u8 { Play, TestSession };
 
+// 테스트 세션 구성 (IDE-P8-02, ADR-0224) — 글 "<클라이언트 수> [latency=80,jitter=10,loss=0.05]" (사용자 설정 ide.json 의 runConfig)
+struct IdeRunConfig {
+    u32 clients = 2;                          // 1 ~ 4 (TestService::kMaxClients)
+    editor::services::NetSimSettings netSim;  // 보내는 쪽 흉내 (한 방향 · ms · 0 ~ 0.5)
+    bool operator==(const IdeRunConfig&) const = default;
+};
+// 틀리면 InvalidArgument (사람 말 이유) — 범위는 planTestSession 과 같다
+[[nodiscard]] Expected<IdeRunConfig> parseIdeRunConfig(std::string_view text);
+[[nodiscard]] std::string formatIdeRunConfig(const IdeRunConfig& config);
+
 struct IdeRunPaths {
     std::filesystem::path clientExe; // SandboxClient (비면 실행 못 함)
     std::filesystem::path serverExe; // SandboxServer (테스트 세션)
 };
 
 [[nodiscard]] Expected<std::vector<editor::services::TestLaunch>> planIdeRun(IdeRunKind kind, const std::filesystem::path& project,
-                                                                             const IdeRunPaths& paths, u32 clients = 2);
+                                                                             const IdeRunPaths& paths, const IdeRunConfig& config = {});
 
 class IdeRunner {
 public:
