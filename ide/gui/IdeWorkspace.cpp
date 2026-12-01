@@ -1203,6 +1203,153 @@ void IdeWorkspace::stopRun() {
     }
 }
 
+// ---- 프로젝트 안 검색 · 바꾸기 (IDE-P4-07, ADR-0226) ----
+
+services::IdeUnsaved IdeWorkspace::allUnsaved() {
+    syncEditor(); // 편집기 글을 지금 문서로
+    services::IdeUnsaved unsaved;
+    for (const IdeDocuments::DocId id : m_order) {
+        if (m_docs.isOpen(id) && m_docs.dirty(id)) {
+            unsaved[m_docs.rel(id)] = m_docs.text(id);
+        }
+    }
+    return unsaved;
+}
+
+std::string IdeWorkspace::searchSeed() const {
+    if (m_active) {
+        const auto& buf = m_editor->editor().buffer();
+        const editor::gui::CodeSelection s = buf.selection();
+        if (!s.empty() && s.begin().line == s.end().line) {
+            return buf.selectedText();
+        }
+        const std::string_view line = buf.line(s.caret.line);
+        const auto nameChar = [](char c) {
+            return static_cast<unsigned char>(c) >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                   c == '_' || c == '$';
+        };
+        usize b = std::min(s.caret.byte, line.size());
+        usize e = b;
+        while (b > 0 && nameChar(line[b - 1])) {
+            --b;
+        }
+        while (e < line.size() && nameChar(line[e])) {
+            ++e;
+        }
+        if (e > b) {
+            return std::string(line.substr(b, e - b));
+        }
+    }
+    return m_search.query;
+}
+
+services::IdeSearchResult IdeWorkspace::findInProject(std::string_view query) {
+    services::IdeSearchResult r;
+    if (!m_project) {
+        return r;
+    }
+    m_search.query = std::string(query);
+    r = services::searchProject(*m_project, m_search, allUnsaved());
+    m_locations.clear();
+    std::vector<IdeRow> rows;
+    for (const services::IdeSearchHit& h : r.hits) {
+        rows.push_back({std::format("{}:{}  {}", h.rel, h.line, h.preview), {}, 0, IdeTone::Text});
+        m_locations.push_back({h.rel, h.offset});
+    }
+    const std::string flags = std::string(m_search.caseSensitive ? " · 대소문자" : "") + (m_search.wholeWord ? " · 낱말" : "");
+    m_references->setHeader(r.hits.empty()
+                                ? std::format("찾기 '{}'{} — 없다 (파일 {} 개를 봤다)", query, flags, r.searched)
+                                : std::format("찾기 '{}'{} — {} 곳{} · 파일 {} 개 (누르면 그 자리로)", query, flags, r.hits.size(),
+                                              r.capped ? " (처음 것만)" : "", r.files));
+    m_references->setRows(std::move(rows));
+    (void)m_dock->layout().select(kReferences);
+    log(std::format("프로젝트에서 찾기 '{}': {} 곳 · 파일 {} 개{}", query, r.hits.size(), r.files, r.capped ? " (처음 것만)" : ""));
+    return r;
+}
+
+Expected<usize> IdeWorkspace::replaceInProject(std::string_view query, std::string_view replacement) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    m_search.query = std::string(query);
+    m_replacePlan = services::planReplace(*m_project, m_search, replacement, allUnsaved());
+    m_replaceFrom = std::string(query);
+    m_replaceTo = std::string(replacement);
+    const usize n = m_replacePlan->count;
+    applyReplace();
+    return n;
+}
+
+void IdeWorkspace::applyReplace() {
+    if (!m_replacePlan || !m_project) {
+        return;
+    }
+    const services::IdeReplacePlan plan = std::move(*m_replacePlan);
+    m_replacePlan.reset();
+    usize files = 0;
+    bool activeChanged = false;
+    for (const auto& [rel, text] : plan.texts) {
+        auto id = m_docs.open(*m_project, rel);
+        if (!id) {
+            log(std::format("바꾸지 못했다: {} — {}", rel, id.error().describe()));
+            continue;
+        }
+        (void)m_docs.setText(*id, text);
+        if (std::ranges::find(m_order, *id) == m_order.end()) {
+            m_order.push_back(*id); // 고친 채 탭에 (● — 저장은 사용자가)
+        }
+        activeChanged = activeChanged || m_active == *id;
+        ++files;
+    }
+    if (activeChanged) {
+        loadActive(); // 지금 문서도 바꿨다 — 편집기에 다시 싣는다 (편집기의 되돌리기 기록은 비워진다)
+    }
+    log(std::format("바꾸기 '{}' → '{}': {} 곳 · 파일 {} 개 — 고친 채 열었다 (저장은 Ctrl+Shift+S)", m_replaceFrom, m_replaceTo, plan.count, files));
+}
+
+void IdeWorkspace::startProjectSearch(bool replace) {
+    if (!m_project) {
+        return;
+    }
+    (void)m_dock->focusPane(kReferences);
+    const std::string flags = std::string(m_search.caseSensitive ? " · 대소문자 구분" : "") + (m_search.wholeWord ? " · 낱말 단위" : "");
+    if (!replace) {
+        m_references->prompt(std::format("프로젝트에서 찾기{} — Enter 찾기 · Esc 그만", flags), searchSeed(), [this](std::optional<std::string> q) {
+            if (q && !q->empty()) {
+                (void)findInProject(*q);
+            }
+        });
+        return;
+    }
+    m_references->prompt(std::format("프로젝트에서 바꾸기 — 찾을 말{} — Enter 다음 · Esc 그만", flags), searchSeed(), [this](std::optional<std::string> q) {
+        if (!q || q->empty()) {
+            return;
+        }
+        const std::string from = *q;
+        m_references->prompt(std::format("'{}' 을 바꿀 말 — Enter 미리 보기 · Esc 그만", from), from, [this, from](std::optional<std::string> to) {
+            if (!to) {
+                return;
+            }
+            const services::IdeSearchResult found = findInProject(from); // 바뀔 곳을 찾기 결과에 보인다
+            if (found.hits.empty()) {
+                return;
+            }
+            m_replacePlan = services::planReplace(*m_project, m_search, *to, allUnsaved());
+            m_replaceFrom = from;
+            m_replaceTo = *to;
+            std::vector<gui::MenuItem> items(4);
+            items[0].label = std::format("'{}' → '{}' — {} 곳 · 파일 {} 개", from, *to, m_replacePlan->count, m_replacePlan->texts.size());
+            items[0].enabled = false;
+            items[1].kind = gui::MenuItemKind::separator;
+            items[2].command_id = static_cast<u32>(Command::ReplaceApply);
+            items[2].label = "바꾸기 (고친 채 연다 — 저장은 사용자가)";
+            items[3].command_id = static_cast<u32>(Command::ReplaceCancel);
+            items[3].label = "취소";
+            (void)m_dock->openContextMenu(std::move(items), menuPoint());
+        });
+    });
+}
+
 // ---- 끝내기 · 작업 복구 (IDE-P4-08, ADR-0225) ----
 
 gui::LayoutPoint IdeWorkspace::menuPoint() const {
@@ -1554,6 +1701,10 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Quit);
     } else if (command(m) && k.chord.key == 'O') {
         run(Command::OpenFolder);
+    } else if (commandShift(m) && k.chord.key == 'F') {
+        run(Command::FindInProject);
+    } else if (commandShift(m) && k.chord.key == 'H') {
+        run(Command::ReplaceInProject);
     } else if (m == gui::KeyModifiers::none && k.chord.key == kF7) {
         run(Command::Check);
     } else if (commandShift(m) && k.chord.key == 'B') {
@@ -1725,6 +1876,25 @@ void IdeWorkspace::run(Command c) {
                                }
                            });
         break;
+    case Command::FindInProject:
+        startProjectSearch(false);
+        break;
+    case Command::ReplaceInProject:
+        startProjectSearch(true);
+        break;
+    case Command::SearchCase:
+        m_search.caseSensitive = !m_search.caseSensitive;
+        break;
+    case Command::SearchWord:
+        m_search.wholeWord = !m_search.wholeWord;
+        break;
+    case Command::ReplaceApply:
+        applyReplace();
+        break;
+    case Command::ReplaceCancel:
+        m_replacePlan.reset();
+        log("바꾸기 취소");
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -1786,7 +1956,17 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
                   item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
+    const auto check = [&item](Command c, std::string label, bool on, bool enabled) {
+        MenuItem i = item(c, std::move(label), enabled);
+        i.kind = MenuItemKind::checkbox;
+        i.checked = on;
+        return i;
+    };
     menu("편집", {item(Command::Find, "찾기    Ctrl+F", doc), item(Command::Replace, "바꾸기    Ctrl+H", doc), sep(),
+                  item(Command::FindInProject, "프로젝트에서 찾기    Ctrl+Shift+F", proj),
+                  item(Command::ReplaceInProject, "프로젝트에서 바꾸기    Ctrl+Shift+H", proj),
+                  check(Command::SearchCase, "대소문자 구분", m_search.caseSensitive, proj), check(Command::SearchWord, "낱말 단위", m_search.wholeWord, proj),
+                  sep(),
                   item(Command::Complete, "완성    Ctrl+Space", writable), item(Command::QuickFix, "빠른 수정    Ctrl+.", writable),
                   item(Command::Rename, "이름 바꾸기    F2", writable)});
     menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});

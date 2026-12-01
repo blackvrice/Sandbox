@@ -31,6 +31,7 @@
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
 #include "ide/services/IdeScripts.hpp"
+#include "ide/services/IdeSearch.hpp"
 #include "ide/services/IdeSettings.hpp"
 
 namespace sbx::ide::gui {
@@ -71,6 +72,11 @@ public:
     [[nodiscard]] bool building() const noexcept { return m_build && m_build->running(); }
     [[nodiscard]] const std::optional<editor::services::BuildReport>& lastBuild() const noexcept { return m_lastBuild; }
     [[nodiscard]] const services::IdeRunner* runner() const noexcept { return m_runner.get(); }
+    // 프로젝트 안 검색 · 바꾸기 (IDE-P4-07, ADR-0226) — 결과는 찾기 결과 패널 (누르면 그 자리). 바꾸기는 그 문서들을 고친 채 연다 (저장은 사용자가)
+    services::IdeSearchResult findInProject(std::string_view query);
+    Expected<usize> replaceInProject(std::string_view query, std::string_view replacement); // 바꾼 곳 (확인 없이 — 메뉴 길은 확인한다)
+    [[nodiscard]] services::IdeSearchOptions& searchOptions() noexcept { return m_search; }
+
     // 테스트 세션 구성 (ADR-0224) — 설정에 저장 (빌드 › 실행 구성…)
     Expected<void> setRunConfig(std::string_view text);
     [[nodiscard]] const services::IdeRunConfig& runConfig() const noexcept { return m_runConfig; }
@@ -188,7 +194,9 @@ private:
         // 실행 구성 (ADR-0224)
         EditRunConfig,
         // 끝내기 · 복구 (ADR-0225)
-        QuitSaveAll, QuitDiscard, QuitCancel, RecoverRestore, RecoverDiscard, About
+        QuitSaveAll, QuitDiscard, QuitCancel, RecoverRestore, RecoverDiscard,
+        // 프로젝트 안 검색 · 바꾸기 (ADR-0226)
+        FindInProject, ReplaceInProject, SearchCase, SearchWord, ReplaceApply, ReplaceCancel, About
     };
 
     IdeWorkspace() = default;
@@ -227,6 +235,10 @@ private:
     void syncDebugMarks();                                              // 지금 문서의 중단점 · 멈춘 줄 → 편집기 줄 번호 칸
     void attachDebugger();                                              // 프로젝트를 열고 닫을 때 — 기록 · 콘텐츠 폴더
     void pumpRecovery();                                                // 바뀐 저장 안 한 글을 복구본에
+    [[nodiscard]] services::IdeUnsaved allUnsaved();                    // 지금 문서 (편집기 글) 와 열린 다른 문서의 저장 안 한 글
+    [[nodiscard]] std::string searchSeed() const;                       // 찾기 칸의 처음 글 — 고른 한 줄 · 캐럿의 이름 · 지난 말
+    void startProjectSearch(bool replace);                              // 찾기 결과 칸에 묻는다
+    void applyReplace();
     void offerRecovery();                                               // 복구 제안 (맥락 메뉴 · 출력)
     [[nodiscard]] gui::LayoutPoint menuPoint() const;                   // 고르기 메뉴 자리 — 편집기 가운데
     [[nodiscard]] std::string explorerDropFolder(std::optional<usize> to) const; // 끌어다 놓은 자리 → 폴더 (빈 곳 = 맨 위)
@@ -285,6 +297,9 @@ private:
     std::unique_ptr<editor::services::AutosaveService> m_autosave;
     f64 m_lastRecovery = 0;
     u64 m_recoverySig = 0; // 마지막으로 복구본에 쓴 글들의 지문 (같으면 다시 쓰지 않는다)
+    services::IdeSearchOptions m_search;            // 지난 말 · 대소문자 · 낱말 단위
+    std::optional<services::IdeReplacePlan> m_replacePlan; // 확인을 기다리는 바꾸기
+    std::string m_replaceFrom, m_replaceTo;
 };
 
 } // namespace sbx::ide::gui

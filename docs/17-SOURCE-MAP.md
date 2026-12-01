@@ -311,6 +311,7 @@
 | `editor/gui/GamePanel.{hpp,cpp}` | 작업 공간 "게임" 패널 (ADR-0186) — 게임 상태 · 점수 · 시작 · 중단 · 재시작 + PlayerAction 쥐기 · 놓기 (의도 GameCommand · ArmAction) | SandboxStudioGui |
 | `editor/gui/HierarchyPanel.{hpp,cpp}` | 작업 공간 "목록" 패널 (UI-R3-02) — HierarchyService 의 줄 · 검색 · 그룹, 선택 · 맞추기 · 지우기 · 묶기는 의도로 (Application 이 Editor · IEditorHost) | SandboxStudioGui |
 | `apps/ide/` (`main.cpp` · `IdeOptions` · `IdeRenderer` · `IdeProcessLauncher`) | SandboxIDE (ADR-0217) — 명령줄 · 앱 루프 (창 · ImGui 입력 · IdeWorkspace · 과도기 렌더) · 렌더러 (바탕 + UI 패스) · 실행의 프로세스 런처 (spawnProcess — ADR-0222) | SandboxIDE |
+| `ide/services/IdeSearch.{hpp,cpp}` | 프로젝트 안 검색 · 바꾸기 계획 (글 파일 · 저장 안 한 글 먼저 · 대소문자 · 낱말 · 상한 — 쓰지 않는다) — ADR-0226 | SandboxIdeServices |
 | `ide/services/IdeRun.{hpp,cpp}` | 검사 · 빌드 (IdeBuild — BuildService + 엔진 카탈로그) · 실행 구성 (IdeRunConfig — ADR-0224) · 실행 계획 (planIdeRun — 게임 · 테스트 세션) · IdeRunner (상태 · 끝 · 로그 꼬리) — ADR-0222 | SandboxIdeServices |
 | `ide/services/IdeScripts.{hpp,cpp}` | 스크립트 작업 공간 (ADR-0218) — 프로젝트 · 설치 패키지의 pack.json · scripts → 검사기 입력 (의존 팩 · 저장 안 한 글), 작업 공간 경로 → 프로젝트 경로 `relOf` · 설치 패키지 경로 (ADR-0219) | SandboxIdeServices |
 | `ide/services/IdeSettings.{hpp,cpp}` | IDE 사용자 설정 ide.json (최근 프로젝트 · 테마 · 배치 · 깨진 파일 · 더 새 판) · 새 Sandbox 프로젝트 (core::createProject) — ADR-0221 | SandboxIdeServices |

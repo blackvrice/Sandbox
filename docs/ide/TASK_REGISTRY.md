@@ -68,7 +68,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P4-04 | 바깥 변경 — 저장 때 덮어쓰지 않는다 | Partial | DocumentService (단위 시험). 파일 감시 · 다시 읽기 제안은 Todo | — |
 | IDE-P4-05 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 | Done | ADR-0220 — ProjectFiles (+ createProjectFile), 열린 문서 따라가기 · 고친 문서 거절. `unit_ide` "ide explorer" · `unit_editor` project files | R3-06 |
 | IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Done | 맥락 메뉴 (OverlayManager — ADR-0220) · 끌어다 놓기 (GraphicsUI DragDropManager — ADR-0224). `unit_ide` "ide explorer" · "ide explorer drag" | R3-10 · R3-11 |
-| IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Todo | Studio 의 여러 파일 찾기 (ADR-0213) 를 IDE 서비스로 | R5-04 |
+| IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Done | ADR-0226 — IdeSearch (프로젝트 글 파일 · 저장 안 한 글 · 대소문자 · 낱말), Ctrl+Shift+F · H (확인 → 고친 채). `unit_ide` "ide search service" · "ide search" | R5-04 |
 | IDE-P4-08 | 끝내기 전 확인 · 비정상 종료 작업 복구 | Done | ADR-0225 — 고르기 (모두 저장 · 버리기 · 취소 — Ctrl+Q · 창 닫기), Studio AutosaveService 의 문서 복구 (ide-recovery/ · 3 초 · 바뀔 때만). `unit_ide` "ide quit" · "ide recovery" | — |
 | IDE-P4-09 | 최근 파일 · 열린 파일 목록 | Partial | 탭 = 열린 파일. 최근 파일은 Todo | — |
 

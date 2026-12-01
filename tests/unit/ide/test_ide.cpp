@@ -22,6 +22,7 @@
 #include "ide/gui/IdeWorkspace.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
+#include "ide/services/IdeSearch.hpp"
 #include "ide/services/IdeSettings.hpp"
 #include "platform/common/PlatformEvent.hpp"
 
@@ -1472,6 +1473,103 @@ TEST_SUITE("ide") {
             REQUIRE(r.ws->openProject(tp.root));
             CHECK_FALSE(r.ws->recoveryPending());
         }
+    }
+
+    TEST_CASE("ide search service (ADR-0226): 대소문자 · 낱말 · 저장 안 한 글 먼저 · 이진 빼기 · 상한 · 바꾸기 계획") {
+        using namespace ide::services;
+        IdeSearchOptions o;
+        o.query = "tick";
+        CHECK(findMatches("onTick tick ticks TICK", o) == std::vector<usize>{2, 7, 12, 18});
+        o.caseSensitive = true;
+        CHECK(findMatches("onTick tick ticks TICK", o) == std::vector<usize>{7, 12});
+        o.wholeWord = true;
+        CHECK(findMatches("onTick tick ticks TICK", o) == std::vector<usize>{7});
+        o.query = "a\nb";
+        CHECK(findMatches("a\nb", o).empty()); // 줄을 넘는 말은 찾지 않는다
+        TempProject tp;
+        tp.write("a.md", "tick tick\n");
+        tp.write("icon.png", "tick"); // 이진 — 보지 않는다
+        auto proj = IdeProject::open(tp.root);
+        REQUIRE(proj);
+        IdeSearchOptions q;
+        q.query = "Tick";
+        IdeUnsaved unsaved{{"notes.md", "  no tick here\nTICK\n"}};
+        const IdeSearchResult r = searchProject(*proj, q, unsaved);
+        CHECK(r.files == 3); // a.md · notes.md (저장 안 한 글) · regen.ts (onTick)
+        CHECK(std::ranges::none_of(r.hits, [](const IdeSearchHit& h) { return h.rel == "icon.png"; }));
+        const auto notes = std::ranges::find_if(r.hits, [](const IdeSearchHit& h) { return h.rel == "notes.md"; });
+        REQUIRE(notes != r.hits.end());
+        CHECK(notes->line == 1);
+        CHECK(notes->preview == "no tick here");
+        q.limit = 2;
+        CHECK(searchProject(*proj, q, unsaved).capped);
+        q.limit = 2000;
+        q.caseSensitive = true;
+        q.query = "tick";
+        const IdeReplacePlan plan = planReplace(*proj, q, "beat", unsaved);
+        CHECK(plan.count == 3); // a.md 둘 · notes.md 하나 (TICK 은 아니다 · onTick 의 T 대문자)
+        CHECK(plan.texts.at("a.md") == "beat beat\n");
+        CHECK(plan.texts.at("notes.md") == "  no beat here\nTICK\n");
+        CHECK(tp.read("a.md") == "tick tick\n"); // 쓰지 않는다
+    }
+
+    TEST_CASE("ide search (ADR-0226): Ctrl+Shift+F (캐럿 이름) → 찾기 결과 · 누르기 · Ctrl+Shift+H 바꾸기 확인 → 고친 채 · 디스크 그대로") {
+        TempProject tp;
+        tp.write("docs.md", "regen 은 onTick 에서 돈다\n");
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+        auto& ed = r.ws->editor().editor();
+        ed.buffer().moveTo({0, 18}, false); // "export function onT|ick"
+        r.ctrl(Key::F, true);
+        REQUIRE(r.ws->references().prompting());
+        CHECK(r.ws->references().promptText() == "onTick");
+        r.key(Key::Enter);
+        CHECK(r.ws->references().header().starts_with("찾기 'onTick' — 2 곳 · 파일 2 개"));
+        REQUIRE(r.ws->references().rows().size() == 2);
+        REQUIRE(r.ws->locations().size() == 2);
+        usize docsRow = 0;
+        for (usize i = 0; i < r.ws->locations().size(); ++i) {
+            if (r.ws->locations()[i].rel == "docs.md") {
+                docsRow = i;
+            }
+        }
+        REQUIRE(r.ws->dock().focusPane(IdeWorkspace::kReferences));
+        r.frame();
+        const auto rb = r.ws->references().rowBounds(docsRow);
+        REQUIRE(rb);
+        r.click(centerIn(r.content(IdeWorkspace::kReferences), *rb));
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "docs.md");
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{0, std::string("regen 은 ").size()});
+        // 낱말 단위 — "Tick" 은 onTick 안에서는 아니다
+        r.ws->searchOptions().wholeWord = true;
+        CHECK(r.ws->findInProject("Tick").hits.empty());
+        r.ws->searchOptions().wholeWord = false;
+
+        // 바꾸기 — onTick → onUpdate: 찾을 말 → 바꿀 말 → 확인 메뉴 → 고친 채
+        REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+        r.ctrl(Key::H, true);
+        REQUIRE(r.ws->references().prompting());
+        r.type(U"onTick");
+        r.key(Key::Enter);
+        REQUIRE(r.ws->references().prompting());
+        CHECK(r.ws->references().promptLabel().starts_with("'onTick' 을 바꿀 말"));
+        r.type(U"onUpdate");
+        r.key(Key::Enter);
+        REQUIRE(r.ws->dock().menuOpen());
+        const auto layers = r.ws->dock().menuLayers();
+        CHECK(layers[0].item_count == 4);
+        const gui::LayoutRect m = layers[0].bounds;
+        r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + 4 + 28 + 9 + 14)});
+        CHECK(ed.text().find("onUpdate") != std::string::npos); // 지금 문서 — 편집기에 다시 실었다
+        CHECK(r.ws->dirty(*r.ws->activeDocument()));
+        CHECK(tp.read("content/regen/scripts/regen.ts").find("onTick") != std::string::npos); // 디스크 그대로
+        CHECK(tp.read("docs.md").find("onTick") != std::string::npos);
+        CHECK(std::ranges::any_of(r.ws->editor().tabs(), [](const ide::gui::IdeEditorPanel::Tab& t) { return t.title == "docs.md" && t.dirty; }));
+        CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.starts_with("바꾸기 'onTick' → 'onUpdate': 2 곳 · 파일 2 개"); }));
+        // 다시 찾으면 저장 안 한 글로 — 없다
+        CHECK(r.ws->findInProject("onTick").hits.empty());
+        CHECK(r.ws->findInProject("onUpdate").hits.size() == 2);
     }
 
 } // TEST_SUITE

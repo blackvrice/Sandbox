@@ -8,7 +8,7 @@
 | IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계 · 스크립트 작업 공간) | ✅ |
 | IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
 | IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 6/12 (시작 화면 · 설정 — ADR-0221) |
-| IDE-P4 | 프로젝트 · 파일 관리 | 6/9 (파일 조작 · 맥락 메뉴 · 끌어다 놓기 · 끝내기 확인 · 복구 — ADR-0220 · 0224 · 0225) |
+| IDE-P4 | 프로젝트 · 파일 관리 | 7/9 (파일 조작 · 맥락 메뉴 · 끌어다 놓기 · 검색 · 바꾸기 · 끝내기 확인 · 복구 — ADR-0220 · 0224 · 0226 · 0225) |
 | IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 2/3 (진단 ✅ — ADR-0218, 완성 · 탐색 ✅ — ADR-0219) |
@@ -40,5 +40,6 @@
 6. ✅ IDE-P9-01 — 디버거 (ADR-0223 — Studio 패널을 SandboxGuiKit 으로).
 7. ✅ Partial 정리 — IDE-P4-06 끌어다 놓기 · P8-02 실행 구성 (ADR-0224). P8-02 는 진짜 프로세스 QA 만 남음.
 8. ✅ IDE-P4-08 — 끝내기 전 확인 · 작업 복구 (ADR-0225).
-9. 다음 후보: IDE-P4-07 프로젝트 안 검색 · 바꾸기, IDE-P10 Studio ↔ IDE IPC.
-10. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+9. ✅ IDE-P4-07 — 프로젝트 안 검색 · 바꾸기 (ADR-0226).
+10. 다음 후보: IDE-P10 Studio ↔ IDE IPC, IDE-P3-06 · 09 · 10 (툴바 · 명령 팔레트 · 설정 화면), IDE-P7-03 Formatter.
+11. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 (ADR-0219 결정 3 — 같은 동작을 한 벌로).
