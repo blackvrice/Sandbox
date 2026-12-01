@@ -78,7 +78,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 |----|------|------|------|------|
 | IDE-P5-01 | 기존 코드 편집 컨트롤 재사용 (줄 번호 · 구문 색 · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME · 클립보드 · 가상 그리기) | Done | 공용 CodeEditor (UI-R5-01 · 04 의 시험) | R5-01 |
 | IDE-P5-02 | 다중 파일 탭 | Done | 단위 시험 (두 문서 · Ctrl+Tab) | — |
-| IDE-P5-03 | 문서마다 되돌리기 기록 · 캐럿 자리 유지 | Todo | 지금은 편집기 하나에 바꿔 싣는다 | — |
+| IDE-P5-03 | 문서마다 되돌리기 기록 · 캐럿 자리 유지 | Done | 단위 시험 (ADR-0231 — 탭을 오가도 되돌리기 · 캐럿 · 스크롤 · 접기, 바깥 변경은 한 단계) | — |
 | IDE-P5-04 | 분할 편집 · 다중 커서 · 줄 이동 · 주석 토글 · 괄호 자동 완성 | Todo | 다중 커서는 GraphicsUI CodeEditorModel (IDE-P6) | R5-01 |
 | IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Todo | [UPSTREAM_REQUIREMENTS](UPSTREAM_REQUIREMENTS.md) | — |
 | IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 (누르면 그 자리) · 상태 표시줄 | Done | ADR-0218, `unit_ide` · CTest `ide_headless_project` · `ide_headless_installed_package` (샘플 오류 0) | R5-02 |

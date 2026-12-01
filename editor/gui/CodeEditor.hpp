@@ -75,6 +75,15 @@ struct CodeTip { // 떠 있는 설명 (hover · 서명)
     std::vector<Line> lines;
 };
 
+// 문서마다 둘 편집 상태 (IDE-P5-03, ADR-0231) — 버퍼 통째 (글 · 선택 · 되돌리기 기록) · 스크롤 · 접은 줄. 탭을 바꿔도 되돌리기 · 캐럿 ·
+// 스크롤 · 접기가 그 문서에 남는다 (편집기 하나에 바꿔 싣는다)
+struct CodeEditorView {
+    CodeBuffer buffer;
+    double scrollX = 0.0;
+    double scrollY = 0.0;
+    std::vector<usize> folded;
+};
+
 struct CodeMark { // 진단 밑줄
     enum class Kind : u8 { Error, Warning, Info };
     Kind kind = Kind::Error;
@@ -96,6 +105,10 @@ public:
 
     // 문서 바꾸기 (되돌리기 기록 · 스크롤을 비운다)
     void setText(std::string_view text);
+    // 지금 문서의 상태를 꺼낸다 (ADR-0231) — 편집기는 빈 문서가 된다 (곧 다른 문서를 싣는다)
+    [[nodiscard]] CodeEditorView takeView();
+    // 꺼내 둔 상태로 — 되돌리기 기록 · 캐럿 · 스크롤 · 접기가 그대로. 편집 번호는 앞 문서보다 크게 (캐시를 다시)
+    void restoreView(CodeEditorView view);
     [[nodiscard]] std::string text() const { return m_buffer.text(); }
     [[nodiscard]] CodeBuffer& buffer() noexcept { return m_buffer; }
     [[nodiscard]] const CodeBuffer& buffer() const noexcept { return m_buffer; }

@@ -110,6 +110,73 @@ void CodeBuffer::setText(std::string_view text) {
     logChange(0);
 }
 
+bool CodeBuffer::assign(std::string_view text) {
+    bool crlf = false;
+    const std::string next = normalizeEol(text, &crlf);
+    std::string old;
+    for (usize i = 0; i < m_lines.size(); ++i) {
+        if (i > 0) {
+            old += '\n';
+        }
+        old += m_lines[i];
+    }
+    m_crlf = crlf;
+    if (old == next) {
+        return false;
+    }
+    // 같은 머리 · 꼬리를 빼고, 바뀐 곳을 줄 단위로 넓힌다 (줄 경계는 늘 그래핌 경계)
+    const usize common = std::min(old.size(), next.size());
+    usize head = 0;
+    while (head < common && old[head] == next[head]) {
+        ++head;
+    }
+    usize tail = 0;
+    while (tail < common - head && old[old.size() - 1 - tail] == next[next.size() - 1 - tail]) {
+        ++tail;
+    }
+    const usize startNl = head == 0 ? std::string::npos : old.rfind('\n', head - 1);
+    const usize start = startNl == std::string::npos ? 0 : startNl + 1;
+    usize oldEnd = old.size() - tail; // 다음 줄 처음 (또는 글 끝) 까지 넓힌다
+    while (oldEnd > 0 && oldEnd < old.size() && old[oldEnd - 1] != '\n') {
+        ++oldEnd;
+    }
+    const usize newEnd = next.size() - (old.size() - oldEnd);
+    const auto posOf = [&](usize offset) {
+        const usize line = static_cast<usize>(std::ranges::count(std::string_view(old).substr(0, offset), '\n'));
+        const usize nl = offset == 0 ? std::string::npos : old.rfind('\n', offset - 1);
+        return CodePos{line, nl == std::string::npos ? offset : offset - nl - 1};
+    };
+    const CodePos begin = posOf(start);
+    const CodePos end = posOf(oldEnd);
+    const std::string_view inserted = std::string_view(next).substr(start, newEnd - start);
+    const CodePos newEndPos = endOf(begin, inserted);
+    // 선택을 새 글로 — 구역 앞은 그대로, 뒤는 줄 수 차만큼 옮기고, 안이면 같은 줄 (구역의 새 마지막 줄까지 · 바꾼 뒤 경계로 맞춘다)
+    const usize lastLine = newEndPos.byte == 0 && newEndPos.line > begin.line ? newEndPos.line - 1 : newEndPos.line;
+    const auto map = [&](CodePos p) {
+        if (p < begin) {
+            return p;
+        }
+        if (end <= p) {
+            if (p.line == end.line) {
+                return CodePos{newEndPos.line, newEndPos.byte + (p.byte - end.byte)};
+            }
+            return CodePos{p.line - end.line + newEndPos.line, p.byte};
+        }
+        return CodePos{std::min(p.line, lastLine), p.byte};
+    };
+    replace(begin, end, inserted, CodeSelection{map(m_sel.anchor), map(m_sel.caret)}, Merge::None);
+    m_sel = {clamp(m_sel.anchor), clamp(m_sel.caret)};
+    m_undo.back().after = m_sel; // 다시 하기도 맞춘 선택으로 (Merge::None — 늘 새 단계)
+    return true;
+}
+
+void CodeBuffer::renumber(u64 after) {
+    m_revision = std::max(m_revision, after) + 1;
+    m_changes.clear();
+    logChange(0);
+    breakMerge();
+}
+
 void CodeBuffer::logChange(usize line) {
     m_changes.push_back({m_revision, line});
     if (m_changes.size() > kChangeLog) {

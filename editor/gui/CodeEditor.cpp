@@ -347,6 +347,39 @@ void CodeEditor::setText(std::string_view text) {
     m_wantX.reset();
 }
 
+CodeEditorView CodeEditor::takeView() {
+    syncRows(); // 접은 줄을 지금 글에 맞춘다
+    CodeEditorView view{std::move(m_buffer), m_scrollX, m_scrollY, std::move(m_folded)};
+    m_buffer = CodeBuffer();
+    m_buffer.renumber(view.buffer.revision()); // 빈 문서도 번호는 앞으로만
+    m_folded.clear();
+    m_foldRevision = m_buffer.revision();
+    m_foldLineCount = m_buffer.lineCount();
+    m_rowsValid = false;
+    m_scrollX = 0.0;
+    m_scrollY = 0.0;
+    m_wantX.reset();
+    m_dragging = false;
+    return view;
+}
+
+void CodeEditor::restoreView(CodeEditorView view) {
+    const u64 seen = m_buffer.revision();
+    m_buffer = std::move(view.buffer);
+    m_buffer.renumber(seen);
+    // 접은 줄은 이 버퍼의 지금 글 기준 — 편집 번호를 맞춰 syncRows 가 옮기지 않게 (그 뒤의 assign 은 옮긴다)
+    m_folded = std::move(view.folded);
+    std::erase_if(m_folded, [&](usize s) { return s >= m_buffer.lineCount(); });
+    m_foldRevision = m_buffer.revision();
+    m_foldLineCount = m_buffer.lineCount();
+    std::erase_if(m_folded, [&](usize s) { return !foldable(s); });
+    m_rowsValid = false;
+    m_scrollX = std::max(0.0, view.scrollX);
+    m_scrollY = std::max(0.0, view.scrollY);
+    m_wantX.reset();
+    m_dragging = false;
+}
+
 // ---- 보기 ----
 
 double CodeEditor::gutterWidth() const {

@@ -50,6 +50,12 @@ public:
 
     // 문서 바꾸기 — 되돌리기 기록을 비우고 캐럿은 처음
     void setText(std::string_view text);
+    // 바깥에서 바뀐 글로 (IDE-P5-03, ADR-0231 — 프로젝트 바꾸기 · 다른 파일의 이름 바꾸기 · 복구) — 다른 줄 구역만 한 되돌리기 단계로
+    // 바꾼다 (기록 · 캐럿은 그대로 — 바뀐 구역 뒤의 캐럿은 줄 수 차만큼 옮기고, 안이면 구역 처음). 같으면 아무것도 하지 않는다 (false)
+    bool assign(std::string_view text);
+    // 편집 번호를 after 보다 크게 하고 '전부 바뀜' 을 적는다 — 다른 문서의 버퍼를 같은 편집기에 다시 실을 때 (구문 색 · 접기 · 찾기
+    // 캐시가 앞 문서의 번호로 맞다고 보지 않게). 되돌리기 기록 · 선택은 그대로
+    void renumber(u64 after);
     [[nodiscard]] std::string text() const;
     [[nodiscard]] bool crlf() const noexcept { return m_crlf; }
     [[nodiscard]] usize lineCount() const noexcept { return m_lines.size(); }

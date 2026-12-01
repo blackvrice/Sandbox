@@ -153,6 +153,9 @@ public:
 
     // 문서를 싣는다 (캐럿 · 스크롤은 처음으로). syntax 가 있으면 그 구문 색, 없으면 한 색
     void load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    // 꺼내 둔 상태로 싣는다 (IDE-P5-03, ADR-0231) — 되돌리기 · 캐럿 · 스크롤 · 접기 그대로. 그사이 글이 바깥에서 바뀌었으면 (프로젝트
+    // 바꾸기 · 다른 파일의 이름 바꾸기 · 복구) 다른 줄만 한 되돌리기 단계로 싣는다 (Ctrl+Z 로 그 문서의 바뀜을 되돌린다)
+    void restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
     [[nodiscard]] editor::gui::CodeEditor& editor() noexcept { return m_editor; }
     [[nodiscard]] const editor::gui::CodeEditor& editor() const noexcept { return m_editor; }
     [[nodiscard]] editor::gui::ScriptCodeAssist& assist() noexcept { return m_assist; }
@@ -166,6 +169,7 @@ public:
 
 private:
     gui::EventReply tabsEvent(const gui::RoutedEvent& ev);
+    void configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
 
     IdeContext& m_ctx;
     editor::gui::CodeEditor m_editor{13.0};

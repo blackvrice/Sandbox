@@ -2102,5 +2102,95 @@ TEST_SUITE("ide") {
         }
     }
 
+    TEST_CASE("ide editor state (ADR-0231): 탭을 바꿔도 문서마다 되돌리기 · 캐럿 · 스크롤 · 프로젝트 바꾸기는 한 단계 · 이름 바꾸기 따라감 · 닫으면 잊는다") {
+        TempProject tp;
+        std::string many;
+        for (int i = 0; i < 300; ++i) {
+            many += std::format("line {}\n", i);
+        }
+        tp.write("long.md", many);
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        editor::gui::CodeEditor& ed = r.ws->editor().editor();
+        r.type(U"ab");
+        CHECK(ed.text() == "ab# 메모\n");
+        const editor::gui::CodeSelection notesSel = ed.buffer().selection();
+        CHECK(notesSel.caret == editor::gui::CodePos{0, 2});
+        // 다른 문서 — 캐럿 · 스크롤을 옮겨 둔다
+        REQUIRE(r.ws->openFile("long.md"));
+        r.frame();
+        CHECK_FALSE(ed.buffer().canUndo());
+        ed.buffer().moveTo({250, 3}, false);
+        ed.revealCaret();
+        r.frame();
+        const double scroll = ed.scrollY();
+        REQUIRE(scroll > 0.0);
+
+        // 돌아오면 그 문서의 캐럿 · 되돌리기 (예전: 처음 자리 · 기록 없음)
+        r.ws->activate(0);
+        r.frame();
+        CHECK(ed.text() == "ab# 메모\n");
+        CHECK(ed.buffer().selection() == notesSel);
+        CHECK(r.ws->statusBar().right().find("줄 1, 칸 3") != std::string::npos);
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == "# 메모\n");
+        r.ctrl(Key::Y);
+        CHECK(ed.text() == "ab# 메모\n");
+        r.ws->activate(1);
+        r.frame();
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{250, 3});
+        CHECK(ed.scrollY() == doctest::Approx(scroll));
+        CHECK_FALSE(ed.buffer().canUndo()); // long.md 는 고치지 않았다 — 다른 문서의 기록이 섞이지 않는다
+        CHECK(r.ws->statusBar().right().find("줄 251, 칸 4") != std::string::npos);
+
+        // 프로젝트 바꾸기 — 지금 문서는 바뀐 줄만 한 되돌리기 단계 (캐럿 그대로), 다른 탭은 돌아갔을 때 한 단계
+        r.ws->activate(0);
+        r.frame();
+        REQUIRE(r.ws->replaceInProject("메모", "MEMO"));
+        CHECK(ed.text() == "ab# MEMO\n");
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{0, 2});
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == "ab# 메모\n");
+        CHECK(r.ws->dirty(*r.ws->activeDocument()));
+        r.ctrl(Key::Y);
+        REQUIRE(r.ws->replaceInProject("line 299", "last line"));
+        r.ws->activate(1);
+        r.frame();
+        CHECK(ed.text().ends_with("line 298\nlast line\n"));
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{250, 3}); // 바뀐 줄 (299) 은 캐럿 뒤
+        REQUIRE(ed.buffer().canUndo());
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == many);
+        r.ctrl(Key::S);
+
+        // 이름 바꾸기 (닫았다 다시 연다) — 그 문서의 상태를 따라간다
+        r.ws->activate(0);
+        r.frame();
+        r.ctrl(Key::S);
+        REQUIRE_FALSE(r.ws->dirty(*r.ws->activeDocument()));
+        REQUIRE(r.ws->renameEntry("notes.md", "memo.md"));
+        r.frame();
+        REQUIRE(r.ws->activeDocument());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "memo.md");
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{0, 2});
+        r.ctrl(Key::Z); // 바꾸기를 되돌린다 (이름 바꾸기 앞의 기록)
+        CHECK(ed.text() == "ab# 메모\n");
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == "# 메모\n");
+        r.ctrl(Key::S);
+
+        // 닫으면 잊는다 — 다시 열면 처음 자리 · 기록 없음
+        REQUIRE(r.ws->closeActive());
+        REQUIRE(r.ws->openFile("memo.md"));
+        r.frame();
+        CHECK_FALSE(ed.buffer().canUndo());
+        CHECK(ed.buffer().selection().caret == editor::gui::CodePos{0, 0});
+        // 프로젝트를 닫으면 남은 탭의 상태도 잊는다
+        REQUIRE(r.ws->closeProject());
+        CHECK_FALSE(ed.buffer().canUndo());
+    }
+
 } // TEST_SUITE
 

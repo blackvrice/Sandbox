@@ -14,6 +14,8 @@
 | 단위 (헤드리스 GUI) | 프로젝트 안 검색 · 바꾸기 (서비스 — 맞춤 · 범위 · 저장 안 한 글 · 상한, 화면 — Ctrl+Shift+F · H · 확인 · 고친 채) | 같은 파일 ("ide search service" · "ide search") | ✅ |
 | 단위 (헤드리스) | 최근 파일 설정 — 프로젝트마다 · 맨 앞 · 15 개 · 나쁜 경로 · 탭 · 폴더 옮기기 · 빼기 · 다시 기억 · 저장 왕복 · 손으로 고친 값 | 같은 파일 ("ide recent files service") | ✅ |
 | 단위 (헤드리스 GUI) | 최근 파일 — 메뉴 · 탭 기록 · 다시 열면 그 탭 (없어진 파일 빼기) · Ctrl+P (차례 · 거르기 · Enter) · 이름 바꾸기 · 휴지통 · 없어진 최근 파일 · 설정으로 끄기 | 같은 파일 ("ide recent files") | ✅ |
+| 단위 (헤드리스) | 문서마다 편집 상태의 바탕 — CodeBuffer::assign (바뀐 줄만 한 단계 · 캐럿 · CRLF · 한글) · CodeEditor takeView / restoreView (기록 · 스크롤 · 접기 · 편집 번호) | `tests/unit/client/test_gui_code_editor.cpp` ("code buffer assign" · "code editor view") | ✅ |
+| 단위 (헤드리스 GUI) | 문서마다 편집 상태 — 탭을 오가도 캐럿 · 스크롤 · 되돌리기 · 프로젝트 바꾸기 한 단계 · 이름 바꾸기 따라감 · 닫으면 잊는다 | `tests/unit/ide/test_ide.cpp` ("ide editor state") | ✅ |
 | 단위 (헤드리스 GUI) | 툴바 — 단추 차례 · 메뉴와 같은 켜짐 · hover 안내 · 저장 · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복 | 같은 파일 ("ide toolbar") · `unit_client` "workspace toolbar" | ✅ |
 | 단위 (헤드리스 GUI) | 설정 화면 — 거르기 · 고르기 띠 · 켜짐 · 글 칸 검사 (수 · 범위) · 확인 거절 · 확인 · 취소 · 실행 구성… · 저장 왕복 · 마지막 프로젝트 · 최근 비우기 · 작업 복구 끔 | 같은 파일 ("ide settings screen") | ✅ |
 | 단위 (헤드리스 GUI) | 명령 팔레트 — 메뉴를 펼친 명령 · 거르기 · 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자 가로채기 | 같은 파일 ("ide palette") | ✅ |

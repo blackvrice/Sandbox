@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-01 — IDE-P5-03: SandboxIDE 문서마다 편집 상태 — 되돌리기 · 캐럿 · 스크롤 · 접기 (ADR-0231)
+
+**무엇을**
+- CodeBuffer: `assign(text)` — 바깥에서 바뀐 글을 같은 머리 · 꼬리를 뺀 줄 구역 하나로 바꾸는 한 되돌리기 단계 (캐럿은 앞 그대로 · 뒤는
+  줄 수 차 · 안이면 같은 줄 칸, 그래핌 경계로 맞춤), `renumber(after)` — 편집 번호를 앞으로만 (캐시를 다시).
+- CodeEditor: `CodeEditorView` (버퍼 통째 · 스크롤 · 접은 줄) 와 `takeView` / `restoreView`. IdeEditorPanel `restore` (다시 싣고 assign).
+- IdeWorkspace: `m_loaded` · `m_views` — loadActive 가 앞 문서의 상태를 두고 지금 문서의 것을 싣는다. 탭에 없는 문서의 상태는 버린다.
+  이름 바꾸기 · 옮기기는 옛 경로로 두었다 새 DocId 에 붙인다. 프로젝트 바꾸기의 "되돌리기 기록은 비워진다" 가 없어졌다.
+
+**왜**
+- IDE-P5-03 (Todo). 편집기 하나에 바꿔 싣느라 탭을 바꾸면 Ctrl+Z · 캐럿 · 스크롤 · 접기를 잃었다 (ADR-0230 의 [계획] 캐럿).
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer assign" · "code editor view", `unit_ide` "ide editor state" (새 3 케이스 · 121 단언), 편집기 · IDE · Studio
+  시험 55 케이스 · 2188 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목).
+
+**남은 일**
+- [계획] 다시 실행했을 때의 캐럿 · 스크롤 (ide.json 의 마지막 탭에 자리). 찾기 줄은 편집기 하나의 것. Studio 콘텐츠 패널도 같은 상태를 쓸 수 있다.
+
 ## 2026-12-01 — IDE-P4-09: SandboxIDE 최근 파일 · 파일로 가기 (Ctrl+P) · 다시 열면 그 탭 (ADR-0230)
 
 **무엇을**

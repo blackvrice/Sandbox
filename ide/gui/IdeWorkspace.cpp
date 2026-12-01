@@ -542,7 +542,14 @@ Expected<std::vector<std::pair<std::string, bool>>> IdeWorkspace::closeDocsUnder
         }
     }
     std::vector<std::pair<std::string, bool>> closed;
+    if (m_loaded && std::ranges::find(hit, *m_loaded) != hit.end()) {
+        stashView();
+    }
     for (const IdeDocuments::DocId id : hit) {
+        if (const auto v = m_views.find(id); v != m_views.end()) {
+            m_movedViews[m_docs.rel(id)] = std::move(v->second); // 다시 열면 그 상태 (ADR-0231)
+            m_views.erase(v);
+        }
         closed.emplace_back(m_docs.rel(id), m_active == id);
         (void)m_docs.close(id, true);
         std::erase(m_order, id);
@@ -560,6 +567,9 @@ void IdeWorkspace::reopenMoved(const std::vector<std::pair<std::string, bool>>& 
         if (auto id = m_project ? m_docs.open(*m_project, moved) : Expected<IdeDocuments::DocId>(makeError(ErrorCode::NotFound, ""));
             id) {
             m_order.push_back(*id);
+            if (const auto v = m_movedViews.find(rel); v != m_movedViews.end()) {
+                m_views[*id] = std::move(v->second);
+            }
             if (wasActive) {
                 active = *id;
             }
@@ -1036,14 +1046,32 @@ void IdeWorkspace::syncEditor() {
     m_activeEdited = false;
 }
 
+void IdeWorkspace::stashView() {
+    if (m_loaded && m_docs.isOpen(*m_loaded)) {
+        m_views[*m_loaded] = m_editor->editor().takeView();
+    }
+    m_loaded.reset();
+}
+
 void IdeWorkspace::loadActive() {
+    // 앞 문서의 편집 상태 (되돌리기 · 캐럿 · 스크롤 · 접기) 를 두고, 닫힌 문서의 것은 버린다 (ADR-0231)
+    stashView();
+    std::erase_if(m_views, [&](const auto& v) { return std::ranges::find(m_order, v.first) == m_order.end(); });
+    m_movedViews.clear();
     bool script = false;
     if (m_active && m_docs.isOpen(*m_active)) {
         const IdeFileType t = m_docs.type(*m_active);
         const std::string rel = m_docs.rel(*m_active);
+        const std::optional<editor::SyntaxLanguage> syntax = services::ideSupport(t).syntax ? syntaxOf(t) : std::nullopt;
         // 설치 패키지 (.sandbox/packages — sbx add 가 쓴다) 는 읽기만 — 정의로 이동해 열어도 고치지 않는다
-        m_editor->load(m_docs.text(*m_active), services::ideSupport(t).syntax ? syntaxOf(t) : std::nullopt,
-                       services::ideInstalledPath(rel));
+        const bool readOnly = services::ideInstalledPath(rel);
+        if (const auto v = m_views.find(*m_active); v != m_views.end()) {
+            m_editor->restore(std::move(v->second), m_docs.text(*m_active), syntax, readOnly);
+            m_views.erase(v);
+        } else {
+            m_editor->load(m_docs.text(*m_active), syntax, readOnly);
+        }
+        m_loaded = m_active;
         script = m_scripts.scriptOf(rel).has_value();
     } else {
         m_editor->load(welcome(project()), std::nullopt, true);
@@ -1459,7 +1487,7 @@ void IdeWorkspace::applyReplace() {
         ++files;
     }
     if (activeChanged) {
-        loadActive(); // 지금 문서도 바꿨다 — 편집기에 다시 싣는다 (편집기의 되돌리기 기록은 비워진다)
+        loadActive(); // 지금 문서도 바꿨다 — 바뀐 줄만 한 되돌리기 단계로 다시 싣는다 (ADR-0231 — Ctrl+Z 로 그 문서의 바꾸기를 되돌린다)
     }
     log(std::format("바꾸기 '{}' → '{}': {} 곳 · 파일 {} 개 — 고친 채 열었다 (저장은 Ctrl+Shift+S)", m_replaceFrom, m_replaceTo, plan.count, files));
 }

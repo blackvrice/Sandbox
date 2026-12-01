@@ -236,6 +236,7 @@ private:
     void syncEditor();      // 편집기 글을 실린 문서로 (저장 · 문서 바꾸기 · 닫기 전에)
     void rememberSession(bool save); // 지금 탭 · 문서를 이 프로젝트의 최근 항목에 (save = 설정 파일까지)
     void restoreSession();           // 이 프로젝트의 마지막 탭을 다시 연다 (reopenFiles — 없어진 파일은 빼고)
+    void stashView(); // 편집기에 실린 문서의 상태를 m_views 에 (ADR-0231)
     void loadActive();      // 실린 문서를 편집기로 (없으면 시작 글)
     void refreshExplorer();
     void startActivate(usize row);              // 시작 화면 줄 누르기
@@ -310,6 +311,10 @@ private:
     std::vector<services::IdeDocuments::DocId> m_order; // 탭 차례
     std::optional<services::IdeDocuments::DocId> m_active;
     bool m_activeEdited = false; // 편집기 글이 실린 문서와 다르다 (syncEditor 전)
+    // 문서마다 편집 상태 (IDE-P5-03, ADR-0231) — 편집기에 실린 문서 (m_loaded) 밖의 열린 문서들. loadActive 가 꺼내 두고 다시 싣는다
+    std::optional<services::IdeDocuments::DocId> m_loaded;
+    std::map<services::IdeDocuments::DocId, editor::gui::CodeEditorView> m_views;
+    std::map<std::string, editor::gui::CodeEditorView> m_movedViews; // 이름 바꾸기 · 옮기기로 닫았다 다시 여는 문서의 것 (옛 경로)
     std::vector<IdeRow> m_outputRows;
     struct Problem {
         std::string rel;

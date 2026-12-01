@@ -416,6 +416,17 @@ std::optional<gui::LayoutRect> IdeEditorPanel::tabBounds(usize tab) const {
 
 void IdeEditorPanel::load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
     m_editor.setText(text);
+    configure(syntax, readOnly);
+}
+
+void IdeEditorPanel::restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax,
+                             bool readOnly) {
+    m_editor.restoreView(std::move(view));
+    (void)m_editor.buffer().assign(text); // 버퍼 직접 — 편집기의 Changed 를 부르지 않는다 (문서는 이미 이 글)
+    configure(syntax, readOnly);
+}
+
+void IdeEditorPanel::configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
     m_editor.setReadOnly(readOnly);
     if (syntax) {
         m_highlighter.setLanguage(*syntax);

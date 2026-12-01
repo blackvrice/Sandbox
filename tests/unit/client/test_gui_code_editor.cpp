@@ -962,4 +962,106 @@ TEST_SUITE("client") {
         CHECK(g.sel().caret.line == 50002);
         CHECK(g.screen.ed.folded(0));
     }
+
+    TEST_CASE("code buffer assign (IDE-P5-03, ADR-0231): 바깥에서 바뀐 글 — 다른 줄만 한 되돌리기 단계, 캐럿은 따라간다, 같으면 그대로") {
+        CodeBuffer b("one\ntwo\nthree\nfour\n");
+        b.moveTo({3, 2}, false); // fo|ur
+        b.insert("x");
+        const usize depth = b.undoDepth();
+        CHECK_FALSE(b.assign("one\ntwo\nthree\nfoxur\n")); // 같은 글 — 기록 그대로
+        CHECK(b.undoDepth() == depth);
+        // 가운데 한 줄이 두 줄로 — 뒤의 캐럿은 한 줄 아래로, 한 단계
+        REQUIRE(b.assign("one\nTWO\n2b\nthree\nfoxur\n"));
+        CHECK(b.text() == "one\nTWO\n2b\nthree\nfoxur\n");
+        CHECK(b.selection().caret == CodePos{4, 3});
+        CHECK(b.undoDepth() == depth + 1);
+        REQUIRE(b.undo());
+        CHECK(b.text() == "one\ntwo\nthree\nfoxur\n");
+        CHECK(b.selection().caret == CodePos{3, 3});
+        REQUIRE(b.undo()); // 그 앞의 치기도 그대로 남았다
+        CHECK(b.text() == "one\ntwo\nthree\nfour\n");
+        REQUIRE(b.redo());
+        REQUIRE(b.redo());
+        CHECK(b.selection().caret == CodePos{4, 3});
+        // 캐럿이 바뀐 구역 안이면 같은 줄 · 칸 (없으면 맞춘다), 앞이면 그대로 (선택 양 끝)
+        b.setSelection({{0, 1}, {2, 2}}); // o|ne … 2b|
+        REQUIRE(b.assign("one\nTWO\nX\nfoxur\n")); // "2b" · "three" 두 줄이 "X" 한 줄로
+        CHECK(b.selection() == CodeSelection{{0, 1}, {2, 1}});
+        REQUIRE(b.assign("one\nTWO\nthree\nfoxur\n"));
+        b.setSelection({{2, 3}, {2, 3}}); // thr|ee
+        REQUIRE(b.assign("one\nTWO\nthree!\nfoxur\n"));
+        CHECK(b.selection().caret == CodePos{2, 3}); // 자기 줄이 바뀌어도 그 칸
+        // 같은 줄 안 · 줄 끝 바뀜 (끝 줄바꿈 없음) · 머리만 · 꼬리만
+        CodeBuffer c("abc");
+        c.moveTo({0, 3}, false);
+        REQUIRE(c.assign("xabc"));
+        CHECK(c.text() == "xabc");
+        CHECK(c.selection().caret == CodePos{0, 4});
+        REQUIRE(c.assign("xabc\nend"));
+        CHECK(c.lineCount() == 2);
+        REQUIRE(c.undo());
+        REQUIRE(c.undo());
+        CHECK(c.text() == "abc");
+        // CRLF 글은 CRLF 로 돌려준다
+        CodeBuffer d("a\r\nb\r\n");
+        REQUIRE(d.assign("a\r\nB\r\n"));
+        CHECK(d.crlf());
+        CHECK(d.text() == "a\r\nB\r\n");
+        // 한글 줄 — 줄 단위로 넓혀 그래핌 가운데를 자르지 않는다
+        CodeBuffer k("가나다\n");
+        REQUIRE(k.assign("가나라\n"));
+        CHECK(k.text() == "가나라\n");
+        REQUIRE(k.undo());
+        CHECK(k.text() == "가나다\n");
+    }
+
+    TEST_CASE("code editor view (IDE-P5-03, ADR-0231): 문서마다 상태 — 꺼내고 다시 실으면 되돌리기 · 캐럿 · 스크롤 · 접기 그대로, 편집 번호는 앞으로만") {
+        Fixture f("function a() {\n    let x = 1\n}\n" + lines(200));
+        CodeEditor& ed = f.screen.ed;
+        f.type(U"// A"); // 첫 줄 앞에 — 한 단계
+        ed.buffer().moveTo({1, 4}, false);
+        REQUIRE(ed.foldAt(0));
+        ed.scrollToLine(100);
+        const double scroll = ed.scrollY();
+        REQUIRE(scroll > 0.0);
+        const std::string textA = ed.text();
+        const CodeSelection selA = f.sel();
+        const u64 revA = ed.buffer().revision();
+
+        editor::gui::CodeEditorView a = ed.takeView();
+        CHECK(a.buffer.text() == textA);
+        CHECK(a.folded == std::vector<usize>{0});
+        CHECK(ed.text().empty()); // 빈 문서
+        CHECK(ed.buffer().revision() > revA);
+        // 다른 문서를 싣고 고친다
+        ed.setText("other\n");
+        f.type(U"B");
+        CHECK(ed.buffer().canUndo());
+        editor::gui::CodeEditorView b = ed.takeView();
+        const u64 revB = b.buffer.revision();
+
+        ed.restoreView(std::move(a));
+        REQUIRE(f.host->frame(f.host->viewport()));
+        CHECK(ed.text() == textA);
+        CHECK(f.sel() == selA);
+        CHECK(ed.scrollY() == doctest::Approx(scroll));
+        CHECK(ed.folded(0));
+        CHECK(ed.buffer().revision() > revB); // 캐시가 앞 문서의 번호로 맞다고 보지 않는다
+        const std::optional<usize> changed = ed.buffer().firstChangedSince(revB); // nullopt · 0 = 전부
+        CHECK((!changed || *changed == 0));
+        f.key(Key::Z, Modifiers::kCtrl); // 이 문서의 치기를 되돌린다
+        CHECK(ed.text() == "function a() {\n    let x = 1\n}\n" + lines(200));
+        // 다시 B — 그 문서의 되돌리기
+        (void)ed.takeView();
+        ed.restoreView(std::move(b));
+        CHECK(ed.text() == "Bother\n");
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "other\n");
+        // 접은 줄이 그사이 없어졌으면 버린다
+        editor::gui::CodeEditorView gone;
+        gone.buffer.setText("flat\n");
+        gone.folded = {0, 7};
+        ed.restoreView(std::move(gone));
+        CHECK(ed.foldedLines().empty());
+    }
 }
