@@ -4,7 +4,7 @@
 //
 //   폴더 트리   editor::services::listProjectFiles (숨김 · 심볼릭 링크 빼기 · 2 만 개 상한 — Project Explorer 와 같은 규칙)
 //   경로 검사   editor::services::checkProjectEdit (프로젝트 밖 · '..' · 절대 경로 · 심볼릭 링크를 지나는 경로 거절)
-//   문서        editor::services::DocumentService (원자적 저장 · 저장 전 검사 (.json) · 바깥 변경 감지 — 덮어쓰지 않는다)
+//   문서        editor::services::DocumentService (원자적 저장 · 저장 전 검사 (.json) · 바깥 변경 감지 — 덮어쓰지 않는다 · 값싼 살피기 pollDisk)
 //
 // 파일 종류 (확장자) 마다 이 IDE 가 지금 하는 일을 숨기지 않는다 (ideSupport) — 의미 분석이 없는 형식을 "지원" 이라 하지 않는다.
 
@@ -72,6 +72,9 @@ public:
     // 저장 (검사 · 바깥 변경 확인 — force 가 아니면 바깥에서 고친 파일을 덮어쓰지 않는다)
     Expected<void> save(DocId id, bool force = false);
     Expected<void> close(DocId id, bool force = false);
+    // 바깥 변경 (IDE-P4-04, ADR-0232) — 값싼 살피기 (수정 시각 · 크기, full 이면 바이트까지) · 디스크의 것으로 다시 읽기
+    editor::services::DiskState pollDisk(DocId id, bool full = false) { return m_docs.pollDisk(id, full); }
+    Expected<void> reload(DocId id) { return m_docs.reload(id); }
 
     [[nodiscard]] const std::string& text(DocId id) const { return m_docs.text(id); }
     [[nodiscard]] bool dirty(DocId id) const { return m_docs.dirty(id); }

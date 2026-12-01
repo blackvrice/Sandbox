@@ -6,10 +6,10 @@
 //    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z",
 //                        "files": ["scripts/a.sbs", ...], "open": ["scripts/a.sbs", ...], "active": "scripts/a.sbs"}],
 //    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80",
-//    "reopenLast": false, "recovery": true, "toolbar": true, "reopenFiles": true}
+//    "reopenLast": false, "recovery": true, "toolbar": true, "reopenFiles": true, "autoReload": true}
 //
 //   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228), toolbar 는 툴바 (IDE-P3-06, ADR-0229), 최근 프로젝트의 files · open · active 와
-//   reopenFiles 는 최근 파일 (IDE-P4-09, ADR-0230) 이 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
+//   reopenFiles 는 최근 파일 (IDE-P4-09, ADR-0230), autoReload 는 바깥 변경 (IDE-P4-04, ADR-0232) 이 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
 //
 //   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
 //   최근 파일  프로젝트마다 (그 최근 항목 안 — 최근 목록에서 빠지면 같이 잊는다). 프로젝트 기준 '/' 경로, 연 것이 맨 앞, 15 개까지.
@@ -93,6 +93,8 @@ public:
     void setToolbar(bool on) noexcept { m_toolbar = on; }
     [[nodiscard]] bool reopenFiles() const noexcept { return m_reopenFiles; } // 프로젝트를 열 때 마지막 탭 다시 열기
     void setReopenFiles(bool on) noexcept { m_reopenFiles = on; }
+    [[nodiscard]] bool autoReload() const noexcept { return m_autoReload; } // 바깥에서 바뀐 파일을 곧 다시 읽기 (고치지 않은 문서만)
+    void setAutoReload(bool on) noexcept { m_autoReload = on; }
 
     [[nodiscard]] std::vector<std::string> takeWarnings();
 
@@ -109,6 +111,7 @@ private:
     bool m_recovery = true;
     bool m_toolbar = true;
     bool m_reopenFiles = true;
+    bool m_autoReload = true;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
     std::vector<std::string> m_warnings;
 };

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <set>
+#include <variant>
 #include <utility>
 
 #include "editor/services/ProjectFiles.hpp"
@@ -15,6 +16,7 @@ namespace sbx::ide::gui {
 
 using services::IdeDocuments;
 using services::IdeFileType;
+using editor::services::DiskState;
 namespace fs = std::filesystem;
 
 namespace {
@@ -1113,8 +1115,10 @@ Expected<void> IdeWorkspace::saveActive(bool force) {
     if (auto r = m_docs.save(*m_active, force); !r) {
         problem(rel, r.error().describe());
         log(std::format("저장 실패: {} — {}", rel, r.error().describe()));
+        noteSaveRefusal(*m_active);
         return r;
     }
+    m_disk.erase(*m_active);
     log("저장: " + rel);
     return {};
 }
@@ -1133,8 +1137,12 @@ Expected<usize> IdeWorkspace::saveAll() {
             log(std::format("저장 실패: {} — {}", rel, r.error().describe()));
             if (!first) {
                 first = r.error();
+                noteSaveRefusal(id); // 고르기는 처음 것만 (나머지는 탭 표시 · 출력)
+            } else if (const DiskState s = m_docs.pollDisk(id, true); s != DiskState::Same) {
+                m_disk[id] = s;
             }
         } else {
+            m_disk.erase(id);
             ++saved;
             log("저장: " + rel);
         }
@@ -1628,6 +1636,8 @@ void IdeWorkspace::openSettings(std::string query) {
                            "명령줄에 --project 가 없을 때 최근 목록의 맨 앞"));
     fields.push_back(field("reopenFiles", "프로젝트를 열 때 열려 있던 파일 다시 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
                            "마지막에 열려 있던 탭 · 지금 문서 그대로 (프로젝트마다)"));
+    fields.push_back(field("autoReload", "바깥에서 바뀐 파일 다시 읽기", "시작 · 복구", gui::PropertyValueKind::boolean,
+                           "고치지 않은 문서만 곧 (편집기에서는 한 되돌리기 단계) — 고친 문서는 늘 묻는다"));
     fields.push_back(field("recovery", "작업 복구", "시작 · 복구", gui::PropertyValueKind::boolean,
                            std::format("저장하지 않은 글을 {} 초마다 복구본에 — 끄면 남기지 않는다", kRecoveryInterval)));
     // 범위는 planTestSession 과 같다 (TestService — 확인할 때 parseIdeRunConfig 로 다시 검사)
@@ -1641,6 +1651,7 @@ void IdeWorkspace::openSettings(std::string query) {
         {"toolbar", m_settings.toolbar()},
         {"reopenLast", m_settings.reopenLast()},
         {"reopenFiles", m_settings.reopenFiles()},
+        {"autoReload", m_settings.autoReload()},
         {"recovery", m_settings.recovery()},
         {"clients", static_cast<std::int64_t>(m_runConfig.clients)},
         {"latency", m_runConfig.netSim.latencyMs},
@@ -1674,6 +1685,7 @@ void IdeWorkspace::openSettings(std::string query) {
         m_settings.setToolbar(std::get<bool>(get("toolbar")));
         m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
         m_settings.setReopenFiles(std::get<bool>(get("reopenFiles")));
+        m_settings.setAutoReload(std::get<bool>(get("autoReload")));
         m_settings.setRecovery(std::get<bool>(get("recovery")));
         m_runConfig = *checked;
         m_settings.setRunConfig(services::formatIdeRunConfig(m_runConfig));
@@ -1747,6 +1759,124 @@ void IdeWorkspace::dispatch(u32 id) {
     } else if (id >= kRecentFileCommand && id < kRecentFileCommand + services::IdeSettings::kMaxRecentFiles) {
         (void)openRecentFile(id - kRecentFileCommand);
     }
+}
+
+// ---- 바깥 변경 (IDE-P4-04, ADR-0232) ----
+
+void IdeWorkspace::feed(std::span<const platform::PlatformEvent> events) {
+    for (const platform::PlatformEvent& e : events) {
+        if (std::holds_alternative<platform::FocusGained>(e)) {
+            m_diskFull = true; // 다른 앱 (편집기 · git) 에서 돌아왔다 — 같은 크기 · 같은 시각 칸의 고침까지 본다
+        }
+    }
+    m_dock->feed(events);
+}
+
+DiskState IdeWorkspace::diskState(IdeDocuments::DocId id) const {
+    const auto it = m_disk.find(id);
+    return it == m_disk.end() ? DiskState::Same : it->second;
+}
+
+bool IdeWorkspace::diskChoiceOpen() const noexcept {
+    return m_diskChoice.has_value() && m_dock->menuOpen();
+}
+
+void IdeWorkspace::checkDisk(bool full) {
+    full = std::exchange(m_diskFull, false) || full;
+    m_lastDiskPoll = m_now;
+    std::erase_if(m_disk, [&](const auto& d) { return std::ranges::find(m_order, d.first) == m_order.end(); });
+    std::optional<IdeDocuments::DocId> conflict;
+    for (const IdeDocuments::DocId id : m_order) {
+        if (!m_docs.isOpen(id)) {
+            continue;
+        }
+        const DiskState now = m_docs.pollDisk(id, full);
+        if (now == diskState(id)) {
+            continue; // 알린 그대로 — 다시 알리지 않는다
+        }
+        const std::string rel = m_docs.rel(id);
+        if (now == DiskState::Same) {
+            m_disk.erase(id);
+            log("디스크가 다시 편집기의 것과 같다: " + rel);
+            continue;
+        }
+        if (now == DiskState::Missing) {
+            m_disk[id] = now;
+            log(rel + " — 바깥에서 지워졌다. 편집기 글은 그대로 (저장하면 다시 만들지 묻는다)");
+            continue;
+        }
+        if (id == m_active && m_activeEdited) {
+            syncEditor(); // 편집기의 고침을 문서로 — 고쳤는지 문서 서비스로 판단 (바깥 변경이 있을 때만 — 고칠 때마다 하지 않는다)
+        }
+        if (!m_docs.dirty(id) && m_settings.autoReload()) {
+            if (auto r = reloadFromDisk(id); r) {
+                log("바깥에서 바뀌어 다시 읽었다: " + rel + (id == m_loaded ? " (앞 글은 Ctrl+Z)" : ""));
+            } else {
+                log(std::format("다시 읽지 못했다: {} — {}", rel, r.error().describe()));
+            }
+            continue;
+        }
+        m_disk[id] = now;
+        log(rel + " — 바깥에서 바뀌었다" + (m_docs.dirty(id) ? " (저장하지 않은 고침이 있다)" : "") +
+            ". 파일 › 디스크에서 다시 읽기 · 저장하면 덮어쓸지 묻는다");
+        if (!conflict || id == m_active) {
+            conflict = id;
+        }
+    }
+    if (conflict && !m_dock->menuOpen()) {
+        offerDiskChoice(*conflict, DiskState::Changed);
+    }
+}
+
+Expected<void> IdeWorkspace::reloadFromDisk(IdeDocuments::DocId id) {
+    if (!m_docs.isOpen(id)) {
+        return makeError(ErrorCode::NotFound, "열린 문서가 아니다");
+    }
+    if (auto r = m_docs.reload(id); !r) {
+        return r;
+    }
+    if (id == m_loaded) {
+        // 편집기 글을 디스크의 것으로 — 바뀐 줄만 한 되돌리기 단계 (버린 고침은 Ctrl+Z 로 — 그러면 다시 고친 문서)
+        (void)m_editor->editor().buffer().assign(m_docs.text(id));
+        m_editor->assist().reset();
+    }
+    // 편집기에 실리지 않은 문서는 다시 실을 때 (IdeEditorPanel::restore) 둔 버퍼를 문서 글로 맞춘다 — 같은 한 단계 (ADR-0231)
+    if (id == m_active) {
+        m_activeEdited = false;
+    }
+    m_disk.erase(id);
+    return {};
+}
+
+void IdeWorkspace::noteSaveRefusal(IdeDocuments::DocId id) {
+    const DiskState s = m_docs.pollDisk(id, true);
+    if (s == DiskState::Same) {
+        return; // 검사 실패 · 쓰기 실패 — 바깥 변경이 아니다
+    }
+    m_disk[id] = s;
+    if (!m_dock->menuOpen()) {
+        offerDiskChoice(id, s);
+    }
+}
+
+void IdeWorkspace::offerDiskChoice(IdeDocuments::DocId id, DiskState state) {
+    const std::string name = fileName(m_docs.rel(id));
+    const bool missing = state == DiskState::Missing;
+    const bool edited = m_docs.dirty(id) || (id == m_active && m_activeEdited);
+    std::vector<gui::MenuItem> items(5);
+    items[0].label = missing ? std::format("{} — 바깥에서 지워졌다", name)
+                             : std::format("{} — 바깥에서 바뀌었다{}", name, edited ? " (저장하지 않은 고침이 있다)" : "");
+    items[0].enabled = false; // 제목 줄
+    items[1].kind = gui::MenuItemKind::separator;
+    items[2].command_id = static_cast<u32>(Command::DiskReload);
+    items[2].label = "디스크의 것으로 다시 읽기 (내 고침은 Ctrl+Z 로)";
+    items[2].enabled = !missing;
+    items[3].command_id = static_cast<u32>(Command::DiskOverwrite);
+    items[3].label = missing ? "내 것으로 다시 만들기 (강제 저장)" : "내 것으로 덮어쓰기 (강제 저장)";
+    items[4].command_id = static_cast<u32>(Command::DiskKeep);
+    items[4].label = "내 것 유지 (나중에 — 탭에 표시)";
+    m_diskChoice = id;
+    (void)m_dock->openContextMenu(std::move(items), menuPoint());
 }
 
 // ---- 끝내기 · 작업 복구 (IDE-P4-08, ADR-0225) ----
@@ -2183,6 +2313,39 @@ void IdeWorkspace::run(Command c) {
     case Command::RecoverDiscard:
         discardRecovery();
         break;
+    case Command::DiskReload: {
+        // 고르기에서는 그 문서, 파일 메뉴에서는 지금 문서
+        std::optional<IdeDocuments::DocId> id = std::exchange(m_diskChoice, std::nullopt);
+        if (!id) {
+            id = m_active;
+        }
+        if (id) {
+            const std::string rel = m_docs.rel(*id);
+            if (auto r = reloadFromDisk(*id); r) {
+                log("디스크의 것으로 다시 읽었다: " + rel + (*id == m_loaded ? " (버린 고침은 Ctrl+Z)" : ""));
+            } else {
+                log(std::format("다시 읽지 못했다: {} — {}", rel, r.error().describe()));
+            }
+        }
+        break;
+    }
+    case Command::DiskOverwrite:
+        if (const auto id = std::exchange(m_diskChoice, std::nullopt); id && m_docs.isOpen(*id)) {
+            if (*id == m_active) {
+                (void)saveActive(true);
+            } else if (auto r = m_docs.save(*id, true); r) {
+                m_disk.erase(*id);
+                log("저장 (덮어쓰기): " + m_docs.rel(*id));
+            } else {
+                log(std::format("저장 실패: {} — {}", m_docs.rel(*id), r.error().describe()));
+            }
+        }
+        break;
+    case Command::DiskKeep:
+        if (const auto id = std::exchange(m_diskChoice, std::nullopt); id && m_docs.isOpen(*id)) {
+            log("내 것 유지: " + m_docs.rel(*id) + " — 디스크와 다르다 (탭 표시). 저장하면 덮어쓸지 다시 묻는다");
+        }
+        break;
     case Command::Find:
     case Command::Replace:
         if (m_active) {
@@ -2398,7 +2561,8 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::RecoverDiscard, "복구본 버리기", pending), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
                   item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
-                  item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Settings, "설정…    Ctrl+,"), sep(),
+                  item(Command::Close, "닫기    Ctrl+W", doc), item(Command::DiskReload, "디스크에서 다시 읽기", doc), sep(),
+                  item(Command::Settings, "설정…    Ctrl+,"), sep(),
                   item(Command::Quit, "끝내기    Ctrl+Q")});
     const auto check = [&item](Command c, std::string label, bool on, bool enabled) {
         MenuItem i = item(c, std::move(label), enabled);
@@ -2470,7 +2634,10 @@ void IdeWorkspace::refreshTabs() {
     std::vector<IdeEditorPanel::Tab> tabs;
     std::optional<usize> active;
     for (usize i = 0; i < m_order.size(); ++i) {
-        tabs.push_back({fileName(m_docs.rel(m_order[i])), dirty(m_order[i])});
+        // 바깥 변경 (ADR-0232) — 디스크와 다른 채 둔 문서 · 지워진 파일
+        const DiskState disk = diskState(m_order[i]);
+        tabs.push_back({fileName(m_docs.rel(m_order[i])) + (disk == DiskState::Changed ? " (바깥 변경)" : disk == DiskState::Missing ? " (지워짐)" : ""),
+                        dirty(m_order[i])});
         if (m_active == m_order[i]) {
             active = i;
         }
@@ -2510,6 +2677,9 @@ void IdeWorkspace::refreshStatus() {
         const usize col = utf8::length(line.substr(0, std::min(caret.byte, line.size()))) + 1;
         right = std::format("UTF-8    줄 {}, 칸 {}    {}", caret.line + 1, col, services::ideFileTypeName(m_docs.type(*m_active)));
         left += dirty(*m_active) ? "  ·  고친 것 있음" : "  ·  준비";
+        if (const DiskState disk = diskState(*m_active); disk != DiskState::Same) {
+            left += disk == DiskState::Changed ? "  ·  바깥에서 바뀜 (파일 › 디스크에서 다시 읽기)" : "  ·  디스크에서 지워짐 (저장하면 다시 만든다)";
+        }
     } else {
         left += "  ·  준비";
     }
@@ -2527,6 +2697,12 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
         if (auto r = openFile(*rel); !r) {
             log(std::format("열지 못했다: {} ({})", *rel, r.error().describe()));
         }
+    }
+    if (m_diskChoice && !m_dock->menuOpen()) {
+        m_diskChoice.reset(); // 고르지 않고 닫았다 (Esc · 밖 누르기) = 내 것 유지
+    }
+    if (m_project && (m_diskFull || m_now - m_lastDiskPoll >= kDiskPollInterval)) {
+        checkDisk(); // 바깥 변경 (ADR-0232)
     }
     // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
     const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();

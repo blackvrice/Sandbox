@@ -139,6 +139,17 @@ public:
     [[nodiscard]] bool anyDirty() const;
     [[nodiscard]] services::IdeDocuments& documents() noexcept { return m_docs; }
 
+    // 바깥 변경 (IDE-P4-04, ADR-0232) — 열린 문서의 디스크를 kDiskPollInterval 마다 (수정 시각 · 크기 — 바이트는 그것이 바뀌었을 때만)
+    // · 창이 포커스를 얻을 때 (바이트까지) 살핀다. 고치지 않은 문서는 곧 다시 읽고 (설정 autoReload — 편집기에서는 한 되돌리기 단계),
+    // 고친 문서는 고르기 (디스크의 것으로 다시 읽기 · 내 것으로 덮어쓰기 · 내 것 유지 — 탭에 표시). 지워진 파일은 글을 그대로 두고 탭에
+    // 표시 (저장하면 다시 만들지 묻는다). 저장이 바깥 변경으로 거절되면 같은 고르기
+    static constexpr f64 kDiskPollInterval = 1.0;
+    void checkDisk(bool full = false);
+    Expected<void> reloadFromDisk(services::IdeDocuments::DocId id); // 디스크의 것으로 (버린 고침은 편집기의 Ctrl+Z 로)
+    // 알린 바깥 변경 (Changed · Missing — 다시 읽거나 저장하면 Same)
+    [[nodiscard]] editor::services::DiskState diskState(services::IdeDocuments::DocId id) const;
+    [[nodiscard]] bool diskChoiceOpen() const noexcept;
+
     void log(std::string line);                         // 출력 패널 (최근 2,000 줄)
     void problem(std::string where, std::string what);  // 문제 패널 (저장 실패 · 검사 실패 …)
     void clearProblems();
@@ -165,7 +176,7 @@ public:
     void setScale(f32 scale) { m_dock->setScale(scale); }
     void setClipboard(const uihost::Clipboard& clipboard) { m_dock->setClipboard(clipboard); }
 
-    void feed(std::span<const platform::PlatformEvent> events) { m_dock->feed(events); }
+    void feed(std::span<const platform::PlatformEvent> events); // 창이 포커스를 얻으면 다음 frame 에 바깥 변경을 바이트까지 살핀다
     // 한 frame — 메뉴 · 단축키의 일을 하고, 모델을 패널에 주고, 배치 · 그리기
     Expected<const editor::gui::WorkspaceDraw*> frame(gui::LayoutSize logical);
 
@@ -227,7 +238,9 @@ private:
         // 툴바 (ADR-0229)
         ToggleToolbar,
         // 최근 파일 · 파일로 가기 (ADR-0230)
-        GoToFile, ClearRecentFiles, About
+        GoToFile, ClearRecentFiles,
+        // 바깥 변경 (ADR-0232)
+        DiskReload, DiskOverwrite, DiskKeep, About
     };
 
     IdeWorkspace() = default;
@@ -274,6 +287,8 @@ private:
     void startProjectSearch(bool replace);                              // 찾기 결과 칸에 묻는다
     void applyReplace();
     void dispatch(u32 commandId); // 메뉴 · 팔레트의 명령 id → 일 (최근 프로젝트 id 도)
+    void offerDiskChoice(services::IdeDocuments::DocId id, editor::services::DiskState state); // 고친 문서의 바깥 변경 · 저장 거절
+    void noteSaveRefusal(services::IdeDocuments::DocId id);                                     // 저장 실패가 바깥 변경이면 알린다
     void offerRecovery();                                               // 복구 제안 (맥락 메뉴 · 출력)
     [[nodiscard]] gui::LayoutPoint menuPoint() const;                   // 고르기 메뉴 자리 — 편집기 가운데
     [[nodiscard]] std::string explorerDropFolder(std::optional<usize> to) const; // 끌어다 놓은 자리 → 폴더 (빈 곳 = 맨 위)
@@ -344,6 +359,11 @@ private:
     std::optional<std::string> m_paletteFile;           // 파일로 가기가 고른 파일 (frame 이 연다)
     editor::gui::CommandPalette* m_palette = nullptr;   // 열린 팔레트 (작업 공간의 떠 있는 창이 갖는다)
     editor::gui::SettingsForm* m_settingsForm = nullptr; // 열린 설정 화면 (같은 떠 있는 창)
+    // 바깥 변경 (ADR-0232)
+    std::map<services::IdeDocuments::DocId, editor::services::DiskState> m_disk; // 알린 것 (Changed · Missing) — 바뀔 때만 다시 알린다
+    std::optional<services::IdeDocuments::DocId> m_diskChoice; // 고르기를 연 문서 (메뉴가 닫히면 잊는다)
+    f64 m_lastDiskPoll = 0;
+    bool m_diskFull = false; // 다음 살피기는 바이트까지 (창 포커스)
 };
 
 } // namespace sbx::ide::gui

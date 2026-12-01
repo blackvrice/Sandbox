@@ -161,6 +161,54 @@ TEST_SUITE("editor") {
         CHECK(docs.save(id).error().code == ErrorCode::NotFound);
     }
 
+    TEST_CASE("document service: 바깥 변경 살피기 (ADR-0232) — 시각 · 크기가 같으면 읽지 않는다 · 바뀜 · 같은 글로 고침 = 저장한 글 · "
+              "지워짐 · 되살림 · full") {
+        TempDir t("poll");
+        const fs::path f = t.path / "a.txt";
+        write(f, "one\n");
+        DocumentService docs;
+        const DocId id = *docs.open(f);
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+        CHECK(docs.pollDisk(999) == DiskState::Missing); // 열린 문서가 아니다
+
+        // 바깥에서 고침 (크기가 다르다) — 글은 그대로, 같은 답 (다시 읽기 전까지)
+        write(f, "two two\n");
+        CHECK(docs.pollDisk(id) == DiskState::Changed);
+        CHECK(docs.pollDisk(id) == DiskState::Changed);
+        CHECK(docs.text(id) == "one\n");
+        REQUIRE(docs.reload(id).has_value());
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+
+        // 수정 시각 · 크기가 같은 고침은 값싼 살피기가 보지 않는다 — full 은 바이트까지
+        const fs::file_time_type stamp = fs::last_write_time(f);
+        write(f, "TWO TWO\n");
+        fs::last_write_time(f, stamp);
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+        CHECK(docs.pollDisk(id, true) == DiskState::Changed);
+        CHECK(docs.diskState(id) == DiskState::Changed);
+
+        // 바깥에서 지금 글과 같게 고쳤다 — 그것이 저장한 글 (고친 표시 없음, 저장도 거절하지 않는다)
+        REQUIRE(docs.setText(id, "mine\n").has_value());
+        CHECK(docs.dirty(id));
+        write(f, "mine\n");
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+        CHECK_FALSE(docs.dirty(id));
+        CHECK(docs.diskState(id) == DiskState::Same);
+
+        // 지워짐 · 되살림 (같은 글)
+        fs::remove(f);
+        CHECK(docs.pollDisk(id) == DiskState::Missing);
+        CHECK(docs.pollDisk(id) == DiskState::Missing);
+        write(f, "mine\n");
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+
+        // 저장은 새 시각 · 크기를 적는다 — 내 저장을 바깥 변경으로 보지 않는다
+        REQUIRE(docs.setText(id, "longer text\n").has_value());
+        REQUIRE(docs.save(id).has_value());
+        CHECK(docs.pollDisk(id) == DiskState::Same);
+        CHECK(docs.pollDisk(id, true) == DiskState::Same);
+    }
+
     TEST_CASE("undo service: 두 문서 · 월드 칸이 일어난 차례로 — 되돌리기 · 다시 하기 · 새 편집 · 닫기 · 바쁜 참여자 · "
               "종류 지우기") {
         TempDir t("undo");

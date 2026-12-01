@@ -65,7 +65,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P4-01 | 폴더 · 파일 트리 (숨김 · 심볼릭 링크 빼기) | Done | 단위 시험 | R3-06 |
 | IDE-P4-02 | 파일 열기 (누르기 · Enter), 이진 · 16 MB 넘는 파일 · 프로젝트 밖 거절 | Done | 단위 시험 | — |
 | IDE-P4-03 | 고친 표시 (탭 ● · 제목 ● · 상태) · 저장 · 모두 저장 | Done | 단위 시험 | — |
-| IDE-P4-04 | 바깥 변경 — 저장 때 덮어쓰지 않는다 | Partial | DocumentService (단위 시험). 파일 감시 · 다시 읽기 제안은 Todo | — |
+| IDE-P4-04 | 바깥 변경 — 저장 때 덮어쓰지 않는다 | Done | DocumentService (단위 시험). 살피기 · 다시 읽기 · 고르기 (ADR-0232 — 1 초 · 창 포커스, 고치지 않은 문서는 곧 다시 읽기, 고친 문서 · 저장 거절은 고르기). diff 보기 · 트리 감시는 [계획] | — |
 | IDE-P4-05 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 | Done | ADR-0220 — ProjectFiles (+ createProjectFile), 열린 문서 따라가기 · 고친 문서 거절. `unit_ide` "ide explorer" · `unit_editor` project files | R3-06 |
 | IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Done | 맥락 메뉴 (OverlayManager — ADR-0220) · 끌어다 놓기 (GraphicsUI DragDropManager — ADR-0224). `unit_ide` "ide explorer" · "ide explorer drag" | R3-10 · R3-11 |
 | IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Done | ADR-0226 — IdeSearch (프로젝트 글 파일 · 저장 안 한 글 · 대소문자 · 낱말), Ctrl+Shift+F · H (확인 → 고친 채). `unit_ide` "ide search service" · "ide search" | R5-04 |

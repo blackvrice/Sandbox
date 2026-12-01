@@ -1658,7 +1658,7 @@ TEST_SUITE("ide") {
             REQUIRE(form != nullptr);
             CHECK(r.ws->dock().modalBounds().width == doctest::Approx(SettingsForm::kSize.width));
             CHECK(form->visibleFields() ==
-                  std::vector<std::string>{"theme", "toolbar", "reopenLast", "reopenFiles", "recovery", "clients", "latency", "jitter", "loss"});
+                  std::vector<std::string>{"theme", "toolbar", "reopenLast", "reopenFiles", "autoReload", "recovery", "clients", "latency", "jitter", "loss"});
             // 찾기 칸 (열면 포커스) — 이름 · 묶음으로 거른다
             r.type(U"손실");
             CHECK(form->visibleFields() == std::vector<std::string>{"loss"});
@@ -1673,13 +1673,14 @@ TEST_SUITE("ide") {
             CHECK(form->value("theme") == gui::PropertyValue{std::string("light")});
             CHECK(r.ws->settings().theme() != "light");
             CHECK(form->focusedField() == std::optional<std::string>("theme"));
-            // 키: ↓↓ 켜짐 칸 · Space · ↓↓ 클라이언트 · → · End
+            // 키: ↓↓ 켜짐 칸 · Space · ↓↓↓↓ 클라이언트 · → · End
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("toolbar"));
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("reopenLast"));
             r.key(Key::Space);
             CHECK(form->value("reopenLast") == gui::PropertyValue{true});
+            r.key(Key::Down);
             r.key(Key::Down);
             r.key(Key::Down);
             r.key(Key::Down);
@@ -2190,6 +2191,155 @@ TEST_SUITE("ide") {
         // 프로젝트를 닫으면 남은 탭의 상태도 잊는다
         REQUIRE(r.ws->closeProject());
         CHECK_FALSE(ed.buffer().canUndo());
+    }
+
+    TEST_CASE("ide disk changes (ADR-0232): 고치지 않은 문서는 곧 다시 읽기 (한 되돌리기 단계) · 고친 문서는 고르기 · 저장 거절도 고르기 · "
+              "다른 탭 · 지워짐 · 창 포커스는 바이트까지 · 설정으로 끄기") {
+        using editor::services::DiskState;
+        // 고르기 — 제목 · ─ · 다시 읽기 (0) · 덮어쓰기 (1) · 유지 (2)
+        const auto pick = [](Rig& r, int row) {
+            REQUIRE(r.ws->diskChoiceOpen());
+            const auto layers = r.ws->dock().menuLayers();
+            REQUIRE(layers.size() == 1);
+            CHECK(layers[0].item_count == 5);
+            const gui::LayoutRect m = layers[0].bounds;
+            r.click({static_cast<f32>(m.x + 40), static_cast<f32>(m.y + 4 + 28 + 9 + 28 * row + 14)});
+        };
+        TempProject tp;
+        Rig r;
+        f64 now = 0;
+        const auto tick = [&] {
+            now += IdeWorkspace::kDiskPollInterval + 0.01;
+            r.ws->setTime(now);
+            r.frame();
+        };
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        editor::gui::CodeEditor& ed = r.ws->editor().editor();
+        const IdeDocuments::DocId id = *r.ws->activeDocument();
+        const auto lastLog = [&r] { return r.ws->output().rows().back().text; };
+
+        // 1. 고치지 않은 문서 — 곧 다시 읽는다 (묻지 않는다), Ctrl+Z 로 앞 글
+        tp.write("notes.md", "# 메모\n바깥 줄\n");
+        r.frame(); // 1 초 전 — 아직 살피지 않는다
+        CHECK(ed.text() == "# 메모\n");
+        tick();
+        CHECK(ed.text() == "# 메모\n바깥 줄\n");
+        CHECK_FALSE(r.ws->dirty(id));
+        CHECK_FALSE(r.ws->dock().menuOpen());
+        CHECK(lastLog().starts_with("바깥에서 바뀌어 다시 읽었다: notes.md"));
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == "# 메모\n");
+        CHECK(r.ws->dirty(id));
+        r.ctrl(Key::Y);
+        CHECK(ed.text() == "# 메모\n바깥 줄\n");
+        r.ctrl(Key::S);
+        REQUIRE_FALSE(r.ws->dirty(id));
+
+        // 2. 고친 문서 — 고르기. 유지 → 탭 · 상태 표시, 다시 알리지 않는다. 저장 → 거절 → 같은 고르기 → 덮어쓰기
+        r.type(U"내 ");
+        const std::string mine = ed.text();
+        tp.write("notes.md", "다른 도구\n");
+        tick();
+        CHECK(ed.text() == mine);
+        CHECK(r.ws->diskState(id) == DiskState::Changed);
+        CHECK(r.ws->dock().menuLayers().size() == 1);
+        pick(r, 2);
+        CHECK_FALSE(r.ws->dock().menuOpen());
+        CHECK(lastLog().starts_with("내 것 유지: notes.md"));
+        CHECK(r.ws->editor().tabs()[0].title == "notes.md (바깥 변경)");
+        CHECK(r.ws->statusBar().left().find("바깥에서 바뀜") != std::string::npos);
+        tick();
+        CHECK_FALSE(r.ws->dock().menuOpen()); // 같은 바뀜은 다시 묻지 않는다
+        r.ctrl(Key::S);
+        CHECK(tp.read("notes.md") == "다른 도구\n");
+        pick(r, 1);
+        CHECK(tp.read("notes.md") == mine);
+        CHECK(r.ws->diskState(id) == DiskState::Same);
+        CHECK_FALSE(r.ws->dirty(id));
+        CHECK(r.ws->editor().tabs()[0].title == "notes.md");
+
+        // 3. 고친 문서 — 디스크의 것으로 다시 읽기, 버린 고침은 Ctrl+Z
+        r.type(U"x");
+        const std::string mine2 = ed.text();
+        tp.write("notes.md", "셋째\n");
+        tick();
+        pick(r, 0);
+        CHECK(ed.text() == "셋째\n");
+        CHECK_FALSE(r.ws->dirty(id));
+        CHECK(r.ws->diskState(id) == DiskState::Same);
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == mine2);
+        CHECK(r.ws->dirty(id));
+        r.ctrl(Key::Y);
+        r.ctrl(Key::S);
+        REQUIRE(tp.read("notes.md") == "셋째\n");
+
+        // 4. 다른 탭 (편집기에 실리지 않은 문서) — 곧 다시 읽고, 돌아오면 한 되돌리기 단계
+        REQUIRE(r.ws->openFile("content/regen/pack.json"));
+        r.frame();
+        tp.write("notes.md", "넷째 줄\n");
+        tick();
+        CHECK_FALSE(r.ws->dock().menuOpen());
+        CHECK(r.ws->documents().text(id) == "넷째 줄\n");
+        r.ws->activate(0);
+        r.frame();
+        CHECK(ed.text() == "넷째 줄\n");
+        r.ctrl(Key::Z);
+        CHECK(ed.text() == "셋째\n");
+        r.ctrl(Key::Y);
+        CHECK(ed.text() == "넷째 줄\n");
+
+        // 5. 지워짐 — 글은 그대로 (묻지 않는다), 탭 표시. 저장 → 거절 → 다시 만들기
+        fs::remove(tp.root / "notes.md");
+        tick();
+        CHECK(r.ws->diskState(id) == DiskState::Missing);
+        CHECK(ed.text() == "넷째 줄\n");
+        CHECK_FALSE(r.ws->dock().menuOpen());
+        CHECK(r.ws->editor().tabs()[0].title == "notes.md (지워짐)");
+        r.ctrl(Key::S);
+        REQUIRE(r.ws->diskChoiceOpen());
+        CHECK_FALSE(r.ws->dock().menuLayers().empty());
+        pick(r, 1);
+        CHECK(tp.read("notes.md") == "넷째 줄\n");
+        CHECK(r.ws->diskState(id) == DiskState::Same);
+
+        // 6. 같은 크기 · 같은 수정 시각의 고침은 1 초 살피기가 보지 않고, 창이 포커스를 얻으면 바이트까지 본다
+        const fs::file_time_type stamp = fs::last_write_time(tp.root / "notes.md");
+        tp.write("notes.md", "다섯 줄\n"); // "넷째 줄\n" 과 같은 11 바이트
+        fs::last_write_time(tp.root / "notes.md", stamp);
+        tick();
+        CHECK(ed.text() == "넷째 줄\n");
+        r.feed({FocusGained{}});
+        CHECK(ed.text() == "다섯 줄\n");
+
+        // 7. 설정으로 끄면 고치지 않은 문서도 묻는다. Esc = 유지, 파일 › 디스크에서 다시 읽기
+        r.ws->openSettings();
+        r.frame();
+        editor::gui::SettingsForm* form = r.ws->settingsForm();
+        REQUIRE(form != nullptr);
+        CHECK(form->value("autoReload") == gui::PropertyValue{true});
+        REQUIRE(form->setValue("autoReload", gui::PropertyValue{false}));
+        REQUIRE(form->apply());
+        r.frame();
+        REQUIRE_FALSE(r.ws->settings().autoReload());
+        tp.write("notes.md", "여섯째 줄\n");
+        tick();
+        CHECK(ed.text() == "다섯 줄\n");
+        REQUIRE(r.ws->diskChoiceOpen());
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->diskChoiceOpen());
+        CHECK(r.ws->diskState(id) == DiskState::Changed);
+        const auto& file = r.ws->menus()[0].items;
+        const auto reload = std::ranges::find_if(file, [](const gui::MenuItem& i) { return i.label == "디스크에서 다시 읽기"; });
+        REQUIRE(reload != file.end());
+        CHECK(reload->enabled);
+        REQUIRE(r.ws->reloadFromDisk(id));
+        r.frame();
+        CHECK(ed.text() == "여섯째 줄\n");
+        CHECK(r.ws->diskState(id) == DiskState::Same);
+        CHECK(r.ws->editor().tabs()[0].title == "notes.md");
     }
 
 } // TEST_SUITE

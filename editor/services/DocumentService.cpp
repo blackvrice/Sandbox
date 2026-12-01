@@ -1,6 +1,7 @@
 #include "editor/services/DocumentService.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <system_error>
 
@@ -98,6 +99,7 @@ Expected<DocId> DocumentService::open(const fs::path& path) {
     d.disk = sha256(*bytes);
     d.saved = *bytes;
     d.text = std::move(*bytes);
+    d.polled = stampOf(d.path);
     m_docs.emplace(id, std::move(d));
     return id;
 }
@@ -220,6 +222,53 @@ DiskState DocumentService::diskState(DocId id) const {
     return sha256(*bytes) == d->disk ? DiskState::Same : DiskState::Changed;
 }
 
+DocumentService::Document::Stamp DocumentService::stampOf(const fs::path& path) {
+    Document::Stamp s;
+    std::error_code ec;
+    const fs::file_time_type time = fs::last_write_time(path, ec);
+    if (ec) {
+        return s; // 없다 (또는 읽지 못한다)
+    }
+    const std::uintmax_t size = fs::file_size(path, ec);
+    if (ec) {
+        return s;
+    }
+    s.time = time;
+    s.size = static_cast<u64>(size);
+    s.exists = true;
+    return s;
+}
+
+DiskState DocumentService::pollDisk(DocId id, bool full) {
+    Document* d = doc(id);
+    if (d == nullptr) {
+        return DiskState::Missing;
+    }
+    const Document::Stamp now = stampOf(d->path);
+    if (!full && now == d->polled) {
+        return d->polledState; // 디스크를 읽지 않는다 (1 초마다 부른다)
+    }
+    d->polled = now;
+    DiskState state = DiskState::Missing;
+    if (now.exists) {
+        if (Expected<std::string> bytes = io::readFile(d->path)) {
+            const Sha256Digest hash = sha256(*bytes);
+            if (hash == d->disk) {
+                state = DiskState::Same;
+            } else if (*bytes == d->text) {
+                // 바깥에서 지금 글과 같게 고쳤다 — 그것이 저장한 글 (고친 표시를 지운다)
+                d->disk = hash;
+                d->saved = std::move(*bytes);
+                state = DiskState::Same;
+            } else {
+                state = DiskState::Changed;
+            }
+        }
+    }
+    d->polledState = state;
+    return state;
+}
+
 Expected<void> DocumentService::save(DocId id, bool force) {
     Document* d = doc(id);
     if (d == nullptr) {
@@ -248,6 +297,8 @@ Expected<void> DocumentService::save(DocId id, bool force) {
     }
     d->saved = d->text;
     d->disk = sha256(d->text);
+    d->polled = stampOf(d->path);
+    d->polledState = DiskState::Same;
     return {};
 }
 
@@ -263,6 +314,8 @@ Expected<void> DocumentService::reload(DocId id) {
     d->disk = sha256(*bytes);
     d->saved = *bytes;
     d->text = std::move(*bytes);
+    d->polled = stampOf(d->path);
+    d->polledState = DiskState::Same;
     forget(id);
     return {};
 }

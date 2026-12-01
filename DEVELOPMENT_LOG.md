@@ -7,6 +7,28 @@
 
 ---
 
+## 2026-12-01 — IDE-P4-04: SandboxIDE 바깥 변경 — 살피기 · 곧 다시 읽기 · 고친 문서는 고르기 (ADR-0232)
+
+**무엇을**
+- DocumentService: `pollDisk(id, full)` — 열기 · 저장 · 다시 읽기 · 지난 살피기 때의 (수정 시각, 크기) 가 같으면 디스크를 읽지 않는다. 다르면
+  (또는 full) SHA-256 비교. 디스크가 지금 글과 같으면 저장한 글로 삼는다. IdeDocuments 에 pollDisk · reload.
+- IdeWorkspace: 1 초마다 · 창 포커스 (FocusGained — 바이트까지) 에 열린 탭을 살핀다. 고치지 않은 문서는 곧 다시 읽기 (편집기에서는
+  CodeBuffer::assign — 한 되돌리기 단계, 실리지 않은 탭은 돌아갈 때), 고친 문서는 고르기 (다시 읽기 · 덮어쓰기 · 유지 — 맥락 메뉴), 지워짐은
+  탭 "(지워짐)". 저장 거절 (Ctrl+S · 모두 저장) 도 같은 고르기. 파일 › 디스크에서 다시 읽기. 탭 "(바깥 변경)" · 상태 표시줄.
+- 설정 autoReload (ide.json · 설정 화면 "시작 · 복구").
+
+**왜**
+- IDE-P4-04 (Partial — 파일 감시 · 다시 읽기 제안이 Todo). 다른 도구가 바꾼 파일을 저장 거절 때에야 알았고, 거절 뒤 할 일이 없었다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "document service: 바깥 변경 살피기", `unit_ide` "ide disk changes" (새 2 케이스), 설정 화면 시험 (새 칸), IDE · 편집기 ·
+  Studio · 문서 시험 82 케이스 · 6075 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목 — 메모장 · git checkout).
+
+**남은 일**
+- [계획] 바뀐 곳 견주기 (diff 보기), 탐색기 트리의 바깥 변경, Studio 콘텐츠 패널에도 pollDisk. 1 초 폴링 비용은 측정하지 않았다.
+
 ## 2026-12-01 — IDE-P5-03: SandboxIDE 문서마다 편집 상태 — 되돌리기 · 캐럿 · 스크롤 · 접기 (ADR-0231)
 
 **무엇을**
