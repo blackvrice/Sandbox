@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-01 — IDE-P5-04 (일부): 코드 편집기 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 (ADR-0233)
+
+**무엇을**
+- CodeBuffer: `moveLines` · `duplicateLines` · `toggleLineComment` · `insertPair` (감싸기) · `erasePair` · `newline(blockPairs)` — 모두 한 되돌리기 단계.
+- CodeEditor: `CodeEditing` (lineComment · pairs) · Alt+↑↓ · Shift+Alt+↑↓ · Ctrl+/ · 짝 규칙 (뒤가 비었을 때만 닫기, 따옴표는 낱말 뒤 아님,
+  자동으로 닫은 글자만 덮어 치기 · 짝 지우기 — 기억은 자리 목록 + 편집 번호). 접힌 이웃은 펴고 옮긴다.
+- `codeEditingFor(SyntaxLanguage)` — SandboxScript · JSON. IDE 편집기 패널 · Studio 콘텐츠 패널이 쓴다. IDE 설정 autoClose (ide.json · 설정 화면 "편집기").
+- ScriptCodeAssist: 서명 안내가 ')' 를 넣어 묻을 때 캐럿 뒤에 ')' 가 이미 있으면 넣지 않는다 (자동으로 닫은 ')').
+
+**왜**
+- IDE-P5-04 (Todo). 다중 커서 · 분할 편집은 GraphicsUI CodeEditorModel (IDE-P6) 를 기다리지만, 줄 이동 · 주석 토글 · 괄호 자동 완성은 지금 컨트롤로 된다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer lines · pairs" · "code editor lines · pairs", `unit_ide` "ide editing help" (새 3 케이스), 고친 시험 ("ide language" —
+  '(' 뒤 ')' 자동 · 덮어 치기, 설정 화면 — 새 칸). IDE · 편집기 · Studio · client 시험 279 케이스 · 8296 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목 — 실제 키보드 · IME).
+
+**남은 일**
+- [계획] 다중 커서 · 분할 편집 (IDE-P6), 블록 주석 토글, 접은 줄째 옮기기, 문자열 · 주석 안에서는 닫지 않기, Studio 설정 칸.
+
 ## 2026-12-01 — IDE-P4-04: SandboxIDE 바깥 변경 — 살피기 · 곧 다시 읽기 · 고친 문서는 고르기 (ADR-0232)
 
 **무엇을**

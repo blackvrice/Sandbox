@@ -426,8 +426,25 @@ void IdeEditorPanel::restore(editor::gui::CodeEditorView view, std::string_view 
     configure(syntax, readOnly);
 }
 
+void IdeEditorPanel::setAutoClose(bool on) {
+    m_autoClose = on;
+    applyEditing();
+}
+
+void IdeEditorPanel::applyEditing() {
+    editor::gui::CodeEditing editing = m_syntax ? editor::gui::codeEditingFor(*m_syntax) : editor::gui::CodeEditing{};
+    if (!m_autoClose) {
+        editing.pairs.clear();
+    }
+    if (editing != m_editor.editing()) {
+        m_editor.setEditing(std::move(editing));
+    }
+}
+
 void IdeEditorPanel::configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
     m_editor.setReadOnly(readOnly);
+    m_syntax = syntax;
+    applyEditing();
     if (syntax) {
         m_highlighter.setLanguage(*syntax);
         m_editor.setHighlighter(&m_highlighter);

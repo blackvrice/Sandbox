@@ -28,6 +28,16 @@ CodeTokenKind kindOf(SyntaxClass c) noexcept {
 
 } // namespace
 
+CodeEditing codeEditingFor(SyntaxLanguage language) {
+    switch (language) {
+    case SyntaxLanguage::SandboxScript:
+        return {"//", "()[]{}\"\"''``"};
+    case SyntaxLanguage::Json:
+        return {"", "[]{}\"\""}; // JSON 은 주석이 없다
+    }
+    return {};
+}
+
 void SyntaxHighlighter::setLanguage(SyntaxLanguage language) noexcept {
     if (language != m_language) {
         m_language = language;

@@ -575,7 +575,11 @@ void ContentPanel::syncCode() {
         }
         return;
     }
-    m_syntax.setLanguage(m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json);
+    const SyntaxLanguage language = m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json;
+    m_syntax.setLanguage(language);
+    if (CodeEditing editing = codeEditingFor(language); editing != m_code.editing()) { // 바뀔 때만 (자동으로 닫은 짝의 기억을 지키게)
+        m_code.setEditing(std::move(editing));
+    }
     m_code.setReadOnly(!m_view.editable);
     const std::string assistFor = std::format("{}:{}", static_cast<int>(m_kind), m_selected);
     if (m_text != m_codeSynced || assistFor != m_assistFor) { // 바깥에서 바뀌었다 (불러오기 · 받아들여짐 · 버리기 · 다른 항목)

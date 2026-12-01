@@ -6,12 +6,14 @@
 //   자리    CodePos {줄, 바이트} — 바이트는 늘 그 줄의 확장 그래핌 경계 (GraphicsUI textBoundaries — TextInput 과 같은 분절)
 //   편집    한 번의 편집 = [시작, 끝) 을 글로 바꾸기 하나 (replace). 되돌리기는 그 반대 바꾸기 — 문서 사본을 두지 않는다 (큰 문서).
 //           이어 치기 · 이어 지우기는 한 단계로 합친다 (자리를 옮기거나 다른 편집이면 끊긴다). 단계 상한 kUndoLimit
-//   줄 단위  Tab = 다음 탭 칸까지 빈칸 (여러 줄을 고르면 그 줄들 들여쓰기), Shift+Tab = 내어쓰기, Enter = 앞 줄의 들여쓰기를 잇는다
+//   줄 단위  Tab = 다음 탭 칸까지 빈칸 (여러 줄을 고르면 그 줄들 들여쓰기), Shift+Tab = 내어쓰기, Enter = 앞 줄의 들여쓰기를 잇는다,
+//            줄 옮기기 · 한 벌 더 · 줄 주석 · 짝 넣기 · 짝 지우기 (ADR-0233) — 모두 한 되돌리기 단계
 
 #include <compare>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "foundation/types/Types.hpp"
@@ -79,11 +81,25 @@ public:
     // ---- 편집 (선택을 바꾼다) ----
     // 확정 글자 · 붙여넣기 (여러 줄 가능, "\r\n" · "\r" 은 "\n"). typed = 이어 치기로 합칠 수 있다 (붙여넣기는 false)
     void insert(std::string_view utf8, bool typed = true);
-    void newline();                     // 앞 줄의 들여쓰기를 잇는다
+    // 앞 줄의 들여쓰기를 잇는다. blockPairs (두 글자씩 "()[]{}") 의 여는 · 닫는 글자 사이면 (IDE-P5-04, ADR-0233) 가운데 줄을 한 칸
+    // 더 들이고 닫는 글자는 그 아래 줄로 — 한 되돌리기 단계
+    void newline(std::string_view blockPairs = {});
     void eraseBack(bool word = false);  // 선택이 있으면 그것, 없으면 앞 그래핌 (줄 처음이면 줄 잇기)
     void eraseForward(bool word = false);
     void indent();                      // Tab
     void unindent();                    // Shift+Tab
+    // ---- 줄 단위 · 짝 (IDE-P5-04, ADR-0233) — 모두 한 되돌리기 단계. 고른 줄 = indent 와 같다 (여러 줄의 끝이 줄 처음이면 그 줄은 빼고)
+    // 고른 줄을 위 · 아래 줄과 바꾼다 (선택도 같이). 끝이라 못 옮기면 false
+    bool moveLines(bool down);
+    // 고른 줄을 그 아래에 한 벌 더 — down 이면 선택이 새 줄로, 아니면 그대로 (위 벌)
+    void duplicateLines(bool down);
+    // 줄 주석 켜기 · 끄기 — 고른 줄 가운데 글이 있는 줄이 모두 token 으로 (들여쓰기 뒤) 시작하면 token (과 뒤 빈칸 하나) 을 빼고, 아니면
+    // 가장 얕은 들여쓰기 자리에 "token " 을 넣는다 (빈 줄은 건너뛴다 — 모두 비면 넣는다). token 이 비면 false
+    bool toggleLineComment(std::string_view token);
+    // 짝 넣기 — 선택이 없으면 open close 를 넣고 캐럿은 그 사이, 있으면 선택을 감싼다 (선택은 안의 글 그대로)
+    void insertPair(std::string_view open, std::string_view close);
+    // 캐럿 앞 · 뒤 글자 하나씩 (자동으로 닫은 짝 지우기) — 선택이 있거나 줄 처음 · 끝이면 false
+    bool erasePair();
     // 찾기 (UI-R5-04, ADR-0209) — 줄마다 겹치지 않게 앞에서부터. needle 은 한 줄 (줄바꿈이 있으면 없음), 대소문자 무시는 ASCII 만
     // (비 ASCII 바이트는 그대로 견준다). limit 개에서 멈춘다
     [[nodiscard]] std::vector<CodeRange> findAll(std::string_view needle, bool caseSensitive, usize limit = 100000) const;
@@ -128,6 +144,9 @@ private:
     [[nodiscard]] CodePos rightOf(CodePos p) const;
     void breakMerge() noexcept { m_merge = Merge::None; }
     void logChange(usize line);
+    // 고른 줄 [first, last] (여러 줄의 끝이 줄 처음이면 그 줄은 빼고)
+    [[nodiscard]] std::pair<usize, usize> selectedLines() const noexcept;
+    [[nodiscard]] std::string joinLines(usize first, usize last) const;
 
     struct Change {
         u64 revision = 0;

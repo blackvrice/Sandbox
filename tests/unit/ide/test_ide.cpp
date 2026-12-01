@@ -595,12 +595,13 @@ TEST_SUITE("ide") {
         CHECK_FALSE(ed.popup());
         // 서명 — '(' 를 치면 앞 이름의 서명을 그 줄 위에, ')' 면 닫는다
         r.type(U"ice(");
-        CHECK(r.line(6) == "  const a = twice(");
+        CHECK(r.line(6) == "  const a = twice()"); // ')' 는 자동으로 닫았다 (ADR-0233)
         REQUIRE(r.ws->editor().assist().signatureOpen());
         REQUIRE(ed.tip());
         CHECK(ed.tip()->above);
         CHECK(ed.tip()->lines.front().text.find("twice") != std::string::npos);
         r.type(U"1)");
+        CHECK(r.line(6) == "  const a = twice(1)"); // 닫은 ')' 위를 덮어 쳤다
         CHECK_FALSE(r.ws->editor().assist().signatureOpen());
         // 완성 넣기 — '.' 없이 Ctrl+Space 후 Enter
         r.key(Key::Enter);
@@ -1658,7 +1659,8 @@ TEST_SUITE("ide") {
             REQUIRE(form != nullptr);
             CHECK(r.ws->dock().modalBounds().width == doctest::Approx(SettingsForm::kSize.width));
             CHECK(form->visibleFields() ==
-                  std::vector<std::string>{"theme", "toolbar", "reopenLast", "reopenFiles", "autoReload", "recovery", "clients", "latency", "jitter", "loss"});
+                  std::vector<std::string>{"theme", "toolbar", "autoClose", "reopenLast", "reopenFiles", "autoReload", "recovery", "clients", "latency",
+                                           "jitter", "loss"});
             // 찾기 칸 (열면 포커스) — 이름 · 묶음으로 거른다
             r.type(U"손실");
             CHECK(form->visibleFields() == std::vector<std::string>{"loss"});
@@ -1673,9 +1675,11 @@ TEST_SUITE("ide") {
             CHECK(form->value("theme") == gui::PropertyValue{std::string("light")});
             CHECK(r.ws->settings().theme() != "light");
             CHECK(form->focusedField() == std::optional<std::string>("theme"));
-            // 키: ↓↓ 켜짐 칸 · Space · ↓↓↓↓ 클라이언트 · → · End
+            // 키: ↓↓↓ 켜짐 칸 · Space · ↓↓↓↓ 클라이언트 · → · End
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("toolbar"));
+            r.key(Key::Down);
+            CHECK(form->focusedField() == std::optional<std::string>("autoClose"));
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("reopenLast"));
             r.key(Key::Space);
@@ -2340,6 +2344,69 @@ TEST_SUITE("ide") {
         CHECK(ed.text() == "여섯째 줄\n");
         CHECK(r.ws->diskState(id) == DiskState::Same);
         CHECK(r.ws->editor().tabs()[0].title == "notes.md");
+    }
+
+    TEST_CASE("ide editing help (ADR-0233): 스크립트 = 줄 주석 · 짝, JSON = 짝, 글 = 없음 · 설정 autoClose 로 끄기 · ide.json") {
+        TempProject tp;
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        {
+            Rig r;
+            r.ws->useSettings(file, false);
+            REQUIRE(r.ws->openProject(tp.root));
+            editor::gui::CodeEditor& ed = r.ws->editor().editor();
+            REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+            r.frame();
+            CHECK(ed.editing() == editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+            // Ctrl+/ — 캐럿 줄 주석 (한 되돌리기 단계), Alt+↓ — 줄 옮기기
+            r.ctrl(Key::Slash);
+            CHECK(r.line(0) == "// export function onTick() {");
+            CHECK(r.ws->dirty(*r.ws->activeDocument()));
+            r.ctrl(Key::Z);
+            CHECK(r.line(0) == "export function onTick() {");
+            ed.buffer().moveTo({1, 0}, false);
+            r.key(Key::Down, Modifiers::kAlt);
+            CHECK(r.line(2) == "    return 1;");
+            r.ctrl(Key::Z);
+            CHECK(r.line(1) == "    return 1;");
+            ed.buffer().moveTo({1, 13}, false);
+            r.type(U"(");
+            CHECK(r.line(1) == "    return 1;()");
+            r.ctrl(Key::Z);
+            CHECK(r.line(1) == "    return 1;");
+            // JSON · 글
+            REQUIRE(r.ws->openFile("content/regen/pack.json"));
+            r.frame();
+            CHECK(ed.editing() == editor::gui::codeEditingFor(editor::SyntaxLanguage::Json));
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.frame();
+            CHECK(ed.editing() == editor::gui::CodeEditing{});
+            // 설정에서 끄면 짝만 끈다 (줄 주석은 그대로) — 저장
+            r.ws->openSettings();
+            r.frame();
+            editor::gui::SettingsForm* form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            CHECK(form->value("autoClose") == gui::PropertyValue{true});
+            REQUIRE(form->setValue("autoClose", gui::PropertyValue{false}));
+            REQUIRE(form->apply());
+            r.frame();
+            CHECK_FALSE(r.ws->settings().autoClose());
+            r.ws->activate(0);
+            r.frame();
+            CHECK(ed.editing().lineComment == "//");
+            CHECK(ed.editing().pairs.empty());
+        }
+        ide::services::IdeSettings again(file);
+        again.load();
+        CHECK_FALSE(again.autoClose());
+        {
+            Rig r;
+            r.ws->useSettings(file, false);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+            r.frame();
+            CHECK(r.ws->editor().editor().editing().pairs.empty());
+        }
     }
 
 } // TEST_SUITE

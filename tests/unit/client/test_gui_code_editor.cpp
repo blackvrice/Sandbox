@@ -1064,4 +1064,240 @@ TEST_SUITE("client") {
         ed.restoreView(std::move(gone));
         CHECK(ed.foldedLines().empty());
     }
+
+    TEST_CASE("code buffer lines · pairs (IDE-P5-04, ADR-0233): 줄 옮기기 · 한 벌 더 · 줄 주석 · 짝 넣기 · 감싸기 · 짝 지우기 · 블록 Enter — "
+              "모두 한 되돌리기 단계") {
+        // 줄 옮기기 — 선택도 같이, 끝이면 false
+        CodeBuffer b("a\nb\nc\nd");
+        b.moveTo({1, 1}, false);
+        REQUIRE(b.moveLines(true));
+        CHECK(b.text() == "a\nc\nb\nd");
+        CHECK(b.selection().caret == CodePos{2, 1});
+        REQUIRE(b.moveLines(true));
+        CHECK(b.text() == "a\nc\nd\nb");
+        CHECK_FALSE(b.moveLines(true));
+        CHECK(b.undoDepth() == 2);
+        REQUIRE(b.undo());
+        CHECK(b.text() == "a\nc\nb\nd");
+        CHECK(b.selection().caret == CodePos{2, 1});
+        REQUIRE(b.undo());
+        CHECK(b.text() == "a\nb\nc\nd");
+        // 여러 줄 (끝이 줄 처음이면 그 줄은 빼고)
+        b.setSelection({{1, 0}, {3, 0}}); // b · c
+        REQUIRE(b.moveLines(false));
+        CHECK(b.text() == "b\nc\na\nd");
+        CHECK(b.selection() == CodeSelection{{0, 0}, {2, 0}});
+        CHECK_FALSE(b.moveLines(false));
+        // 끝이 마지막 줄 너머가 되면 끝으로
+        CodeBuffer t("x\ny\nz");
+        t.setSelection({{0, 0}, {2, 0}}); // x · y
+        REQUIRE(t.moveLines(true));
+        CHECK(t.text() == "z\nx\ny");
+        CHECK(t.selection() == CodeSelection{{1, 0}, {2, 1}});
+
+        // 한 벌 더 — 아래면 선택이 새 줄로, 위면 그대로
+        CodeBuffer d("  one\ntwo");
+        d.moveTo({0, 3}, false);
+        d.duplicateLines(true);
+        CHECK(d.text() == "  one\n  one\ntwo");
+        CHECK(d.selection().caret == CodePos{1, 3});
+        d.duplicateLines(false);
+        CHECK(d.text() == "  one\n  one\n  one\ntwo");
+        CHECK(d.selection().caret == CodePos{1, 3});
+        REQUIRE(d.undo());
+        CHECK(d.text() == "  one\n  one\ntwo");
+        d.setSelection({{0, 0}, {1, 5}});
+        d.duplicateLines(true);
+        CHECK(d.text() == "  one\n  one\n  one\n  one\ntwo");
+        CHECK(d.selection() == CodeSelection{{2, 0}, {3, 5}});
+
+        // 줄 주석 — 가장 얕은 들여쓰기에, 빈 줄은 건너뛴다. 모두 주석이면 뺀다 (뒤 빈칸 하나도). 선택은 글을 따라간다
+        const std::string src = "    let a = 1\n\n  b()\n";
+        CodeBuffer c(src);
+        c.setSelection({{0, 6}, {2, 3}});
+        REQUIRE(c.toggleLineComment("//"));
+        CHECK(c.text() == "  //   let a = 1\n\n  // b()\n");
+        CHECK(c.selection() == CodeSelection{{0, 9}, {2, 6}});
+        REQUIRE(c.toggleLineComment("//"));
+        CHECK(c.text() == src);
+        CHECK(c.selection() == CodeSelection{{0, 6}, {2, 3}});
+        CHECK(c.undoDepth() == 2);
+        REQUIRE(c.undo());
+        CHECK(c.text() == "  //   let a = 1\n\n  // b()\n");
+        // 섞이면 모두 주석으로 · 빈칸 없는 주석도 뺀다 · 모두 빈 줄이면 넣는다 · token 이 비면 하지 않는다
+        CodeBuffer m("// x\ny");
+        m.selectAll();
+        REQUIRE(m.toggleLineComment("//"));
+        CHECK(m.text() == "// // x\n// y");
+        CodeBuffer n("//x");
+        REQUIRE(n.toggleLineComment("//"));
+        CHECK(n.text() == "x");
+        CodeBuffer e;
+        REQUIRE(e.toggleLineComment("//"));
+        CHECK(e.text() == "// ");
+        CHECK(e.selection().caret == CodePos{0, 3});
+        CHECK_FALSE(e.toggleLineComment(""));
+
+        // 짝 넣기 · 지우기
+        CodeBuffer p("f");
+        p.moveTo({0, 1}, false);
+        p.insertPair("(", ")");
+        CHECK(p.text() == "f()");
+        CHECK(p.selection().caret == CodePos{0, 2});
+        REQUIRE(p.erasePair());
+        CHECK(p.text() == "f");
+        CHECK(p.selection().caret == CodePos{0, 1});
+        CHECK_FALSE(p.erasePair()); // 줄 끝
+        // 감싸기 — 한 줄 (뒤에서 앞으로 고른 것도) · 여러 줄, 선택은 안의 글 그대로
+        p.setText("say hi\nthere");
+        p.setSelection({{0, 6}, {0, 4}});
+        p.insertPair("\"", "\"");
+        CHECK(p.text() == "say \"hi\"\nthere");
+        CHECK(p.selection() == CodeSelection{{0, 7}, {0, 5}});
+        p.setSelection({{0, 4}, {1, 2}});
+        p.insertPair("(", ")");
+        CHECK(p.text() == "say (\"hi\"\nth)ere");
+        CHECK(p.selection() == CodeSelection{{0, 5}, {1, 2}});
+        CHECK(p.undoDepth() == 2);
+
+        // 괄호 사이 Enter — 가운데 줄은 한 칸 더, 닫는 글자는 아래 줄. 짝을 주지 않으면 보통 줄바꿈
+        CodeBuffer k("  f() {}");
+        k.moveTo({0, 7}, false);
+        k.newline("()[]{}");
+        CHECK(k.text() == "  f() {\n      \n  }");
+        CHECK(k.selection().caret == CodePos{1, 6});
+        REQUIRE(k.undo());
+        CHECK(k.text() == "  f() {}");
+        k.moveTo({0, 4}, false);
+        k.newline();
+        CHECK(k.text() == "  f(\n  ) {}");
+    }
+
+    TEST_CASE("code editor lines · pairs (IDE-P5-04, ADR-0233): Alt+↑↓ · Shift+Alt+↑↓ · Ctrl+/ · 짝 자동 닫기 · 덮어 치기 · 짝 지우기 · "
+              "감싸기 · 따옴표 · 블록 Enter · 끄기 · 보기만 · 접힘") {
+        Fixture f("a\nb\nc");
+        CodeEditor& ed = f.screen.ed;
+        const auto line = [&ed](usize i) { return std::string(ed.buffer().line(i)); };
+        // 편집 도움이 없어도 줄 옮기기 · 한 벌 더는 된다. Ctrl+/ 는 화면으로, 짝은 닫지 않는다
+        CHECK(ed.editing() == editor::gui::CodeEditing{});
+        f.key(Key::Down, Modifiers::kAlt);
+        CHECK(ed.text() == "b\na\nc");
+        CHECK(f.sel().caret == CodePos{1, 0});
+        f.key(Key::Up, Modifiers::kAlt | Modifiers::kShift);
+        CHECK(ed.text() == "b\na\na\nc");
+        CHECK(f.sel().caret == CodePos{1, 0});
+        f.key(Key::Up, Modifiers::kAlt);
+        CHECK(ed.text() == "a\nb\na\nc");
+        CHECK(f.sel().caret == CodePos{0, 0});
+        f.key(Key::Up, Modifiers::kAlt); // 맨 위 — 그대로
+        CHECK(ed.text() == "a\nb\na\nc");
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "b\na\na\nc");
+        f.key(Key::Slash, Modifiers::kCtrl);
+        CHECK(ed.text() == "b\na\na\nc");
+        CHECK(f.screen.hooked == std::vector<gui::KeyCode>{0xBF});
+        f.type(U"(");
+        CHECK(line(1) == "(a");
+
+        // SandboxScript — 짝 · 줄 주석
+        ed.setText("");
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        CHECK(ed.editing().lineComment == "//");
+        f.type(U"f");
+        f.type(U"(");
+        CHECK(ed.text() == "f()");
+        CHECK(f.sel().caret == CodePos{0, 2});
+        CHECK(ed.autoClosed() == std::vector<CodePos>{{0, 2}});
+        f.type(U"[");
+        f.type(U"1");
+        CHECK(ed.text() == "f([1])");
+        CHECK(ed.autoClosed() == std::vector<CodePos>{{0, 4}, {0, 5}});
+        f.type(U"]"); // 자동으로 닫은 글자는 덮어 친다
+        CHECK(ed.text() == "f([1])");
+        CHECK(f.sel().caret == CodePos{0, 5});
+        f.type(U")");
+        CHECK(ed.text() == "f([1])");
+        CHECK(f.sel().caret == CodePos{0, 6});
+        f.type(U")"); // 자동으로 닫은 것이 아니다 — 넣는다
+        CHECK(ed.text() == "f([1]))");
+        f.key(Key::Backspace);
+        // 한 묶음 (빠른 입력) 도 글자마다 — 따옴표는 '(' 뒤 · ')' 앞에서 닫는다, Backspace 는 짝을 안쪽부터 같이 지운다
+        f.key(Key::Enter);
+        f.type(U"g(\"");
+        CHECK(line(1) == "g(\"\")");
+        CHECK(f.sel().caret == CodePos{1, 3});
+        f.key(Key::Backspace);
+        CHECK(line(1) == "g()");
+        f.key(Key::Backspace);
+        CHECK(line(1) == "g");
+        f.key(Key::Backspace);
+        CHECK(line(1).empty());
+        // 따옴표는 낱말 바로 뒤에서 닫지 않고, 여는 글자는 낱말 앞에서 닫지 않는다
+        f.type(U"it's");
+        CHECK(line(1) == "it's");
+        f.key(Key::Home);
+        f.type(U"(");
+        CHECK(line(1) == "(it's");
+        // 선택은 감싼다
+        f.key(Key::End, Modifiers::kShift);
+        f.type(U"[");
+        CHECK(line(1) == "([it's]");
+        CHECK(ed.buffer().selectedText() == "it's");
+        // 괄호 사이 Enter — 블록으로 벌린다 (한 되돌리기 단계)
+        ed.setText("  if x ");
+        ed.buffer().moveDocEnd(false);
+        f.type(U"{");
+        CHECK(ed.text() == "  if x {}");
+        f.key(Key::Enter);
+        CHECK(ed.text() == "  if x {\n      \n  }");
+        CHECK(f.sel().caret == CodePos{1, 6});
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "  if x {}");
+        // Ctrl+/ — 줄 주석 켜기 · 끄기 (한 되돌리기 단계), 화면으로 가지 않는다
+        ed.setText("a\n  b");
+        f.key(Key::A, Modifiers::kCtrl);
+        f.key(Key::Slash, Modifiers::kCtrl);
+        CHECK(ed.text() == "// a\n//   b");
+        f.key(Key::Slash, Modifiers::kCtrl);
+        CHECK(ed.text() == "a\n  b");
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "// a\n//   b");
+        CHECK(f.screen.hooked == std::vector<gui::KeyCode>{0xBF});
+
+        // JSON — 짝만 (주석 없음 — Ctrl+/ 는 화면으로)
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::Json));
+        CHECK(ed.editing().lineComment.empty());
+        ed.setText("");
+        f.type(U"{");
+        CHECK(ed.text() == "{}");
+        f.key(Key::Slash, Modifiers::kCtrl);
+        CHECK(f.screen.hooked.size() == 2);
+        // 끄면 보통 넣기
+        ed.setEditing({});
+        ed.setText("");
+        f.type(U"(\"");
+        CHECK(ed.text() == "(\"");
+
+        // 보기만 — 줄 옮기기 · 주석은 하지 않는다
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        ed.setText("a\nb");
+        ed.setReadOnly(true);
+        f.key(Key::Down, Modifiers::kAlt);
+        f.key(Key::Slash, Modifiers::kCtrl);
+        f.type(U"(");
+        CHECK(ed.text() == "a\nb");
+        ed.setReadOnly(false);
+
+        // 접힘 — 이웃 줄이 접힌 안이면 펴고 옮긴다 (접은 줄째 옮기기는 [계획])
+        ed.setText("a {\n    b\n}\nc");
+        REQUIRE(ed.foldAt(0));
+        ed.buffer().moveTo({3, 0}, false);
+        f.key(Key::Up, Modifiers::kAlt);
+        CHECK(ed.text() == "a {\n    b\nc\n}");
+        CHECK(ed.folded(0)); // 이웃 '}' 은 접힌 밖
+        f.key(Key::Up, Modifiers::kAlt);
+        CHECK(ed.text() == "a {\nc\n    b\n}");
+        CHECK_FALSE(ed.folded(0));
+        CHECK(f.sel().caret == CodePos{1, 0});
+    }
 }

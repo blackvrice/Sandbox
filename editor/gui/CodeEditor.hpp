@@ -23,7 +23,10 @@
 //            접힌다 (언어를 모른다 — 스크립트 · JSON 모두). 줄 번호 칸의 ▾ / ▸ 를 누르거나 Ctrl+Shift+[ · ] (캐럿을 품은 가장 안쪽).
 //            화면은 "보이는 줄" 차례 (행) 로 — 스크롤 · 캐럿 · 위아래 · 누르기 · 떠 있는 칸 자리가 모두 행. 캐럿이 접힌 안으로 가면 편다.
 //            편집 뒤 접은 줄은 버퍼의 변경 기록으로 옮기고 (줄 수 차), 더는 접을 수 없으면 편다
-//   못 하는 것 [계획] 접기 · 여러 커서 · 찾기 (UI-R5-01 · 04), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
+//   줄 · 짝 (IDE-P5-04, ADR-0233) Alt+↑↓ = 고른 줄 옮기기, Shift+Alt+↑↓ = 한 벌 더, Ctrl+/ = 줄 주석 (CodeEditing::lineComment — 없으면
+//            화면의 것), 짝 (CodeEditing::pairs) — 여는 글자는 뒤가 비었거나 닫는 쪽 글자면 닫는 글자까지 넣고 (선택이 있으면 감싼다),
+//            자동으로 닫은 글자 앞에서 그 글자를 치면 넘어가고, 그 사이 Backspace 는 둘 다 지운다. 괄호 사이 Enter 는 블록으로 벌린다
+//   못 하는 것 [계획] 여러 커서 · 분할 편집, 접은 줄째 옮기기 (지금은 펴고 옮긴다), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <array>
 #include <functional>
@@ -84,6 +87,13 @@ struct CodeEditorView {
     std::vector<usize> folded;
 };
 
+// 언어마다 편집 도움 (IDE-P5-04, ADR-0233) — 비면 끈다. 짝은 ASCII 두 글자씩 (여는 · 닫는 — 따옴표는 같은 글자)
+struct CodeEditing {
+    std::string lineComment; // Ctrl+/ 줄 주석 ("//"). 비면 Ctrl+/ 는 화면의 것
+    std::string pairs;       // 자동으로 닫는 짝 "()[]{}\"\"" — 비면 끔
+    bool operator==(const CodeEditing&) const = default;
+};
+
 struct CodeMark { // 진단 밑줄
     enum class Kind : u8 { Error, Warning, Info };
     Kind kind = Kind::Error;
@@ -122,6 +132,11 @@ public:
     // 줄 번호 칸 왼쪽 끝 (중단점 칸) 을 눌렀다 — 소비자가 중단점을 바꾼다 (ADR-0211). 없으면 그 칸도 줄 고르기
     void setBreakpointToggle(std::function<void(usize line)> toggle) { m_breakpointToggle = std::move(toggle); }
     void setReadOnly(bool readOnly) noexcept { m_readOnly = readOnly; }
+    // 줄 주석 · 짝 (ADR-0233). 바꾸면 자동으로 닫은 짝의 기억은 버린다
+    void setEditing(CodeEditing editing);
+    [[nodiscard]] const CodeEditing& editing() const noexcept { return m_editing; }
+    // 시험: 자동으로 닫은 (덮어 칠 · 같이 지울) 닫는 글자 자리 — 버퍼가 다른 길로 바뀌었으면 빈 목록
+    [[nodiscard]] std::vector<CodePos> autoClosed() const;
     // 떠 있는 목록 (nullopt = 닫기). keys = 열린 동안 먼저 받을 키 (처리하면 true), pick = 줄을 눌렀다
     void setPopup(std::optional<CodePopup> popup) { m_popup = std::move(popup); }
     [[nodiscard]] const std::optional<CodePopup>& popup() const noexcept { return m_popup; }
@@ -206,6 +221,13 @@ private:
     void replaceCurrent();
     void replaceAll();
     void finishInput(std::optional<std::string> text);
+    // 확정 글자 하나 (ASCII) 를 짝 규칙으로 — 처리했으면 true (아니면 보통 넣기)
+    bool typePair(char c);
+    void typeText(std::string_view utf8); // 확정 글자 묶음 — 짝이 켜졌고 ASCII 묶음이면 글자마다 짝 규칙
+    [[nodiscard]] bool autoClosedAtCaret() const; // 캐럿 자리에 자동으로 닫은 글자가 있다
+    [[nodiscard]] bool erasesPair() const;        // 캐럿 앞 · 뒤가 한 짝
+    [[nodiscard]] std::string blockPairs() const; // Enter 가 블록으로 벌리는 짝 (괄호 — 따옴표 빼고)
+    void lineOp(bool down, bool duplicate);       // Alt+↑↓ · Shift+Alt+↑↓
     [[nodiscard]] usize popupFirst() const; // 보이는 첫 후보 (고른 것이 보이게)
 
     double m_em;
@@ -220,6 +242,10 @@ private:
     std::optional<usize> m_currentLine;
     std::function<void(usize)> m_breakpointToggle;
     bool m_readOnly = false;
+    CodeEditing m_editing;
+    // 자동으로 닫은 글자 자리 (캐럿 줄 — 안쪽부터) 와 그때의 편집 번호 (다른 편집 · 옮기기면 버린다)
+    std::vector<CodePos> m_autoClosed;
+    u64 m_autoRevision = 0;
     gui::LayoutRect m_bounds;  // 마지막 배치 (호스트 좌표 — 포인터를 컴포넌트 기준으로)
     double m_scrollY = 0.0;
     double m_scrollX = 0.0;

@@ -13,6 +13,9 @@
 
 namespace sbx::editor::gui {
 
+// 그 언어의 편집 도움 (IDE-P5-04, ADR-0233) — SandboxScript = "//" 줄 주석 · 괄호 · 따옴표 세 갈래, JSON = 괄호 · "" (주석 없음)
+[[nodiscard]] CodeEditing codeEditingFor(SyntaxLanguage language);
+
 class SyntaxHighlighter final : public ICodeHighlighter {
 public:
     explicit SyntaxHighlighter(SyntaxLanguage language = SyntaxLanguage::SandboxScript) : m_language(language) {}

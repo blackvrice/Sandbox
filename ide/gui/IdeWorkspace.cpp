@@ -263,6 +263,7 @@ void IdeWorkspace::useSettings(fs::path file, bool applyTheme) {
             setTheme(*t);
         }
     }
+    m_editor->setAutoClose(m_settings.autoClose());
     m_runConfig = {};
     if (!m_settings.runConfig().empty()) {
         if (auto c = services::parseIdeRunConfig(m_settings.runConfig())) {
@@ -1632,6 +1633,8 @@ void IdeWorkspace::openSettings(std::string query) {
     theme.choiceLabels = {"어둡게", "밝게", "고대비"};
     fields.push_back(std::move(theme));
     fields.push_back(field("toolbar", "툴바", "모양", gui::PropertyValueKind::boolean, "메뉴 바 아래의 자주 쓰는 명령 (보기 › 툴바)"));
+    fields.push_back(field("autoClose", "괄호 · 따옴표 자동 닫기", "편집기", gui::PropertyValueKind::boolean,
+                           "여는 글자를 치면 닫는 글자까지 (선택은 감싼다) — 스크립트 · JSON"));
     fields.push_back(field("reopenLast", "시작할 때 마지막 프로젝트 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
                            "명령줄에 --project 가 없을 때 최근 목록의 맨 앞"));
     fields.push_back(field("reopenFiles", "프로젝트를 열 때 열려 있던 파일 다시 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
@@ -1649,6 +1652,7 @@ void IdeWorkspace::openSettings(std::string query) {
     const editor::gui::SettingsForm::Values initial{
         {"theme", std::string(editor::services::studioThemeName(m_ctx->theme))},
         {"toolbar", m_settings.toolbar()},
+        {"autoClose", m_settings.autoClose()},
         {"reopenLast", m_settings.reopenLast()},
         {"reopenFiles", m_settings.reopenFiles()},
         {"autoReload", m_settings.autoReload()},
@@ -1686,6 +1690,8 @@ void IdeWorkspace::openSettings(std::string query) {
         m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
         m_settings.setReopenFiles(std::get<bool>(get("reopenFiles")));
         m_settings.setAutoReload(std::get<bool>(get("autoReload")));
+        m_settings.setAutoClose(std::get<bool>(get("autoClose")));
+        m_editor->setAutoClose(m_settings.autoClose());
         m_settings.setRecovery(std::get<bool>(get("recovery")));
         m_runConfig = *checked;
         m_settings.setRunConfig(services::formatIdeRunConfig(m_runConfig));

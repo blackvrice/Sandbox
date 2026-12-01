@@ -158,6 +158,8 @@ public:
     void restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
     [[nodiscard]] editor::gui::CodeEditor& editor() noexcept { return m_editor; }
     [[nodiscard]] const editor::gui::CodeEditor& editor() const noexcept { return m_editor; }
+    // 괄호 · 따옴표 자동 닫기 (IDE-P5-04, ADR-0233 — 설정 autoClose). 줄 주석 · 줄 옮기기는 늘 켜짐
+    void setAutoClose(bool on);
     [[nodiscard]] editor::gui::ScriptCodeAssist& assist() noexcept { return m_assist; }
     [[nodiscard]] const editor::gui::ScriptCodeAssist& assist() const noexcept { return m_assist; }
     void focusEditor();
@@ -170,11 +172,14 @@ public:
 private:
     gui::EventReply tabsEvent(const gui::RoutedEvent& ev);
     void configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    void applyEditing(); // 구문 · 설정으로 편집 도움 (ADR-0233)
 
     IdeContext& m_ctx;
     editor::gui::CodeEditor m_editor{13.0};
     editor::gui::SyntaxHighlighter m_highlighter;
     editor::gui::ScriptCodeAssist m_assist;
+    std::optional<editor::SyntaxLanguage> m_syntax; // 실린 문서의 구문 (편집 도움을 다시 고를 때)
+    bool m_autoClose = true;
     std::vector<Tab> m_tabs;
     std::optional<usize> m_active;
     std::vector<gui::LayoutRect> m_tabRects; // 탭 줄 기준

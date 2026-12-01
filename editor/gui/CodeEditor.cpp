@@ -13,6 +13,7 @@ constexpr gui::KeyCode kPageUpKey = 0x21;
 constexpr gui::KeyCode kPageDownKey = 0x22;
 constexpr gui::KeyCode kF1Key = 0x70;
 constexpr gui::KeyCode kF24Key = 0x87;
+constexpr gui::KeyCode kSlashKey = 0xBF; // VK_OEM_2 — Ctrl+/ 줄 주석
 constexpr double kGutterPad = 10.0;
 constexpr double kFoldW = 12.0; // 줄 번호 칸 오른쪽 끝의 접기 표시 (▾ / ▸)
 constexpr double kBreakW = 16.0; // 줄 번호 칸 왼쪽 끝의 중단점 칸 (점은 4 ~ 12)
@@ -28,6 +29,14 @@ double fit(double v) {
 bool has(gui::KeyModifiers mods, gui::KeyModifiers bit) {
     return (static_cast<unsigned>(mods) & static_cast<unsigned>(bit)) != 0;
 }
+
+bool wordChar(char c) noexcept {
+    const auto u = static_cast<unsigned char>(c);
+    return u >= 0x80 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+// 여는 글자를 자동으로 닫는 것은 뒤가 비었거나 이 글자들일 때만 (낱말 앞에서는 닫지 않는다)
+constexpr std::string_view kCloseBefore = ";:,.=)]}>";
 
 services::Rgba8 tokenColor(CodeTokenKind k, const services::StudioColors& c) {
     // [계획] 디자인 토큰에 구문 색 — 지금은 테마 색에서 (ImGui 편집기의 색 표와 같은 갈래)
@@ -96,13 +105,117 @@ Expected<void> CodeEditor::mount(uihost::UiHost& host, gui::ComponentHandle hand
         if (m_readOnly) {
             return;
         }
-        m_buffer.insert(utf8, true);
-        m_lastTyped = std::string(utf8);
-        edited();
-        m_lastTyped.clear();
+        typeText(utf8);
     };
     target.caret = [this]() -> std::optional<gui::LayoutRect> { return caretRect(); };
     return host.setTextTarget(handle, std::move(target));
+}
+
+// ---- 짝 (IDE-P5-04, ADR-0233) ----
+
+void CodeEditor::setEditing(CodeEditing editing) {
+    m_editing = std::move(editing);
+    m_autoClosed.clear();
+}
+
+std::vector<CodePos> CodeEditor::autoClosed() const {
+    return m_autoRevision == m_buffer.revision() ? m_autoClosed : std::vector<CodePos>{};
+}
+
+bool CodeEditor::autoClosedAtCaret() const {
+    return m_autoRevision == m_buffer.revision() && m_buffer.selection().empty() &&
+           std::ranges::find(m_autoClosed, m_buffer.selection().caret) != m_autoClosed.end();
+}
+
+void CodeEditor::typeText(std::string_view utf8) {
+    // 넣은 만큼 같은 줄 뒤의 자동으로 닫은 글자를 민다 (그 밖의 편집이면 기억을 버린다)
+    const auto plain = [this](std::string_view text) {
+        const bool valid = m_autoRevision == m_buffer.revision();
+        const CodeSelection sel = m_buffer.selection();
+        m_buffer.insert(text, true);
+        if (valid && sel.empty() && text.find_first_of("\r\n") == std::string_view::npos) {
+            for (CodePos& p : m_autoClosed) {
+                if (p.line == sel.caret.line && p.byte >= sel.caret.byte) {
+                    p.byte += text.size();
+                }
+            }
+        } else {
+            m_autoClosed.clear();
+        }
+        m_autoRevision = m_buffer.revision();
+    };
+    const bool ascii = std::ranges::all_of(utf8, [](char c) { return static_cast<unsigned char>(c) < 0x80 && c != '\n' && c != '\r'; });
+    if (!m_editing.pairs.empty() && ascii) {
+        // 한 묶음에 여러 글자가 와도 (빠르게 친 두 글자 · 시험) 글자마다 짝 규칙 — 이어 치기는 그대로 한 단계로 합친다
+        for (usize i = 0; i < utf8.size(); ++i) {
+            if (!typePair(utf8[i])) {
+                plain(utf8.substr(i, 1));
+            }
+        }
+    } else {
+        plain(utf8);
+    }
+    m_lastTyped = std::string(utf8);
+    edited();
+    m_lastTyped.clear();
+}
+
+bool CodeEditor::typePair(char c) {
+    const std::string& pairs = m_editing.pairs;
+    if (m_autoRevision != m_buffer.revision()) {
+        m_autoClosed.clear();
+    }
+    const CodeSelection sel = m_buffer.selection();
+    const CodePos caret = sel.caret;
+    const std::string_view line = m_buffer.line(caret.line);
+    // 1. 자동으로 닫은 글자 앞에서 그 글자를 치면 넘어간다 (덮어 치기)
+    if (sel.empty() && caret.byte < line.size() && line[caret.byte] == c) {
+        bool closer = false;
+        for (usize i = 1; i < pairs.size(); i += 2) {
+            closer = closer || pairs[i] == c;
+        }
+        if (const auto it = std::ranges::find(m_autoClosed, caret); closer && it != m_autoClosed.end()) {
+            m_autoClosed.erase(it);
+            m_buffer.moveTo({caret.line, caret.byte + 1}, false);
+            m_autoRevision = m_buffer.revision();
+            return true;
+        }
+    }
+    // 2. 여는 글자 — 선택이 있으면 감싸고, 없으면 뒤가 비었거나 닫는 쪽 글자일 때 짝을 넣는다
+    for (usize i = 0; i + 1 < pairs.size(); i += 2) {
+        if (pairs[i] != c) {
+            continue;
+        }
+        const char close = pairs[i + 1];
+        const std::string_view open1(&pairs[i], 1);
+        const std::string_view close1(&pairs[i + 1], 1);
+        if (!sel.empty()) {
+            m_buffer.insertPair(open1, close1);
+            m_autoClosed.clear();
+            m_autoRevision = m_buffer.revision();
+            return true;
+        }
+        const char next = caret.byte < line.size() ? line[caret.byte] : ' ';
+        if (next != ' ' && next != '\t' && kCloseBefore.find(next) == std::string_view::npos) {
+            return false;
+        }
+        if (c == close) { // 따옴표 — 낱말 바로 뒤 (it's) · 같은 따옴표 뒤에서는 닫지 않는다
+            const char prev = caret.byte > 0 ? line[caret.byte - 1] : ' ';
+            if (wordChar(prev) || prev == c) {
+                return false;
+            }
+        }
+        for (CodePos& p : m_autoClosed) {
+            if (p.line == caret.line && p.byte >= caret.byte) {
+                p.byte += 2;
+            }
+        }
+        m_buffer.insertPair(open1, close1);
+        m_autoClosed.insert(m_autoClosed.begin(), CodePos{caret.line, caret.byte + 1});
+        m_autoRevision = m_buffer.revision();
+        return true;
+    }
+    return false;
 }
 
 void CodeEditor::replace(CodePos begin, CodePos end, std::string_view text) {
@@ -464,6 +577,47 @@ gui::LayoutRect CodeEditor::caretRect() const {
 
 // ---- 입력 ----
 
+bool CodeEditor::erasesPair() const {
+    const CodePos c = m_buffer.selection().caret;
+    const std::string_view line = m_buffer.line(c.line);
+    if (c.byte == 0 || c.byte >= line.size()) {
+        return false;
+    }
+    for (usize i = 0; i + 1 < m_editing.pairs.size(); i += 2) {
+        if (line[c.byte - 1] == m_editing.pairs[i] && line[c.byte] == m_editing.pairs[i + 1]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string CodeEditor::blockPairs() const {
+    std::string out; // 여는 · 닫는 글자가 다른 짝만 (괄호) — 따옴표 사이 Enter 는 보통 줄바꿈
+    for (usize i = 0; i + 1 < m_editing.pairs.size(); i += 2) {
+        if (m_editing.pairs[i] != m_editing.pairs[i + 1]) {
+            out += m_editing.pairs[i];
+            out += m_editing.pairs[i + 1];
+        }
+    }
+    return out;
+}
+
+void CodeEditor::lineOp(bool down, bool duplicate) {
+    // 옮길 줄 · 이웃 줄을 숨긴 (또는 거기서 시작하는) 접힘은 편다 — 접은 줄째 옮기기는 [계획]
+    const CodeSelection sel = m_buffer.selection();
+    const usize from = sel.begin().line > 0 ? sel.begin().line - 1 : 0;
+    const usize to = std::min(sel.end().line + 1, m_buffer.lineCount() - 1);
+    for (usize l = from; l <= to && !m_folded.empty(); ++l) {
+        (void)unfoldAt(l);
+    }
+    if (duplicate) {
+        m_buffer.duplicateLines(down);
+    } else if (!m_buffer.moveLines(down)) {
+        return;
+    }
+    edited();
+}
+
 void CodeEditor::edited() {
     m_wantX.reset();
     revealCaret();
@@ -766,10 +920,14 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
         moved();
         return true;
     case gui::up_key:
-        moveVertical(-1, shift);
-        return true;
     case gui::down_key:
-        moveVertical(1, shift);
+        if (alt && !primary) { // Alt+↑↓ = 줄 옮기기, Shift+Alt+↑↓ = 줄 한 벌 더 (ADR-0233)
+            if (edit) {
+                lineOp(k.chord.key == gui::down_key, shift);
+            }
+            return true;
+        }
+        moveVertical(k.chord.key == gui::down_key ? 1 : -1, shift);
         return true;
     case kPageUpKey:
         moveVertical(-static_cast<long>(visibleLineCount()), shift);
@@ -787,7 +945,20 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
         return true;
     case gui::backspace_key:
         if (edit) {
-            m_buffer.eraseBack(primary || alt);
+            if (!primary && !alt && autoClosedAtCaret() && erasesPair()) {
+                // 자동으로 닫은 짝 사이 — 둘 다 지운다 (그 뒤의 기억은 두 글자만큼 당긴다)
+                const CodePos c = m_buffer.selection().caret;
+                std::erase(m_autoClosed, c);
+                for (CodePos& p : m_autoClosed) {
+                    if (p.line == c.line && p.byte > c.byte) {
+                        p.byte -= 2;
+                    }
+                }
+                (void)m_buffer.erasePair();
+                m_autoRevision = m_buffer.revision();
+            } else {
+                m_buffer.eraseBack(primary || alt);
+            }
             edited();
         }
         return true;
@@ -802,7 +973,7 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
             return false; // Ctrl+Enter 같은 조합은 화면의 것 (실행 · 적용)
         }
         if (edit) {
-            m_buffer.newline();
+            m_buffer.newline(blockPairs());
             edited();
         }
         return true;
@@ -836,6 +1007,14 @@ bool CodeEditor::onKey(const gui::KeyEvent& k) {
             return true;
         case 0xDD: // Ctrl+Shift+] — 펴기
             (void)unfoldAt(m_buffer.selection().caret.line);
+            return true;
+        case kSlashKey: // Ctrl+/ — 줄 주석 (ADR-0233). 언어에 줄 주석이 없으면 화면의 것
+            if (m_editing.lineComment.empty() || shift) {
+                return false;
+            }
+            if (edit && m_buffer.toggleLineComment(m_editing.lineComment)) {
+                edited();
+            }
             return true;
         case 'C':
         case 'X': {

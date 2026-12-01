@@ -353,8 +353,11 @@ void ScriptCodeAssist::answerHover() {
     std::optional<script::HoverInfo> info;
     std::string t = text();
     if (m_hoverForSignature) {
-        // 치는 중인 호출은 아직 닫히지 않았다 — 캐럿에 ')' 를 넣은 글로 묻는다 (물은 자리는 '(' 앞이라 같다)
-        t.insert(std::min(caretOffset(), t.size()), ")");
+        // 치는 중인 호출은 아직 닫히지 않았다 — 캐럿에 ')' 를 넣은 글로 묻는다 (물은 자리는 '(' 앞이라 같다). 자동으로 닫은 ')' 가 이미
+        // 캐럿 뒤에 있으면 (ADR-0233) 넣지 않는다
+        if (const usize c = std::min(caretOffset(), t.size()); c >= t.size() || t[c] != ')') {
+            t.insert(c, ")");
+        }
     }
     if (const std::optional<ScriptWorkspace> ws = m_hooks.workspace ? m_hooks.workspace(t) : std::nullopt) {
         info = script::hover(ws->query(at));
