@@ -1657,7 +1657,7 @@ TEST_SUITE("ide") {
             SettingsForm* form = r.ws->settingsForm();
             REQUIRE(form != nullptr);
             CHECK(r.ws->dock().modalBounds().width == doctest::Approx(SettingsForm::kSize.width));
-            CHECK(form->visibleFields() == std::vector<std::string>{"theme", "reopenLast", "recovery", "clients", "latency", "jitter", "loss"});
+            CHECK(form->visibleFields() == std::vector<std::string>{"theme", "toolbar", "reopenLast", "recovery", "clients", "latency", "jitter", "loss"});
             // 찾기 칸 (열면 포커스) — 이름 · 묶음으로 거른다
             r.type(U"손실");
             CHECK(form->visibleFields() == std::vector<std::string>{"loss"});
@@ -1672,7 +1672,9 @@ TEST_SUITE("ide") {
             CHECK(form->value("theme") == gui::PropertyValue{std::string("light")});
             CHECK(r.ws->settings().theme() != "light");
             CHECK(form->focusedField() == std::optional<std::string>("theme"));
-            // 키: ↓ 켜짐 칸 · Space · ↓↓ 클라이언트 · → · End
+            // 키: ↓↓ 켜짐 칸 · Space · ↓↓ 클라이언트 · → · End
+            r.key(Key::Down);
+            CHECK(form->focusedField() == std::optional<std::string>("toolbar"));
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("reopenLast"));
             r.key(Key::Space);
@@ -1799,6 +1801,75 @@ TEST_SUITE("ide") {
             r.ws->finish();
             CHECK_FALSE(fs::exists(folder)); // 이 실행의 복구본 폴더도 지운다
         }
+    }
+
+    TEST_CASE("ide toolbar (ADR-0229): 메뉴 바 아래 · 메뉴와 같은 켜짐 · hover 안내 · 누르면 그 명령 (저장 · 설정 · 팔레트) · 보기 › 툴바 끄기 · 설정에 저장") {
+        TempProject tp;
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        Rig r;
+        r.ws->useSettings(file, true);
+        r.frame();
+        const editor::gui::Toolbar* tb = r.ws->dock().toolbar();
+        REQUIRE(tb != nullptr);
+        std::vector<std::string> labels;
+        for (const editor::gui::ToolbarItem& i : tb->items()) {
+            labels.push_back(i.command_id == 0 ? std::string("|") : i.label);
+        }
+        CHECK(labels == std::vector<std::string>{"열기", "저장", "모두 저장", "|", "검사", "빌드", "실행", "테스트 세션", "중지", "|", "찾기", "명령", "설정"});
+        const gui::LayoutRect band = r.ws->dock().toolbarBounds();
+        CHECK(band.y == doctest::Approx(editor::gui::DockWorkspace::kMenuBarHeight));
+        CHECK(r.content(IdeWorkspace::kExplorer).y >= band.y + band.height);
+        const auto at = [&](usize i) {
+            const auto b = tb->itemBounds(i);
+            REQUIRE(b);
+            return Vec2{static_cast<f32>(band.x + b->x + b->width / 2), static_cast<f32>(band.y + b->y + b->height / 2)};
+        };
+        // 프로젝트 · 문서 없음 — 저장 · 검사 · 찾기는 꺼짐 (메뉴와 같다)
+        CHECK_FALSE(tb->items()[1].enabled);
+        CHECK_FALSE(tb->items()[4].enabled);
+        CHECK_FALSE(tb->items()[10].enabled);
+        CHECK(tb->items()[0].enabled);
+        r.feed({MouseMove{at(1), {}}});
+        CHECK(tb->hint() == "저장 · Ctrl+S (지금은 쓸 수 없다)");
+        // 문서를 고치면 저장이 켜진다 — 누르면 저장 (편집기 포커스는 그대로)
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        r.type(U"툴바 ");
+        r.frame();
+        REQUIRE(r.ws->anyDirty());
+        tb = r.ws->dock().toolbar();
+        REQUIRE(tb != nullptr);
+        CHECK(tb->items()[1].enabled);
+        CHECK(tb->items()[4].enabled); // Sandbox 프로젝트 — 검사
+        r.click(at(1));
+        r.frame();
+        CHECK_FALSE(r.ws->anyDirty());
+        CHECK(tp.read("notes.md").starts_with("툴바 "));
+        CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kEditor);
+        // 설정 · 명령 팔레트 단추
+        r.click(at(12));
+        r.frame();
+        REQUIRE(r.ws->settingsForm() != nullptr);
+        r.key(Key::Escape);
+        r.frame();
+        r.click(at(11));
+        r.frame();
+        REQUIRE(r.ws->palette() != nullptr);
+        // 팔레트로 보기 › 툴바 (끄기) — 띠가 없어지고 도킹이 올라간다, 설정에 저장
+        r.type(U"보기 › 툴바");
+        REQUIRE(r.ws->palette()->results().size() == 1);
+        r.key(Key::Enter);
+        r.frame();
+        r.frame();
+        CHECK(r.ws->dock().toolbar() == nullptr);
+        CHECK_FALSE(r.ws->settings().toolbar());
+        CHECK(r.content(IdeWorkspace::kExplorer).y < band.y + band.height);
+        Rig again;
+        again.ws->useSettings(file, true);
+        again.frame();
+        CHECK(again.ws->dock().toolbar() == nullptr);
     }
 
 } // TEST_SUITE

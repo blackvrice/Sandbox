@@ -22,7 +22,7 @@
 | 레이아웃 · 테마 저장 | ✅ (ide.json — ADR-0221) | ✅ (studio.json · layouts) | |
 | 명령 팔레트 | ✅ (GraphicsUI 떠 있는 창 — ADR-0227) | ✅ (ImGui) · GraphicsUI 작업 공간은 [계획] | 같은 CommandService 검색 |
 | 설정 화면 | ✅ (SettingsForm — PropertyGridModel · 떠 있는 창, ADR-0228) | ✅ (ImGui 설정 창) · GraphicsUI 작업 공간은 [계획] | 설정은 따로 (ide.json · studio.json) |
-| 툴바 | ❌ | 일부 | |
+| 툴바 | ✅ (ADR-0229 — 같은 Toolbar 띠) | ✅ (ImGui) · GraphicsUI 작업 공간 ✅ (ADR-0229 — 툴의 눌린 모양 · 모드 배지는 [계획]) | 메뉴 · 팔레트와 같은 명령 · 켜짐 |
 | 독립 창 · 다중 모니터 | Blocked (S-01) | Blocked | |
 
 ## 파일 형식 — 지금 IDE 가 하는 일 (`ideSupport`)

@@ -50,7 +50,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P3-03 | 상태 표시줄 (프로젝트 · 준비/고친 것 · UTF-8 · 줄 · 칸 · 형식) | Done | 단위 시험 (한글 한 글자 = 한 칸) | R2-04 |
 | IDE-P3-04 | 테마 어둡게 · 밝게 · 고대비 | Done | 메뉴 · `--theme`. 실기 화면 확인은 IDE-P2-07 과 함께 | R2-03 |
 | IDE-P3-05 | 단축키 (Ctrl+S · Ctrl+Shift+S · Ctrl+W · Ctrl+Tab · Ctrl+Q, 편집기 Ctrl+F · H · Z · Y) | Done | 단위 시험 (저장 · 모두 저장 · 닫기 · 끝내기) | — |
-| IDE-P3-06 | 툴바 | Todo | Studio 의 R2-04 툴바와 같은 컨트롤로 | R2-04 |
+| IDE-P3-06 | 툴바 | Done | ADR-0229 — DockWorkspace 메뉴 바 아래 띠 + Toolbar (GraphicsUI Button, SandboxGuiKit — Studio 작업 공간도 같이). 메뉴와 같은 명령 · 켜짐, 보기 › 툴바 · 설정 (ide.json). `unit_ide` "ide toolbar" · `unit_client` "workspace toolbar" | R2-04 |
 | IDE-P3-07 | 시작 화면 (최근 프로젝트 · 새 프로젝트 · 폴더 열기 대화 상자) | Partial | ADR-0221 — 시작 줄 (폴더 열기 · 새 프로젝트 · 최근), 파일 메뉴 (Ctrl+O · 최근 하위 메뉴 · 프로젝트 닫기), 경로는 탐색기 이름 칸. `unit_ide` "ide start". OS 폴더 대화 상자는 IDE-UP-02 | R2-09 |
 | IDE-P3-08 | 레이아웃 저장 · 복구 | Done | ADR-0221 — `ide.json` (배치 · 판 · 테마 · 최근), 다른 판이면 기본 배치. `unit_ide` "ide settings" · "ide start", CTest `ide_headless_settings` | R2-07 |
 | IDE-P3-09 | 명령 팔레트 | Done | ADR-0227 — DockWorkspace 떠 있는 창 + CommandPalette (SandboxGuiKit), 항목 = 지금 메뉴. Ctrl+Shift+P · F1. `unit_ide` "ide palette" | R2-08 |

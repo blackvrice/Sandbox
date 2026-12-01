@@ -13,6 +13,8 @@
 //                (바깥 누르기 · Esc · ←→ 다음 메뉴 · ↑↓ · Enter), 띠 · 띠 위 누르기 · 메뉴가 열린 동안 띠 위로 옮기면 그 메뉴는 여기. F10 = 첫
 //                메뉴. 도킹은 띠 아래에서 배치 (배치 결과를 띠 높이만큼 옮겨 둔다 — 입력 · 그리기 · 시험이 쓰는 좌표 그대로). 메뉴가 열린 동안
 //                포인터 · 키 · 글자는 메뉴가 먼저 (패널로 가지 않는다). 고른 항목의 command_id 는 takeMenuCommand
+//   툴바         setToolbar (ADR-0229) — 메뉴 바 아래 고정 높이 띠 (Toolbar 화면 — GraphicsUI Button). 포인터만 (아래 띠처럼), 누른 단추의
+//                command_id 는 메뉴 바와 같은 takeMenuCommand. 빈 목록 = 띠 없음. 도킹은 그 아래에서 배치
 //   맥락 메뉴    openContextMenu (ADR-0220) — 같은 OverlayManager 의 context_menu (메뉴 바가 없어도). 고른 항목은 같은 takeMenuCommand
 //   떠 있는 창   openModal (ADR-0227) — 도킹 위 가운데 (위에서 15 %) 에 화면 하나 (명령 팔레트). 열린 동안 키 · 글자 · 포인터는 모두 그 창으로
 //                (펼친 메뉴가 먼저), 창 밖 누르기 = 닫기. 닫기 (closeModal) 는 다음 feed · frame 에 — 창이 자기 이벤트 안에서 닫아도 된다
@@ -31,6 +33,7 @@
 #include <graphics-ui/core/docking.hpp>
 #include <graphics-ui/core/overlay.hpp>
 
+#include "editor/gui/Toolbar.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"
 
@@ -65,6 +68,7 @@ class DockWorkspace {
 public:
     static constexpr gui::DockPaneId kFooterPane = 0xFFFFFFFFu; // 아래 띠 (도킹 패널 id 와 겹치지 않는다)
     static constexpr gui::DockPaneId kModalPane = 0xFFFFFFFEu;  // 떠 있는 창 (명령 팔레트 — ADR-0227)
+    static constexpr gui::DockPaneId kToolbarPane = 0xFFFFFFFDu; // 툴바 띠 (ADR-0229)
     static constexpr double kMenuBarHeight = 28.0;              // 메뉴 바 (GraphicsUI MenuMetrics 와 같다)
     static constexpr double kMenuItemWidth = 80.0;              // 메뉴 칸 폭 (같다 — OverlayManager 가 이 폭으로 펼친 메뉴를 놓는다)
 
@@ -93,6 +97,11 @@ public:
     // 메뉴 바 (ADR-0215) — 빈 목록 = 띠 없음. 같은 목록이면 아무 일도 하지 않는다 (frame 마다 불러도 된다 — 켜짐 · 체크가 바뀌면 다음에 펼칠
     // 때부터). 고른 항목의 command_id 는 takeMenuCommand 가 한 번 돌려준다
     Expected<void> setMenuBar(std::vector<gui::MenuBarItem> menus);
+    // 툴바 (ADR-0229) — 빈 목록 = 띠 없음. 같은 목록이면 아무 일도 하지 않는다 (frame 마다 불러도 된다). 단추 · 구분선의 모양이 바뀔 때만
+    // 다시 mount 한다 (켜짐 · 글만 바뀌면 그 자리 — hover 를 잃지 않는다). 누른 단추의 command_id 는 takeMenuCommand
+    Expected<void> setToolbar(std::vector<ToolbarItem> items);
+    [[nodiscard]] const Toolbar* toolbar() const noexcept { return m_toolbarScreen; }
+    [[nodiscard]] gui::LayoutRect toolbarBounds() const noexcept { return m_toolbarBounds; } // 마지막 frame (UI 단위 — 없으면 0 크기)
     [[nodiscard]] std::optional<u32> takeMenuCommand() noexcept { return std::exchange(m_menuCommand, std::nullopt); }
     [[nodiscard]] bool menuOpen() const noexcept;
     [[nodiscard]] std::optional<usize> openMenu() const noexcept; // 펼친 맨 위 메뉴의 차례
@@ -152,6 +161,7 @@ private:
     [[nodiscard]] std::optional<DockDropTarget> dropAt(gui::LayoutPoint p) const;
     void forward(gui::DockPaneId id, const platform::PlatformEvent& e);
     [[nodiscard]] bool inFooter(gui::LayoutPoint p) const;
+    [[nodiscard]] bool inToolbar(gui::LayoutPoint p) const;
     void cycleTab(int step);
     [[nodiscard]] double menuBarHeight() const noexcept { return m_menus.empty() ? 0.0 : kMenuBarHeight; }
     [[nodiscard]] bool inMenuBar(gui::LayoutPoint p) const noexcept { return !m_menus.empty() && p.y >= 0 && p.y < kMenuBarHeight; }
@@ -174,6 +184,10 @@ private:
     bool modalEvent(const platform::PlatformEvent& e); // 열린 동안 — 받았으면 true
     double m_footerHeight = 0;
     gui::LayoutRect m_footerBounds;
+    std::unique_ptr<Pane> m_toolbar; // 툴바 띠 (ADR-0229 — 도킹 밖)
+    Toolbar* m_toolbarScreen = nullptr;
+    gui::LayoutRect m_toolbarBounds;
+    double m_dockTop = 0; // 도킹의 위 끝 = 메뉴 바 + 툴바 (마지막 frame)
     std::unique_ptr<gui::OverlayManager> m_overlay; // 메뉴 바의 펼친 메뉴 (ADR-0215)
     std::vector<gui::MenuBarItem> m_menus;
     std::optional<u32> m_menuCommand;

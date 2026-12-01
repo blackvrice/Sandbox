@@ -91,6 +91,7 @@ void IdeSettings::load() {
     m_runConfig.clear();
     m_reopenLast = false;
     m_recovery = true;
+    m_toolbar = true;
     m_readOnly = false;
     if (m_file.empty()) {
         return;
@@ -136,6 +137,9 @@ void IdeSettings::load() {
     if (const auto it = j.find("recovery"); it != j.end() && it->is_boolean()) {
         m_recovery = it->get<bool>();
     }
+    if (const auto it = j.find("toolbar"); it != j.end() && it->is_boolean()) {
+        m_toolbar = it->get<bool>();
+    }
     m_layoutVersion = j.value("layoutVersion", 0U);
     if (const auto layout = fromHex(j.value("layout", std::string()))) {
         m_layout = *layout;
@@ -154,7 +158,8 @@ Expected<void> IdeSettings::save() const {
     }
     nlohmann::json j = {{"format", kFormat}, {"version", kVersion}, {"recentProjects", recent}, {"theme", m_theme},
                         {"layoutVersion", m_layoutVersion}, {"layout", toHex(m_layout)}, {"runConfig", m_runConfig},
-                        {"reopenLast", m_reopenLast}, {"recovery", m_recovery}};
+                        {"reopenLast", m_reopenLast}, {"recovery", m_recovery},
+                        {"toolbar", m_toolbar}};
     std::error_code ec;
     fs::create_directories(m_file.parent_path(), ec);
     return io::writeFileAtomic(m_file, j.dump(2) + "\n");

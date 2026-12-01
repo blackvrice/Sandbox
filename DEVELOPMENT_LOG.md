@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-01 — IDE-P3-06 · UI-R2-04: 작업 공간 툴바 — DockWorkspace 띠 + Toolbar (GraphicsUI Button), SandboxIDE · Studio (ADR-0229)
+
+**무엇을**
+- Toolbar (editor/gui, SandboxGuiKit): GraphicsUI Button 단추 · 구분선 · 오른쪽 끝 hover 안내. 평평한 글자 단추, 꺼진 단추는 흐리게.
+- DockWorkspace: `setToolbar` — 메뉴 바 아래 34 단위 띠 (kToolbarPane), 도킹은 그 아래.
+  - 포인터만 (키 포커스 없음). 누른 단추 = takeMenuCommand (메뉴 바와 같은 길).
+  - 같은 목록이면 그대로, 모양이 바뀔 때만 다시 mount (켜짐 · 글만 바뀌면 hover 를 잃지 않는다), 빈 목록 = 띠 없음.
+- SandboxIDE: 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정 — 메뉴와 같은 Command · 켜짐.
+  보기 › 툴바 · 설정 "모양 › 툴바" (ide.json `toolbar`).
+- Studio GraphicsUI 작업 공간: ImGui 툴바와 같은 갈래 (툴 · 되돌리기 · 플레이 · 일시정지 · 한 틱 · 저장 · 빌드 · 테스트) — 등록된 명령만, RunCommand.
+- `unit_client` "app (local server, --ui graphicsui)" 의 창 720 → 800 — 툴바 띠만큼 인스펙터가 낮아져 첫 필드 줄이 보이지 않았다.
+- ADR-0229, docs/ide (P3-06 Done — 34/52), graphics-ui-refactor R2-04 비고, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 툴바부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_client` "workspace toolbar": 등록된 명령만 · 구분선 · 띠 자리 · 도킹 아래 · hover 안내 · 꺼진 단추 · RunCommand · 포커스 그대로 ·
+  켜짐만 바뀌면 같은 화면 (hover 남음) · 빈 목록.
+- `unit_ide` "ide toolbar": 단추 차례 · 메뉴와 같은 켜짐 · 안내 · 저장 단추 (디스크 · 편집기 포커스) · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP "응답 없음", 따로 돌려도 같다 · 앞 커밋들에서도 오간 환경 문제), 건너뜀 1. `unit_client` · `unit_ide` 통과.
+- check_includes 892 파일 0 위반 · check_docs 402 파일 0 문제.
+
+**남은 일**
+- Studio 툴바의 지금 툴 눌린 모양 · 모드 배지 · 플레이/멈춤 한 칸 (CommandSpec 에 상태가 없다 — ADR-0229 결정 4). 아이콘 단추 [계획].
+- 실제 창 QA (docs/ide/QA_CHECKLIST — 툴바).
+- 다음 후보: IDE-P10 IPC, P7-03 Formatter, P4-09 최근 파일.
+
 ## 2026-12-01 — IDE-P3-10: SandboxIDE 설정 화면 — SettingsForm (GraphicsUI PropertyGridModel) · 떠 있는 창 (ADR-0228)
 
 **무엇을**

@@ -5,9 +5,9 @@
 //   {"format": "sandbox.ide.settings", "version": 1,
 //    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z"}],
 //    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80",
-//    "reopenLast": false, "recovery": true}
+//    "reopenLast": false, "recovery": true, "toolbar": true}
 //
-//   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228) 이 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
+//   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228), toolbar 는 툴바 (IDE-P3-06, ADR-0229) 가 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
 //
 //   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
 //   깨진 파일  옆으로 옮기고 (ide.json.broken) 기본값 + 경고. 더 새 판이면 읽기만 하고 덮어쓰지 않는다 (경고)
@@ -69,6 +69,8 @@ public:
     void setReopenLast(bool on) noexcept { m_reopenLast = on; }
     [[nodiscard]] bool recovery() const noexcept { return m_recovery; }
     void setRecovery(bool on) noexcept { m_recovery = on; }
+    [[nodiscard]] bool toolbar() const noexcept { return m_toolbar; } // 툴바 보이기
+    void setToolbar(bool on) noexcept { m_toolbar = on; }
 
     [[nodiscard]] std::vector<std::string> takeWarnings();
 
@@ -81,6 +83,7 @@ private:
     std::string m_runConfig;
     bool m_reopenLast = false;
     bool m_recovery = true;
+    bool m_toolbar = true;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
     std::vector<std::string> m_warnings;
 };

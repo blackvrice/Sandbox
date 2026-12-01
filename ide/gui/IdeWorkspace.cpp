@@ -1440,6 +1440,7 @@ void IdeWorkspace::openSettings(std::string query) {
     }
     theme.choiceLabels = {"어둡게", "밝게", "고대비"};
     fields.push_back(std::move(theme));
+    fields.push_back(field("toolbar", "툴바", "모양", gui::PropertyValueKind::boolean, "메뉴 바 아래의 자주 쓰는 명령 (보기 › 툴바)"));
     fields.push_back(field("reopenLast", "시작할 때 마지막 프로젝트 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
                            "명령줄에 --project 가 없을 때 최근 목록의 맨 앞"));
     fields.push_back(field("recovery", "작업 복구", "시작 · 복구", gui::PropertyValueKind::boolean,
@@ -1452,6 +1453,7 @@ void IdeWorkspace::openSettings(std::string query) {
     fields.push_back(ranged("loss", "손실", gui::PropertyValueKind::floating, 0, 0.5, "0 ~ 0.5 (스냅숏 채널)"));
     const editor::gui::SettingsForm::Values initial{
         {"theme", std::string(editor::services::studioThemeName(m_ctx->theme))},
+        {"toolbar", m_settings.toolbar()},
         {"reopenLast", m_settings.reopenLast()},
         {"recovery", m_settings.recovery()},
         {"clients", static_cast<std::int64_t>(m_runConfig.clients)},
@@ -1483,6 +1485,7 @@ void IdeWorkspace::openSettings(std::string query) {
             return makeError(ErrorCode::InvalidArgument, "모르는 테마");
         }
         setTheme(*theme);
+        m_settings.setToolbar(std::get<bool>(get("toolbar")));
         m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
         m_settings.setRecovery(std::get<bool>(get("recovery")));
         m_runConfig = *checked;
@@ -2091,6 +2094,10 @@ void IdeWorkspace::run(Command c) {
     case Command::Settings:
         openSettings();
         break;
+    case Command::ToggleToolbar:
+        m_settings.setToolbar(!m_settings.toolbar());
+        (void)m_settings.save();
+        break;
     case Command::FindInProject:
         startProjectSearch(false);
         break;
@@ -2191,7 +2198,8 @@ void IdeWorkspace::refreshMenu() {
     menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
                   item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(),
-                  item(Command::ShowPalette, "명령 팔레트    Ctrl+Shift+P"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
+                  item(Command::ShowPalette, "명령 팔레트    Ctrl+Shift+P"), check(Command::ToggleToolbar, "툴바", m_settings.toolbar(), true), sep(),
+                  item(Command::ThemeDark, "테마: 어둡게"),
                   item(Command::ThemeLight, "테마: 밝게"), item(Command::ThemeHighContrast, "테마: 고대비")});
     const bool build = canBuild();
     const bool idle = !building();
@@ -2209,6 +2217,35 @@ void IdeWorkspace::refreshMenu() {
         m_menus = menus;
         (void)m_dock->setMenuBar(std::move(menus));
     }
+    // 툴바 (ADR-0229) — 메뉴와 같은 명령 · 같은 켜짐 (누르면 메뉴와 같은 길 — takeMenuCommand). 안내 = 메뉴 이름 · 단축키
+    std::vector<editor::gui::ToolbarItem> tools;
+    if (m_settings.toolbar()) {
+        const auto tool = [](Command c, std::string label, std::string hint, bool enabled) {
+            editor::gui::ToolbarItem t;
+            t.command_id = static_cast<u32>(c);
+            t.label = std::move(label);
+            t.hint = std::move(hint);
+            t.enabled = enabled;
+            return t;
+        };
+        const editor::gui::ToolbarItem bar;
+        const bool clientOk = runnable && !m_runPaths.clientExe.empty();
+        tools = {tool(Command::OpenFolder, "열기", "폴더 열기 · Ctrl+O", true),
+                 tool(Command::Save, "저장", "저장 · Ctrl+S", doc),
+                 tool(Command::SaveAll, "모두 저장", "모두 저장 · Ctrl+Shift+S", doc),
+                 bar,
+                 tool(Command::Check, "검사", "프로젝트 검사 · F7", build && idle),
+                 tool(Command::Build, "빌드", "빌드 (패키지) · Ctrl+Shift+B", build && idle),
+                 tool(Command::Run, "실행", "게임 실행 · F5", clientOk),
+                 tool(Command::RunSession, "테스트 세션", std::format("테스트 세션 (서버 + 클라이언트 {}) · Ctrl+F5", services::formatIdeRunConfig(m_runConfig)),
+                      clientOk && !m_runPaths.serverExe.empty()),
+                 tool(Command::StopRun, "중지", "실행 중지 · Shift+F5", m_runner && m_runner->running()),
+                 bar,
+                 tool(Command::FindInProject, "찾기", "프로젝트에서 찾기 · Ctrl+Shift+F", proj),
+                 tool(Command::ShowPalette, "명령", "명령 팔레트 · Ctrl+Shift+P", true),
+                 tool(Command::Settings, "설정", "설정 · Ctrl+,", true)};
+    }
+    (void)m_dock->setToolbar(std::move(tools));
 }
 
 void IdeWorkspace::refreshTabs() {

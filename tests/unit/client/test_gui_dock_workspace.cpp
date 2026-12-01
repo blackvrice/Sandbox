@@ -2568,6 +2568,73 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("workspace toolbar (ADR-0229): 메뉴 바 아래 띠 · 도킹은 그 아래 · hover 안내 · 꺼진 단추 · 누르면 명령 · 켜짐만 바뀌면 그 자리") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        bool stoppable = false;
+        REQUIRE(f.commands.add({"world.play", "플레이", "F5", "global", {}, [] {}, {}}));
+        REQUIRE(f.commands.add({"world.stop", "멈춤", "", "global", [&] { return stoppable; }, [] {}, {}}));
+        REQUIRE(f.commands.add({"studio.build", "빌드", "Ctrl+B", "global", {}, [] {}, {}}));
+        f.ws->refreshShown();
+        f.frame();
+        // ImGui 셸 툴바와 같은 갈래 — 등록된 명령만 (툴 · 되돌리기 · 저장 · 테스트는 이 명령 표에 없다), 갈래 사이 구분선
+        const editor::gui::Toolbar* tb = d.toolbar();
+        REQUIRE(tb != nullptr);
+        REQUIRE(tb->items().size() == 4);
+        CHECK(tb->items()[0].label == "플레이");
+        CHECK(tb->items()[0].hint == "플레이 · F5");
+        CHECK_FALSE(tb->items()[1].enabled);
+        CHECK(tb->items()[2].command_id == 0);
+        CHECK(tb->items()[3].label == "빌드");
+        // 띠는 메뉴 바 아래, 도킹은 띠 아래
+        const gui::LayoutRect band = d.toolbarBounds();
+        CHECK(band.y == doctest::Approx(DockWorkspace::kMenuBarHeight));
+        CHECK(band.height == doctest::Approx(editor::gui::Toolbar::kHeight));
+        CHECK(groupOf(d, kScene).bounds.y >= band.y + band.height);
+        const auto at = [&](usize i) {
+            const auto b = tb->itemBounds(i);
+            REQUIRE(b);
+            return center({band.x + b->x, band.y + b->y, b->width, b->height});
+        };
+        CHECK(d.wantsPointer({at(0).x, at(0).y}));
+        // hover = 오른쪽 끝 안내
+        f.feed(MouseMove{at(3), {}});
+        f.frame();
+        CHECK(tb->hint() == "빌드 · Ctrl+B");
+        f.feed(MouseMove{at(1), {}});
+        f.frame();
+        CHECK(tb->hint() == "멈춤 (지금은 쓸 수 없다)");
+        // 꺼진 단추는 눌러도 그대로, 켜진 단추 = 메뉴와 같은 명령 (포커스 패널은 그대로 — 툴바는 포인터만)
+        const gui::DockPaneId focus = d.focusedPane();
+        f.feed(click(at(1)));
+        CHECK_FALSE(f.ws->takeIntent());
+        f.feed(click(at(3)));
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::RunCommand);
+        CHECK(intent->command == "studio.build");
+        CHECK(d.focusedPane() == focus);
+        // 켜짐만 바뀌면 다시 mount 하지 않는다 — hover 가 남는다
+        f.feed(MouseMove{at(1), {}});
+        f.frame();
+        stoppable = true;
+        f.ws->refreshShown();
+        f.frame();
+        CHECK(d.toolbar() == tb);
+        CHECK(tb->items()[1].enabled);
+        CHECK(tb->hint() == "멈춤");
+        f.feed(click(at(1)));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->command == "world.stop");
+        // 빈 목록 = 띠 없음 — 도킹이 다시 메뉴 바 바로 아래
+        REQUIRE(d.setToolbar({}));
+        f.frame();
+        CHECK(d.toolbar() == nullptr);
+        CHECK(d.toolbarBounds().height == 0);
+        CHECK(groupOf(d, kScene).bounds.y < DockWorkspace::kMenuBarHeight + editor::gui::Toolbar::kHeight);
+    }
+
     TEST_CASE("workspace menu bar (ADR-0215): GraphicsUI OverlayManager — 띠 · 펼치기 · 옮겨 바꾸기 · 누르면 명령 · 하위 메뉴의 패널 · 프리셋 · 키 · 바깥") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -4585,7 +4652,7 @@ TEST_SUITE("graphics ui dock workspace") {
         auto session = NetworkSession::create(nd, mats);
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
-        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
+        HeadlessWindow window(WindowDesc{.width = 1280, .height = 800}); // 800 — 툴바 띠 (ADR-0229) 아래에서도 인스펙터의 필드 줄이 보이게
         ImGuiLayer imgui(window);
         NullAudioBackend audio;
         audio.init({});

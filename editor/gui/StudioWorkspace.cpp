@@ -347,6 +347,49 @@ void StudioWorkspace::refreshMenu() {
     menu("도움말", std::move(help));
     m_menus = menus;
     (void)m_dock->setMenuBar(std::move(menus));
+    // 툴바 (ADR-0229 — UI-R2-04) — ImGui 셸의 툴바 (StudioShell::toolbar) 와 같은 갈래의 명령. 누르면 메뉴와 같은 길 (m_menuActions →
+    // RunCommand), 켜짐 = when, 안내 = 이름 · 단축키. 등록되지 않은 명령은 뺀다. 지금 툴의 눌린 모양 · 모드 배지는 [계획] (명령 표에 상태가 없다)
+    std::vector<ToolbarItem> tools;
+    const auto tool = [&](std::string_view id, std::string label) {
+        const services::CommandSpec* c = m_commands->find(id);
+        if (c == nullptr) {
+            return;
+        }
+        const std::string& key = !c->shortcut.empty() ? c->shortcut : c->keyHint;
+        ToolbarItem t;
+        t.command_id = addAction({MenuAction::Kind::Command, std::string(id), 0});
+        t.label = std::move(label);
+        t.hint = key.empty() ? c->title : std::format("{} · {}", c->title, key);
+        t.enabled = m_commands->enabled(id);
+        tools.push_back(std::move(t));
+    };
+    const auto bar = [&tools] {
+        if (!tools.empty() && tools.back().command_id != 0) {
+            tools.push_back(ToolbarItem{});
+        }
+    };
+    tool("tool.select", "선택");
+    tool("tool.move", "이동");
+    tool("tool.place", "배치");
+    tool("tool.terrain", "지형");
+    tool("tool.erase", "지우기");
+    bar();
+    tool("edit.undo", "되돌리기");
+    tool("edit.redo", "다시");
+    bar();
+    tool("world.play", "플레이");
+    tool("world.stop", "멈춤");
+    tool("world.pause", "일시정지");
+    tool("world.step", "한 틱");
+    bar();
+    tool("world.save", "저장");
+    tool("studio.build", "빌드");
+    tool("studio.test-start", "서버 + 클라이언트");
+    tool("studio.test-stop", "테스트 끝내기");
+    if (!tools.empty() && tools.back().command_id == 0) {
+        tools.pop_back();
+    }
+    (void)m_dock->setToolbar(std::move(tools));
 }
 
 void StudioWorkspace::setNotices(std::vector<std::string> notices) {

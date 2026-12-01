@@ -2,7 +2,8 @@
 // SandboxIDE 작업 공간 (IDE-P3, ADR-0217) — 한 OS 창 안의 IDE 셸. 공용 DockWorkspace (SandboxGuiKit — Studio 작업 공간과 같은 도킹 ·
 // 메뉴 바 · 아래 띠) 위에 IDE 패널을 놓는다:
 //
-//   ┌ 메뉴 바: 파일 · 편집 · 보기 · 빌드 · 도움말 ─────────────────────────────┐
+//   ┌ 메뉴 바: 파일 · 편집 · 이동 · 보기 · 빌드 · 도움말 ──────────────────────┐
+//   │ 툴바: 폴더 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 프로젝트에서 찾기 · 팔레트 · 설정 (ADR-0229) │
 //   │ 프로젝트 탐색기 │ 편집기 (탭 · 코드 편집 컨트롤)                          │
 //   │                 ├──────────────────────────────────────────────────────────┤
 //   │                 │ 출력 | 문제 | 찾기 결과 (참조)                           │
@@ -216,7 +217,9 @@ private:
         // 명령 팔레트 (ADR-0227)
         ShowPalette,
         // 설정 화면 (ADR-0228)
-        Settings, About
+        Settings,
+        // 툴바 (ADR-0229)
+        ToggleToolbar, About
     };
 
     IdeWorkspace() = default;
@@ -241,7 +244,7 @@ private:
     void loadActiveOrLast(); // 지금 문서가 닫혔으면 마지막 탭
     void refreshTabs();
     void refreshStatus();
-    void refreshMenu();
+    void refreshMenu();     // 메뉴 바 · 툴바 (같은 명령 · 켜짐)
     void layoutDefault();
     void showDiagnostics(); // 문제 패널의 진단 줄 (밑줄은 스크립트 편집 도움이)
     void refreshProblems();

@@ -89,6 +89,9 @@ DockWorkspace::~DockWorkspace() {
     if (m_footer && m_footer->host) {
         (void)m_footer->host->setScreen(nullptr);
     }
+    if (m_toolbar && m_toolbar->host) {
+        (void)m_toolbar->host->setScreen(nullptr);
+    }
     if (m_modal && m_modal->host) {
         (void)m_modal->host->setScreen(nullptr);
     }
@@ -206,7 +209,7 @@ std::optional<usize> DockWorkspace::menuAt(gui::LayoutPoint p) const noexcept {
 }
 
 void DockWorkspace::shiftFrame(gui::DockFrame& f) const {
-    const double dy = menuBarHeight();
+    const double dy = m_dockTop; // 메뉴 바 + 툴바 (frame 이 정한다)
     if (dy <= 0.0) {
         return;
     }
@@ -338,6 +341,47 @@ Expected<void> DockWorkspace::setFooter(std::unique_ptr<uihost::IUiScreen> scree
     return {};
 }
 
+Expected<void> DockWorkspace::setToolbar(std::vector<ToolbarItem> items) {
+    if (items.empty()) {
+        if (m_toolbar && m_toolbar->host) {
+            (void)m_toolbar->host->setScreen(nullptr);
+        }
+        m_toolbar.reset();
+        m_toolbarScreen = nullptr;
+        m_toolbarBounds = {};
+        return {};
+    }
+    if (m_toolbarScreen != nullptr) {
+        if (items == m_toolbarScreen->items()) {
+            return {};
+        }
+        if (m_toolbarScreen->setItems(std::move(items))) {
+            if (m_capture == kToolbarPane) {
+                m_capture = 0; // 누른 단추가 없어진다
+            }
+            return m_toolbar->host->setScreen(m_toolbarScreen); // 모양이 바뀌었다 — 다시 mount
+        }
+        return {};
+    }
+    auto host = uihost::UiHost::create(m_text);
+    if (!host) {
+        return std::unexpected(host.error());
+    }
+    auto screen = std::make_unique<Toolbar>(m_theme, [this](u32 id) { m_menuCommand = id; });
+    (void)screen->setItems(std::move(items));
+    auto p = std::make_unique<Pane>();
+    p->id = kToolbarPane;
+    m_toolbarScreen = screen.get();
+    p->screen = std::move(screen);
+    p->host = std::move(*host);
+    if (auto r = p->host->setScreen(p->screen.get()); !r) {
+        m_toolbarScreen = nullptr;
+        return std::unexpected(r.error());
+    }
+    m_toolbar = std::move(p);
+    return {};
+}
+
 Expected<void> DockWorkspace::openModal(std::unique_ptr<uihost::IUiScreen> screen, gui::LayoutSize size) {
     dropModal();
     if (m_modal && m_modal->host) {
@@ -425,6 +469,10 @@ bool DockWorkspace::inFooter(gui::LayoutPoint p) const {
     return m_footer != nullptr && contains(m_footerBounds, p);
 }
 
+bool DockWorkspace::inToolbar(gui::LayoutPoint p) const {
+    return m_toolbar != nullptr && contains(m_toolbarBounds, p);
+}
+
 void DockWorkspace::setPassthrough(gui::DockPaneId id, bool passthrough) {
     if (Pane* p = pane(id)) {
         p->passthrough = passthrough;
@@ -449,7 +497,7 @@ bool DockWorkspace::wantsPointer(gui::LayoutPoint logical) const {
         return false;
     }
     const gui::LayoutPoint p{logical.x / m_scale, logical.y / m_scale};
-    if (inFooter(p) || inMenuBar(p) || menuOpen() || m_modal) {
+    if (inFooter(p) || inToolbar(p) || inMenuBar(p) || menuOpen() || m_modal) {
         return true; // 띠 · 펼친 메뉴 (메뉴가 열린 동안은 바깥 누르기도 닫기) · 떠 있는 창 (밖 누르기 = 닫기)
     }
     for (const gui::DockDividerBox& d : m_frame->dividers) {
@@ -484,6 +532,9 @@ void DockWorkspace::setClipboard(const uihost::Clipboard& clipboard) {
 DockWorkspace::Pane* DockWorkspace::pane(gui::DockPaneId id) const {
     if (id == kFooterPane) {
         return m_footer.get();
+    }
+    if (id == kToolbarPane) {
+        return m_toolbar.get();
     }
     if (id == kModalPane) {
         return m_modal.get();
@@ -628,6 +679,9 @@ void DockWorkspace::forward(gui::DockPaneId id, const platform::PlatformEvent& e
     if (id == kFooterPane) {
         origin = {m_footerBounds.x, m_footerBounds.y};
     }
+    if (id == kToolbarPane) {
+        origin = {m_toolbarBounds.x, m_toolbarBounds.y};
+    }
     if (id == kModalPane) {
         origin = {m_modalBounds.x, m_modalBounds.y};
     }
@@ -724,6 +778,9 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
             } else if (inFooter(m_pointer)) {
                 forward(kFooterPane, e);
             }
+            if (m_toolbar && m_capture != kToolbarPane) {
+                forward(kToolbarPane, e); // 툴바 밖이어도 (단추 hover 를 지운다)
+            }
             continue;
         }
         if (const auto* down = std::get_if<platform::MouseButtonDown>(&e)) {
@@ -750,6 +807,9 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
             } else if (inFooter(m_pointer)) {
                 m_capture = kFooterPane; // 키 포커스는 그대로 (아래 띠는 포인터만)
                 forward(kFooterPane, e);
+            } else if (inToolbar(m_pointer)) {
+                m_capture = kToolbarPane; // 툴바도 포인터만
+                forward(kToolbarPane, e);
             }
             continue;
         }
@@ -846,6 +906,9 @@ std::vector<gui::DockPaneId> DockWorkspace::shownPanes() const {
     if (m_footer) {
         out.push_back(kFooterPane);
     }
+    if (m_toolbar) {
+        out.push_back(kToolbarPane);
+    }
     return out;
 }
 
@@ -864,9 +927,12 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
     }
     // 위 메뉴 바 · 아래 띠는 도킹 밖 — 도킹은 그 사이에서 배치한다 (창이 띠보다 낮으면 띠가 창을 다 쓴다)
     const double barH = std::min(menuBarHeight(), full.height);
-    const double footerH = m_footer ? std::min(m_footerHeight, full.height - barH) : 0.0;
-    const gui::LayoutSize vp{full.width, full.height - barH - footerH};
-    m_footerBounds = m_footer ? gui::LayoutRect{0, barH + vp.height, full.width, footerH} : gui::LayoutRect{};
+    const double toolH = m_toolbar ? std::min(Toolbar::kHeight, full.height - barH) : 0.0;
+    const double footerH = m_footer ? std::min(m_footerHeight, full.height - barH - toolH) : 0.0;
+    const gui::LayoutSize vp{full.width, full.height - barH - toolH - footerH};
+    m_toolbarBounds = m_toolbar ? gui::LayoutRect{0, barH, full.width, toolH} : gui::LayoutRect{};
+    m_dockTop = barH + toolH;
+    m_footerBounds = m_footer ? gui::LayoutRect{0, m_dockTop + vp.height, full.width, footerH} : gui::LayoutRect{};
     m_lastViewport = vp;
     auto arranged = m_layout->arrange(vp, metrics());
     if (!arranged) {
@@ -892,7 +958,7 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
     const bool anyPassthrough = std::any_of(m_frame->groups.begin(), m_frame->groups.end(),
                                             [&](const gui::DockGroupBox& g) { return passthrough(g.active); });
     if (!anyPassthrough) {
-        d.chrome.push_back(gui::FillRect{{0, barH, vp.width, vp.height}, rc(c.background)});
+        d.chrome.push_back(gui::FillRect{{0, m_dockTop, vp.width, vp.height}, rc(c.background)});
     }
     if (barH > 0.0) {
         // 메뉴 바 — 띠 · 칸 (펼친 칸은 강조, 닫힌 채 hover 는 옅게, 꺼진 칸은 흐리게)
@@ -960,6 +1026,16 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
         }
         if (*list != nullptr) {
             d.panes.push_back({kFooterPane, *list, {m_footerBounds.x, m_footerBounds.y}});
+        }
+    }
+    if (m_toolbar && m_toolbarBounds.height > 0) {
+        m_toolbar->host->setScale(m_scale);
+        auto list = m_toolbar->host->frame({m_toolbarBounds.width * m_scale, m_toolbarBounds.height * m_scale});
+        if (!list) {
+            return std::unexpected(list.error());
+        }
+        if (*list != nullptr) {
+            d.panes.push_back({kToolbarPane, *list, {m_toolbarBounds.x, m_toolbarBounds.y}});
         }
     }
     if (m_modal && m_modalBounds.width > 0 && m_modalBounds.height > 0) {

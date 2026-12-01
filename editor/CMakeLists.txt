@@ -67,6 +67,8 @@ add_library(SandboxGuiKit STATIC
     gui/CommandPalette.cpp
     gui/SettingsForm.hpp
     gui/SettingsForm.cpp
+    gui/Toolbar.hpp
+    gui/Toolbar.cpp
 )
 add_library(Sandbox::GuiKit ALIAS SandboxGuiKit)
 target_link_libraries(SandboxGuiKit PUBLIC SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
