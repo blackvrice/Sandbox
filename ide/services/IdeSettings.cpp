@@ -32,6 +32,43 @@ std::string utf8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
+// 최근 파일 경로로 쓸 수 있나 — 프로젝트 기준 '/' 경로만 (절대 경로 · '..' · '\\' · 빈 마디는 버린다. 여는 쪽이 다시 검사한다)
+bool goodRel(std::string_view rel) {
+    if (rel.empty() || rel.front() == '/' || rel.back() == '/' || rel.find('\\') != std::string_view::npos || rel.find(':') != std::string_view::npos) {
+        return false;
+    }
+    usize start = 0;
+    while (start <= rel.size()) {
+        const usize end = std::min(rel.find('/', start), rel.size());
+        const std::string_view part = rel.substr(start, end - start);
+        if (part.empty() || part == "." || part == "..") {
+            return false;
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
+// rel 이 base 이거나 그 아래
+bool under(std::string_view rel, std::string_view base) {
+    return rel == base || (rel.size() > base.size() && rel.starts_with(base) && rel[base.size()] == '/');
+}
+
+std::vector<std::string> relList(const nlohmann::json& j, std::string_view key, usize max) {
+    std::vector<std::string> out;
+    if (const auto it = j.find(key); it != j.end() && it->is_array()) {
+        for (const nlohmann::json& v : *it) {
+            if (out.size() >= max) {
+                break;
+            }
+            if (v.is_string() && goodRel(v.get_ref<const std::string&>()) && std::ranges::find(out, v.get<std::string>()) == out.end()) {
+                out.push_back(v.get<std::string>());
+            }
+        }
+    }
+    return out;
+}
+
 fs::path pathOf(const std::string& s) {
     return fs::path(std::u8string(s.begin(), s.end()));
 }
@@ -92,6 +129,7 @@ void IdeSettings::load() {
     m_reopenLast = false;
     m_recovery = true;
     m_toolbar = true;
+    m_reopenFiles = true;
     m_readOnly = false;
     if (m_file.empty()) {
         return;
@@ -126,6 +164,12 @@ void IdeSettings::load() {
             e.sandbox = r.value("sandbox", false);
             e.openedAt = r.value("openedAt", std::string());
             e.missing = !fs::is_directory(e.dir, ec);
+            e.files = relList(r, "files", kMaxRecentFiles);
+            e.open = relList(r, "open", kMaxOpenFiles);
+            e.active = r.value("active", std::string());
+            if (std::ranges::find(e.open, e.active) == e.open.end()) {
+                e.active.clear();
+            }
             m_recent.push_back(std::move(e));
         }
     }
@@ -139,6 +183,9 @@ void IdeSettings::load() {
     }
     if (const auto it = j.find("toolbar"); it != j.end() && it->is_boolean()) {
         m_toolbar = it->get<bool>();
+    }
+    if (const auto it = j.find("reopenFiles"); it != j.end() && it->is_boolean()) {
+        m_reopenFiles = it->get<bool>();
     }
     m_layoutVersion = j.value("layoutVersion", 0U);
     if (const auto layout = fromHex(j.value("layout", std::string()))) {
@@ -154,12 +201,13 @@ Expected<void> IdeSettings::save() const {
     }
     nlohmann::json recent = nlohmann::json::array();
     for (const IdeRecent& r : m_recent) {
-        recent.push_back({{"path", utf8(r.dir)}, {"name", r.name}, {"sandbox", r.sandbox}, {"openedAt", r.openedAt}});
+        recent.push_back({{"path", utf8(r.dir)}, {"name", r.name}, {"sandbox", r.sandbox}, {"openedAt", r.openedAt}, {"files", r.files},
+                          {"open", r.open}, {"active", r.active}});
     }
     nlohmann::json j = {{"format", kFormat}, {"version", kVersion}, {"recentProjects", recent}, {"theme", m_theme},
                         {"layoutVersion", m_layoutVersion}, {"layout", toHex(m_layout)}, {"runConfig", m_runConfig},
                         {"reopenLast", m_reopenLast}, {"recovery", m_recovery},
-                        {"toolbar", m_toolbar}};
+                        {"toolbar", m_toolbar}, {"reopenFiles", m_reopenFiles}};
     std::error_code ec;
     fs::create_directories(m_file.parent_path(), ec);
     return io::writeFileAtomic(m_file, j.dump(2) + "\n");
@@ -167,8 +215,17 @@ Expected<void> IdeSettings::save() const {
 
 void IdeSettings::remember(const fs::path& dir, std::string name, bool sandbox) {
     const fs::path n = normal(dir);
-    std::erase_if(m_recent, [&](const IdeRecent& r) { return normal(r.dir) == n; });
-    m_recent.insert(m_recent.begin(), IdeRecent{n, std::move(name), sandbox, utcNow(), false});
+    IdeRecent e;
+    if (const auto old = std::ranges::find_if(m_recent, [&](const IdeRecent& r) { return normal(r.dir) == n; }); old != m_recent.end()) {
+        e = std::move(*old); // 최근 파일 · 탭은 그대로
+        m_recent.erase(old);
+    }
+    e.dir = n;
+    e.name = std::move(name);
+    e.sandbox = sandbox;
+    e.openedAt = utcNow();
+    e.missing = false;
+    m_recent.insert(m_recent.begin(), std::move(e));
     if (m_recent.size() > kMaxRecent) {
         m_recent.resize(kMaxRecent);
     }
@@ -177,6 +234,88 @@ void IdeSettings::remember(const fs::path& dir, std::string name, bool sandbox) 
 void IdeSettings::forget(const fs::path& dir) {
     const fs::path n = normal(dir);
     std::erase_if(m_recent, [&](const IdeRecent& r) { return normal(r.dir) == n; });
+}
+
+IdeRecent* IdeSettings::find(const fs::path& dir) {
+    const fs::path n = normal(dir);
+    const auto it = std::ranges::find_if(m_recent, [&](const IdeRecent& r) { return normal(r.dir) == n; });
+    return it == m_recent.end() ? nullptr : &*it;
+}
+
+const IdeRecent* IdeSettings::project(const fs::path& dir) const {
+    return const_cast<IdeSettings*>(this)->find(dir);
+}
+
+void IdeSettings::rememberFile(const fs::path& dir, std::string_view rel) {
+    IdeRecent* p = find(dir);
+    if (!p || !goodRel(rel)) {
+        return;
+    }
+    std::erase(p->files, rel);
+    p->files.insert(p->files.begin(), std::string(rel));
+    if (p->files.size() > kMaxRecentFiles) {
+        p->files.resize(kMaxRecentFiles);
+    }
+}
+
+void IdeSettings::forgetFile(const fs::path& dir, std::string_view rel) {
+    IdeRecent* p = find(dir);
+    if (!p) {
+        return;
+    }
+    std::erase_if(p->files, [&](const std::string& f) { return under(f, rel); });
+    std::erase_if(p->open, [&](const std::string& f) { return under(f, rel); });
+    if (under(p->active, rel)) {
+        p->active.clear();
+    }
+}
+
+void IdeSettings::moveFile(const fs::path& dir, std::string_view from, std::string_view to) {
+    IdeRecent* p = find(dir);
+    if (!p || from == to || !goodRel(to)) {
+        return;
+    }
+    const auto moved = [&](std::string& f) {
+        if (under(f, from)) {
+            f = std::string(to) + f.substr(from.size()); // from 아래 → to 아래
+        }
+    };
+    for (std::vector<std::string>* list : {&p->files, &p->open}) {
+        std::ranges::for_each(*list, moved);
+        // 옮긴 자리에 같은 이름이 이미 있었으면 (앞의 것을 남기고) 하나로
+        std::vector<std::string> once;
+        for (std::string& f : *list) {
+            if (std::ranges::find(once, f) == once.end()) {
+                once.push_back(std::move(f));
+            }
+        }
+        *list = std::move(once);
+    }
+    if (!p->active.empty()) {
+        moved(p->active);
+    }
+}
+
+void IdeSettings::clearRecentFiles(const fs::path& dir) {
+    if (IdeRecent* p = find(dir)) {
+        p->files.clear();
+    }
+}
+
+void IdeSettings::setOpenFiles(const fs::path& dir, std::vector<std::string> open, std::string active) {
+    IdeRecent* p = find(dir);
+    if (!p) {
+        return;
+    }
+    std::erase_if(open, [](const std::string& f) { return !goodRel(f); });
+    if (open.size() > kMaxOpenFiles) {
+        open.resize(kMaxOpenFiles);
+    }
+    if (std::ranges::find(open, active) == open.end()) {
+        active.clear();
+    }
+    p->open = std::move(open);
+    p->active = std::move(active);
 }
 
 std::vector<std::string> IdeSettings::takeWarnings() {

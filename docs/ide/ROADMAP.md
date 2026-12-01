@@ -8,7 +8,7 @@
 | IDE-P1 | 공통 라이브러리 분리 (SandboxGuiKit · SandboxAppShell · SandboxIdeServices · 경계 · 스크립트 작업 공간) | ✅ |
 | IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
 | IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 9/12 (시작 화면 · 설정 — ADR-0221, 명령 팔레트 — ADR-0227, 설정 화면 — ADR-0228, 툴바 — ADR-0229) |
-| IDE-P4 | 프로젝트 · 파일 관리 | 7/9 (파일 조작 · 맥락 메뉴 · 끌어다 놓기 · 검색 · 바꾸기 · 끝내기 확인 · 복구 — ADR-0220 · 0224 · 0226 · 0225) |
+| IDE-P4 | 프로젝트 · 파일 관리 | 8/9 (파일 조작 · 맥락 메뉴 · 끌어다 놓기 · 검색 · 바꾸기 · 끝내기 확인 · 복구 · 최근 파일 — ADR-0220 · 0224 · 0226 · 0225 · 0230) |
 | IDE-P5 | 기존 코드 편집기 이전 | 2/4 |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | 시작 전 |
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | 2/3 (진단 ✅ — ADR-0218, 완성 · 탐색 ✅ — ADR-0219) |
@@ -44,5 +44,6 @@
 10. ✅ IDE-P3-09 — 명령 팔레트 (ADR-0227).
 11. ✅ IDE-P3-10 — 설정 화면 (ADR-0228 — SettingsForm, 같은 떠 있는 창).
 12. ✅ IDE-P3-06 — 툴바 (ADR-0229 — Studio GraphicsUI 작업 공간도 같은 띠).
-13. 다음 후보: IDE-P10 Studio ↔ IDE IPC, IDE-P7-03 Formatter, IDE-P4-09 최근 파일.
-14. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+13. ✅ IDE-P4-09 — 최근 파일 · 파일로 가기 (Ctrl+P) · 다시 열면 그 탭 (ADR-0230).
+14. 다음 후보: IDE-P10 Studio ↔ IDE IPC, IDE-P7-03 Formatter, IDE-P5-03 문서마다 되돌리기 · 캐럿.
+15. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).

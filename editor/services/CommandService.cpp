@@ -219,7 +219,7 @@ std::optional<std::string> CommandService::runShortcut(std::string_view shortcut
     return std::nullopt;
 }
 
-std::vector<const CommandSpec*> CommandService::search(std::string_view query) const {
+std::vector<const CommandSpec*> CommandService::search(std::string_view query, bool matchIds) const {
     const std::string q = lowerAscii(query);
     std::vector<std::pair<i32, const CommandSpec*>> hits;
     for (const CommandSpec& c : m_commands) {
@@ -229,7 +229,7 @@ std::vector<const CommandSpec*> CommandService::search(std::string_view query) c
             rank = 0;
         } else if (title.find(q) != std::string::npos) {
             rank = 1;
-        } else if (c.id.find(q) != std::string::npos) {
+        } else if (matchIds && c.id.find(q) != std::string::npos) {
             rank = 2;
         }
         if (rank >= 0) {

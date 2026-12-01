@@ -61,7 +61,8 @@ public:
     std::optional<std::string> runShortcut(std::string_view shortcut, std::string_view context) const;
     // 팔레트 찾기: 제목 · id 에 query 가 든 것 (대소문자 무시 — ASCII), 제목 앞에서 맞은 것 → 제목 안 → id 차례, 같으면
     // 등록 차례. 빈 query 는 모두
-    [[nodiscard]] std::vector<const CommandSpec*> search(std::string_view query) const;
+    // matchIds = 제목에 없으면 id 로도 (명령 팔레트). 끄면 제목만 (고르기 목록 — 파일로 가기, ADR-0230)
+    [[nodiscard]] std::vector<const CommandSpec*> search(std::string_view query, bool matchIds = true) const;
     [[nodiscard]] std::vector<ShortcutConflict> conflicts() const;
     [[nodiscard]] const std::vector<CommandSpec>& commands() const noexcept { return m_commands; }
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 #include <utility>
 
 #include "editor/services/ProjectFiles.hpp"
@@ -22,7 +23,8 @@ constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
 constexpr gui::KeyCode kComma = 0xBC; // uihost::toGuiKey (VK_OEM_COMMA)
 constexpr gui::KeyCode kF1 = 0x70, kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
-constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
+constexpr u32 kRecentCommand = 1000;     // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
+constexpr u32 kRecentFileCommand = 1100; // 파일 › 최근 파일 › n = 1100 + n (ADR-0230)
 
 std::string utf8Path(const fs::path& p) {
     const std::u8string s = p.generic_u8string();
@@ -279,6 +281,7 @@ void IdeWorkspace::useSettings(fs::path file, bool applyTheme) {
 }
 
 Expected<void> IdeWorkspace::saveSettings() {
+    rememberSession(false); // 지금 탭 · 문서 (ADR-0230)
     m_settings.setTheme(std::string(editor::services::studioThemeName(m_ctx->theme))); // 지금 테마 (기본값이어도 적는다)
     if (auto bytes = m_dock->save(); bytes) {
         m_settings.setLayout(std::move(*bytes), kLayoutVersion);
@@ -385,6 +388,7 @@ Expected<void> IdeWorkspace::closeProject() {
         log("고친 문서가 있다 — 저장하거나 닫은 뒤 프로젝트를 닫는다");
         return makeError(ErrorCode::InvalidArgument, "고친 문서가 있다");
     }
+    rememberSession(true); // 다음에 열 때 이 탭들 (ADR-0230)
     for (const IdeDocuments::DocId id : m_order) {
         (void)m_docs.close(id, true);
     }
@@ -415,6 +419,7 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     if (!p) {
         return std::unexpected(p.error());
     }
+    rememberSession(false); // 앞 프로젝트의 탭 (아래 remember 뒤 저장)
     for (const IdeDocuments::DocId id : m_order) {
         (void)m_docs.close(id, true);
     }
@@ -440,6 +445,7 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     }
     clearProblems();
     refreshExplorer();
+    restoreSession();
     loadActive();
     log(std::format("{} 열기: {} (파일 · 폴더 {})", m_project->sandboxProject() ? "Sandbox 프로젝트" : "폴더",
                     m_project->root().generic_string(), m_project->files().size()));
@@ -633,9 +639,11 @@ Expected<std::string> IdeWorkspace::moveOrRename(std::string_view relView,
     } else {
         log(std::format("{}: {} → {}", what, rel, *to));
         reopenMoved(*closed, rel, *to);
+        m_settings.moveFile(m_project->root(), rel, *to); // 최근 파일 · 탭도 새 자리로 (ADR-0230)
     }
     afterFileChange(to ? *to : rel);
     loadActiveOrLast();
+    rememberSession(true);
     return to;
 }
 
@@ -686,6 +694,8 @@ Expected<void> IdeWorkspace::trashEntry(std::string_view relView) {
     log(std::format("휴지통으로: {} → {} (되살리려면 그 자리에서 옮긴다)", rel, ec ? at->generic_string() : shown.generic_string()));
     afterFileChange(parentRel(rel));
     loadActiveOrLast();
+    m_settings.forgetFile(m_project->root(), rel); // 휴지통 — 최근 파일 · 탭에서 뺀다 (ADR-0230)
+    rememberSession(true);
     return {};
 }
 
@@ -872,7 +882,151 @@ Expected<void> IdeWorkspace::openFile(std::string_view rel) {
     loadActive();
     (void)m_dock->focusPane(kEditor); // 키 · 글자를 편집기 패널로 (탐색기를 눌러 열어도)
     m_editor->focusEditor();
+    m_settings.rememberFile(m_project->root(), m_docs.rel(*id)); // 최근 파일 맨 앞 (ADR-0230)
+    rememberSession(true);
     return {};
+}
+
+void IdeWorkspace::rememberSession(bool save) {
+    if (!m_project) {
+        return;
+    }
+    std::vector<std::string> open;
+    for (const IdeDocuments::DocId id : m_order) {
+        if (m_docs.isOpen(id)) {
+            open.push_back(m_docs.rel(id));
+        }
+    }
+    const std::string active = m_active && m_docs.isOpen(*m_active) ? m_docs.rel(*m_active) : std::string();
+    m_settings.setOpenFiles(m_project->root(), std::move(open), active);
+    if (save) {
+        (void)m_settings.save(); // 못 쓰면 다음 저장에 (최근 목록 · 끝낼 때의 saveSettings 가 알린다)
+    }
+}
+
+void IdeWorkspace::restoreSession() {
+    if (!m_project || !m_settings.reopenFiles()) {
+        return;
+    }
+    const services::IdeRecent* r = m_settings.project(m_project->root());
+    if (!r || r->open.empty()) {
+        return;
+    }
+    const std::vector<std::string> open = r->open; // 아래 forgetFile 이 목록을 바꾼다
+    const std::string active = r->active;
+    usize reopened = 0;
+    for (const std::string& rel : open) {
+        auto id = m_docs.open(*m_project, rel);
+        if (!id) {
+            log(std::format("열려 있던 파일을 다시 열지 못했다 — 목록에서 뺀다: {} ({})", rel, id.error().describe()));
+            m_settings.forgetFile(m_project->root(), rel);
+            continue;
+        }
+        if (std::ranges::find(m_order, *id) == m_order.end()) {
+            m_order.push_back(*id);
+        }
+        if (rel == active) {
+            m_active = *id;
+        }
+        ++reopened;
+    }
+    if (!m_active && !m_order.empty()) {
+        m_active = m_order.back();
+    }
+    if (reopened > 0) {
+        log(std::format("열려 있던 파일 {} 개를 다시 열었다", reopened));
+    }
+}
+
+Expected<void> IdeWorkspace::openRecentFile(usize index) {
+    if (!m_project) {
+        return makeError(ErrorCode::NotFound, "열린 프로젝트가 없다");
+    }
+    const services::IdeRecent* r = m_settings.project(m_project->root());
+    if (!r || index >= r->files.size()) {
+        return makeError(ErrorCode::NotFound, "최근 파일 목록에 없다");
+    }
+    const std::string rel = r->files[index];
+    auto opened = openFile(rel);
+    if (!opened) {
+        // 없어진 파일만 목록에서 뺀다 (이진 · 큰 파일로 바뀐 것은 이유만 알린다)
+        std::error_code ec;
+        const auto path = m_project->resolve(rel);
+        if (!path || !fs::is_regular_file(*path, ec)) {
+            m_settings.forgetFile(m_project->root(), rel);
+            (void)m_settings.save();
+            log(std::format("최근 파일이 없다 — 목록에서 뺐다: {}", rel));
+        } else {
+            log(std::format("최근 파일을 열지 못했다: {} ({})", rel, opened.error().describe()));
+        }
+    }
+    return opened;
+}
+
+void IdeWorkspace::openGoToFile(std::string query) {
+    if (!m_project) {
+        log("파일로 가기 — 열린 프로젝트가 없다");
+        return;
+    }
+    (void)m_dock->openModal(nullptr, {}); // 열린 팔레트 · 설정 화면은 닫는다 (빌린 명령 표를 다시 만든다)
+    m_palette = nullptr;
+    m_settingsForm = nullptr;
+    m_paletteCommands = {};
+    // 차례 = 열린 파일 (탭 차례) → 최근 파일 → 나머지 프로젝트 파일 (트리 차례). 같은 파일은 한 번. 찾기는 경로 (제목) 로만
+    std::set<std::string> files;
+    for (const editor::services::ProjectFileEntry& e : m_project->files()) {
+        if (e.kind != editor::services::ProjectFileKind::Folder && services::ideFileType(e.name) != IdeFileType::Binary) {
+            files.insert(e.rel);
+        }
+    }
+    std::set<std::string> seen;
+    const auto add = [&](const std::string& rel, std::string_view hint) {
+        if (!seen.insert(rel).second) {
+            return;
+        }
+        editor::services::CommandSpec spec;
+        spec.id = std::format("ide.file-{}", seen.size()); // 고르기만 — 사람이 치는 id 가 아니다 (searchIds 끔)
+        spec.title = rel;
+        spec.keyHint = std::string(hint);
+        spec.run = [this, rel] { m_paletteFile = rel; };
+        (void)m_paletteCommands.add(std::move(spec));
+    };
+    for (const IdeDocuments::DocId id : m_order) {
+        if (m_docs.isOpen(id)) {
+            add(m_docs.rel(id), "열림");
+        }
+    }
+    if (const services::IdeRecent* r = m_settings.project(m_project->root())) {
+        for (const std::string& rel : r->files) {
+            if (files.contains(rel)) {
+                add(rel, "최근");
+            }
+        }
+    }
+    for (const std::string& rel : files) {
+        add(rel, "");
+    }
+    editor::gui::CommandPalette::Options options;
+    options.placeholder = "파일로 가기 — 이름 · 경로 (예: main · scripts/)";
+    options.noun = "파일";
+    options.verb = "열기";
+    options.searchIds = false;
+    auto palette = std::make_unique<editor::gui::CommandPalette>(
+        m_ctx->theme, m_paletteCommands, [this](const std::string& id) { (void)m_paletteCommands.run(id); },
+        [this] {
+            m_dock->closeModal();
+            m_palette = nullptr;
+        },
+        std::move(options));
+    editor::gui::CommandPalette* raw = palette.get();
+    if (!query.empty()) {
+        raw->setQuery(std::move(query));
+    }
+    if (auto r = m_dock->openModal(std::move(palette), editor::gui::CommandPalette::kSize); !r) {
+        log("파일로 가기를 열지 못했다: " + r.error().describe());
+        return;
+    }
+    m_palette = raw;
 }
 
 void IdeWorkspace::syncEditor() {
@@ -983,6 +1137,7 @@ Expected<void> IdeWorkspace::closeActive(bool force) {
     m_active = m_order.empty() ? std::nullopt : std::optional(m_order[std::min(index, m_order.size() - 1)]);
     loadActive();
     log("닫기: " + rel);
+    rememberSession(true);
     return {};
 }
 
@@ -1443,6 +1598,8 @@ void IdeWorkspace::openSettings(std::string query) {
     fields.push_back(field("toolbar", "툴바", "모양", gui::PropertyValueKind::boolean, "메뉴 바 아래의 자주 쓰는 명령 (보기 › 툴바)"));
     fields.push_back(field("reopenLast", "시작할 때 마지막 프로젝트 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
                            "명령줄에 --project 가 없을 때 최근 목록의 맨 앞"));
+    fields.push_back(field("reopenFiles", "프로젝트를 열 때 열려 있던 파일 다시 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
+                           "마지막에 열려 있던 탭 · 지금 문서 그대로 (프로젝트마다)"));
     fields.push_back(field("recovery", "작업 복구", "시작 · 복구", gui::PropertyValueKind::boolean,
                            std::format("저장하지 않은 글을 {} 초마다 복구본에 — 끄면 남기지 않는다", kRecoveryInterval)));
     // 범위는 planTestSession 과 같다 (TestService — 확인할 때 parseIdeRunConfig 로 다시 검사)
@@ -1455,6 +1612,7 @@ void IdeWorkspace::openSettings(std::string query) {
         {"theme", std::string(editor::services::studioThemeName(m_ctx->theme))},
         {"toolbar", m_settings.toolbar()},
         {"reopenLast", m_settings.reopenLast()},
+        {"reopenFiles", m_settings.reopenFiles()},
         {"recovery", m_settings.recovery()},
         {"clients", static_cast<std::int64_t>(m_runConfig.clients)},
         {"latency", m_runConfig.netSim.latencyMs},
@@ -1487,6 +1645,7 @@ void IdeWorkspace::openSettings(std::string query) {
         setTheme(*theme);
         m_settings.setToolbar(std::get<bool>(get("toolbar")));
         m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
+        m_settings.setReopenFiles(std::get<bool>(get("reopenFiles")));
         m_settings.setRecovery(std::get<bool>(get("recovery")));
         m_runConfig = *checked;
         m_settings.setRunConfig(services::formatIdeRunConfig(m_runConfig));
@@ -1557,6 +1716,8 @@ void IdeWorkspace::dispatch(u32 id) {
         run(static_cast<Command>(id));
     } else if (id >= kRecentCommand && id < kRecentCommand + services::IdeSettings::kMaxRecent) {
         (void)openRecent(id - kRecentCommand);
+    } else if (id >= kRecentFileCommand && id < kRecentFileCommand + services::IdeSettings::kMaxRecentFiles) {
+        (void)openRecentFile(id - kRecentFileCommand);
     }
 }
 
@@ -1922,6 +2083,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Settings);
     } else if ((commandShift(m) && k.chord.key == 'P') || (m == gui::KeyModifiers::none && k.chord.key == kF1)) {
         run(Command::ShowPalette);
+    } else if (command(m) && k.chord.key == 'P') {
+        run(Command::GoToFile);
     } else if (commandShift(m) && k.chord.key == 'F') {
         run(Command::FindInProject);
     } else if (commandShift(m) && k.chord.key == 'H') {
@@ -2098,6 +2261,16 @@ void IdeWorkspace::run(Command c) {
         m_settings.setToolbar(!m_settings.toolbar());
         (void)m_settings.save();
         break;
+    case Command::GoToFile:
+        openGoToFile();
+        break;
+    case Command::ClearRecentFiles:
+        if (m_project) {
+            m_settings.clearRecentFiles(m_project->root());
+            (void)m_settings.save();
+            log("최근 파일 목록을 비웠다 — " + m_project->name());
+        }
+        break;
     case Command::FindInProject:
         startProjectSearch(false);
         break;
@@ -2172,9 +2345,26 @@ void IdeWorkspace::refreshMenu() {
         recent.submenu.push_back(std::move(e));
     }
     recent.enabled = !recent.submenu.empty();
+    // 최근 파일 (ADR-0230) — 이 프로젝트의 것, 연 것이 맨 위
+    MenuItem recentFiles;
+    recentFiles.kind = MenuItemKind::submenu;
+    recentFiles.label = "최근 파일";
+    if (const services::IdeRecent* r = proj ? m_settings.project(m_project->root()) : nullptr) {
+        for (usize i = 0; i < r->files.size(); ++i) {
+            MenuItem e;
+            e.command_id = kRecentFileCommand + static_cast<u32>(i);
+            e.label = r->files[i];
+            recentFiles.submenu.push_back(std::move(e));
+        }
+    }
+    if (!recentFiles.submenu.empty()) {
+        recentFiles.submenu.push_back(sep());
+        recentFiles.submenu.push_back(item(Command::ClearRecentFiles, "목록 비우기"));
+    }
+    recentFiles.enabled = !recentFiles.submenu.empty();
     const bool pending = recoveryPending();
     menu("파일", {item(Command::OpenFolder, "폴더 열기…    Ctrl+O"), item(Command::NewProject, "새 프로젝트…"), recent,
-                  item(Command::CloseProject, "프로젝트 닫기", proj), sep(),
+                  item(Command::CloseProject, "프로젝트 닫기", proj), sep(), recentFiles, item(Command::GoToFile, "파일로 가기…    Ctrl+P", proj), sep(),
                   item(Command::RecoverRestore, pending ? std::format("복구 — 저장하지 않은 문서 {} 개", m_autosave->pending()->documents.size())
                                                         : std::string("복구 (복구본 없음)"), pending),
                   item(Command::RecoverDiscard, "복구본 버리기", pending), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
@@ -2195,7 +2385,7 @@ void IdeWorkspace::refreshMenu() {
                   sep(),
                   item(Command::Complete, "완성    Ctrl+Space", writable), item(Command::QuickFix, "빠른 수정    Ctrl+.", writable),
                   item(Command::Rename, "이름 바꾸기    F2", writable)});
-    menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
+    menu("이동", {item(Command::GoToFile, "파일로 가기…    Ctrl+P", proj), sep(), item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
                   item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(),
                   item(Command::ShowPalette, "명령 팔레트    Ctrl+Shift+P"), check(Command::ToggleToolbar, "툴바", m_settings.toolbar(), true), sep(),
@@ -2304,6 +2494,11 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     }
     if (const auto id = std::exchange(m_paletteCommand, std::nullopt)) {
         dispatch(*id); // 팔레트가 고른 명령 — 메뉴와 같은 길 (팔레트는 이미 닫혔다)
+    }
+    if (const auto rel = std::exchange(m_paletteFile, std::nullopt)) {
+        if (auto r = openFile(*rel); !r) {
+            log(std::format("열지 못했다: {} ({})", *rel, r.error().describe()));
+        }
     }
     // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
     const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();

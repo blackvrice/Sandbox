@@ -59,6 +59,12 @@ public:
     Expected<void> newProject(const std::filesystem::path& dir, std::string_view gameId);
     Expected<void> openRecent(usize index); // 최근 목록의 그 차례 (없어진 폴더면 거절)
 
+    // 최근 파일 · 열린 파일 (IDE-P4-09, ADR-0230) — 프로젝트마다 ide.json 의 그 최근 항목에 (연 파일 15 개 · 마지막 탭).
+    //   파일 › 최근 파일 (없어진 파일은 열려다 목록에서 뺀다) · 이동 › 파일로 가기 (Ctrl+P — 열린 파일 → 최근 파일 → 프로젝트 파일, 이름 · 경로로 거르기).
+    //   프로젝트를 다시 열면 마지막에 열려 있던 탭 · 지금 문서를 그대로 (설정 reopenFiles). 이름 바꾸기 · 옮기기는 목록도 따라가고 휴지통은 뺀다
+    Expected<void> openRecentFile(usize index); // 이 프로젝트의 최근 파일 그 차례
+    void openGoToFile(std::string query = {});  // 파일로 가기 (떠 있는 창 — 명령 팔레트 화면). 프로젝트가 없으면 아무 일 없음
+
     // 사용자 설정 (IDE-P3-07 · 08, ADR-0221) — 최근 프로젝트 · 테마 · 배치. file 이 비면 읽지도 쓰지도 않는다.
     // applyTheme = 설정의 테마를 쓴다 (명령줄 --theme 이 없을 때). 저장한 배치가 이 판이면 그 배치로
     void useSettings(std::filesystem::path file, bool applyTheme);
@@ -219,13 +225,17 @@ private:
         // 설정 화면 (ADR-0228)
         Settings,
         // 툴바 (ADR-0229)
-        ToggleToolbar, About
+        ToggleToolbar,
+        // 최근 파일 · 파일로 가기 (ADR-0230)
+        GoToFile, ClearRecentFiles, About
     };
 
     IdeWorkspace() = default;
     bool globalKey(const gui::KeyEvent& k);
     void run(Command c);
     void syncEditor();      // 편집기 글을 실린 문서로 (저장 · 문서 바꾸기 · 닫기 전에)
+    void rememberSession(bool save); // 지금 탭 · 문서를 이 프로젝트의 최근 항목에 (save = 설정 파일까지)
+    void restoreSession();           // 이 프로젝트의 마지막 탭을 다시 연다 (reopenFiles — 없어진 파일은 빼고)
     void loadActive();      // 실린 문서를 편집기로 (없으면 시작 글)
     void refreshExplorer();
     void startActivate(usize row);              // 시작 화면 줄 누르기
@@ -326,6 +336,7 @@ private:
     std::string m_replaceFrom, m_replaceTo;
     editor::services::CommandService m_paletteCommands; // 팔레트를 열 때 메뉴에서 만든다 (열린 동안 팔레트가 빌린다)
     std::optional<u32> m_paletteCommand;                // 팔레트가 고른 명령 (frame 이 메뉴와 같이)
+    std::optional<std::string> m_paletteFile;           // 파일로 가기가 고른 파일 (frame 이 연다)
     editor::gui::CommandPalette* m_palette = nullptr;   // 열린 팔레트 (작업 공간의 떠 있는 창이 갖는다)
     editor::gui::SettingsForm* m_settingsForm = nullptr; // 열린 설정 화면 (같은 떠 있는 창)
 };

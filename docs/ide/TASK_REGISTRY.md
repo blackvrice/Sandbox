@@ -70,7 +70,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P4-06 | 끌어다 놓기 · 맥락 메뉴 | Done | 맥락 메뉴 (OverlayManager — ADR-0220) · 끌어다 놓기 (GraphicsUI DragDropManager — ADR-0224). `unit_ide` "ide explorer" · "ide explorer drag" | R3-10 · R3-11 |
 | IDE-P4-07 | 프로젝트 안 검색 · 바꾸기 | Done | ADR-0226 — IdeSearch (프로젝트 글 파일 · 저장 안 한 글 · 대소문자 · 낱말), Ctrl+Shift+F · H (확인 → 고친 채). `unit_ide` "ide search service" · "ide search" | R5-04 |
 | IDE-P4-08 | 끝내기 전 확인 · 비정상 종료 작업 복구 | Done | ADR-0225 — 고르기 (모두 저장 · 버리기 · 취소 — Ctrl+Q · 창 닫기), Studio AutosaveService 의 문서 복구 (ide-recovery/ · 3 초 · 바뀔 때만). `unit_ide` "ide quit" · "ide recovery" | — |
-| IDE-P4-09 | 최근 파일 · 열린 파일 목록 | Partial | 탭 = 열린 파일. 최근 파일은 Todo | — |
+| IDE-P4-09 | 최근 파일 · 열린 파일 목록 | Done | ADR-0230 — 프로젝트마다 ide.json 의 최근 항목에 (최근 15 · 마지막 탭 · 지금 문서). 파일 › 최근 파일 · 이동 › 파일로 가기 (Ctrl+P — 열린 → 최근 → 프로젝트 파일, CommandPalette 화면), 다시 열면 그 탭 (설정 reopenFiles), 이름 바꾸기 · 휴지통을 따라간다. `unit_ide` "ide recent files" · "ide recent files service" | — |
 
 ## IDE-P5 ~ P15
 

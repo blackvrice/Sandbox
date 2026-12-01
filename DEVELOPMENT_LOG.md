@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-01 — IDE-P4-09: SandboxIDE 최근 파일 · 파일로 가기 (Ctrl+P) · 다시 열면 그 탭 (ADR-0230)
+
+**무엇을**
+- IdeSettings: 최근 프로젝트 항목에 `files` (최근 파일 15) · `open` (마지막 탭 32) · `active`, 설정 `reopenFiles` (기본 true — 판은 그대로 1).
+  rememberFile · forgetFile (그 아래 모두) · moveFile (폴더면 그 아래, 같은 이름은 하나) · clearRecentFiles · setOpenFiles · project(dir).
+  나쁜 경로 (절대 · `..` · `\` · `:` · 빈 마디) 는 읽지도 쓰지도 않는다. remember 는 그 프로젝트의 최근 파일 · 탭을 그대로 둔다.
+- IdeWorkspace:
+  - openFile → 최근 맨 앞, 탭이 바뀌면 (열기 · 닫기 · 프로젝트 닫기 · 다른 프로젝트 · saveSettings) 탭 목록을 적는다.
+  - 프로젝트를 열면 마지막 탭 · 지금 문서를 다시 연다 (없어진 파일은 빼고 알린다). 설정 화면 "프로젝트를 열 때 열려 있던 파일 다시 열기".
+  - 파일 › 최근 파일 (+ 목록 비우기 — 없어진 파일은 열려다 뺀다) · 이동 › 파일로 가기 Ctrl+P (파일 메뉴에도).
+  - 이름 바꾸기 · 옮기기는 목록을 따라 옮기고, 휴지통은 뺀다.
+- 파일로 가기 = CommandPalette 화면 그대로: 열린 파일 ("열림") → 최근 ("최근") → 나머지 프로젝트 파일 (이진 빼고). 경로로 거르기.
+  CommandPalette 에 `Options` (안내 글 · 아래 줄 글 · searchIds), CommandService::search 에 `matchIds` (기본 true — 명령 팔레트는 그대로).
+- 시험 고침: "ide workspace" 의 이동 메뉴 "모두 꺼짐" 은 구분선을 뺀다 (이동 메뉴에 파일로 가기 · 구분선). "ide settings screen" 은 칸 하나 더 (↓ 한 번 더).
+- ADR-0230, docs/ide (P4-09 Done — 35/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 최근 파일부터, Partial 이라 끝내기 쉽다).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` "ide recent files service" · "ide recent files" (위 ADR-0230 시험 목록). 처음 돌렸을 때 remember 가 옛 항목을 옮긴 뒤 지우려다
+  (옮겨진 경로는 비었다) 같은 폴더가 둘이 되는 잘못을 기존 "ide settings" · "ide start" 시험이 잡았다 — 찾은 자리를 지우게 고치고,
+  새 시험에도 "같은 폴더는 하나" 를 더했다.
+- 빌드 · Debug · ci-werror (/WX) 통과. CTest 111 중 109 통과 · 1 건너뜀 (studio_gui_smoke) · 2 실패 — net_server_probe_smoke · studio_test_session
+  ("접속 실패: 127.0.0.1 … 응답 없음" — 지난 커밋과 같은 localhost UDP 환경 문제, 서버 · probe 코드는 건드리지 않았다). check_includes 892 파일 0 · check_docs 403 파일 0.
+
+**남은 일**
+- 캐럿 · 스크롤 자리 기억 (IDE-P5-03 과 같이). 실제 창 QA (docs/ide/QA_CHECKLIST — 최근 파일).
+- 다음 후보: IDE-P10 IPC, P7-03 Formatter, P5-03 문서마다 되돌리기 · 캐럿.
+
 ## 2026-12-01 — IDE-P3-06 · UI-R2-04: 작업 공간 툴바 — DockWorkspace 띠 + Toolbar (GraphicsUI Button), SandboxIDE · Studio (ADR-0229)
 
 **무엇을**

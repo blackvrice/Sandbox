@@ -8,6 +8,7 @@
 | 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 맥락 메뉴 | ✅ (ADR-0220 — GraphicsUI OverlayManager) | ✅ (ImGui — 새 파일은 스크립트만) | 같은 ProjectFiles 규칙 |
 | 탐색기 끌어다 놓기 | ✅ (GraphicsUI DragDropManager — ADR-0224) | ✅ (ImGui) | |
 | 여러 문서 탭 | ✅ | 한 문서 + drafts | |
+| 최근 파일 · 파일로 가기 · 다시 열면 그 탭 | ✅ (ADR-0230 — 파일 › 최근 파일 · Ctrl+P · ide.json 의 프로젝트 항목) | ❌ | 캐럿 · 스크롤 자리는 [계획] (IDE-P5-03) |
 | 구문 색 (SandboxScript · JSON) · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME | ✅ | ✅ | 같은 컨트롤 (SandboxGuiKit) |
 | 원자적 저장 · 바깥 변경 거절 · JSON 검사 | ✅ | ✅ | 같은 DocumentService |
 | 끝내기 전 확인 · 비정상 종료 뒤 복구 | ✅ (ADR-0225 — 문서) | ✅ (월드 · 문서) | 같은 AutosaveService — 복구본 폴더는 따로 |

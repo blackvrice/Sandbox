@@ -329,7 +329,7 @@ TEST_SUITE("ide") {
         REQUIRE(menus.size() == 6);
         CHECK(menus[0].label == "파일");
         CHECK(menus[2].label == "이동");
-        CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled; })); // 문서가 없다
+        CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled && m.kind != gui::MenuItemKind::separator; })); // 문서가 없다
         CHECK(menus[4].label == "빌드");
         CHECK(std::ranges::none_of(menus[4].items, [](const gui::MenuItem& m) { // 프로젝트가 없다 — 검사 · 빌드 · 실행 꺼짐
             return m.enabled && m.kind != gui::MenuItemKind::separator && !m.label.starts_with("실행 구성"); // 구성은 사용자 설정 — 늘 켜짐
@@ -1657,7 +1657,8 @@ TEST_SUITE("ide") {
             SettingsForm* form = r.ws->settingsForm();
             REQUIRE(form != nullptr);
             CHECK(r.ws->dock().modalBounds().width == doctest::Approx(SettingsForm::kSize.width));
-            CHECK(form->visibleFields() == std::vector<std::string>{"theme", "toolbar", "reopenLast", "recovery", "clients", "latency", "jitter", "loss"});
+            CHECK(form->visibleFields() ==
+                  std::vector<std::string>{"theme", "toolbar", "reopenLast", "reopenFiles", "recovery", "clients", "latency", "jitter", "loss"});
             // 찾기 칸 (열면 포커스) — 이름 · 묶음으로 거른다
             r.type(U"손실");
             CHECK(form->visibleFields() == std::vector<std::string>{"loss"});
@@ -1679,6 +1680,7 @@ TEST_SUITE("ide") {
             CHECK(form->focusedField() == std::optional<std::string>("reopenLast"));
             r.key(Key::Space);
             CHECK(form->value("reopenLast") == gui::PropertyValue{true});
+            r.key(Key::Down);
             r.key(Key::Down);
             r.key(Key::Down);
             CHECK(form->focusedField() == std::optional<std::string>("clients"));
@@ -1870,6 +1872,234 @@ TEST_SUITE("ide") {
         again.ws->useSettings(file, true);
         again.frame();
         CHECK(again.ws->dock().toolbar() == nullptr);
+    }
+
+    TEST_CASE("ide recent files service (ADR-0230): 프로젝트마다 · 맨 앞 · 15 개 · 옮기기 · 빼기 · 탭 · 나쁜 경로 · 저장 왕복") {
+        using ide::services::IdeSettings;
+        TempProject a;
+        TempProject b(false);
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        IdeSettings s(file);
+        s.load();
+        s.rememberFile(a.root, "notes.md"); // 최근 목록에 없는 프로젝트 — 아무 일 없음
+        CHECK(s.project(a.root) == nullptr);
+        s.remember(a.root, "a", true);
+        s.remember(b.root, "b", false);
+        for (int i = 0; i < 17; ++i) {
+            s.rememberFile(a.root, std::format("f{}.md", i));
+        }
+        s.rememberFile(a.root, "f10.md"); // 같은 것은 맨 앞으로 하나
+        s.rememberFile(b.root, "other.txt");
+        for (const char* bad : {"", "../x.md", "/abs.md", "C:/x.md", "a\\b.md", "a//b.md", "a/./b.md", "dir/"}) {
+            s.rememberFile(a.root, bad);
+        }
+        const auto* pa = s.project(a.root);
+        REQUIRE(pa != nullptr);
+        REQUIRE(pa->files.size() == IdeSettings::kMaxRecentFiles);
+        CHECK(pa->files[0] == "f10.md");
+        CHECK(pa->files[1] == "f16.md");
+        CHECK(pa->files.back() == "f2.md");
+        CHECK(std::ranges::count(pa->files, std::string("f10.md")) == 1);
+        CHECK(s.project(b.root)->files == std::vector<std::string>{"other.txt"});
+        // 탭 — 지금 문서는 그 안에 있어야, 나쁜 경로는 뺀다
+        s.setOpenFiles(a.root, {"scripts/x.sbs", "../bad", "f16.md"}, "f16.md");
+        CHECK(pa->open == std::vector<std::string>{"scripts/x.sbs", "f16.md"});
+        CHECK(pa->active == "f16.md");
+        s.setOpenFiles(b.root, {"other.txt"}, "gone.txt");
+        CHECK(s.project(b.root)->active.empty());
+        // 폴더 이름 바꾸기 — 그 아래가 따라간다 (같은 이름이 되면 하나로), 비슷한 앞글자 (scriptsX) 는 그대로
+        s.rememberFile(a.root, "scriptsX/y.sbs");
+        s.rememberFile(a.root, "scripts/x.sbs");
+        s.moveFile(a.root, "scripts", "code");
+        CHECK(pa->files[0] == "code/x.sbs");
+        CHECK(pa->files[1] == "scriptsX/y.sbs");
+        CHECK(pa->open[0] == "code/x.sbs");
+        s.moveFile(a.root, "f16.md", "f10.md"); // f10 이 이미 있다 — 앞의 것 하나
+        CHECK(std::ranges::count(pa->files, std::string("f10.md")) == 1);
+        CHECK(pa->active == "f10.md");
+        // 빼기 — 그 아래 모두 · 탭도
+        s.forgetFile(a.root, "code");
+        CHECK(std::ranges::none_of(pa->files, [](const std::string& f) { return f.starts_with("code/"); }));
+        CHECK(pa->open == std::vector<std::string>{"f10.md"});
+        // 프로젝트를 다시 열어도 (remember — 맨 앞으로) 최근 파일 · 탭은 그대로
+        const std::vector<std::string> before = pa->files;
+        s.remember(a.root, "a2", true);
+        REQUIRE(s.project(a.root) != nullptr);
+        CHECK(s.recent().size() == 2); // 같은 폴더는 하나
+        CHECK(s.recent().front().name == "a2");
+        CHECK(s.project(a.root)->files == before);
+        CHECK(s.project(a.root)->active == "f10.md");
+        s.setReopenFiles(false);
+        REQUIRE(s.save());
+        IdeSettings again(file);
+        again.load();
+        CHECK(again.takeWarnings().empty());
+        REQUIRE(again.project(a.root) != nullptr);
+        CHECK(again.project(a.root)->files == before);
+        CHECK(again.project(a.root)->open == std::vector<std::string>{"f10.md"});
+        CHECK(again.project(a.root)->active == "f10.md");
+        CHECK(again.project(b.root)->files == std::vector<std::string>{"other.txt"});
+        CHECK_FALSE(again.reopenFiles());
+        again.clearRecentFiles(a.root);
+        CHECK(again.project(a.root)->files.empty());
+        CHECK(again.project(a.root)->open == std::vector<std::string>{"f10.md"}); // 탭은 그대로
+        // 손으로 고친 파일의 나쁜 경로 · 지금 문서 — 읽지 않는다
+        std::ofstream(file, std::ios::binary) << std::format(
+            R"({{"format": "sandbox.ide.settings", "version": 1, "recentProjects": [{{"path": "{}", "name": "a",
+               "files": ["ok.md", "../up.md", 3, "ok.md", "/abs"], "open": ["ok.md", "C:/x"], "active": "C:/x"}}]}})",
+            a.root.generic_string());
+        IdeSettings hand(file);
+        hand.load();
+        REQUIRE(hand.project(a.root) != nullptr);
+        CHECK(hand.project(a.root)->files == std::vector<std::string>{"ok.md"});
+        CHECK(hand.project(a.root)->open == std::vector<std::string>{"ok.md"});
+        CHECK(hand.project(a.root)->active.empty());
+        CHECK(hand.reopenFiles()); // 없으면 기본 켜짐
+    }
+
+    TEST_CASE("ide recent files (ADR-0230): 파일 › 최근 파일 · 다시 열면 그 탭 · Ctrl+P 파일로 가기 · 이름 바꾸기 · 휴지통 · 없어진 파일") {
+        TempProject tp;
+        tp.write("content/regen/readme.md", "# regen\n");
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        const std::string regen = "content/regen/scripts/regen.ts";
+        const auto recentMenu = [](const IdeWorkspace& ws) {
+            std::vector<std::string> labels;
+            for (const gui::MenuBarItem& m : ws.menus()) {
+                for (const gui::MenuItem& i : m.items) {
+                    if (m.label == "파일" && i.label == "최근 파일") {
+                        for (const gui::MenuItem& e : i.submenu) {
+                            labels.push_back(e.kind == gui::MenuItemKind::separator ? std::string("|") : e.label);
+                        }
+                    }
+                }
+            }
+            return labels;
+        };
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK(recentMenu(*r.ws).empty());
+            REQUIRE(r.ws->openFile("notes.md"));
+            REQUIRE(r.ws->openFile(regen));
+            REQUIRE(r.ws->openFile("content/regen/readme.md"));
+            r.frame();
+            // 연 것이 맨 위 · 목록 비우기
+            CHECK(recentMenu(*r.ws) == std::vector<std::string>{"content/regen/readme.md", regen, "notes.md", "|", "목록 비우기"});
+            r.ws->activate(1); // regen 을 지금 문서로
+            REQUIRE(r.ws->closeActive());
+            REQUIRE(r.ws->openFile(regen)); // 닫았다 다시 — 탭 끝 · 지금 문서
+            const auto* p = r.ws->settings().project(tp.root);
+            REQUIRE(p != nullptr);
+            CHECK(p->open == std::vector<std::string>{"notes.md", "content/regen/readme.md", regen});
+            CHECK(p->active == regen);
+            // 끝낼 때 (saveSettings) 의 탭 — 지금 문서를 notes 로
+            r.ws->activate(0);
+            REQUIRE(r.ws->saveSettings());
+        }
+        {
+            // 다시 열면 그 탭 · 지금 문서 그대로 (없어진 파일은 빼고 알린다)
+            fs::remove(tp.root / "content/regen/readme.md");
+            Rig r;
+            r.ws->useSettings(file, true);
+            REQUIRE(r.ws->openProject(tp.root));
+            r.frame();
+            REQUIRE(r.ws->activeDocument());
+            CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+            CHECK(r.ws->documents().openDocuments().size() == 2);
+            CHECK(r.ws->editor().editor().text() == tp.read("notes.md"));
+            const auto* p = r.ws->settings().project(tp.root);
+            REQUIRE(p != nullptr);
+            CHECK(p->open == std::vector<std::string>{"notes.md", regen});
+            CHECK(std::ranges::find(p->files, std::string("content/regen/readme.md")) == p->files.end());
+            CHECK(recentMenu(*r.ws) == std::vector<std::string>{regen, "notes.md", "|", "목록 비우기"});
+
+            // Ctrl+P — 열린 파일 (탭 차례, "열림") → 최근 → 나머지 프로젝트 파일 (이진 icon.png 빼고)
+            r.ctrl(Key::P);
+            editor::gui::CommandPalette* pal = r.ws->palette();
+            REQUIRE(pal != nullptr);
+            std::vector<std::string> titles;
+            for (const editor::services::CommandSpec* c : pal->results()) {
+                titles.push_back(c->title + (c->keyHint.empty() ? "" : " [" + c->keyHint + "]"));
+            }
+            CHECK(titles == std::vector<std::string>{"notes.md [열림]", regen + " [열림]", "content/regen/pack.json", "sandbox.project.json"});
+            // 경로로 거른다 — id 로는 찾지 않는다 ("ide" 는 어느 경로에도 없다)
+            r.type(U"ide");
+            CHECK(pal->results().empty());
+            pal->setQuery("pack");
+            r.frame();
+            REQUIRE(pal->results().size() == 1);
+            r.key(Key::Enter);
+            r.frame();
+            CHECK_FALSE(r.ws->dock().modalOpen());
+            REQUIRE(r.ws->activeDocument());
+            CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "content/regen/pack.json");
+            CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kEditor);
+            CHECK(p->files.front() == "content/regen/pack.json");
+            // 이동 › 파일로 가기 (팔레트에도) — 프로젝트가 있을 때만
+            CHECK(std::ranges::any_of(r.ws->menus(), [](const gui::MenuBarItem& m) {
+                return m.label == "이동" && !m.items.empty() && m.items[0].label == "파일로 가기…    Ctrl+P" && m.items[0].enabled;
+            }));
+
+            // 이름 바꾸기 — 최근 · 탭이 따라간다. 휴지통 — 뺀다
+            REQUIRE(r.ws->renameEntry("content/regen/pack.json", "pack2.json"));
+            p = r.ws->settings().project(tp.root);
+            CHECK(p->files.front() == "content/regen/pack2.json");
+            CHECK(std::ranges::find(p->open, std::string("content/regen/pack2.json")) != p->open.end());
+            REQUIRE(r.ws->renameEntry("content/regen", "regen2")); // 폴더 — 그 아래 모두
+            p = r.ws->settings().project(tp.root);
+            CHECK(std::ranges::find(p->files, std::string("content/regen2/scripts/regen.ts")) != p->files.end());
+            CHECK(std::ranges::none_of(p->files, [](const std::string& f) { return f.starts_with("content/regen/"); }));
+            REQUIRE(r.ws->closeActive()); // pack2 (고치지 않았다)
+            REQUIRE(r.ws->trashEntry("content/regen2/pack2.json"));
+            p = r.ws->settings().project(tp.root);
+            CHECK(std::ranges::find(p->files, std::string("content/regen2/pack2.json")) == p->files.end());
+
+            // 바깥에서 지운 최근 파일 — 열려다 목록에서 뺀다
+            const std::vector<std::string> files = p->files;
+            const auto notesAt = std::ranges::find(files, std::string("notes.md"));
+            REQUIRE(notesAt != files.end());
+            for (usize i = 0; i < r.ws->documents().openDocuments().size() + 2; ++i) {
+                (void)r.ws->closeActive();
+            }
+            fs::remove(tp.root / "notes.md");
+            CHECK_FALSE(r.ws->openRecentFile(static_cast<usize>(notesAt - files.begin())));
+            p = r.ws->settings().project(tp.root);
+            CHECK(std::ranges::find(p->files, std::string("notes.md")) == p->files.end());
+            CHECK_FALSE(r.ws->openRecentFile(99));
+            // 목록 비우기
+            REQUIRE_FALSE(p->files.empty());
+            REQUIRE(r.ws->openRecentFile(0));
+            r.frame();
+            REQUIRE(r.ws->closeProject());
+            REQUIRE(r.ws->openProject(tp.root)); // 같은 실행 안에서도 다시 연다
+            CHECK(r.ws->documents().openDocuments().size() == 1);
+            r.frame();
+            r.ctrl(Key::P);
+            REQUIRE(r.ws->palette() != nullptr);
+            r.key(Key::Escape);
+            r.frame();
+        }
+        {
+            // 설정을 끄면 (reopenFiles) 다시 열지 않는다
+            Rig r;
+            r.ws->useSettings(file, true);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("content/regen2/scripts/regen.ts"));
+            REQUIRE(r.ws->closeProject());
+            r.ws->openSettings();
+            editor::gui::SettingsForm* form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            CHECK(form->value("reopenFiles") == gui::PropertyValue{true});
+            REQUIRE(form->setValue("reopenFiles", gui::PropertyValue{false}));
+            REQUIRE(form->apply());
+            CHECK_FALSE(r.ws->settings().reopenFiles());
+            REQUIRE(r.ws->openProject(tp.root));
+            CHECK(r.ws->documents().openDocuments().empty());
+            CHECK_FALSE(r.ws->activeDocument());
+        }
     }
 
 } // TEST_SUITE

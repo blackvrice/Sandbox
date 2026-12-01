@@ -3,13 +3,18 @@
 // 폴더, 파일은 따로). 게임 프로젝트 데이터는 쓰지 않는다.
 //
 //   {"format": "sandbox.ide.settings", "version": 1,
-//    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z"}],
+//    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z",
+//                        "files": ["scripts/a.sbs", ...], "open": ["scripts/a.sbs", ...], "active": "scripts/a.sbs"}],
 //    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80",
-//    "reopenLast": false, "recovery": true, "toolbar": true}
+//    "reopenLast": false, "recovery": true, "toolbar": true, "reopenFiles": true}
 //
-//   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228), toolbar 는 툴바 (IDE-P3-06, ADR-0229) 가 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
+//   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228), toolbar 는 툴바 (IDE-P3-06, ADR-0229), 최근 프로젝트의 files · open · active 와
+//   reopenFiles 는 최근 파일 (IDE-P4-09, ADR-0230) 이 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
 //
 //   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
+//   최근 파일  프로젝트마다 (그 최근 항목 안 — 최근 목록에서 빠지면 같이 잊는다). 프로젝트 기준 '/' 경로, 연 것이 맨 앞, 15 개까지.
+//              open · active = 마지막으로 열려 있던 탭 (차례 그대로 · 32 개까지) 과 그중 지금 문서 — 다시 열 때 그대로 (reopenFiles)
+//              절대 경로 · '..' 마디 · 빈 글은 읽지 않는다 (여는 쪽도 checkProjectEdit 로 다시 거른다)
 //   깨진 파일  옆으로 옮기고 (ide.json.broken) 기본값 + 경고. 더 새 판이면 읽기만 하고 덮어쓰지 않는다 (경고)
 //   파일 없음  file 이 비면 읽지도 쓰지도 않는다 (헤드리스 시험 · --no-settings)
 
@@ -29,11 +34,16 @@ struct IdeRecent {
     bool sandbox = false;  // sandbox.project.json 이 있는 프로젝트 (아니면 그냥 폴더)
     std::string openedAt;  // UTC "2026-11-30T09:12:03Z"
     bool missing = false;  // 읽을 때 폴더가 없었다
+    std::vector<std::string> files; // 최근 파일 (프로젝트 기준 '/' 경로, 연 것이 맨 앞)
+    std::vector<std::string> open;  // 마지막으로 열려 있던 파일 (탭 차례)
+    std::string active;             // 그중 지금 문서 (없으면 빈 글)
 };
 
 class IdeSettings {
 public:
     static constexpr usize kMaxRecent = 10;
+    static constexpr usize kMaxRecentFiles = 15; // 프로젝트마다
+    static constexpr usize kMaxOpenFiles = 32;   // 다시 열 탭
     static constexpr int kVersion = 1;
 
     IdeSettings() = default;
@@ -46,6 +56,16 @@ public:
     void remember(const std::filesystem::path& dir, std::string name, bool sandbox);
     void forget(const std::filesystem::path& dir);
     [[nodiscard]] const std::vector<IdeRecent>& recent() const noexcept { return m_recent; }
+    // 그 폴더의 최근 항목 (최근 목록에 없으면 nullptr)
+    [[nodiscard]] const IdeRecent* project(const std::filesystem::path& dir) const;
+
+    // 최근 파일 (IDE-P4-09, ADR-0230) — dir 이 최근 목록에 있어야 한다 (없으면 아무 일 없음 — openProject 가 먼저 remember 한다).
+    // rel = 프로젝트 기준 '/' 경로
+    void rememberFile(const std::filesystem::path& dir, std::string_view rel);       // 맨 앞으로 (같은 것은 하나)
+    void forgetFile(const std::filesystem::path& dir, std::string_view rel);         // rel 과 그 아래 (최근 · 열린 목록 모두)
+    void moveFile(const std::filesystem::path& dir, std::string_view from, std::string_view to); // from (과 그 아래) → to (이름 바꾸기 · 옮기기)
+    void clearRecentFiles(const std::filesystem::path& dir);
+    void setOpenFiles(const std::filesystem::path& dir, std::vector<std::string> open, std::string active); // 마지막 탭들
 
     [[nodiscard]] const std::string& theme() const noexcept { return m_theme; }
     void setTheme(std::string theme) { m_theme = std::move(theme); }
@@ -71,10 +91,14 @@ public:
     void setRecovery(bool on) noexcept { m_recovery = on; }
     [[nodiscard]] bool toolbar() const noexcept { return m_toolbar; } // 툴바 보이기
     void setToolbar(bool on) noexcept { m_toolbar = on; }
+    [[nodiscard]] bool reopenFiles() const noexcept { return m_reopenFiles; } // 프로젝트를 열 때 마지막 탭 다시 열기
+    void setReopenFiles(bool on) noexcept { m_reopenFiles = on; }
 
     [[nodiscard]] std::vector<std::string> takeWarnings();
 
 private:
+    IdeRecent* find(const std::filesystem::path& dir);
+
     std::filesystem::path m_file;
     std::vector<IdeRecent> m_recent;
     std::string m_theme;
@@ -84,6 +108,7 @@ private:
     bool m_reopenLast = false;
     bool m_recovery = true;
     bool m_toolbar = true;
+    bool m_reopenFiles = true;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
     std::vector<std::string> m_warnings;
 };

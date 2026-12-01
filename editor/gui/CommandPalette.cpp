@@ -15,8 +15,17 @@ constexpr gui::KeyCode kPageUp = 0x21, kPageDown = 0x22; // uihost::toGuiKey (VK
 } // namespace
 
 CommandPalette::CommandPalette(const services::StudioTheme& theme, const services::CommandService& commands,
-                               std::function<void(const std::string&)> pick, std::function<void()> close)
-    : m_theme(theme), m_commands(commands), m_pick(std::move(pick)), m_close(std::move(close)) {
+                               std::function<void(const std::string&)> pick, std::function<void()> close, Options options)
+    : m_theme(theme), m_commands(commands), m_pick(std::move(pick)), m_close(std::move(close)), m_options(std::move(options)) {
+    if (!m_options.placeholder.empty()) {
+        m_field = TextField(m_options.placeholder, 14.0);
+    }
+    if (m_options.noun.empty()) {
+        m_options.noun = "명령";
+    }
+    if (m_options.verb.empty()) {
+        m_options.verb = "실행";
+    }
     refilter();
 }
 
@@ -26,7 +35,7 @@ void CommandPalette::setQuery(std::string query) {
 }
 
 void CommandPalette::refilter() {
-    m_results = m_commands.search(m_field.value());
+    m_results = m_commands.search(m_field.value(), m_options.searchIds);
     m_selected = 0;
     kit::setIndexKeys(m_list, m_keys, m_results.size());
     if (!m_keys.empty()) {
@@ -182,7 +191,7 @@ Expected<void> CommandPalette::paint(uihost::UiHost& host, const gui::LayoutFram
         } else if (box.component == m_hintNode) {
             out.add(box.component,
                     {gui::DrawText{{0, 0, w, h}, kit::kFont, 12.0,
-                                   std::format("명령 {} 개 · ↑↓ 고르기 · Enter 실행 · Esc 닫기", m_results.size()), kit::rc(c.muted)}},
+                                   std::format("{} {} 개 · ↑↓ 고르기 · Enter {} · Esc 닫기", m_options.noun, m_results.size(), m_options.verb), kit::rc(c.muted)}},
                     true);
         } else if (box.component == m_listNode) {
             m_listBounds = box.bounds;
