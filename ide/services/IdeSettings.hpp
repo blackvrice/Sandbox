@@ -4,7 +4,10 @@
 //
 //   {"format": "sandbox.ide.settings", "version": 1,
 //    "recentProjects": [{"path": "...", "name": "...", "sandbox": true, "openedAt": "2026-11-30T09:12:03Z"}],
-//    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80"}
+//    "theme": "dark", "layoutVersion": 1, "layout": "<DockWorkspace::save 바이트의 16 진수>", "runConfig": "2 latency=80",
+//    "reopenLast": false, "recovery": true}
+//
+//   reopenLast · recovery 는 설정 화면 (IDE-P3-10, ADR-0228) 이 더했다 — 없으면 기본값 (판은 그대로 1: 더한 열쇠만, 옛 IDE 는 무시한다)
 //
 //   최근       연 것이 맨 앞, 같은 폴더는 하나, 10 개까지. 읽을 때 없어진 폴더는 missing (지우지 않는다 — 외장 디스크)
 //   깨진 파일  옆으로 옮기고 (ide.json.broken) 기본값 + 경고. 더 새 판이면 읽기만 하고 덮어쓰지 않는다 (경고)
@@ -58,6 +61,15 @@ public:
     [[nodiscard]] const std::string& runConfig() const noexcept { return m_runConfig; }
     void setRunConfig(std::string text) { m_runConfig = std::move(text); }
 
+    // 최근 목록을 비운다 (설정 화면의 일)
+    void clearRecent() { m_recent.clear(); }
+
+    // 시작할 때 마지막 프로젝트 다시 열기 (명령줄 --project 가 없을 때) · 작업 복구 (ADR-0225 의 복구본) 켜기
+    [[nodiscard]] bool reopenLast() const noexcept { return m_reopenLast; }
+    void setReopenLast(bool on) noexcept { m_reopenLast = on; }
+    [[nodiscard]] bool recovery() const noexcept { return m_recovery; }
+    void setRecovery(bool on) noexcept { m_recovery = on; }
+
     [[nodiscard]] std::vector<std::string> takeWarnings();
 
 private:
@@ -67,6 +79,8 @@ private:
     std::vector<std::byte> m_layout;
     u32 m_layoutVersion = 0;
     std::string m_runConfig;
+    bool m_reopenLast = false;
+    bool m_recovery = true;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
     std::vector<std::string> m_warnings;
 };

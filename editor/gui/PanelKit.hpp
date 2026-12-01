@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <graphics-ui/core/controls.hpp>
+#include <graphics-ui/core/scroll.hpp> // ListView (setIndexKeys)
 
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"

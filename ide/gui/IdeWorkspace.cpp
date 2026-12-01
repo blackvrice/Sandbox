@@ -6,6 +6,7 @@
 
 #include "editor/services/ProjectFiles.hpp"
 #include "editor/services/ProjectHome.hpp"
+#include "editor/services/TestService.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
 
@@ -19,6 +20,7 @@ namespace {
 
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
+constexpr gui::KeyCode kComma = 0xBC; // uihost::toGuiKey (VK_OEM_COMMA)
 constexpr gui::KeyCode kF1 = 0x70, kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
 constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
 
@@ -1353,8 +1355,9 @@ void IdeWorkspace::startProjectSearch(bool replace) {
 // ---- 명령 팔레트 (IDE-P3-09, ADR-0227) ----
 
 void IdeWorkspace::openPalette() {
-    (void)m_dock->openModal(nullptr, {}); // 열린 팔레트를 먼저 닫는다 (빌린 명령 표를 다시 만든다)
+    (void)m_dock->openModal(nullptr, {}); // 열린 팔레트 · 설정 화면을 먼저 닫는다 (빌린 명령 표를 다시 만든다)
     m_palette = nullptr;
+    m_settingsForm = nullptr;
     refreshMenu();
     m_paletteCommands = {};
     // 메뉴를 펼쳐 명령 표로 — "파일 › 저장" · 단축키는 보이기만 (keyHint — 키는 작업 공간이 듣는다) · 켜짐은 메뉴 그대로
@@ -1406,6 +1409,144 @@ void IdeWorkspace::openPalette() {
 
 editor::gui::CommandPalette* IdeWorkspace::palette() const {
     return m_dock->modalOpen() ? m_palette : nullptr;
+}
+
+// ---- 설정 화면 (IDE-P3-10, ADR-0228) ----
+
+void IdeWorkspace::openSettings(std::string query) {
+    (void)m_dock->openModal(nullptr, {}); // 열린 팔레트 · 설정 화면은 닫는다
+    m_palette = nullptr;
+    m_settingsForm = nullptr;
+    using editor::gui::SettingsField;
+    const auto field = [](std::string id, std::string label, std::string category, gui::PropertyValueKind kind, std::string help) {
+        SettingsField f;
+        f.schema.id = std::move(id);
+        f.schema.label = std::move(label);
+        f.schema.category = std::move(category);
+        f.schema.kind = kind;
+        f.help = std::move(help);
+        return f;
+    };
+    const auto ranged = [&field](std::string id, std::string label, gui::PropertyValueKind kind, double lo, double hi, std::string help) {
+        SettingsField f = field(std::move(id), std::move(label), "테스트 세션", kind, std::move(help));
+        f.schema.min_number = lo;
+        f.schema.max_number = hi;
+        return f;
+    };
+    std::vector<SettingsField> fields;
+    SettingsField theme = field("theme", "테마", "모양", gui::PropertyValueKind::text, "Studio 와 같은 색 토큰");
+    for (const auto t : {editor::services::StudioTheme::Dark, editor::services::StudioTheme::Light, editor::services::StudioTheme::HighContrast}) {
+        theme.choices.emplace_back(editor::services::studioThemeName(t));
+    }
+    theme.choiceLabels = {"어둡게", "밝게", "고대비"};
+    fields.push_back(std::move(theme));
+    fields.push_back(field("reopenLast", "시작할 때 마지막 프로젝트 열기", "시작 · 복구", gui::PropertyValueKind::boolean,
+                           "명령줄에 --project 가 없을 때 최근 목록의 맨 앞"));
+    fields.push_back(field("recovery", "작업 복구", "시작 · 복구", gui::PropertyValueKind::boolean,
+                           std::format("저장하지 않은 글을 {} 초마다 복구본에 — 끄면 남기지 않는다", kRecoveryInterval)));
+    // 범위는 planTestSession 과 같다 (TestService — 확인할 때 parseIdeRunConfig 로 다시 검사)
+    fields.push_back(ranged("clients", "클라이언트 수", gui::PropertyValueKind::integer, 1, editor::services::TestService::kMaxClients,
+                            "테스트 세션 (Ctrl+F5) = 서버 + 클라이언트"));
+    fields.push_back(ranged("latency", "지연 (ms)", gui::PropertyValueKind::floating, 0, 2000, "한 방향 · 0 ~ 2000"));
+    fields.push_back(ranged("jitter", "흔들림 (ms)", gui::PropertyValueKind::floating, 0, 2000, "0 ~ 2000"));
+    fields.push_back(ranged("loss", "손실", gui::PropertyValueKind::floating, 0, 0.5, "0 ~ 0.5 (스냅숏 채널)"));
+    const editor::gui::SettingsForm::Values initial{
+        {"theme", std::string(editor::services::studioThemeName(m_ctx->theme))},
+        {"reopenLast", m_settings.reopenLast()},
+        {"recovery", m_settings.recovery()},
+        {"clients", static_cast<std::int64_t>(m_runConfig.clients)},
+        {"latency", m_runConfig.netSim.latencyMs},
+        {"jitter", m_runConfig.netSim.jitterMs},
+        {"loss", m_runConfig.netSim.lossRate}};
+    editor::gui::SettingsForm::Hooks hooks;
+    hooks.apply = [this](const editor::gui::SettingsForm::Values& values) -> Expected<void> {
+        const auto get = [&values](std::string_view id) -> const gui::PropertyValue& {
+            static const gui::PropertyValue none;
+            for (const auto& [k, v] : values) {
+                if (k == id) {
+                    return v;
+                }
+            }
+            return none;
+        };
+        services::IdeRunConfig rc;
+        rc.clients = static_cast<u32>(std::get<std::int64_t>(get("clients")));
+        rc.netSim.latencyMs = std::get<double>(get("latency"));
+        rc.netSim.jitterMs = std::get<double>(get("jitter"));
+        rc.netSim.lossRate = std::get<double>(get("loss"));
+        auto checked = services::parseIdeRunConfig(services::formatIdeRunConfig(rc)); // 실행 구성과 같은 검사
+        if (!checked) {
+            return std::unexpected(checked.error());
+        }
+        const auto theme = editor::services::studioThemeFromName(std::get<std::string>(get("theme")));
+        if (!theme) {
+            return makeError(ErrorCode::InvalidArgument, "모르는 테마");
+        }
+        setTheme(*theme);
+        m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
+        m_settings.setRecovery(std::get<bool>(get("recovery")));
+        m_runConfig = *checked;
+        m_settings.setRunConfig(services::formatIdeRunConfig(m_runConfig));
+        if (auto r = saveSettings(); !r) {
+            log("설정을 저장하지 못했다 (이 실행에는 적용): " + r.error().describe());
+        } else {
+            log(std::format("설정: 테마 {} · 마지막 프로젝트 열기 {} · 작업 복구 {} · 테스트 세션 {}", editor::services::studioThemeName(*theme),
+                            m_settings.reopenLast() ? "켜짐" : "꺼짐", m_settings.recovery() ? "켜짐" : "꺼짐",
+                            services::formatIdeRunConfig(m_runConfig)));
+        }
+        return {};
+    };
+    hooks.action = [this](const std::string& id) -> std::string {
+        if (id == "clearRecent") {
+            m_settings.clearRecent();
+            (void)m_settings.save();
+            refreshExplorer();
+            log("최근 프로젝트 목록을 비웠다");
+            return "최근 프로젝트 목록을 비웠다 (곧 — 취소해도 그대로)";
+        }
+        return {};
+    };
+    hooks.close = [this] {
+        m_dock->closeModal();
+        m_settingsForm = nullptr;
+    };
+    const std::string where = m_settings.file().empty() ? std::string("설정 파일 없음 — 이 실행에서만 (--no-settings)")
+                                                        : utf8Path(m_settings.file());
+    auto form = editor::gui::SettingsForm::create(m_ctx->theme, "설정", where, std::move(fields), initial,
+                                                  {{"clearRecent", "최근 목록 비우기"}}, std::move(hooks));
+    if (!form) {
+        log("설정 화면을 열지 못했다: " + form.error().describe());
+        return;
+    }
+    editor::gui::SettingsForm* raw = form->get();
+    if (!query.empty()) {
+        raw->setQuery(std::move(query));
+    }
+    if (auto r = m_dock->openModal(std::move(*form), editor::gui::SettingsForm::kSize); !r) {
+        log("설정 화면을 열지 못했다: " + r.error().describe());
+        return;
+    }
+    m_settingsForm = raw;
+}
+
+editor::gui::SettingsForm* IdeWorkspace::settingsForm() const {
+    return m_dock->modalOpen() ? m_settingsForm : nullptr;
+}
+
+bool IdeWorkspace::reopenLastProject() {
+    if (!m_settings.reopenLast() || m_project || m_settings.recent().empty()) {
+        return false;
+    }
+    const services::IdeRecent& last = m_settings.recent().front();
+    if (last.missing) {
+        log("마지막 프로젝트가 없다 — 시작 화면으로: " + utf8Path(last.dir));
+        return false;
+    }
+    if (auto r = openRecent(0); !r) {
+        log("마지막 프로젝트를 열지 못했다: " + r.error().describe());
+        return false;
+    }
+    return true;
 }
 
 void IdeWorkspace::dispatch(u32 id) {
@@ -1525,7 +1666,8 @@ void IdeWorkspace::discardRecovery() {
 }
 
 void IdeWorkspace::pumpRecovery() {
-    if (!m_autosave || !m_autosave->enabled() || !m_project || m_autosave->pending() || m_now - m_lastRecovery < kRecoveryInterval) {
+    if (!m_autosave || !m_autosave->enabled() || !m_settings.recovery() || !m_project || m_autosave->pending() ||
+        m_now - m_lastRecovery < kRecoveryInterval) {
         return;
     }
     m_lastRecovery = m_now;
@@ -1560,6 +1702,12 @@ void IdeWorkspace::finish() {
     }
     if (m_quitDiscard) {
         m_autosave->discard(m_now); // 버리기를 골랐다 — 다음 시작에 제안하지 않는다
+        return;
+    }
+    if (!m_settings.recovery()) {
+        if (!m_autosave->pending()) {
+            m_autosave->discard(m_now); // 작업 복구를 껐다 (ADR-0228) — 이 실행이 남긴 복구본도 지운다 (앞 실행의 제안은 그대로 둔다)
+        }
         return;
     }
     syncEditor();
@@ -1767,6 +1915,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Quit);
     } else if (command(m) && k.chord.key == 'O') {
         run(Command::OpenFolder);
+    } else if (command(m) && k.chord.key == kComma) {
+        run(Command::Settings);
     } else if ((commandShift(m) && k.chord.key == 'P') || (m == gui::KeyModifiers::none && k.chord.key == kF1)) {
         run(Command::ShowPalette);
     } else if (commandShift(m) && k.chord.key == 'F') {
@@ -1936,13 +2086,10 @@ void IdeWorkspace::run(Command c) {
         }
         break;
     case Command::EditRunConfig:
-        (void)m_dock->focusPane(kExplorer);
-        m_explorer->prompt("테스트 세션 구성 — <클라이언트 1~4> [latency=80,jitter=10,loss=0.05] — Enter 저장 · Esc 그만",
-                           services::formatIdeRunConfig(m_runConfig), [this](std::optional<std::string> text) {
-                               if (text) {
-                                   (void)setRunConfig(*text);
-                               }
-                           });
+        openSettings("테스트 세션"); // 설정 화면의 그 묶음 (ADR-0228 — 탐색기 칸에 묻던 글은 그만)
+        break;
+    case Command::Settings:
+        openSettings();
         break;
     case Command::FindInProject:
         startProjectSearch(false);
@@ -2026,7 +2173,8 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::RecoverDiscard, "복구본 버리기", pending), sep(), item(Command::Refresh, "프로젝트 새로 고침", proj), sep(),
                   item(Command::NewFile, "새 파일…", proj), item(Command::NewFolder, "새 폴더…", proj), sep(),
                   item(Command::Save, "저장    Ctrl+S", doc), item(Command::SaveAll, "모두 저장    Ctrl+Shift+S", doc),
-                  item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Quit, "끝내기    Ctrl+Q")});
+                  item(Command::Close, "닫기    Ctrl+W", doc), sep(), item(Command::Settings, "설정…    Ctrl+,"), sep(),
+                  item(Command::Quit, "끝내기    Ctrl+Q")});
     const auto check = [&item](Command c, std::string label, bool on, bool enabled) {
         MenuItem i = item(c, std::move(label), enabled);
         i.kind = MenuItemKind::checkbox;

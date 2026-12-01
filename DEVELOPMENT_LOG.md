@@ -7,6 +7,38 @@
 
 ---
 
+## 2026-12-01 — IDE-P3-10: SandboxIDE 설정 화면 — SettingsForm (GraphicsUI PropertyGridModel) · 떠 있는 창 (ADR-0228)
+
+**무엇을**
+- SettingsForm (editor/gui, SandboxGuiKit): PropertyGridModel 위의 떠 있는 설정 폼.
+  - 찾기 칸 (rows 거르기) · 묶음 머리 · 줄 (이름 · 도움말 | 컨트롤).
+  - 컨트롤: 켜짐 (GraphicsUI Toggle) · 고르기 띠 (text 고르기 · 좁은 integer — 누르기 · ←→ · Home · End) · 글 칸 (TextField — 치는 대로 검사, 줄마다 이유).
+  - Tab · ↑↓ · Enter 확인 (틀린 칸이 있으면 거절 · 그 칸으로) · Esc 취소 · 일 단추.
+  - 확인할 때만 쓰는 곳에 값 (취소 · 밖 누르기 = 버리기).
+- SandboxIDE: 파일 › 설정… · Ctrl+, · 팔레트.
+  - 칸: 테마 · 시작할 때 마지막 프로젝트 열기 · 작업 복구 · 테스트 세션 (클라이언트 1~4 · 지연 · 흔들림 · 손실).
+  - 일 단추: 최근 목록 비우기.
+  - 확인 = 적용 + ide.json 저장. 빌드 › 실행 구성… = 설정 화면 (찾기 "테스트 세션") — 탐색기 글 칸은 그만.
+- IdeSettings: `reopenLast` · `recovery` (판 1 그대로 — 더한 열쇠), `clearRecent`. main 은 --project 가 없으면 reopenLastProject.
+- 작업 복구를 끄면 복구본에 글을 쓰지 않고, 끝낼 때 이 실행의 복구본 폴더를 지운다 (앞 실행의 제안은 그대로).
+- PanelKit.hpp 가 ListView 헤더 (scroll.hpp) 를 스스로 include — 새 파일이 PanelKit 만 include 하자 컴파일이 깨졌다.
+- ADR-0228, docs/ide (P3-10 Done — 33/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 설정 화면부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 23 케이스 · 1064 단언. 새 케이스 "ide settings screen":
+  - Ctrl+, → 칸 7 개 · "손실" 거르기 · 테마 띠 누르기 (확인 전 적용 없음).
+  - ↓ · Space · → · End · 글 칸 "8o" 거절 → "80" · "2500" 범위 밖.
+  - 확인 단추 → 적용 · 저장. Esc 취소. 팔레트 → 실행 구성… = 테스트 세션 묶음.
+  - 다음 실행: 값 왕복 · 마지막 프로젝트 다시 열기 · 최근 비우기. 작업 복구 끔 → 복구본 글 없음 · 끝낼 때 폴더 지움.
+- Debug · /WX 빌드 통과. CTest 111 개 모두 통과 (건너뜀 1 — studio_gui_smoke). check_includes 890 파일 0 위반 · check_docs 401 파일 0 문제.
+
+**남은 일**
+- Studio GraphicsUI 작업 공간의 설정 화면 (ADR-0228 결정 5). 폼 스크롤 ([계획] — 지금 IDE 설정은 한 화면).
+- 실제 창 QA (docs/ide/QA_CHECKLIST — Ctrl+, · 한글 찾기 · Tab 순서).
+- 다음 후보: IDE-P3-06 툴바, P10 IPC, P7-03 Formatter, P4-09 최근 파일.
+
 ## 2026-12-01 — IDE-P3-09: 떠 있는 명령 팔레트 — DockWorkspace 떠 있는 창 + CommandPalette, SandboxIDE (ADR-0227)
 
 **무엇을**

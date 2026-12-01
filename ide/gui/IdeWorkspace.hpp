@@ -26,6 +26,7 @@
 #include "editor/gui/CommandPalette.hpp"
 #include "editor/gui/DebuggerPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
+#include "editor/gui/SettingsForm.hpp"
 #include "editor/services/AutosaveService.hpp"
 #include "editor/services/ScriptDebugService.hpp"
 #include "ide/gui/IdePanels.hpp"
@@ -84,7 +85,15 @@ public:
     [[nodiscard]] editor::gui::CommandPalette* palette() const;
     [[nodiscard]] const editor::services::CommandService& paletteCommands() const noexcept { return m_paletteCommands; }
 
-    // 테스트 세션 구성 (ADR-0224) — 설정에 저장 (빌드 › 실행 구성…)
+    // 설정 화면 (IDE-P3-10, ADR-0228) — 파일 › 설정… · Ctrl+, · 빌드 › 실행 구성… (찾기 칸 "테스트 세션"). 떠 있는 창의 SettingsForm:
+    // 테마 · 시작할 때 마지막 프로젝트 · 작업 복구 · 테스트 세션 (클라이언트 · 지연 · 흔들림 · 손실), 일 단추 = 최근 목록 비우기.
+    // 확인할 때만 적용하고 설정 파일에 저장한다 (취소 · Esc · 밖 누르기 = 버리기)
+    void openSettings(std::string query = {});
+    [[nodiscard]] editor::gui::SettingsForm* settingsForm() const;
+    // 시작할 때 마지막 프로젝트 다시 열기 (설정 reopenLast — 앱이 명령줄 --project 가 없을 때 부른다). 열었으면 true
+    bool reopenLastProject();
+
+    // 테스트 세션 구성 (ADR-0224) — 설정에 저장 (빌드 › 실행 구성… — 이제 설정 화면)
     Expected<void> setRunConfig(std::string_view text);
     [[nodiscard]] const services::IdeRunConfig& runConfig() const noexcept { return m_runConfig; }
 
@@ -205,7 +214,9 @@ private:
         // 프로젝트 안 검색 · 바꾸기 (ADR-0226)
         FindInProject, ReplaceInProject, SearchCase, SearchWord, ReplaceApply, ReplaceCancel,
         // 명령 팔레트 (ADR-0227)
-        ShowPalette, About
+        ShowPalette,
+        // 설정 화면 (ADR-0228)
+        Settings, About
     };
 
     IdeWorkspace() = default;
@@ -313,6 +324,7 @@ private:
     editor::services::CommandService m_paletteCommands; // 팔레트를 열 때 메뉴에서 만든다 (열린 동안 팔레트가 빌린다)
     std::optional<u32> m_paletteCommand;                // 팔레트가 고른 명령 (frame 이 메뉴와 같이)
     editor::gui::CommandPalette* m_palette = nullptr;   // 열린 팔레트 (작업 공간의 떠 있는 창이 갖는다)
+    editor::gui::SettingsForm* m_settingsForm = nullptr; // 열린 설정 화면 (같은 떠 있는 창)
 };
 
 } // namespace sbx::ide::gui

@@ -165,6 +165,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
+    } else if (ws.reopenLastProject()) { // 설정 화면의 "시작할 때 마지막 프로젝트 열기" (ADR-0228)
+        log::info("ide", "마지막 프로젝트: {}", ws.project()->root().generic_string());
     }
 
     using Clock = std::chrono::steady_clock;

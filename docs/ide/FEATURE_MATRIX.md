@@ -21,7 +21,8 @@
 | 메뉴 바 · 상태 표시줄 · 테마 3 종 · 도킹 | ✅ | ✅ | |
 | 레이아웃 · 테마 저장 | ✅ (ide.json — ADR-0221) | ✅ (studio.json · layouts) | |
 | 명령 팔레트 | ✅ (GraphicsUI 떠 있는 창 — ADR-0227) | ✅ (ImGui) · GraphicsUI 작업 공간은 [계획] | 같은 CommandService 검색 |
-| 툴바 · 설정 화면 | ❌ | 일부 | |
+| 설정 화면 | ✅ (SettingsForm — PropertyGridModel · 떠 있는 창, ADR-0228) | ✅ (ImGui 설정 창) · GraphicsUI 작업 공간은 [계획] | 설정은 따로 (ide.json · studio.json) |
+| 툴바 | ❌ | 일부 | |
 | 독립 창 · 다중 모니터 | Blocked (S-01) | Blocked | |
 
 ## 파일 형식 — 지금 IDE 가 하는 일 (`ideSupport`)

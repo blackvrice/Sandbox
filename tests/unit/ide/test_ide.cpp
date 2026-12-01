@@ -1641,5 +1641,165 @@ TEST_SUITE("ide") {
         CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kReferences);
     }
 
+    TEST_CASE("ide settings screen (ADR-0228): Ctrl+, · 거르기 · 고르기 띠 · 켜짐 · 글 칸 검사 · 확인만 적용 · 저장 · 취소 · 실행 구성… · 최근 비우기 · 마지막 프로젝트 · 복구 끄기") {
+        using editor::gui::SettingsForm;
+        TempProject tp;
+        TempProject cfg(false);
+        const fs::path file = cfg.root / "ide.json";
+        const auto center = [](const gui::LayoutRect& m, const gui::LayoutRect& b, double fx = 0.5) {
+            return Vec2{static_cast<f32>(m.x + b.x + b.width * fx), static_cast<f32>(m.y + b.y + b.height / 2)};
+        };
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            REQUIRE(r.ws->openProject(tp.root)); // 최근 = tp
+            r.ctrl(Key::Comma);
+            SettingsForm* form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            CHECK(r.ws->dock().modalBounds().width == doctest::Approx(SettingsForm::kSize.width));
+            CHECK(form->visibleFields() == std::vector<std::string>{"theme", "reopenLast", "recovery", "clients", "latency", "jitter", "loss"});
+            // 찾기 칸 (열면 포커스) — 이름 · 묶음으로 거른다
+            r.type(U"손실");
+            CHECK(form->visibleFields() == std::vector<std::string>{"loss"});
+            CHECK_FALSE(form->controlBounds("theme"));
+            form->setQuery({});
+            r.frame();
+            // 테마 — 고르기 띠의 가운데 (밝게) 를 누른다. 확인 전에는 적용하지 않는다
+            const gui::LayoutRect m = r.ws->dock().modalBounds();
+            const auto themeBox = form->controlBounds("theme");
+            REQUIRE(themeBox);
+            r.click(center(m, *themeBox));
+            CHECK(form->value("theme") == gui::PropertyValue{std::string("light")});
+            CHECK(r.ws->settings().theme() != "light");
+            CHECK(form->focusedField() == std::optional<std::string>("theme"));
+            // 키: ↓ 켜짐 칸 · Space · ↓↓ 클라이언트 · → · End
+            r.key(Key::Down);
+            CHECK(form->focusedField() == std::optional<std::string>("reopenLast"));
+            r.key(Key::Space);
+            CHECK(form->value("reopenLast") == gui::PropertyValue{true});
+            r.key(Key::Down);
+            r.key(Key::Down);
+            CHECK(form->focusedField() == std::optional<std::string>("clients"));
+            r.key(Key::Right);
+            CHECK(form->value("clients") == gui::PropertyValue{std::int64_t{3}});
+            r.key(Key::End);
+            CHECK(form->value("clients") == gui::PropertyValue{std::int64_t{4}});
+            // 글 칸 — 칸에 들어오면 글 전부 고름 → 덮어 쓰기. 수가 아니면 그 줄의 이유, 확인 거절
+            r.key(Key::Down);
+            CHECK(form->focusedField() == std::optional<std::string>("latency"));
+            r.type(U"8o");
+            CHECK(form->fieldText("latency") == "8o");
+            CHECK(form->fieldError("latency") == "수가 아니다");
+            r.key(Key::Enter);
+            REQUIRE(r.ws->settingsForm() != nullptr); // 열린 채
+            CHECK(form->error().starts_with("지연 (ms): 수가 아니다"));
+            CHECK(form->focusedField() == std::optional<std::string>("latency")); // 틀린 칸으로 (글 전부 고름)
+            r.type(U"80");
+            CHECK(form->fieldError("latency").empty());
+            CHECK(form->value("latency") == gui::PropertyValue{80.0});
+            // 범위 밖 — 모델은 마지막 옳은 값
+            r.key(Key::Down);
+            r.type(U"2500");
+            CHECK(form->fieldError("jitter") == "범위 밖 — 0 ~ 2000");
+            CHECK(form->value("jitter") == gui::PropertyValue{250.0}); // 마지막 옳은 값 ("250")
+            r.key(Key::Up);
+            r.key(Key::Down);
+            r.type(U"10");
+            CHECK(form->fieldError("jitter").empty());
+            CHECK(form->changed());
+            // 확인 단추 — 적용 · 저장 · 닫기
+            r.frame();
+            const auto ok = form->buttonBounds("apply");
+            REQUIRE(ok);
+            r.click(center(r.ws->dock().modalBounds(), *ok));
+            CHECK_FALSE(r.ws->dock().modalOpen());
+            r.frame();
+            CHECK(r.ws->settingsForm() == nullptr);
+            CHECK(r.ws->settings().theme() == "light");
+            CHECK(r.ws->settings().reopenLast());
+            CHECK(r.ws->settings().recovery());
+            CHECK(r.ws->runConfig().clients == 4);
+            CHECK(r.ws->runConfig().netSim.latencyMs == 80);
+            CHECK(r.ws->runConfig().netSim.jitterMs == 10);
+            // 취소 — Esc 는 버린다 (테마 Home = 어둡게)
+            r.ctrl(Key::Comma);
+            form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            CHECK(form->value("theme") == gui::PropertyValue{std::string("light")});
+            r.key(Key::Down);
+            r.key(Key::Home);
+            CHECK(form->value("theme") == gui::PropertyValue{std::string("dark")});
+            r.key(Key::Escape);
+            CHECK_FALSE(r.ws->dock().modalOpen());
+            r.frame();
+            CHECK(r.ws->settings().theme() == "light");
+            // 빌드 › 실행 구성… (팔레트로) = 설정 화면의 테스트 세션 묶음
+            r.ctrl(Key::P, true);
+            r.type(U"실행 구성");
+            REQUIRE(r.ws->palette() != nullptr);
+            REQUIRE(r.ws->palette()->results().size() == 1);
+            r.key(Key::Enter);
+            r.frame();
+            form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            CHECK(form->query() == "테스트 세션");
+            CHECK(form->visibleFields() == std::vector<std::string>{"clients", "latency", "jitter", "loss"});
+            r.key(Key::Escape);
+            r.frame();
+            REQUIRE(r.ws->closeProject());
+        }
+        {
+            // 다음 실행 — 저장한 값, 시작할 때 마지막 프로젝트 · 최근 목록 비우기 (곧 — 취소해도 그대로)
+            Rig r;
+            r.ws->useSettings(file, true);
+            CHECK(r.ws->settings().theme() == "light");
+            CHECK(r.ws->runConfig().clients == 4);
+            CHECK(r.ws->runConfig().netSim.latencyMs == 80);
+            REQUIRE(r.ws->reopenLastProject());
+            REQUIRE(r.ws->project() != nullptr);
+            CHECK(fs::equivalent(r.ws->project()->root(), tp.root));
+            CHECK_FALSE(r.ws->reopenLastProject()); // 이미 열렸다
+            r.ws->openSettings();
+            r.frame();
+            SettingsForm* form = r.ws->settingsForm();
+            REQUIRE(form != nullptr);
+            const auto clear = form->buttonBounds("clearRecent");
+            REQUIRE(clear);
+            r.click(center(r.ws->dock().modalBounds(), *clear));
+            CHECK(r.ws->settings().recent().empty());
+            CHECK(form->message().starts_with("최근 프로젝트 목록을 비웠다"));
+            REQUIRE(r.ws->settingsForm() != nullptr);
+            // 작업 복구 끄기 (코드 길 — 화면 입력과 같은 검사)
+            CHECK(form->setValue("recovery", gui::PropertyValue{false}));
+            CHECK_FALSE(form->setValue("clients", gui::PropertyValue{std::int64_t{9}}));
+            CHECK(form->fieldError("clients").starts_with("범위 밖"));
+            CHECK(form->setValue("clients", gui::PropertyValue{std::int64_t{1}}));
+            CHECK(form->apply());
+            r.frame();
+            CHECK_FALSE(r.ws->settings().recovery());
+            CHECK(r.ws->runConfig().clients == 1);
+        }
+        {
+            Rig r;
+            r.ws->useSettings(file, true);
+            CHECK(r.ws->settings().recent().empty());
+            CHECK_FALSE(r.ws->settings().recovery());
+            CHECK_FALSE(r.ws->reopenLastProject()); // 최근이 없다 — 시작 화면
+            // 작업 복구를 껐다 — 고쳐도 복구본을 쓰지 않고, 끝낼 때 남기지 않는다
+            const fs::path root = cfg.root / "ide-recovery";
+            r.ws->useRecovery(root);
+            REQUIRE(r.ws->openProject(tp.root));
+            REQUIRE(r.ws->openFile("notes.md"));
+            r.ws->setTime(1.0);
+            r.type(U"고친 글 ");
+            r.ws->setTime(1.0 + IdeWorkspace::kRecoveryInterval + 0.1);
+            r.frame();
+            const fs::path folder = editor::services::AutosaveService::folderFor(root, fs::weakly_canonical(tp.root));
+            CHECK_FALSE(fs::exists(folder / "documents" / "0.txt")); // 글은 남기지 않는다 (begin 의 "열림" 표시만)
+            r.ws->finish();
+            CHECK_FALSE(fs::exists(folder)); // 이 실행의 복구본 폴더도 지운다
+        }
+    }
+
 } // TEST_SUITE
 
