@@ -14,6 +14,8 @@
 //                메뉴. 도킹은 띠 아래에서 배치 (배치 결과를 띠 높이만큼 옮겨 둔다 — 입력 · 그리기 · 시험이 쓰는 좌표 그대로). 메뉴가 열린 동안
 //                포인터 · 키 · 글자는 메뉴가 먼저 (패널로 가지 않는다). 고른 항목의 command_id 는 takeMenuCommand
 //   맥락 메뉴    openContextMenu (ADR-0220) — 같은 OverlayManager 의 context_menu (메뉴 바가 없어도). 고른 항목은 같은 takeMenuCommand
+//   떠 있는 창   openModal (ADR-0227) — 도킹 위 가운데 (위에서 15 %) 에 화면 하나 (명령 팔레트). 열린 동안 키 · 글자 · 포인터는 모두 그 창으로
+//                (펼친 메뉴가 먼저), 창 밖 누르기 = 닫기. 닫기 (closeModal) 는 다음 feed · frame 에 — 창이 자기 이벤트 안에서 닫아도 된다
 //   통과 패널    setPassthrough — 그 패널이 활성인 그룹의 내용 칸 (과 창 전체 바탕) 을 칠하지 않는다. 먼저 그린 월드가 보이고, 그 칸 위의
 //                포인터 · 그 패널에 포커스가 있을 때의 키는 앱이 게임 · 편집으로 보낸다 (wantsPointer · wantsKeyboard — ADR-0179)
 //
@@ -62,6 +64,7 @@ struct DockDropTarget {
 class DockWorkspace {
 public:
     static constexpr gui::DockPaneId kFooterPane = 0xFFFFFFFFu; // 아래 띠 (도킹 패널 id 와 겹치지 않는다)
+    static constexpr gui::DockPaneId kModalPane = 0xFFFFFFFEu;  // 떠 있는 창 (명령 팔레트 — ADR-0227)
     static constexpr double kMenuBarHeight = 28.0;              // 메뉴 바 (GraphicsUI MenuMetrics 와 같다)
     static constexpr double kMenuItemWidth = 80.0;              // 메뉴 칸 폭 (같다 — OverlayManager 가 이 폭으로 펼친 메뉴를 놓는다)
 
@@ -82,6 +85,11 @@ public:
     Expected<void> setFooter(std::unique_ptr<uihost::IUiScreen> screen, double height);
     // 마지막 frame 의 아래 띠 자리 (UI 단위 — 없으면 0 크기)
     [[nodiscard]] gui::LayoutRect footerBounds() const noexcept { return m_footerBounds; }
+    // 떠 있는 창 (ADR-0227) — 크기는 논리 단위 (창보다 크면 줄인다). 열린 것이 있으면 바꾼다
+    Expected<void> openModal(std::unique_ptr<uihost::IUiScreen> screen, gui::LayoutSize size);
+    void closeModal() noexcept { m_modalClose = true; } // 다음 feed · frame 에 닫는다
+    [[nodiscard]] bool modalOpen() const noexcept { return m_modal != nullptr && !m_modalClose; }
+    [[nodiscard]] gui::LayoutRect modalBounds() const noexcept { return m_modalBounds; }
     // 메뉴 바 (ADR-0215) — 빈 목록 = 띠 없음. 같은 목록이면 아무 일도 하지 않는다 (frame 마다 불러도 된다 — 켜짐 · 체크가 바뀌면 다음에 펼칠
     // 때부터). 고른 항목의 command_id 는 takeMenuCommand 가 한 번 돌려준다
     Expected<void> setMenuBar(std::vector<gui::MenuBarItem> menus);
@@ -158,6 +166,12 @@ private:
     std::unique_ptr<gui::DockLayout> m_layout;
     std::vector<Pane> m_panes;
     std::unique_ptr<Pane> m_footer; // 아래 띠 (도킹 밖 — DockLayout 은 모른다)
+    std::unique_ptr<Pane> m_modal;  // 떠 있는 창 (ADR-0227)
+    gui::LayoutSize m_modalSize;
+    gui::LayoutRect m_modalBounds;
+    bool m_modalClose = false;
+    void dropModal();               // 닫기를 실행 (feed · frame 처음)
+    bool modalEvent(const platform::PlatformEvent& e); // 열린 동안 — 받았으면 true
     double m_footerHeight = 0;
     gui::LayoutRect m_footerBounds;
     std::unique_ptr<gui::OverlayManager> m_overlay; // 메뉴 바의 펼친 메뉴 (ADR-0215)

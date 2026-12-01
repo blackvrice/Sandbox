@@ -53,7 +53,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P3-06 | 툴바 | Todo | Studio 의 R2-04 툴바와 같은 컨트롤로 | R2-04 |
 | IDE-P3-07 | 시작 화면 (최근 프로젝트 · 새 프로젝트 · 폴더 열기 대화 상자) | Partial | ADR-0221 — 시작 줄 (폴더 열기 · 새 프로젝트 · 최근), 파일 메뉴 (Ctrl+O · 최근 하위 메뉴 · 프로젝트 닫기), 경로는 탐색기 이름 칸. `unit_ide` "ide start". OS 폴더 대화 상자는 IDE-UP-02 | R2-09 |
 | IDE-P3-08 | 레이아웃 저장 · 복구 | Done | ADR-0221 — `ide.json` (배치 · 판 · 테마 · 최근), 다른 판이면 기본 배치. `unit_ide` "ide settings" · "ide start", CTest `ide_headless_settings` | R2-07 |
-| IDE-P3-09 | 명령 팔레트 | Todo | | R2-08 |
+| IDE-P3-09 | 명령 팔레트 | Done | ADR-0227 — DockWorkspace 떠 있는 창 + CommandPalette (SandboxGuiKit), 항목 = 지금 메뉴. Ctrl+Shift+P · F1. `unit_ide` "ide palette" | R2-08 |
 | IDE-P3-10 | 설정 화면 | Todo | | R2-09 |
 | IDE-P3-11 | DPI 대응 | Partial | 배율 = ImGui 의 DPI 배율 (클라이언트와 같은 길). 다른 DPI 모니터 실기는 Todo | R1-09 |
 | IDE-P3-12 | 독립 창 분리 · 다중 모니터 | Blocked | 다중 OS 창 (UPSTREAM S-01) · GraphicsUI ApplicationHost 의 창 여럿 | R2-06 |

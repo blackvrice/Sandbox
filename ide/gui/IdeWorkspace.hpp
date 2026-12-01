@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 
+#include "editor/gui/CommandPalette.hpp"
 #include "editor/gui/DebuggerPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
 #include "editor/services/AutosaveService.hpp"
@@ -76,6 +77,12 @@ public:
     services::IdeSearchResult findInProject(std::string_view query);
     Expected<usize> replaceInProject(std::string_view query, std::string_view replacement); // 바꾼 곳 (확인 없이 — 메뉴 길은 확인한다)
     [[nodiscard]] services::IdeSearchOptions& searchOptions() noexcept { return m_search; }
+
+    // 명령 팔레트 (IDE-P3-09, ADR-0227) — Ctrl+Shift+P · F1. 항목은 지금 메뉴 (같은 이름 · 단축키 · 켜짐 — 최근 프로젝트까지) 를 펼친 것.
+    // 고른 명령은 메뉴와 같은 길로 (다음 frame)
+    void openPalette();
+    [[nodiscard]] editor::gui::CommandPalette* palette() const;
+    [[nodiscard]] const editor::services::CommandService& paletteCommands() const noexcept { return m_paletteCommands; }
 
     // 테스트 세션 구성 (ADR-0224) — 설정에 저장 (빌드 › 실행 구성…)
     Expected<void> setRunConfig(std::string_view text);
@@ -196,7 +203,9 @@ private:
         // 끝내기 · 복구 (ADR-0225)
         QuitSaveAll, QuitDiscard, QuitCancel, RecoverRestore, RecoverDiscard,
         // 프로젝트 안 검색 · 바꾸기 (ADR-0226)
-        FindInProject, ReplaceInProject, SearchCase, SearchWord, ReplaceApply, ReplaceCancel, About
+        FindInProject, ReplaceInProject, SearchCase, SearchWord, ReplaceApply, ReplaceCancel,
+        // 명령 팔레트 (ADR-0227)
+        ShowPalette, About
     };
 
     IdeWorkspace() = default;
@@ -239,6 +248,7 @@ private:
     [[nodiscard]] std::string searchSeed() const;                       // 찾기 칸의 처음 글 — 고른 한 줄 · 캐럿의 이름 · 지난 말
     void startProjectSearch(bool replace);                              // 찾기 결과 칸에 묻는다
     void applyReplace();
+    void dispatch(u32 commandId); // 메뉴 · 팔레트의 명령 id → 일 (최근 프로젝트 id 도)
     void offerRecovery();                                               // 복구 제안 (맥락 메뉴 · 출력)
     [[nodiscard]] gui::LayoutPoint menuPoint() const;                   // 고르기 메뉴 자리 — 편집기 가운데
     [[nodiscard]] std::string explorerDropFolder(std::optional<usize> to) const; // 끌어다 놓은 자리 → 폴더 (빈 곳 = 맨 위)
@@ -300,6 +310,9 @@ private:
     services::IdeSearchOptions m_search;            // 지난 말 · 대소문자 · 낱말 단위
     std::optional<services::IdeReplacePlan> m_replacePlan; // 확인을 기다리는 바꾸기
     std::string m_replaceFrom, m_replaceTo;
+    editor::services::CommandService m_paletteCommands; // 팔레트를 열 때 메뉴에서 만든다 (열린 동안 팔레트가 빌린다)
+    std::optional<u32> m_paletteCommand;                // 팔레트가 고른 명령 (frame 이 메뉴와 같이)
+    editor::gui::CommandPalette* m_palette = nullptr;   // 열린 팔레트 (작업 공간의 떠 있는 창이 갖는다)
 };
 
 } // namespace sbx::ide::gui

@@ -19,7 +19,7 @@ namespace {
 
 constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
-constexpr gui::KeyCode kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
+constexpr gui::KeyCode kF1 = 0x70, kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
 constexpr u32 kRecentCommand = 1000; // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
 
 std::string utf8Path(const fs::path& p) {
@@ -1350,6 +1350,72 @@ void IdeWorkspace::startProjectSearch(bool replace) {
     });
 }
 
+// ---- 명령 팔레트 (IDE-P3-09, ADR-0227) ----
+
+void IdeWorkspace::openPalette() {
+    (void)m_dock->openModal(nullptr, {}); // 열린 팔레트를 먼저 닫는다 (빌린 명령 표를 다시 만든다)
+    m_palette = nullptr;
+    refreshMenu();
+    m_paletteCommands = {};
+    // 메뉴를 펼쳐 명령 표로 — "파일 › 저장" · 단축키는 보이기만 (keyHint — 키는 작업 공간이 듣는다) · 켜짐은 메뉴 그대로
+    std::function<void(const std::string&, const std::vector<gui::MenuItem>&)> addItems = [&](const std::string& path,
+                                                                                               const std::vector<gui::MenuItem>& items) {
+        for (const gui::MenuItem& i : items) {
+            if (i.kind == gui::MenuItemKind::separator) {
+                continue;
+            }
+            const usize gap = i.label.find("    ");
+            const std::string name = i.label.substr(0, gap);
+            if (i.kind == gui::MenuItemKind::submenu) {
+                addItems(path + " › " + name, i.submenu);
+                continue;
+            }
+            if (i.command_id == 0) {
+                continue; // [계획] 항목
+            }
+            editor::services::CommandSpec spec;
+            spec.id = std::format("ide.c{}", i.command_id);
+            spec.title = path + " › " + name + (i.kind == gui::MenuItemKind::checkbox ? (i.checked ? "  (켜짐)" : "  (꺼짐)") : "");
+            if (gap != std::string::npos) {
+                const usize k = i.label.find_first_not_of(' ', gap);
+                spec.keyHint = k == std::string::npos ? std::string() : i.label.substr(k);
+            }
+            const bool enabled = i.enabled;
+            spec.when = [enabled] { return enabled; };
+            const u32 id = i.command_id;
+            spec.run = [this, id] { m_paletteCommand = id; };
+            (void)m_paletteCommands.add(std::move(spec)); // 같은 id 가 두 번이면 (같은 명령이 두 메뉴에) 처음 것만
+        }
+    };
+    for (const gui::MenuBarItem& m : m_menus) {
+        addItems(m.label, m.items);
+    }
+    auto palette = std::make_unique<editor::gui::CommandPalette>(
+        m_ctx->theme, m_paletteCommands, [this](const std::string& id) { (void)m_paletteCommands.run(id); },
+        [this] {
+            m_dock->closeModal();
+            m_palette = nullptr;
+        });
+    editor::gui::CommandPalette* raw = palette.get();
+    if (auto r = m_dock->openModal(std::move(palette), editor::gui::CommandPalette::kSize); !r) {
+        log("명령 팔레트를 열지 못했다: " + r.error().describe());
+        return;
+    }
+    m_palette = raw;
+}
+
+editor::gui::CommandPalette* IdeWorkspace::palette() const {
+    return m_dock->modalOpen() ? m_palette : nullptr;
+}
+
+void IdeWorkspace::dispatch(u32 id) {
+    if (id >= 1 && id <= static_cast<u32>(Command::About)) {
+        run(static_cast<Command>(id));
+    } else if (id >= kRecentCommand && id < kRecentCommand + services::IdeSettings::kMaxRecent) {
+        (void)openRecent(id - kRecentCommand);
+    }
+}
+
 // ---- 끝내기 · 작업 복구 (IDE-P4-08, ADR-0225) ----
 
 gui::LayoutPoint IdeWorkspace::menuPoint() const {
@@ -1701,6 +1767,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::Quit);
     } else if (command(m) && k.chord.key == 'O') {
         run(Command::OpenFolder);
+    } else if ((commandShift(m) && k.chord.key == 'P') || (m == gui::KeyModifiers::none && k.chord.key == kF1)) {
+        run(Command::ShowPalette);
     } else if (commandShift(m) && k.chord.key == 'F') {
         run(Command::FindInProject);
     } else if (commandShift(m) && k.chord.key == 'H') {
@@ -1895,6 +1963,9 @@ void IdeWorkspace::run(Command c) {
         m_replacePlan.reset();
         log("바꾸기 취소");
         break;
+    case Command::ShowPalette:
+        openPalette();
+        break;
     case Command::About:
         log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
@@ -1971,7 +2042,8 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::Rename, "이름 바꾸기    F2", writable)});
     menu("이동", {item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
-                  item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
+                  item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(),
+                  item(Command::ShowPalette, "명령 팔레트    Ctrl+Shift+P"), sep(), item(Command::ThemeDark, "테마: 어둡게"),
                   item(Command::ThemeLight, "테마: 밝게"), item(Command::ThemeHighContrast, "테마: 고대비")});
     const bool build = canBuild();
     const bool idle = !building();
@@ -2042,10 +2114,11 @@ void IdeWorkspace::refreshStatus() {
 }
 
 Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize logical) {
-    if (const auto id = m_dock->takeMenuCommand(); id && *id >= 1 && *id <= static_cast<u32>(Command::About)) {
-        run(static_cast<Command>(*id));
-    } else if (id && *id >= kRecentCommand && *id < kRecentCommand + services::IdeSettings::kMaxRecent) {
-        (void)openRecent(*id - kRecentCommand);
+    if (const auto id = m_dock->takeMenuCommand()) {
+        dispatch(*id);
+    }
+    if (const auto id = std::exchange(m_paletteCommand, std::nullopt)) {
+        dispatch(*id); // 팔레트가 고른 명령 — 메뉴와 같은 길 (팔레트는 이미 닫혔다)
     }
     // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
     const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();

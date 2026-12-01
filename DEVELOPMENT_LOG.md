@@ -7,6 +7,38 @@
 
 ---
 
+## 2026-12-01 — IDE-P3-09: 떠 있는 명령 팔레트 — DockWorkspace 떠 있는 창 + CommandPalette, SandboxIDE (ADR-0227)
+
+**무엇을**
+- DockWorkspace (SandboxGuiKit): 떠 있는 창 `openModal` · `closeModal` · `modalOpen` (kModalPane).
+  - 가운데 · 위 15 %. 열린 동안 입력은 모두 그 창 (메뉴가 먼저), 밖 누르기 = 닫기.
+  - IME 자리 · 글자 칸 · wantsKeyboard · wantsPointer 도 그 창. 닫기는 다음 feed · frame.
+  - 그리는 차례: 패널 → 아래 띠 → 창 → 메뉴.
+- CommandPalette (editor/gui, SandboxGuiKit): CommandService 위.
+  - 찾기 칸 · 결과 (제목 · 단축키/keyHint · 꺼짐 흐리게) · 안내 줄.
+  - ↑↓ 돌아감 · PgUp · PgDn · Enter (켜진 것만) · Esc · 줄 누르기.
+- SandboxIDE: Ctrl+Shift+P · F1 · 보기 › 명령 팔레트.
+  - 명령 표 = 열 때 지금 메뉴를 펼친 것 (경로 · keyHint · 켜짐 · 하위 메뉴 · 확인 칸).
+  - 고른 명령은 다음 frame 에 메뉴와 같은 dispatch.
+- Studio GraphicsUI 작업 공간 연결은 [계획] (UI-R2-08 남음 — ADR-0227 결정 4).
+- ADR-0227, docs/ide (P3-09 Done — 32/52), graphics-ui-refactor TASK_REGISTRY (R2-08 비고), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 명령 팔레트부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 22 케이스 · 947 단언. 새 케이스 "ide palette":
+  - Ctrl+Shift+P → 창 크기 · "파일 › 저장" (keyHint Ctrl+S) · 최근 하위 메뉴.
+  - 글자는 팔레트로 (편집기 그대로) · "밝게" → 1 개 → Enter → 닫힘 · 테마 light.
+  - 꺼진 "실행 중지" Enter → 그대로 · Esc 닫기 · F1 · ↓↑ 돌아감.
+  - 밖 누르기 닫기 (아래 탐색기를 누르지 않음) · 줄 누르기 → 찾기 결과 패널.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1. `unit_client` · `unit_editor` (DockWorkspace 를 바꿨다) 통과.
+- 처음 실행에서 unit_project 가 실패 — unit_ide 의 패키지 빌드와의 경쟁, 앞 커밋 (tests: RESOURCE_LOCK) 으로 고쳤다.
+- check_includes 888 파일 0 위반 · check_docs 400 파일 0 문제.
+
+**남은 일**
+- Studio GraphicsUI 작업 공간에 같은 팔레트 (UI-R2-08 — ADR-0227 결정 4).
+- 다음 후보: IDE-P3-10 설정 화면 (같은 떠 있는 창), P3-06 툴바, P10 IPC, P7-03 Formatter.
+
 ## 2026-12-01 — tests: unit_project · unit_ide 를 같이 돌리지 않는다 (패키지 빌드 임시 폴더 셈)
 
 **무엇을** — CTest `RESOURCE_LOCK sbx_package_staging` 을 unit_project · unit_ide 에.

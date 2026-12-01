@@ -89,6 +89,9 @@ DockWorkspace::~DockWorkspace() {
     if (m_footer && m_footer->host) {
         (void)m_footer->host->setScreen(nullptr);
     }
+    if (m_modal && m_modal->host) {
+        (void)m_modal->host->setScreen(nullptr);
+    }
 }
 
 Expected<void> DockWorkspace::setMenuBar(std::vector<gui::MenuBarItem> menus) {
@@ -335,6 +338,89 @@ Expected<void> DockWorkspace::setFooter(std::unique_ptr<uihost::IUiScreen> scree
     return {};
 }
 
+Expected<void> DockWorkspace::openModal(std::unique_ptr<uihost::IUiScreen> screen, gui::LayoutSize size) {
+    dropModal();
+    if (m_modal && m_modal->host) {
+        (void)m_modal->host->setScreen(nullptr);
+    }
+    m_modal.reset();
+    m_modalClose = false;
+    if (!screen) {
+        return {};
+    }
+    auto host = uihost::UiHost::create(m_text);
+    if (!host) {
+        return std::unexpected(host.error());
+    }
+    auto p = std::make_unique<Pane>();
+    p->id = kModalPane;
+    p->screen = std::move(screen);
+    p->host = std::move(*host);
+    p->host->setScale(m_scale);
+    if (auto r = p->host->setScreen(p->screen.get()); !r) {
+        return std::unexpected(r.error());
+    }
+    p->host->setClipboard(m_clipboard);
+    m_modal = std::move(p);
+    m_modalSize = size;
+    if (m_overlay) {
+        (void)m_overlay->closeAll(); // 펼친 메뉴는 닫는다 (메뉴에서 팔레트를 열었다)
+    }
+    return {};
+}
+
+void DockWorkspace::dropModal() {
+    if (!m_modalClose) {
+        return;
+    }
+    m_modalClose = false;
+    if (m_modal && m_modal->host) {
+        (void)m_modal->host->setScreen(nullptr);
+    }
+    m_modal.reset();
+    m_modalBounds = {};
+    if (m_capture == kModalPane) {
+        m_capture = 0;
+    }
+}
+
+bool DockWorkspace::modalEvent(const platform::PlatformEvent& e) {
+    if (!m_modal) {
+        return false;
+    }
+    const auto at = [this](Vec2 pos) { return gui::LayoutPoint{pos.x / m_scale, pos.y / m_scale}; };
+    if (const auto* mv = std::get_if<platform::MouseMove>(&e)) {
+        m_pointer = at(mv->position);
+        forward(kModalPane, e); // 밖이어도 (hover 를 지운다)
+        return true;
+    }
+    if (const auto* down = std::get_if<platform::MouseButtonDown>(&e)) {
+        m_pointer = at(down->position);
+        if (contains(m_modalBounds, m_pointer)) {
+            m_capture = kModalPane;
+            forward(kModalPane, e);
+        } else {
+            closeModal(); // 창 밖 누르기 = 닫기 (아래 패널을 누르지 않는다)
+        }
+        return true;
+    }
+    if (std::holds_alternative<platform::MouseButtonUp>(e)) {
+        if (m_capture == kModalPane) {
+            forward(kModalPane, e);
+            m_capture = 0;
+        }
+        return true;
+    }
+    if (std::holds_alternative<platform::MouseWheel>(e)) {
+        if (contains(m_modalBounds, m_pointer)) {
+            forward(kModalPane, e);
+        }
+        return true;
+    }
+    forward(kModalPane, e); // 키 · 글자 · 포커스
+    return true;
+}
+
 bool DockWorkspace::inFooter(gui::LayoutPoint p) const {
     return m_footer != nullptr && contains(m_footerBounds, p);
 }
@@ -363,8 +449,8 @@ bool DockWorkspace::wantsPointer(gui::LayoutPoint logical) const {
         return false;
     }
     const gui::LayoutPoint p{logical.x / m_scale, logical.y / m_scale};
-    if (inFooter(p) || inMenuBar(p) || menuOpen()) {
-        return true; // 띠 · 펼친 메뉴 (메뉴가 열린 동안은 바깥 누르기도 닫기)
+    if (inFooter(p) || inMenuBar(p) || menuOpen() || m_modal) {
+        return true; // 띠 · 펼친 메뉴 (메뉴가 열린 동안은 바깥 누르기도 닫기) · 떠 있는 창 (밖 누르기 = 닫기)
     }
     for (const gui::DockDividerBox& d : m_frame->dividers) {
         if (contains(d.bounds, p)) {
@@ -379,7 +465,7 @@ bool DockWorkspace::wantsPointer(gui::LayoutPoint logical) const {
 }
 
 bool DockWorkspace::wantsKeyboard() const {
-    return menuOpen() || (m_focus != 0 && !passthrough(m_focus));
+    return menuOpen() || m_modal != nullptr || (m_focus != 0 && !passthrough(m_focus));
 }
 
 void DockWorkspace::setClipboard(const uihost::Clipboard& clipboard) {
@@ -390,11 +476,17 @@ void DockWorkspace::setClipboard(const uihost::Clipboard& clipboard) {
     if (m_footer) {
         m_footer->host->setClipboard(clipboard);
     }
+    if (m_modal) {
+        m_modal->host->setClipboard(clipboard);
+    }
 }
 
 DockWorkspace::Pane* DockWorkspace::pane(gui::DockPaneId id) const {
     if (id == kFooterPane) {
         return m_footer.get();
+    }
+    if (id == kModalPane) {
+        return m_modal.get();
     }
     for (const Pane& p : m_panes) {
         if (p.id == id) {
@@ -536,6 +628,9 @@ void DockWorkspace::forward(gui::DockPaneId id, const platform::PlatformEvent& e
     if (id == kFooterPane) {
         origin = {m_footerBounds.x, m_footerBounds.y};
     }
+    if (id == kModalPane) {
+        origin = {m_modalBounds.x, m_modalBounds.y};
+    }
     for (const gui::DockGroupBox& g : m_frame->groups) {
         if (g.active == id) {
             origin = {g.content.x, g.content.y};
@@ -584,8 +679,12 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
         m_divider.reset();
     };
     for (const platform::PlatformEvent& e : events) {
-        if (!m_dragging && !m_divider && m_capture == 0 && menuEvent(e)) {
+        dropModal(); // 앞 이벤트에서 닫았으면 이제
+        if (!m_dragging && !m_divider && (m_capture == 0 || m_capture == kModalPane) && menuEvent(e)) {
             continue; // 메뉴 바 · 펼친 메뉴가 받았다 (ADR-0215)
+        }
+        if (modalEvent(e)) {
+            continue; // 떠 있는 창이 모두 받는다 (ADR-0227)
         }
         if (const auto* mv = std::get_if<platform::MouseMove>(&e)) {
             m_pointer = {mv->position.x / m_scale, mv->position.y / m_scale};
@@ -754,8 +853,15 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
     if (!(logical.width >= 0.0) || !(logical.height >= 0.0)) {
         return makeError(ErrorCode::InvalidArgument, "작업 공간 크기가 음수 · NaN");
     }
+    dropModal();
     const gui::LayoutSize full{logical.width / m_scale, logical.height / m_scale};
     m_fullViewport = full;
+    if (m_modal) {
+        // 가운데 · 위에서 15 % (창보다 크면 줄인다)
+        const double w = std::min(m_modalSize.width, std::max(0.0, full.width - 32));
+        const double h = std::min(m_modalSize.height, std::max(0.0, full.height - 32));
+        m_modalBounds = {std::floor((full.width - w) / 2), std::floor(full.height * 0.15), w, h};
+    }
     // 위 메뉴 바 · 아래 띠는 도킹 밖 — 도킹은 그 사이에서 배치한다 (창이 띠보다 낮으면 띠가 창을 다 쓴다)
     const double barH = std::min(menuBarHeight(), full.height);
     const double footerH = m_footer ? std::min(m_footerHeight, full.height - barH) : 0.0;
@@ -856,6 +962,17 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
             d.panes.push_back({kFooterPane, *list, {m_footerBounds.x, m_footerBounds.y}});
         }
     }
+    if (m_modal && m_modalBounds.width > 0 && m_modalBounds.height > 0) {
+        // 떠 있는 창 — 패널 · 띠 위 (펼친 메뉴는 그 위 — overlay)
+        m_modal->host->setScale(m_scale);
+        auto list = m_modal->host->frame({m_modalBounds.width * m_scale, m_modalBounds.height * m_scale});
+        if (!list) {
+            return std::unexpected(list.error());
+        }
+        if (*list != nullptr) {
+            d.panes.push_back({kModalPane, *list, {m_modalBounds.x, m_modalBounds.y}});
+        }
+    }
     if (menuOpen()) {
         // 펼친 메뉴 — OverlayManager 의 그리기 (테마 색으로), 패널 · 크롬 위에
         gui::OverlayRenderStyle style;
@@ -881,6 +998,14 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
 }
 
 uihost::TextInputState DockWorkspace::textInput() const {
+    if (m_modal) {
+        uihost::TextInputState s = m_modal->host->textInput(); // 떠 있는 창이 글자를 받는다
+        if (s.caret) {
+            s.caret->x += m_modalBounds.x * m_scale;
+            s.caret->y += m_modalBounds.y * m_scale;
+        }
+        return s;
+    }
     const Pane* p = pane(m_focus);
     if (p == nullptr || !m_frame) {
         return {};
@@ -898,6 +1023,9 @@ uihost::TextInputState DockWorkspace::textInput() const {
 }
 
 bool DockWorkspace::textFocused() const {
+    if (m_modal) {
+        return m_modal->host->textFocused();
+    }
     const Pane* p = pane(m_focus);
     return p != nullptr && p->host->textFocused();
 }

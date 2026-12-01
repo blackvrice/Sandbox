@@ -12,6 +12,7 @@
 | 단위 (헤드리스 GUI) | 탐색기 끌어다 놓기 (폴더 · 빈 곳 · 같은 폴더 · 자기 안 · 지킴 · Esc · 떼기 = 열기) · 실행 구성 (글 · 범위 · 계획 · 저장) | 같은 파일 ("ide explorer drag" · "ide run config") | ✅ |
 | 단위 (헤드리스 GUI) | 끝내기 전 확인 (취소 · 모두 저장 · 버리기 · 창 닫기 길) · 작업 복구 (3 초 · 충돌 · 제안 · 복구 · 버리기 · 깨끗이) | 같은 파일 ("ide quit" · "ide recovery") | ✅ |
 | 단위 (헤드리스 GUI) | 프로젝트 안 검색 · 바꾸기 (서비스 — 맞춤 · 범위 · 저장 안 한 글 · 상한, 화면 — Ctrl+Shift+F · H · 확인 · 고친 채) | 같은 파일 ("ide search service" · "ide search") | ✅ |
+| 단위 (헤드리스 GUI) | 명령 팔레트 — 메뉴를 펼친 명령 · 거르기 · 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자 가로채기 | 같은 파일 ("ide palette") | ✅ |
 | 실행 파일 (헤드리스) | `--version`, 모르는 옵션, 프로젝트 없이, 샘플 프로젝트 + 파일, 없는 프로젝트, `--settings` · 헤드리스 기본 설정 없음 · 옵션 충돌 | CTest `ide_*` | ✅ |
 | 경계 | 링크 · include | 구성 단계 · check_includes | ✅ |
 | 실제 창 | D3D12 · Vulkan · Metal 창, IME, DPI, 크기 바꾸기, 최소화 유휴 | [QA_CHECKLIST](QA_CHECKLIST.md) | Todo |

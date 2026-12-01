@@ -1572,5 +1572,74 @@ TEST_SUITE("ide") {
         CHECK(r.ws->findInProject("onUpdate").hits.size() == 2);
     }
 
+    TEST_CASE("ide palette (ADR-0227): Ctrl+Shift+P · 메뉴를 펼친 명령 · 거르기 · ↑↓ Enter 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자는 팔레트로") {
+        TempProject tp;
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("notes.md"));
+        const std::string notes = r.ws->editor().editor().text();
+        r.ctrl(Key::P, true);
+        REQUIRE(r.ws->palette() != nullptr);
+        REQUIRE(r.ws->dock().modalOpen());
+        const gui::LayoutRect mb = r.ws->dock().modalBounds();
+        CHECK(mb.width == doctest::Approx(editor::gui::CommandPalette::kSize.width));
+        // 메뉴를 펼친 것 — 이름 · 단축키 (보이기만) · 하위 메뉴 경로
+        const auto& cmds = r.ws->paletteCommands().commands();
+        const auto save = std::ranges::find_if(cmds, [](const editor::services::CommandSpec& c) { return c.title == "파일 › 저장"; });
+        REQUIRE(save != cmds.end());
+        CHECK(save->keyHint == "Ctrl+S");
+        CHECK(std::ranges::any_of(cmds, [](const editor::services::CommandSpec& c) { return c.title.starts_with("파일 › 최근 프로젝트 › "); }));
+        // 글자는 팔레트로 (편집기는 그대로) — "밝게" → 테마 하나
+        r.type(U"밝게");
+        CHECK(r.ws->editor().editor().text() == notes);
+        editor::gui::CommandPalette& pal = *r.ws->palette();
+        CHECK(pal.query() == "밝게");
+        REQUIRE(pal.results().size() == 1);
+        CHECK(pal.results()[0]->title == "보기 › 테마: 밝게");
+        r.key(Key::Enter);
+        CHECK_FALSE(r.ws->dock().modalOpen());
+        r.frame();
+        CHECK(r.ws->settings().theme() == "light");
+
+        // 꺼진 명령은 실행하지 않고 그대로 (프로젝트 닫기 전 — 고친 것 없음이라 켜짐, 대신 "실행 중지" 는 꺼짐)
+        r.ctrl(Key::P, true);
+        r.type(U"실행 중지");
+        REQUIRE(r.ws->palette() != nullptr);
+        REQUIRE_FALSE(r.ws->palette()->results().empty());
+        CHECK_FALSE(r.ws->paletteCommands().enabled(r.ws->palette()->results()[0]->id));
+        r.key(Key::Enter);
+        CHECK(r.ws->dock().modalOpen());
+        // Esc = 닫기
+        r.key(Key::Escape);
+        CHECK_FALSE(r.ws->dock().modalOpen());
+        r.frame();
+        // F1 · ↓ 로 고르기 · 밖 누르기 = 닫기 (아래 패널은 누르지 않는다)
+        r.key(Key::F1);
+        REQUIRE(r.ws->palette() != nullptr);
+        r.key(Key::Down);
+        CHECK(r.ws->palette()->selected() == 1);
+        r.key(Key::Up);
+        r.key(Key::Up);
+        CHECK(r.ws->palette()->selected() == r.ws->palette()->results().size() - 1); // 끝에서 돌아간다
+        const gui::LayoutRect ex = r.content(IdeWorkspace::kExplorer);
+        r.click({static_cast<f32>(ex.x + 10), static_cast<f32>(ex.y + ex.height - 10)});
+        CHECK_FALSE(r.ws->dock().modalOpen());
+        r.frame();
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+        // 줄 누르기 = 그 명령 — "찾기 결과" 패널 보기
+        r.ctrl(Key::P, true);
+        r.type(U"보기 › 찾기 결과");
+        REQUIRE(r.ws->palette() != nullptr);
+        REQUIRE(r.ws->palette()->results().size() == 1);
+        r.frame();
+        const auto row = r.ws->palette()->rowBounds(0);
+        REQUIRE(row);
+        const gui::LayoutRect m = r.ws->dock().modalBounds();
+        r.click({static_cast<f32>(m.x + row->x + row->width / 2), static_cast<f32>(m.y + row->y + row->height / 2)});
+        CHECK_FALSE(r.ws->dock().modalOpen());
+        r.frame();
+        CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kReferences);
+    }
+
 } // TEST_SUITE
 
