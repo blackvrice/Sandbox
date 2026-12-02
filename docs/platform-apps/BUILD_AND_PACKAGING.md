@@ -12,8 +12,24 @@
 | Server | SandboxServer | SBX_BUILD_SERVER | apps/server |
 | CLI | sbx (+ [계획] `sandbox` — APP-E-03) | SBX_BUILD_TOOLS 와 상관없이 tools/sbx | tools/sbx |
 
-목표: **한 프로그램만 빌드할 때 관계없는 것을 빌드하지 않는다.** 서버만: `-D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF` 로 구성하고
-`--target SandboxServer` — 이때 GraphicsSDK · GraphicsUI · ImGui · 창 · 렌더 대상이 구성에도 빌드에도 없어야 한다 (APP-C-03 이 검증 · CI 잡).
+목표: **한 프로그램만 빌드할 때 관계없는 것을 빌드하지 않는다.**
+
+### 서버 · 도구 전용 구성 (APP-C-03 ✅, ADR-0244)
+
+```text
+cmake -S . -B build/server-only -G "Ninja Multi-Config" -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF
+cmake --build build/server-only --config Debug        → SandboxServer · sbx · sbx_sim_check · sbx_net_probe
+```
+
+- 내부 값 `SBX_BUILD_GUI` (cmake/SbxOptions.cmake) 가 OFF — Client · IDE · 시험 · 벤치가 모두 꺼졌다. 그때 구성은 Platform 창 라이브러리 · Render ·
+  GraphicsSDK · GraphicsUI (GraphicsUICore · uihost · GXML 컴파일) · ImGui · 셰이더 (DXC 내려받기 없음) · GuiKit · StudioGui · Editor · AppShell · IdeGui 를
+  만들지 않는다. 남는 라이브러리: Foundation · Script · GameUI · Core · Network · Crash · Process · EditorServices · IdeServices (+ ENet).
+- 루트 CMakeLists 끝의 검사: 이 구성에 GUI 타깃이 하나라도 생기면 `SBX headless build violation` 으로 구성이 멈춘다.
+- 검증 (2026-12-02, Windows MSVC /WX Debug): 구성 9 초 · 빌드 191 단계 · `SandboxServer --world random_walk_1k --port 0 --ticks 60 --exit` 와
+  `--world tests/data/projects/minimal` 이 돌고 `sbx check` 통과. 빌드 폴더의 .lib 은 위 목록뿐 (GraphicsSDK · GraphicsUI · imgui 없음).
+- 시험: CTest `arch_headless_configure` (중첩 구성만 — 판정은 `SBX headless build: no GUI targets`). CI 잡 `server-only` (ubuntu — ninja 만 설치,
+  X11 · Wayland · Vulkan · Python 없이 구성 · 빌드 · 서버 실행) — **Linux 실행은 리팩토링 뒤 확인** (IDE-P12-01).
+- Client · Studio · IDE 를 하나만 켜면 GUI 스택은 통째로 (프로그램별 GUI 일부 끄기는 APP-C-02 의 Client 분리 뒤).
 
 ## 2. 배포 유형 (요청 15 장)
 

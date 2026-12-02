@@ -90,9 +90,10 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_WARNINGS_AS_ERRORS` | OFF (CI ON) | 경고 = 에러                                                                        | 구현                  |
 | `SBX_ENABLE_TEST_HOOKS`  | = `SBX_BUILD_TESTS` | 시험 훅 — `--crash-test` (클라이언트 · 서버) · `--abort-after-autosaves` 와 그 CTest (`crash_report_*` · `studio_recovery`). 배포 구성은 OFF (옵션 없음 — 모르는 옵션, 묶음 `BUILD.txt` 의 `test hooks off`) — ADR-0216 | 구현 |
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
-| `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client). Platform 은 항상 빌드           | 구현 (Phase 6)        |
+| `SBX_BUILD_CLIENT`       | ON          | SandboxClient · SandboxStudio (+ CTest `client_*` · `studio_*`, 스위트 client)     | 구현 (Phase 6)        |
 | `SBX_BUILD_IDE`          | ON          | SandboxIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
+| `SBX_BUILD_GUI`          | (내부 — 옵션 아님) | CLIENT · IDE · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (서버 · 도구 전용 구성) 면 Platform 창 · Render · GraphicsSDK · GraphicsUI · uihost · ImGui · 셰이더 (DXC 내려받기) · 편집기 / IDE 화면 라이브러리를 만들지 않고, 생기면 구성이 멈춘다 — Platform 은 crash · process 만, editor/ide 는 서비스만. CTest `arch_headless_configure` · CI `server-only` (APP-C-03, ADR-0244) | 구현 |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
 | `SBX_SYSTEM_GRAPHICS_SDK`| OFF         | 설치된 Graphics SDK (CMAKE_PREFIX_PATH · GraphicsSDK_DIR) 를 쓴다. 기본은 external/graphics-sdk 를 함께 빌드 | 구현 (ADR-0169) |

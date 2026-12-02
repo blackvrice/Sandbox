@@ -7,6 +7,28 @@
 
 ---
 
+## 2026-12-02 — APP-C-03: 서버 · 도구 전용 구성 — GUI 스택 없이 구성 · 빌드 (ADR-0244)
+
+**무엇을**
+- 내부 값 `SBX_BUILD_GUI` (cmake/SbxOptions.cmake — Client · IDE · 시험 · 벤치 중 하나라도 켜면 ON). OFF 면 루트 · external · editor · ide 가
+  Platform 창 · uihost · GraphicsUI · Render · GraphicsSDK · ImGui · GuiKit · StudioGui · Editor · IdeGui 를 만들지 않고, Platform 은 crash · process 만.
+  셰이더 기본값도 OFF (DXC 내려받기 없음).
+- 루트 CMakeLists 끝: 그 구성에 GUI 타깃이 생기면 `SBX headless build violation` 으로 구성 실패.
+- CTest `arch_headless_configure` (중첩 구성만), CI 잡 `server-only` (ubuntu, ninja 만 설치 — 구성 · 빌드 · 서버 · sbx 실행).
+
+**왜**
+- 플랫폼 분리 요청 — 서버와 CLI 는 GUI 의존이 없어야 하고, 서버 전용 빌드가 GPU · 창 SDK 없이 되어야 한다. 링크 금지 규칙은 실행 파일만 막았고,
+  구성은 늘 GUI 스택 전체 (GraphicsSDK · GraphicsUI · DXC) 를 만들었다.
+
+**어떻게 검증했나**
+- `build/server-only` (MSVC /WX Debug, CLIENT · IDE · TESTS OFF): 구성 9 초 · 빌드 191 단계 통과, 실행 파일 SandboxServer · sbx · sbx_sim_check ·
+  sbx_net_probe, .lib 은 Foundation · Script · GameUI · Core · Network · Crash · Process · EditorServices · IdeServices · enet 뿐.
+  `SandboxServer --world random_walk_1k --port 0 --ticks 60 --exit` (tick 60 hash 0x0028fa3b59616a46) · `--world tests/data/projects/minimal` · `sbx check` 통과.
+- 기본 구성 (windows-msvc Debug · ci-werror) 빌드 · 전체 CTest · check_includes · check_docs.
+
+**남은 일**
+- CI server-only 잡의 Linux 실행 확인 (리팩토링 뒤 — IDE-P12-01). Client · Studio · IDE 하나만 켠 구성의 GUI 일부 끄기는 APP-C-02 뒤.
+
 ## 2026-12-02 — APP-A: 플랫폼 프로그램 분리 — 저장소 분석 · 경계 · 계획 (ADR-0243)
 
 **무엇을**

@@ -1021,3 +1021,29 @@ if(SBX_BUILD_SERVER)
         endif()
     endif()
 endif()
+
+# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): Client · IDE · 시험 · 벤치를 끈 구성이 GUI 스택 (창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui ·
+# 편집기 / IDE 화면) 없이 구성된다 — 루트 CMakeLists 끝의 검사가 그 타깃이 생기면 구성을 멈춘다. 구성만 한다 (전체 빌드 · 서버 실행은
+# CI 의 server-only 잡 — 이 시험은 그 경계가 깨지면 로컬에서 바로 알린다). 위 시험과 같은 컴파일러 · 생성기 · 환경 전달.
+if(SBX_BUILD_SERVER)
+    set(_headless_args
+        -S "${PROJECT_SOURCE_DIR}"
+        -B "${CMAKE_BINARY_DIR}/headless-configure"
+        -G "${CMAKE_GENERATOR}"
+        -D CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF)
+    if(CMAKE_MAKE_PROGRAM)
+        list(APPEND _headless_args -D "CMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND _headless_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
+    add_test(NAME arch_headless_configure COMMAND "${CMAKE_COMMAND}" ${_headless_args})
+    set_tests_properties(arch_headless_configure PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX headless build: no GUI targets"
+        FAIL_REGULAR_EXPRESSION "SBX headless build violation|CMake Error"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_headless_configure PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
+    endif()
+endif()

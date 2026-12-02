@@ -89,6 +89,27 @@ jobs:
       - name: Test (RelWithDebInfo)
         run: ctest --preset ${{ matrix.preset }}-relwithdebinfo
 
+  server-only:
+    # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244) — Client · IDE · 시험 · 벤치를 끄면 창 · GPU · X11 · Wayland · Vulkan 개발 파일 · Python
+    # (GXML) · DXC 없이 구성 · 빌드되고 서버 · sbx 가 돈다. 그래서 이 잡은 ninja 말고 아무것도 설치하지 않는다 (러너 기본 g++)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: >-
+          cmake -S . -B build/server-only -G Ninja -D CMAKE_BUILD_TYPE=RelWithDebInfo -D SBX_WARNINGS_AS_ERRORS=ON
+          -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF
+      - name: Build
+        run: cmake --build build/server-only -- -k 0
+      - name: Run (headless)
+        run: |
+          build/server-only/bin/SandboxServer --version
+          build/server-only/bin/SandboxServer --world random_walk_1k --port 0 --ticks 60 --exit --log-level warn
+          build/server-only/bin/SandboxServer --world tests/data/projects/minimal --port 0 --ticks 30 --exit
+          build/server-only/bin/sbx check tests/data/projects/minimal
+
   macos:
     runs-on: macos-15                        # Apple Silicon, Xcode 16 (Apple Clang)
     steps:

@@ -52,19 +52,27 @@ add_subdirectory(ui)
 add_subdirectory(core)
 # Network 는 Core 위. 서버 · 클라이언트 · 테스트가 쓴다 (헤드리스 — OS 창 · GPU 없음)
 add_subdirectory(network)
-# Platform 은 항상 만든다: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
-add_subdirectory(platform)
-# GraphicsUI 통합 (UI-R1 — ADR-0174): GraphicsUI Core (external/graphics-ui) 와 응용 호스트 SandboxUiHost. 항상 만든다 —
-# GPU · OS 창 의존이 없어 단위 테스트가 헤드리스로 돈다. 쓰는 곳은 클라이언트 · 시험뿐 (Server 는 링크하지 않는다)
-include(SbxGraphicsUi)
-include(SbxGxml) # GXML · GCSS → C++ (UI-R2-02, ADR-0175)
-add_subdirectory(uihost)
-# Render 도 항상 만든다: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
-# 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
-add_subdirectory(render)
-# Editor 도 항상 만든다 (Phase 12): 툴 로직을 단위 테스트가 가짜 IEditorHost 로 돌린다. Network 는 모른다.
+# GUI 스택 (SBX_BUILD_GUI — cmake/SbxOptions.cmake, APP-C-03 · ADR-0244): 창을 가진 프로그램 · 시험 · 벤치가 하나라도 있으면 만든다.
+# 서버 · 도구 전용 구성은 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 — Platform 은 크래시 · 프로세스 하위 라이브러리만 (서버 · sbx 가 쓴다)
+if(SBX_BUILD_GUI)
+    # Platform: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
+    add_subdirectory(platform)
+    # GraphicsUI 통합 (UI-R1 — ADR-0174): GraphicsUI Core (external/graphics-ui) 와 응용 호스트 SandboxUiHost.
+    # GPU · OS 창 의존이 없어 단위 테스트가 헤드리스로 돈다. 쓰는 곳은 클라이언트 · 시험뿐 (Server 는 링크하지 않는다)
+    include(SbxGraphicsUi)
+    include(SbxGxml) # GXML · GCSS → C++ (UI-R2-02, ADR-0175)
+    add_subdirectory(uihost)
+    # Render: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
+    # 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
+    add_subdirectory(render)
+else()
+    add_subdirectory(platform/crash)
+    add_subdirectory(platform/process)
+endif()
+# Editor (Phase 12): 툴 로직을 단위 테스트가 가짜 IEditorHost 로 돌린다. Network 는 모른다. 서버 · 도구 전용 구성은 Editor Services
+# (UI 없는 Studio 서비스 — sbx 가 쓴다) 만 (editor/CMakeLists.txt)
 add_subdirectory(editor)
-# IDE 라이브러리 (ADR-0217) — 서비스 · 화면. 시험이 헤드리스로 쓰므로 항상 만든다 (실행 파일은 SBX_BUILD_IDE)
+# IDE 라이브러리 (ADR-0217) — 서비스 · 화면. 시험이 헤드리스로 쓴다 (실행 파일은 SBX_BUILD_IDE). 화면은 GUI 스택이 있을 때만
 add_subdirectory(ide)
 
 if(SBX_BUILD_SERVER)
@@ -138,6 +146,18 @@ sbx_forbid_link(SandboxIdeServices SandboxNetwork SandboxPlatform SandboxRender 
 sbx_forbid_link(SandboxIdeGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
+
+# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
+# 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
+if(NOT SBX_BUILD_GUI)
+    foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore sbx_imgui SandboxAppShell
+                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxIdeGui SandboxClient SandboxStudio SandboxIDE)
+        if(TARGET ${_sbx_gui_target})
+            message(FATAL_ERROR "SBX headless build violation: GUI 타깃 ${_sbx_gui_target} 이 서버 · 도구 전용 구성에 생겼다 (APP-C-03)")
+        endif()
+    endforeach()
+    message(STATUS "SBX headless build: no GUI targets — 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 구성 (APP-C-03)")
+endif()
 
 if(SBX_BOUNDARY_SELFTEST)
     include(SbxBoundarySelftest)

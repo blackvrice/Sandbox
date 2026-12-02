@@ -12,6 +12,15 @@ option(SBX_WARNINGS_AS_ERRORS   "경고를 에러로 (CI 에서 ON)"            
 # 배포 묶음 구성은 OFF — 꺼지면 그 옵션은 "모르는 옵션" 이고, 그 옵션을 쓰는 CTest 는 등록하지 않는다
 option(SBX_ENABLE_TEST_HOOKS    "시험 훅 (--crash-test · --abort-after-autosaves) — 배포 구성은 OFF" ${SBX_BUILD_TESTS})
 
+# GUI 스택 (APP-C-03, ADR-0244) — 창 · GPU · GraphicsSDK · GraphicsUI · ImGui · 렌더 · 셰이더 · 편집기 / IDE 화면 라이브러리. 옵션이 아니라
+# 위 옵션에서 정한다: 창을 가진 프로그램 (Client · Studio · IDE) · 시험 · 벤치 중 하나라도 켜면 ON. 모두 끄면 (서버 · 도구 전용 구성)
+# configure 가 그 타깃을 만들지 않고, 만들어졌으면 실패한다 (루트 CMakeLists 끝). 서버 · sbx · 헤드리스 도구만 남는다.
+if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH)
+    set(SBX_BUILD_GUI ON)
+else()
+    set(SBX_BUILD_GUI OFF)
+endif()
+
 # 렌더 백엔드 (docs/06-RENDERING.md 5장, ADR-0032). D3D12 는 Windows 에서 언제나. Vulkan 은 Linux 기본, Windows 는 켜서
 # D3D12 와 함께 빌드한다 (--rhi vulkan 으로 고른다 — 같은 기준 이미지로 두 백엔드를 비교). macOS 는 Metal (14C, ADR-0037).
 if(WIN32 OR APPLE)
