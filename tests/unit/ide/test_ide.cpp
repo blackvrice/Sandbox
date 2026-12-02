@@ -329,8 +329,9 @@ TEST_SUITE("ide") {
         CHECK(r.ws->project() == nullptr);
         CHECK(r.ws->title() == "SandboxIDE");
         const auto& menus = r.ws->menus();
-        REQUIRE(menus.size() == 6);
+        REQUIRE(menus.size() == 7);
         CHECK(menus[0].label == "파일");
+        CHECK(menus[5].label == "Git"); // ADR-0239
         CHECK(menus[2].label == "이동");
         CHECK(std::ranges::none_of(menus[2].items, [](const gui::MenuItem& m) { return m.enabled && m.kind != gui::MenuItemKind::separator; })); // 문서가 없다
         CHECK(menus[4].label == "빌드");
@@ -2754,6 +2755,175 @@ TEST_SUITE("ide") {
         // 저장소 밖
         TempProject plain(false);
         CHECK_FALSE(readIdeGitStatus(plain.root, run).repo);
+    }
+
+    TEST_CASE("ide git write (ADR-0239): stage · stage 취소 · commit 인자, 다른 스레드에서 → 출력 · 다시 읽기, Git 메뉴 켜짐") {
+        using namespace ide::services;
+        using namespace std::string_literals;
+        CHECK(ideGitAddArgs("D:/p", {"a.ts", "-x.md"}) == std::vector<std::string>{"git", "-C", "D:/p", "add", "--", "a.ts", "-x.md"});
+        CHECK(ideGitUnstageArgs("D:/p", {"a.ts"}) == std::vector<std::string>{"git", "-C", "D:/p", "restore", "--staged", "--", "a.ts"});
+        CHECK(ideGitCommitArgs("D:/p", "고침 \"따옴표\"") == std::vector<std::string>{"git", "-C", "D:/p", "commit", "-m", "고침 \"따옴표\""});
+        TempProject tp;
+        Rig r;
+        std::mutex mutex;
+        std::vector<std::vector<std::string>> writes;
+        std::string answer = "# branch.head main\0"s "1 .M N... 100644 100644 100644 a b notes.md\0? icon.png\0"s;
+        r.ws->setGitRunner([&](const std::vector<std::string>& argv) -> Expected<IdeProcessOutput> {
+            const std::lock_guard lock(mutex);
+            if (argv[3] == "rev-parse") {
+                return IdeProcessOutput{0, "\n"};
+            }
+            if (argv[3] == "status") {
+                return IdeProcessOutput{0, answer};
+            }
+            writes.push_back(argv);
+            if (argv[3] == "commit") {
+                return IdeProcessOutput{0, "[main abc1234] 첫 커밋\n 1 file changed\n"};
+            }
+            return IdeProcessOutput{0, ""};
+        });
+        REQUIRE(r.ws->openProject(tp.root));
+        r.ws->waitGit();
+        r.frame();
+        const auto gitItem = [&r](std::string_view label) -> std::optional<bool> {
+            for (const auto& m : r.ws->menus()) {
+                if (m.label != "Git") {
+                    continue;
+                }
+                for (const gui::MenuItem& i : m.items) {
+                    if (i.label == label) {
+                        return i.enabled;
+                    }
+                }
+            }
+            return std::nullopt;
+        };
+        CHECK(gitItem("모두 스테이지") == std::optional<bool>(true));
+        CHECK(gitItem("커밋…") == std::optional<bool>(false)); // 스테이지한 것이 없다
+        // stage — 다른 스레드, 끝나면 다시 읽는다
+        REQUIRE(r.ws->gitStage({"notes.md"}));
+        CHECK_FALSE(r.ws->gitStage({"icon.png"})); // 앞 일이 돈다 — 거절
+        {
+            const std::lock_guard lock(mutex);
+            answer = "# branch.head main\0"s "1 M. N... 100644 100644 100644 a b notes.md\0? icon.png\0"s;
+        }
+        r.ws->waitGit();
+        r.frame();
+        REQUIRE(writes.size() == 1);
+        CHECK(writes[0] == ideGitAddArgs(tp.root, {"notes.md"}));
+        CHECK(r.ws->git().entries[1].index == 'M');
+        CHECK(r.ws->changes().rows()[1].detail == "고침 · 스테이지");
+        CHECK(gitItem("커밋…") == std::optional<bool>(true));
+        // commit — 출력에 결과
+        REQUIRE(r.ws->gitCommit("첫 커밋"));
+        r.ws->waitGit();
+        REQUIRE(writes.size() == 2);
+        CHECK(writes[1] == ideGitCommitArgs(tp.root, "첫 커밋"));
+        CHECK(std::ranges::any_of(r.ws->output().rows(), [](const ide::gui::IdeRow& row) { return row.text.starts_with("Git commit: 됐다 — [main abc1234]"); }));
+        // stage 취소
+        REQUIRE(r.ws->gitUnstage({"notes.md"}));
+        r.ws->waitGit();
+        CHECK(writes.back() == ideGitUnstageArgs(tp.root, {"notes.md"}));
+        // 저장소가 아니면 하지 않는다
+        TempProject plain(false);
+        Rig q;
+        q.ws->setGitRunner([](const std::vector<std::string>&) -> Expected<IdeProcessOutput> { return IdeProcessOutput{128, "fatal"}; });
+        REQUIRE(q.ws->openProject(plain.root));
+        q.ws->waitGit();
+        CHECK_FALSE(q.ws->gitStage({"notes.md"}));
+    }
+
+    TEST_CASE("ide terminal (ADR-0239): 프로젝트 폴더에서 셸 명령 — 출력 줄 · 끝 · 돌면 거절 · 중지 · Enter 로 명령 칸 · Ctrl+`") {
+        using namespace ide::services;
+        TempProject tp;
+        FakeLauncher fake; // 작업 공간보다 오래 (끝날 때 남은 프로세스를 이 런처로 끝낸다)
+        Rig r;
+        r.ws->setRunner(&fake, {});
+        CHECK_FALSE(r.ws->runTerminal("dir")); // 프로젝트 없음
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->runTerminal("git status"));
+        REQUIRE(fake.launched.size() == 1);
+        const auto& spec = fake.launched[0];
+        CHECK(spec.argv == ideShellArgs("git status"));
+        CHECK(spec.cwd == tp.root);
+        CHECK(spec.label == "터미널");
+        CHECK(r.ws->terminalRunning());
+        CHECK_FALSE(r.ws->runTerminal("dir")); // 돌고 있다
+        // 출력 — 로그 파일의 끝난 줄
+        std::ofstream(spec.log, std::ios::binary) << "첫 줄\n둘째 줄\n";
+        r.frame();
+        const auto texts = [&r] {
+            std::vector<std::string> out;
+            for (const ide::gui::IdeRow& row : r.ws->terminal().rows()) {
+                out.push_back(row.text);
+            }
+            return out;
+        };
+        auto rows = texts();
+        REQUIRE(rows.size() >= 4);
+        CHECK(rows[0] == "> git status");
+        CHECK(rows[1] == "앞 명령이 아직 돈다 — 터미널: 중지 뒤에");
+        CHECK(rows[2] == "첫 줄");
+        CHECK(rows[3] == "둘째 줄");
+        // 끝
+        fake.exits[1] = 0;
+        r.frame();
+        rows = texts();
+        CHECK(rows.back().starts_with("터미널 끝남 (종료 코드 0)"));
+        CHECK_FALSE(r.ws->terminalRunning());
+        // 다시 · 중지
+        REQUIRE(r.ws->runTerminal("ping -t localhost"));
+        r.ws->stopTerminal();
+        CHECK(fake.stopped == std::vector<u32>{2});
+        CHECK(texts().back() == "중지했다");
+        // Ctrl+` — 터미널 패널의 명령 칸 → 치고 Enter
+        r.frame();
+        r.ctrl(Key::Grave);
+        CHECK(r.ws->dock().focusedPane() == IdeWorkspace::kTerminal);
+        r.type(U"echo hi");
+        r.key(Key::Enter);
+        REQUIRE(fake.launched.size() == 3);
+        CHECK(fake.launched[2].argv == ideShellArgs("echo hi"));
+    }
+
+    TEST_CASE("ide terminal (ADR-0239): 진짜 셸 — 프로젝트 폴더 · 한글 출력 (UTF-8) · 종료 코드") {
+        struct RealLauncher final : editor::services::IProcessLauncher {
+            std::vector<std::unique_ptr<proc::ChildProcess>> children;
+            Expected<u32> launch(const editor::services::TestLaunch& spec) override {
+                auto c = proc::spawnProcess(spec.argv, {spec.cwd, spec.log});
+                if (!c) {
+                    return std::unexpected(c.error());
+                }
+                children.push_back(std::move(*c));
+                return static_cast<u32>(children.size());
+            }
+            std::optional<int> exitCode(u32 h) override { return children[h - 1]->poll(); }
+            void stop(u32 h) override { children[h - 1]->terminate(); }
+        };
+        TempProject tp;
+        std::ofstream(tp.root / fs::path(u8"marker-한글.txt"), std::ios::binary) << "x"; // 한글 이름 (UTF-8 → 넓은 글자)
+        RealLauncher real;
+        Rig r;
+        r.ws->setRunner(&real, {});
+        REQUIRE(r.ws->openProject(tp.root));
+#if defined(_WIN32)
+        REQUIRE(r.ws->runTerminal("Get-ChildItem -Name marker*; Write-Output '안녕'; exit 3"));
+#else
+        REQUIRE(r.ws->runTerminal("ls marker*; echo 안녕; exit 3"));
+#endif
+        for (int i = 0; i < 600 && r.ws->terminalRunning(); ++i) { // 6 초까지 (PowerShell 시작)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            r.frame();
+        }
+        r.frame();
+        std::vector<std::string> rows;
+        for (const ide::gui::IdeRow& row : r.ws->terminal().rows()) {
+            rows.push_back(row.text);
+        }
+        CAPTURE(rows.size());
+        CHECK(std::ranges::find(rows, "marker-한글.txt") != rows.end()); // 프로젝트 폴더에서 · 한글 파일 이름
+        CHECK(std::ranges::find(rows, "안녕") != rows.end());
+        CHECK(std::ranges::any_of(rows, [](const std::string& t) { return t.starts_with("터미널 끝남 (종료 코드 3)"); }));
     }
 
 } // TEST_SUITE

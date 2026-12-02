@@ -40,7 +40,8 @@ Expected<std::vector<TestLaunch>> planTestSession(const TestPlan& plan) {
     TestLaunch server{"서버",
                       {pathArg(plan.serverExe), "--world", pathArg(plan.project), "--port", std::to_string(plan.port),
                        "--bind", "127.0.0.1"},
-                      plan.logDir / "server.log"};
+                      plan.logDir / "server.log",
+                      {}};
     if (n.active()) {
         server.argv.insert(server.argv.end(), {"--net-sim", n.arg()});
     }
@@ -54,7 +55,8 @@ Expected<std::vector<TestLaunch>> planTestSession(const TestPlan& plan) {
         const std::string name = std::format("player-{}", i);
         TestLaunch c{name,
                      {pathArg(plan.clientExe), "--connect", std::format("127.0.0.1:{}", plan.port), "--name", name},
-                     plan.logDir / (name + ".log")};
+                     plan.logDir / (name + ".log"),
+                     {}};
         if (n.active()) {
             c.argv.insert(c.argv.end(), {"--net-sim", n.arg()});
         }

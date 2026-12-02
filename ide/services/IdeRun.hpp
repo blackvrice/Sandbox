@@ -66,6 +66,10 @@ struct IdeRunPaths {
 [[nodiscard]] Expected<std::vector<editor::services::TestLaunch>> planIdeRun(IdeRunKind kind, const std::filesystem::path& project,
                                                                              const IdeRunPaths& paths, const IdeRunConfig& config = {});
 
+// 터미널 한 줄 명령 (IDE-P11-01, ADR-0239) — Windows `powershell.exe -NoProfile -NonInteractive -Command <명령>` (출력 UTF-8), 그 밖
+// `/bin/sh -c <명령>`. 작업 폴더는 TestLaunch::cwd (프로젝트). 표준 입력은 없다 (대화형 프로그램은 바로 끝난다 — PTY 는 [계획])
+[[nodiscard]] std::vector<std::string> ideShellArgs(std::string_view command);
+
 class IdeRunner {
 public:
     struct Line {

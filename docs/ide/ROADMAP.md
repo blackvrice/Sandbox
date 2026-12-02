@@ -15,7 +15,7 @@
 | IDE-P8 | 빌드 · 실행 관리 | 1/2 (+ Partial 1 — ADR-0222) |
 | IDE-P9 | 디버거 · 프로파일러 | 1/1 (리플레이 디버거 — ADR-0223. 프로파일러는 태스크 없음 [계획]) |
 | IDE-P10 | Studio 연동 · IPC | Partial 1 (Studio → IDE 파일 · 줄 열기 — ADR-0235, 실제 두 창 QA 남음) |
-| IDE-P11 | Git · 터미널 | Partial 1 (Git 상태 읽기 — ADR-0237. 터미널 · Git 쓰기는 [계획]) |
+| IDE-P11 | Git · 터미널 | ✅ 1/1 (Git 상태 — ADR-0237 · 스테이지 · 커밋 · 한 줄 터미널 — ADR-0239) |
 | IDE-P12 | 크로스 플랫폼 · 성능 | 시작 전 |
 | IDE-P13 | SandboxStudio 독립 실행 파일 | 시작 전 |
 | IDE-P14 | SandboxClient 제작 기능 제거 | 시작 전 (기능 동등 검증 뒤) |
@@ -53,5 +53,6 @@
 19. ✅ IDE-P6-01 — CodeEditorModel 비교 · GXML · GCSS 구문 강조 어댑터 (ADR-0236). Sandbox 편집 컨트롤을 둔다.
 20. ✅ IDE-P11-01 (일부) — Git 상태 읽기: 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237). 터미널 · stage · commit 은 남음.
 21. ✅ IDE-P5-04 (더) — 여러 커서 (ADR-0238). 분할 편집만 남음.
-22. 다음 후보: IDE-P11 Git 쓰기 · 터미널, IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일.
-23. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+22. ✅ IDE-P11-01 — Git 쓰기 · 터미널 (ADR-0239). IDE-P11 끝.
+23. 다음 후보: IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일, IDE-P15 배포 묶음.
+24. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).

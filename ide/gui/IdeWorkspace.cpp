@@ -27,6 +27,7 @@ constexpr usize kMaxOutputRows = 2000;
 constexpr gui::KeyCode kKeyS = 'S', kKeyW = 'W', kKeyQ = 'Q', kKeyTab = 9;
 constexpr gui::KeyCode kComma = 0xBC; // uihost::toGuiKey (VK_OEM_COMMA)
 constexpr gui::KeyCode kF1 = 0x70, kF2 = 0x71, kDelete = 0x2E, kF5 = 0x74, kF7 = 0x76, kF9 = 0x78;
+constexpr gui::KeyCode kBacktick = 0xC0;      // VK_OEM_3 (uihost::toGuiKey — Key::Grave) — Ctrl+` 터미널
 constexpr u32 kRecentCommand = 1000;     // 파일 › 최근 프로젝트 › n = 1000 + n (Command 표와 겹치지 않게)
 constexpr u32 kRecentFileCommand = 1100; // 파일 › 최근 파일 › n = 1100 + n (ADR-0230)
 
@@ -119,6 +120,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     auto references = std::make_unique<IdeListPanel>(*ws->m_ctx, "찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
     auto debugger = std::make_unique<editor::gui::DebuggerPanel>(ws->m_ctx->theme); // Studio 와 같은 패널 (SandboxGuiKit — ADR-0223)
     auto changes = std::make_unique<IdeListPanel>(*ws->m_ctx, "Git — 프로젝트를 열면 바뀐 파일"); // ADR-0237
+    auto terminal = std::make_unique<IdeListPanel>(*ws->m_ctx, "터미널 — Enter · Ctrl+` 로 명령 (프로젝트 폴더에서)"); // ADR-0239
     ws->m_explorer = explorer.get();
     ws->m_editor = editorPanel.get();
     ws->m_output = output.get();
@@ -126,6 +128,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     ws->m_references = references.get();
     ws->m_debugger = debugger.get();
     ws->m_changes = changes.get();
+    ws->m_terminal = terminal.get();
     ws->m_debug = std::make_unique<editor::services::ScriptDebugService>();
     std::vector<editor::gui::DockPaneSpec> panes;
     panes.push_back({kEditor, "편집기", std::move(editorPanel)});
@@ -135,6 +138,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     panes.push_back({kReferences, "찾기 결과", std::move(references)});
     panes.push_back({kDebugger, "디버거", std::move(debugger)});
     panes.push_back({kChanges, "변경", std::move(changes)});
+    panes.push_back({kTerminal, "터미널", std::move(terminal)});
     auto dock = editor::gui::DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -158,6 +162,14 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
         }
     });
     ws->m_explorer->setContext([self](std::optional<usize> row) { self->openExplorerContext(row); });
+    ws->m_changes->setContext([self](std::optional<usize> row) { self->openChangesContext(row); });
+    ws->m_terminal->setKeys([self](const gui::KeyEvent& k) { // 터미널 패널 — Enter = 명령 칸
+        if (k.action == gui::KeyAction::down && k.chord.key == gui::enter_key && k.chord.modifiers == gui::KeyModifiers::none) {
+            self->promptTerminal();
+            return true;
+        }
+        return false;
+    });
     ws->m_changes->setActivate([self](usize row) { // 변경 패널 — 그 파일 (지운 파일은 열 것이 없다)
         if (row < self->m_git.entries.size() && self->m_git.entries[row].change != services::IdeGitChange::Deleted) {
             if (auto r = self->openFile(self->m_git.entries[row].path); !r) {
@@ -255,6 +267,7 @@ void IdeWorkspace::layoutDefault() {
     (void)layout.dock(kReferences, kProblems, gui::DockSide::tab_after);
     (void)layout.dock(kDebugger, kReferences, gui::DockSide::tab_after);
     (void)layout.dock(kChanges, kDebugger, gui::DockSide::tab_after);
+    (void)layout.dock(kTerminal, kChanges, gui::DockSide::tab_after);
     (void)layout.select(kOutput);
     // 크기 — 탐색기 22 %, 편집기 : 아래 = 72 : 28. 분할 토큰은 개정에 묶여 바꿀 때마다 다시 배치한다 (Studio 프리셋과 같은 방법)
     constexpr gui::LayoutSize kNominal{1600, 900};
@@ -1292,8 +1305,10 @@ void IdeWorkspace::setRunner(editor::services::IProcessLauncher* launcher, servi
     m_runner.reset(); // 남은 것을 끝낸다 (옛 런처로)
     m_launcher = launcher;
     m_runPaths = std::move(paths);
+    m_term.reset();
     if (m_launcher != nullptr) {
         m_runner = std::make_unique<services::IdeRunner>(*m_launcher);
+        m_term = std::make_unique<services::IdeRunner>(*m_launcher); // 터미널 — 게임 실행과 따로 (ADR-0239)
     }
 }
 
@@ -2278,6 +2293,21 @@ void IdeWorkspace::refreshGit() {
 }
 
 void IdeWorkspace::pumpGit() {
+    // 쓰기 (stage · commit) 가 끝났으면 — 결과를 출력에, 상태를 다시 읽는다
+    if (m_gitOp.valid() && m_gitOp.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        auto [label, result] = m_gitOp.get();
+        if (!result) {
+            log(std::format("Git {} 실패: {}", label, result.error().describe()));
+        } else {
+            std::string out = result->output;
+            while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
+                out.pop_back();
+            }
+            log(result->exitCode == 0 ? std::format("Git {}: 됐다{}", label, out.empty() ? std::string() : " — " + out)
+                                      : std::format("Git {} 실패 (종료 코드 {}): {}", label, result->exitCode, out));
+        }
+        refreshGit();
+    }
     if (!m_gitJob.valid() || m_gitJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return;
     }
@@ -2299,9 +2329,152 @@ void IdeWorkspace::pumpGit() {
 }
 
 void IdeWorkspace::waitGit() {
-    while (m_gitJob.valid()) {
-        m_gitJob.wait();
+    while (m_gitJob.valid() || m_gitOp.valid()) {
+        if (m_gitOp.valid()) {
+            m_gitOp.wait();
+        }
+        if (m_gitJob.valid()) {
+            m_gitJob.wait();
+        }
         pumpGit();
+    }
+}
+
+bool IdeWorkspace::startGitOp(std::string label, std::vector<std::string> argv) {
+    if (!m_gitRun || !m_project || !m_git.repo) {
+        log("Git " + label + ": Git 저장소의 프로젝트가 아니다");
+        return false;
+    }
+    if (m_gitOp.valid()) {
+        log("Git " + label + ": 앞 일이 아직 돈다");
+        return false;
+    }
+    m_gitOp = std::async(std::launch::async, [run = m_gitRun, what = std::move(label), args = std::move(argv)] {
+        return std::pair<std::string, Expected<services::IdeProcessOutput>>{what, run(args)};
+    });
+    return true;
+}
+
+bool IdeWorkspace::gitStage(std::vector<std::string> paths) {
+    if (paths.empty() || !m_project) {
+        return false;
+    }
+    const std::string label = paths.size() == 1 ? "스테이지 " + paths.front() : std::format("스테이지 ({} 개)", paths.size());
+    return startGitOp(label, services::ideGitAddArgs(m_project->root(), paths));
+}
+
+bool IdeWorkspace::gitUnstage(std::vector<std::string> paths) {
+    if (paths.empty() || !m_project) {
+        return false;
+    }
+    const std::string label = paths.size() == 1 ? "스테이지 취소 " + paths.front() : std::format("스테이지 취소 ({} 개)", paths.size());
+    return startGitOp(label, services::ideGitUnstageArgs(m_project->root(), paths));
+}
+
+bool IdeWorkspace::gitCommit(std::string message) {
+    if (message.empty() || !m_project) {
+        return false;
+    }
+    return startGitOp("commit", services::ideGitCommitArgs(m_project->root(), message));
+}
+
+void IdeWorkspace::openChangesContext(std::optional<usize> row) {
+    m_changeTarget = row && *row < m_git.entries.size() ? row : std::nullopt;
+    if (!m_git.repo || m_gitOp.valid()) {
+        return;
+    }
+    const auto item = [](Command c, std::string label, bool enabled = true) {
+        gui::MenuItem i;
+        i.command_id = static_cast<u32>(c);
+        i.label = std::move(label);
+        i.enabled = enabled;
+        return i;
+    };
+    gui::MenuItem sep;
+    sep.kind = gui::MenuItemKind::separator;
+    std::vector<gui::MenuItem> items;
+    if (m_changeTarget) {
+        const services::IdeGitEntry& e = m_git.entries[*m_changeTarget];
+        const bool tracked = e.change != services::IdeGitChange::Untracked;
+        items.push_back(item(Command::GitStage, "스테이지", e.worktree != '.' || !tracked));
+        items.push_back(item(Command::GitUnstage, "스테이지 취소", tracked && e.index != '.'));
+        items.push_back(sep);
+    }
+    items.push_back(item(Command::GitStageAll, "모두 스테이지", !m_git.entries.empty()));
+    items.push_back(item(Command::GitCommit, "커밋…"));
+    (void)m_dock->openContextMenu(std::move(items));
+}
+
+// ---- 터미널 (IDE-P11-01, ADR-0239) ----
+
+bool IdeWorkspace::terminalRunning() const noexcept {
+    return m_term && m_term->running();
+}
+
+void IdeWorkspace::termLine(std::string text, IdeTone tone) {
+    constexpr usize kMaxRows = 2000; // 오래된 줄부터 버린다
+    m_termRows.push_back({std::move(text), {}, 0, tone});
+    if (m_termRows.size() > kMaxRows) {
+        m_termRows.erase(m_termRows.begin(), m_termRows.begin() + static_cast<std::ptrdiff_t>(m_termRows.size() - kMaxRows));
+    }
+    m_terminal->setRows(m_termRows);
+    m_terminal->select(m_termRows.size() - 1); // 마지막 줄이 보이게
+}
+
+void IdeWorkspace::promptTerminal() {
+    if (!m_project || !m_term) {
+        log(m_term ? "터미널: 프로젝트를 먼저 연다" : "터미널: 프로세스를 띄울 수 없다 (이 실행)");
+        return;
+    }
+    (void)m_dock->focusPane(kTerminal);
+    m_terminal->prompt("명령 — " + m_project->name() + " 폴더에서 (Esc = 그만)", {}, [this](std::optional<std::string> cmd) {
+        if (cmd && !cmd->empty()) {
+            (void)runTerminal(std::move(*cmd));
+        }
+    });
+}
+
+bool IdeWorkspace::runTerminal(std::string command) {
+    if (!m_project || !m_term) {
+        return false;
+    }
+    if (m_term->running()) {
+        termLine("앞 명령이 아직 돈다 — 터미널: 중지 뒤에", IdeTone::Warning);
+        return false;
+    }
+    std::error_code ec;
+    const fs::path dir = fs::temp_directory_path(ec) / "sandbox-ide";
+    fs::create_directories(dir, ec);
+    editor::services::TestLaunch launch;
+    launch.label = "터미널";
+    launch.argv = services::ideShellArgs(command);
+    launch.log = dir / std::format("terminal-{}.log", ++m_termRuns);
+    launch.cwd = m_project->root();
+    termLine("> " + command, IdeTone::Accent);
+    if (auto r = m_term->start({launch}); !r) {
+        termLine("띄우지 못했다: " + r.error().describe(), IdeTone::Error);
+        return false;
+    }
+    return true;
+}
+
+void IdeWorkspace::stopTerminal() {
+    if (terminalRunning()) {
+        m_term->stopAll();
+        termLine("중지했다", IdeTone::Warning);
+    }
+}
+
+void IdeWorkspace::pumpTerminal() {
+    if (!m_term) {
+        return;
+    }
+    for (services::IdeRunner::Line& l : m_term->tail()) {
+        termLine(std::move(l.text), IdeTone::Text);
+    }
+    for (std::string& e : m_term->poll()) {
+        termLine(std::move(e), IdeTone::Muted);
+        refreshGit(); // 명령이 파일 · 저장소를 바꿨을 수 있다
     }
 }
 
@@ -2484,6 +2657,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::ToggleBreakpoint);
     } else if (m == (gui::KeyModifiers::shift | gui::KeyModifiers::alt) && k.chord.key == 'F') {
         run(Command::FormatDocument);
+    } else if (command(m) && k.chord.key == kBacktick) {
+        run(Command::TerminalRun);
     } else if ((command(m) || commandShift(m)) && k.chord.key == kKeyTab) {
         if (!m_order.empty() && m_active) {
             const auto at = static_cast<usize>(std::ranges::find(m_order, *m_active) - m_order.begin());
@@ -2672,6 +2847,38 @@ void IdeWorkspace::run(Command c) {
     case Command::GitRefresh:
         refreshGit();
         break;
+    case Command::GitStage:
+    case Command::GitUnstage:
+        if (m_changeTarget && *m_changeTarget < m_git.entries.size()) {
+            std::vector<std::string> one{m_git.entries[*m_changeTarget].path};
+            (void)(c == Command::GitStage ? gitStage(std::move(one)) : gitUnstage(std::move(one)));
+        }
+        break;
+    case Command::GitStageAll: {
+        std::vector<std::string> all;
+        for (const services::IdeGitEntry& e : m_git.entries) {
+            all.push_back(e.path);
+        }
+        (void)gitStage(std::move(all));
+        break;
+    }
+    case Command::GitCommit:
+        (void)m_dock->focusPane(kChanges);
+        m_changes->prompt("커밋 메시지 (스테이지한 변경)", {}, [this](std::optional<std::string> msg) {
+            if (msg && !msg->empty()) {
+                (void)gitCommit(std::move(*msg));
+            }
+        });
+        break;
+    case Command::ShowTerminal:
+        (void)m_dock->focusPane(kTerminal);
+        break;
+    case Command::TerminalRun:
+        promptTerminal();
+        break;
+    case Command::TerminalStop:
+        stopTerminal();
+        break;
     case Command::ToggleBreakpoint:
         if (m_active) {
             (void)toggleBreakpoint(m_editor->editor().buffer().selection().caret.line);
@@ -2832,6 +3039,14 @@ void IdeWorkspace::refreshMenu() {
                   item(Command::EditRunConfig, "실행 구성…"), sep(),
                   item(Command::ToggleBreakpoint, "중단점 놓기 · 빼기    F9", doc && m_editor->assist().enabled()),
                   item(Command::ShowDebugger, "디버거 (기록 재생)", build)});
+    const bool repo = proj && m_git.repo && m_gitRun != nullptr && !m_gitOp.valid();
+    const bool staged = std::ranges::any_of(m_git.entries, [](const services::IdeGitEntry& e) {
+        return e.index != '.' && e.change != services::IdeGitChange::Untracked && e.change != services::IdeGitChange::Conflict;
+    });
+    menu("Git", {item(Command::ShowChanges, "변경"), item(Command::GitRefresh, "Git 상태 새로 고침", proj && m_gitRun != nullptr), sep(),
+                 item(Command::GitStageAll, "모두 스테이지", repo && !m_git.entries.empty()), item(Command::GitCommit, "커밋…", repo && staged), sep(),
+                 item(Command::ShowTerminal, "터미널"), item(Command::TerminalRun, "터미널: 명령 실행…    Ctrl+`", proj && m_term != nullptr),
+                 item(Command::TerminalStop, "터미널: 중지", terminalRunning())});
     menu("도움말", {item(Command::About, "정보")});
     if (menus != m_menus) {
         m_menus = menus;
@@ -2951,7 +3166,8 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     if (m_project && (m_diskFull || m_now - m_lastDiskPoll >= kDiskPollInterval)) {
         checkDisk(); // 바깥 변경 (ADR-0232)
     }
-    pumpGit(); // Git 상태가 다 읽혔으면 (ADR-0237)
+    pumpGit(); // Git 상태 · 쓰기가 끝났으면 (ADR-0237 · 0239)
+    pumpTerminal();
     if (m_link && m_now - m_lastLinkPoll >= kIdeLinkPollInterval) {
         pollIdeLink(); // Studio 의 요청 (ADR-0235)
     }

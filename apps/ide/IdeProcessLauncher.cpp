@@ -7,7 +7,7 @@ namespace sbx::ide {
 Expected<u32> IdeProcessLauncher::launch(const editor::services::TestLaunch& spec) {
     std::error_code ec;
     std::filesystem::create_directories(spec.log.parent_path(), ec);
-    Expected<std::unique_ptr<proc::ChildProcess>> child = proc::spawnProcess(spec.argv, {{}, spec.log});
+    Expected<std::unique_ptr<proc::ChildProcess>> child = proc::spawnProcess(spec.argv, {spec.cwd, spec.log});
     if (!child) {
         return std::unexpected(child.error());
     }

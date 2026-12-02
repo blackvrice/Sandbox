@@ -67,6 +67,22 @@ std::vector<std::string> ideGitStatusArgs(const fs::path& project) {
     return {"git", "-C", utf8(project), "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--", "."};
 }
 
+std::vector<std::string> ideGitAddArgs(const fs::path& project, const std::vector<std::string>& paths) {
+    std::vector<std::string> a{"git", "-C", utf8(project), "add", "--"};
+    a.insert(a.end(), paths.begin(), paths.end());
+    return a;
+}
+
+std::vector<std::string> ideGitUnstageArgs(const fs::path& project, const std::vector<std::string>& paths) {
+    std::vector<std::string> a{"git", "-C", utf8(project), "restore", "--staged", "--"};
+    a.insert(a.end(), paths.begin(), paths.end());
+    return a;
+}
+
+std::vector<std::string> ideGitCommitArgs(const fs::path& project, std::string_view message) {
+    return {"git", "-C", utf8(project), "commit", "-m", std::string(message)};
+}
+
 IdeGitStatus parseIdeGitStatus(std::string_view porcelain, std::string_view prefix) {
     IdeGitStatus st;
     st.repo = true;

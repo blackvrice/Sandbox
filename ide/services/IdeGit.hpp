@@ -6,7 +6,8 @@
 //                 git -C <프로젝트> status --porcelain=v2 --branch -z --untracked-files=all -- .
 //   경로          porcelain 의 경로는 저장소 뿌리 기준 — 앞의 prefix 를 떼어 프로젝트 기준으로 (밖이면 버린다)
 //   출력          runProcess 는 stdout · stderr 를 합친다 — 알아보지 못하는 기록 (경고 줄) 은 건너뛴다
-//   하지 않는 것  stage · commit · 되돌리기 · diff · 가지 바꾸기 ([계획] — 글을 바꾸는 명령은 확인 화면과 함께)
+//   쓰기 (ADR-0239) stage (add) · stage 취소 (restore --staged) · commit (-m) 의 인자 — 작업 폴더의 글은 바꾸지 않는 것만.
+//                 되돌리기 (restore) · diff · 가지 바꾸기는 [계획]
 
 #include <filesystem>
 #include <functional>
@@ -54,6 +55,11 @@ using IdeGitRun = std::function<Expected<IdeProcessOutput>(const std::vector<std
 [[nodiscard]] IdeGitStatus parseIdeGitStatus(std::string_view porcelain, std::string_view prefix);
 // 두 명령을 불러 읽는다 (저장소가 아니면 repo false · error 빈, git 이 없으면 error)
 [[nodiscard]] IdeGitStatus readIdeGitStatus(const std::filesystem::path& project, const IdeGitRun& run);
+
+// 쓰기 (ADR-0239) — 경로는 프로젝트 기준 '/' (-C 로 프로젝트 폴더에서 — pathspec 이 그 기준). "--" 뒤에 둬 옵션으로 읽히지 않게
+[[nodiscard]] std::vector<std::string> ideGitAddArgs(const std::filesystem::path& project, const std::vector<std::string>& paths);
+[[nodiscard]] std::vector<std::string> ideGitUnstageArgs(const std::filesystem::path& project, const std::vector<std::string>& paths);
+[[nodiscard]] std::vector<std::string> ideGitCommitArgs(const std::filesystem::path& project, std::string_view message);
 
 [[nodiscard]] char ideGitLetter(IdeGitChange change) noexcept;          // 'M' 'A' 'D' 'R' 'C' 'T' '?' 'U'
 [[nodiscard]] std::string_view ideGitChangeName(IdeGitChange change) noexcept; // "고침" "더함" …

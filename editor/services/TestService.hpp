@@ -46,6 +46,7 @@ struct TestLaunch {
     std::string label; // "서버" · "player-1"
     std::vector<std::string> argv;
     std::filesystem::path log;
+    std::filesystem::path cwd; // 비면 부르는 프로그램의 작업 폴더 (IDE 터미널은 프로젝트 — ADR-0239)
 };
 
 // 띄울 차례 (서버 먼저). 틀린 계획 (클라이언트 수 · 포트 0 · 흉내 범위 · 빈 경로) 은 InvalidArgument

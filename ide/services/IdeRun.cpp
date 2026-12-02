@@ -129,7 +129,7 @@ Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& pr
     const fs::path logDir = project / ".sandbox" / "run";
     if (kind == IdeRunKind::Play) {
         return std::vector<TestLaunch>{
-            TestLaunch{"게임", {utf8(paths.clientExe), "--world", utf8(project)}, logDir / "play.log"}};
+            TestLaunch{"게임", {utf8(paths.clientExe), "--world", utf8(project)}, logDir / "play.log", {}}};
     }
     if (paths.serverExe.empty()) {
         return makeError(ErrorCode::NotFound, "SandboxServer 실행 파일을 모른다 (IDE 옆에 없다)");
@@ -166,6 +166,17 @@ Expected<void> IdeRunner::start(const std::vector<TestLaunch>& launches) {
         m_read.push_back(0);
     }
     return {};
+}
+
+std::vector<std::string> ideShellArgs(std::string_view command) {
+#if defined(_WIN32)
+    // cmd.exe 는 백슬래시로 감싼 따옴표를 모른다 (띄우는 쪽이 CommandLineToArgvW 규칙으로 따옴표를 붙인다) — PowerShell 은 그 규칙대로 읽는다.
+    // 출력은 UTF-8 로 (로그 파일 — 한글 경로 · 메시지)
+    return {"powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+            "$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8; " + std::string(command)};
+#else
+    return {"/bin/sh", "-c", std::string(command)};
+#endif
 }
 
 std::vector<std::string> IdeRunner::poll() {

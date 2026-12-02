@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 39 (75 %) |
-| Partial | 7 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P5-04 (분할 편집) · P8-02 (IDE 에서 진짜 프로세스 실행 QA) · P10-01 (두 프로그램 실제 창 QA) · P11-01 (터미널 · Git 쓰기) |
+| Done | 40 (77 %) |
+| Partial | 6 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P5-04 (분할 편집) · P8-02 (IDE 에서 진짜 프로세스 실행 QA) · P10-01 (두 프로그램 실제 창 QA) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
 | Todo | 5 |
-| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 9/12 (+ Partial 2) · P4 ✅ 9/9 · P5 3/4 (+ Partial 1) · P6 ✅ 1/1 · P7 ✅ 3/3 · P8 1/2 (+ Partial 1) · P9 1/1 · P10 0/1 (+ Partial 1) · P11 0/1 (+ Partial 1) · 그 밖 시작 전 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 9/12 (+ Partial 2) · P4 ✅ 9/9 · P5 3/4 (+ Partial 1) · P6 ✅ 1/1 · P7 ✅ 3/3 · P8 1/2 (+ Partial 1) · P9 1/1 · P10 0/1 (+ Partial 1) · P11 ✅ 1/1 · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
@@ -42,6 +42,8 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
     열 때 · 저장 뒤 · 창 포커스 때 다른 스레드에서 다시 읽는다. 읽기만 — stage · commit · diff · 터미널은 [계획].
   - 여러 커서 (ADR-0238): Alt+누르기 · Ctrl+Alt+↑↓ · Ctrl+D (다음 같은 글) · Ctrl+Shift+L (모든 같은 글) · Esc. 치기 · 지우기 · Enter · Tab · 옮기기는
     커서마다 (한 되돌리기 단계). 분할 편집은 [계획].
+  - Git 쓰기 · 터미널 (ADR-0239): 변경 패널 맥락 메뉴 · Git 메뉴로 스테이지 · 스테이지 취소 · 커밋. 터미널 패널 (Ctrl+`) — 프로젝트 폴더에서 한 줄 명령
+    (PowerShell / sh, 출력 · 끝 · 중지). 대화형 터미널은 [계획].
   - 툴바 (ADR-0229): 메뉴 바 아래 — 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정. 메뉴와 같은 켜짐,
     마우스를 올리면 오른쪽 끝에 이름 · 단축키. 보기 › 툴바 · 설정으로 끈다.
   - 설정 화면 (ADR-0228): 파일 › 설정… · Ctrl+, — 테마 · 시작할 때 마지막 프로젝트 열기 · 작업 복구 켜기 · 테스트 세션 (클라이언트 수 · 지연 ·
@@ -101,6 +103,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 | 2026-12-01 | `unit_ide` 17 케이스 · 744 단언 (끌어다 놓기 · 실행 구성 — ADR-0224 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 19 케이스 · 841 단언 (끝내기 · 복구 — ADR-0225 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 21 케이스 · 895 단언 (검색 · 바꾸기 — ADR-0226 더함) | 통과 |
+| 2026-12-02 | `unit_ide` "ide git write" · "ide terminal" 2 케이스 (진짜 PowerShell 포함) (Git 쓰기 · 터미널 — ADR-0239 더함) | 통과 |
 | 2026-12-02 | `unit_client` "code buffer multi-cursor" · "code editor multi-cursor" (여러 커서 — ADR-0238 더함) | 통과 |
 | 2026-12-02 | `unit_ide` "ide git" 3 케이스 (porcelain v2 · 변경 패널 · 진짜 git 임시 저장소) (Git 상태 — ADR-0237 더함) | 통과 |
 | 2026-12-02 | `unit_client` "gui syntax adapter" 2 케이스 · `unit_ide` "ide gxml · gcss" (GraphicsUI 강조기 어댑터 — ADR-0236 더함) | 통과 |

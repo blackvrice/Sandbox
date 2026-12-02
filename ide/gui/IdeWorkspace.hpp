@@ -44,7 +44,7 @@ namespace sbx::ide::gui {
 
 class IdeWorkspace {
 public:
-    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5, kDebugger = 6, kChanges = 7 };
+    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5, kDebugger = 6, kChanges = 7, kTerminal = 8 };
 
     [[nodiscard]] static Expected<std::unique_ptr<IdeWorkspace>> create(const uihost::ITextMeasure& text);
     ~IdeWorkspace();
@@ -52,7 +52,7 @@ public:
     IdeWorkspace& operator=(const IdeWorkspace&) = delete;
 
     // 배치 판 — 패널을 더하거나 빼면 올린다 (저장한 다른 판의 배치는 쓰지 않는다)
-    static constexpr u32 kLayoutVersion = 3; // 2 = 디버거 패널 (ADR-0223), 3 = 변경 패널 (ADR-0237)
+    static constexpr u32 kLayoutVersion = 4; // 2 = 디버거 패널 (ADR-0223), 3 = 변경 패널 (ADR-0237), 4 = 터미널 (ADR-0239)
 
     // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다). 열면 최근 목록 맨 앞 (설정이 있으면 저장)
     Expected<void> openProject(const std::filesystem::path& dir);
@@ -166,7 +166,18 @@ public:
     void refreshGit();
     [[nodiscard]] const services::IdeGitStatus& git() const noexcept { return m_git; }
     [[nodiscard]] bool gitBusy() const noexcept { return m_gitJob.valid(); }
-    void waitGit(); // 시험 — 읽기가 끝날 때까지 기다려 적용 (다시 읽기도)
+    void waitGit(); // 시험 — 읽기 · 쓰기가 끝날 때까지 기다려 적용 (다시 읽기도)
+    // Git 쓰기 (ADR-0239) — 프로젝트 기준 경로들을 stage · stage 취소, 메시지로 commit. 다른 스레드 · 끝나면 출력에 결과와 다시 읽기
+    bool gitStage(std::vector<std::string> paths);
+    bool gitUnstage(std::vector<std::string> paths);
+    bool gitCommit(std::string message);
+    [[nodiscard]] bool gitOpBusy() const noexcept { return m_gitOp.valid(); }
+    // 터미널 (IDE-P11-01, ADR-0239) — 프로젝트 폴더에서 셸 명령 하나 (ideShellArgs) 를 띄우고 출력을 터미널 패널에. 돌고 있으면 거절.
+    // 표준 입력은 없다 (대화형 프로그램 · PTY 는 [계획]). stopTerminal = 강제로 끝낸다
+    bool runTerminal(std::string command);
+    void stopTerminal();
+    [[nodiscard]] bool terminalRunning() const noexcept;
+    [[nodiscard]] IdeListPanel& terminal() noexcept { return *m_terminal; }
     // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 SandboxScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
     // 읽기만 · 다른 종류면 하지 않고 출력에 까닭. 맞췄거나 이미 맞으면 true
     bool formatActive();
@@ -265,8 +276,10 @@ private:
         DiskReload, DiskOverwrite, DiskKeep,
         // 서식 맞추기 (ADR-0234)
         FormatDocument,
-        // Git (ADR-0237)
-        ShowChanges, GitRefresh, About
+        // Git (ADR-0237 · 0239)
+        ShowChanges, GitRefresh, GitStage, GitUnstage, GitStageAll, GitCommit,
+        // 터미널 (ADR-0239)
+        ShowTerminal, TerminalRun, TerminalStop, About
     };
 
     IdeWorkspace() = default;
@@ -396,8 +409,20 @@ private:
     std::filesystem::path m_gitRoot; // 읽는 중인 프로젝트 (바뀌었으면 결과를 버린다)
     bool m_gitAgain = false;
     services::IdeGitStatus m_git;
+    std::future<std::pair<std::string, Expected<services::IdeProcessOutput>>> m_gitOp; // 쓰기 하나 (이름, 결과)
+    std::optional<usize> m_changeTarget; // 변경 패널 맥락 메뉴의 줄
     void pumpGit();
     void refreshChanges();
+    bool startGitOp(std::string label, std::vector<std::string> argv);
+    void openChangesContext(std::optional<usize> row);
+    // 터미널 (ADR-0239)
+    IdeListPanel* m_terminal = nullptr;
+    std::unique_ptr<services::IdeRunner> m_term;
+    std::vector<IdeRow> m_termRows;
+    usize m_termRuns = 0;
+    void termLine(std::string text, IdeTone tone);
+    void pumpTerminal();
+    void promptTerminal();
     f64 m_lastLinkPoll = -1.0;
     bool m_diskFull = false; // 다음 살피기는 바이트까지 (창 포커스)
 };

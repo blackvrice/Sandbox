@@ -7,6 +7,25 @@
 
 ---
 
+## 2026-12-02 — IDE-P11-01: SandboxIDE Git 쓰기 · 터미널 (ADR-0239)
+
+**무엇을**
+- `ide/services/IdeGit` — add · restore --staged · commit 인자. `ide/services/IdeRun` — ideShellArgs (Windows PowerShell -Command + UTF-8 출력, 그 밖 sh -c).
+  `TestLaunch::cwd` (런처 둘이 SpawnOptions 로).
+- IdeWorkspace — gitStage · gitUnstage · gitCommit (다른 스레드 하나씩 · 출력 · 다시 읽기), 변경 패널 맥락 메뉴, Git 메뉴. 터미널 패널 (Ctrl+` · Enter = 명령 칸,
+  두 번째 IdeRunner — 로그 꼬리 · 끝 · 중지, 2,000 줄), 배치 판 4.
+
+**왜**
+- IDE-P11-01 의 남은 것. 진짜 터미널 (PTY) 은 OS 마다 큰 일 — 한 줄 명령으로 먼저. cmd.exe 는 띄우는 쪽의 인자 따옴표 규칙을 몰라 PowerShell.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_ide` "ide git write" · "ide terminal" (가짜 런처) · "ide terminal: 진짜 셸" (PowerShell — 프로젝트 폴더 한글 파일 이름 · 한글 출력 · 종료 코드).
+  메뉴 수 시험 고침 (Git 메뉴). IDE · 편집기 · 클라이언트 시험 297 케이스 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+
+**남은 일**
+- [계획] PTY 터미널, 되돌리기 · diff · 가지 · push (확인 화면).
+
 ## 2026-12-02 — 버그: 한글 이름 파일이 있는 프로젝트에서 IDE 그리기 실패 (ProjectFiles 의 경로 글자)
 
 **무엇을**
