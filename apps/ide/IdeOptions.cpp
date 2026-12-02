@@ -73,6 +73,18 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
                 return std::unexpected(v.error());
             }
             opts.open = std::string(*v);
+        } else if (a == "--line" || a == "--column") {
+            auto v = value();
+            if (!v) {
+                return std::unexpected(v.error());
+            }
+            auto n = parseU64(a, *v, 1, 10'000'000);
+            if (!n) {
+                return std::unexpected(n.error());
+            }
+            (a == "--line" ? opts.line : opts.column) = static_cast<u32>(*n);
+        } else if (a == "--no-link") {
+            opts.noIdeLink = true;
         } else if (a == "--frames") {
             auto v = value();
             if (!v) {
@@ -126,6 +138,12 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
     if (opts.open && !opts.project) {
         return makeError(ErrorCode::InvalidArgument, "--open 은 --project 와 함께");
     }
+    if (opts.line && !opts.open) {
+        return makeError(ErrorCode::InvalidArgument, "--line 은 --open 과 함께");
+    }
+    if (opts.column && !opts.line) {
+        return makeError(ErrorCode::InvalidArgument, "--column 은 --line 과 함께");
+    }
     if (opts.settings && opts.noSettings) {
         return makeError(ErrorCode::InvalidArgument, "--settings 와 --no-settings 는 함께 쓰지 않는다");
     }
@@ -140,6 +158,9 @@ std::string ideUsage() {
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"
            "      --project <폴더>   시작할 때 이 프로젝트 (또는 아무 폴더) 를 연다\n"
            "      --open <경로>      그 프로젝트 기준 파일도 연다 (예: content/regen/scripts/regen.ts)\n"
+           "      --line <n>         그 파일의 줄로 (--open 과 함께, 1 부터)\n"
+           "      --column <n>       그 줄의 칸으로 (--line 과 함께, 1 부터)\n"
+           "      --no-link          Studio 연결 (사용자 설정 폴더의 ipc/) 을 열지 않는다 (--headless 는 늘 열지 않는다)\n"
            "      --theme <이름>     dark | light | high-contrast (없으면 설정의 테마, 그것도 없으면 dark)\n"
            "      --settings <파일>  IDE 설정 파일 (최근 프로젝트 · 테마 · 배치 — 기본 <사용자 설정 폴더>/ide.json)\n"
            "      --no-settings      설정을 읽지도 쓰지도 않는다 (--headless 의 기본)\n"

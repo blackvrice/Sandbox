@@ -29,12 +29,16 @@
 
 #include "core/asset/AssetRefs.hpp"
 #include "editor/SpriteDrop.hpp"
+#include "editor/services/IdeLink.hpp"
+#include "editor/services/ScriptAssist.hpp"
 #include "editor/services/StudioSettings.hpp"
+#include "foundation/io/AppPaths.hpp"
 #include "foundation/diag/Report.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
 #include "foundation/text/Utf8.hpp"
 #include "network/protocol/Messages.hpp"
+#include "platform/process/Process.hpp"
 
 namespace sbx::client {
 
@@ -1468,6 +1472,8 @@ void Application::registerStudioCommands() {
     add({"studio.test-start", "서버 + 클라이언트 테스트", "", "global",
          [this] { return m_config.tests != nullptr && !m_projectDir.empty() && !m_config.tests->running(); },
          [this] { testStart(); }});
+    // SandboxIDE (IDE-P10-01, ADR-0235) — 프로젝트에 들어가 있을 때
+    add({"studio.open-in-ide", "IDE 에서 열기", "", "global", [this] { return !m_projectDir.empty(); }, [this] { openInIde(); }});
     add({"studio.test-stop", "테스트 모두 끝내기", "", "global",
          [this] { return m_config.tests != nullptr && m_config.tests->running(); },
          [this] {
@@ -1547,6 +1553,84 @@ void Application::registerStudioCommands() {
                            profile.empty() ? std::string() : " (프로필 " + profile + ")");
              }
          }});
+}
+
+void Application::openInIde() {
+    namespace svc = editor::services;
+    if (m_projectDir.empty()) {
+        return;
+    }
+    svc::IdeOpenRequest request;
+    std::error_code ec;
+    request.project = std::filesystem::weakly_canonical(m_projectDir, ec);
+    request.from = "SandboxStudio";
+    // 고른 스크립트와 캐럿 — GraphicsUI 작업 공간의 콘텐츠 패널이 먼저, 없으면 ImGui 콘텐츠 창
+    std::string id;
+    u32 line = 0;
+    u32 column = 0;
+    if (StudioWorkspace* ws = graphicsUiWorkspace(); ws != nullptr && ws->content().kind() == content::ContentKind::Script &&
+                                                     !ws->content().selected().empty()) {
+        id = ws->content().selected();
+        line = ws->content().caretLine();
+        column = ws->content().caretColumn();
+    } else if (m_contentPanel.kind == content::ContentKind::Script && !m_contentPanel.selected.empty()) {
+        id = m_contentPanel.selected;
+        const std::string_view text = m_contentPanel.text;
+        const usize at = std::min(m_contentPanel.script.cursor, text.size());
+        const usize lineStart = text.rfind('\n', at == 0 ? 0 : at - 1);
+        line = static_cast<u32>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n') + 1);
+        column = 1;
+        for (usize i = lineStart == std::string_view::npos || at == 0 ? 0 : lineStart + 1; i < at; ++i) {
+            if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
+                ++column;
+            }
+        }
+    }
+    if (!id.empty()) {
+        const editor::IEditorHost* host = m_config.world != nullptr ? m_config.world->editorHost() : nullptr;
+        const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
+        if (auto q = db != nullptr ? editor::ideRequestForScript(*db, id, m_projectDir, line, column) : std::nullopt) {
+            request = std::move(*q);
+        } else {
+            log::warn("studio", "IDE 에서 열기: 스크립트 {} 의 파일이 이 프로젝트 안에 없다 — 프로젝트만 연다", id);
+        }
+    }
+    // 새 IDE 는 이 실행 파일 옆의 SandboxIDE — 분리해 띄운다 (Studio 가 끝나도 남는다)
+    const std::filesystem::path self = io::executablePath();
+    const std::filesystem::path ide = self.parent_path() / ("SandboxIDE" + self.extension().string());
+    svc::IdeLauncher launch;
+    if (!self.empty() && std::filesystem::exists(ide, ec)) {
+        launch = [ide](const std::vector<std::string>& args) -> Expected<void> {
+            std::vector<std::string> argv;
+            const std::u8string exe = ide.u8string();
+            argv.emplace_back(exe.begin(), exe.end());
+            argv.insert(argv.end(), args.begin(), args.end());
+            if (auto r = proc::spawnDetached(argv); !r) {
+                return std::unexpected(r.error());
+            }
+            return {};
+        };
+    }
+    const std::string what = request.path.empty() ? std::string("프로젝트") : std::format("{}:{}", request.path, request.line);
+    auto r = svc::openInIde(svc::defaultIdeLinkDir(), request, launch, svc::nowUnixMs());
+    if (!r) {
+        log::warn("studio", "IDE 에서 열기 실패 ({}): {}", what, r.error().describe());
+        m_config.notices.push_back("IDE 에서 열지 못했다: " + r.error().describe());
+        m_noticesOpen = true;
+        m_commandFailed = true;
+        return;
+    }
+    switch (*r) {
+    case svc::IdeOpenResult::Sent:
+        log::info("studio", "IDE 에서 열기: 열린 SandboxIDE 에 보냈다 — {}", what);
+        break;
+    case svc::IdeOpenResult::Launched:
+        log::info("studio", "IDE 에서 열기: SandboxIDE 를 띄웠다 — {}", what);
+        break;
+    case svc::IdeOpenResult::AlreadyOpen:
+        log::info("studio", "IDE 에서 열기: 이 프로젝트는 SandboxIDE 에 이미 열려 있다");
+        break;
+    }
 }
 
 void Application::studioHome() {

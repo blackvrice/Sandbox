@@ -178,6 +178,18 @@ TEST_CASE("테스트 세션: 상태 · 두 번 시작 · 못 띄움 · 모두 �
 }
 
 #if defined(SBX_SERVER_EXE)
+TEST_CASE("프로세스: 띄우고 놓기 (ADR-0235 spawnDetached — Studio 가 SandboxIDE 를) · 없는 실행 파일") {
+    const std::vector<std::string> argv{SBX_SERVER_EXE, "--version"};
+    const Expected<u64> pid = proc::spawnDetached(argv);
+    REQUIRE(pid.has_value());
+    CHECK(*pid != 0);
+    const std::vector<std::string> none{"sbx-no-such-program-xyz"};
+    const Expected<u64> missing = proc::spawnDetached(none);
+    REQUIRE_FALSE(missing.has_value());
+    CHECK(missing.error().code == ErrorCode::NotFound);
+    CHECK_FALSE(proc::spawnDetached(std::vector<std::string>{}).has_value());
+}
+
 TEST_CASE("프로세스: 띄우기 · 돌던 것 끝내기 · 스스로 끝나기 · 로그 (v0.8 ST-06-9 spawnProcess)") {
     std::random_device rd;
     const fs::path dir = fs::temp_directory_path() / std::format("sbx_spawn_{:08x}", rd());

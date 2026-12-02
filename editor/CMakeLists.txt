@@ -11,6 +11,8 @@ add_library(SandboxEditorServices STATIC
     services/DataForm.cpp
     services/DocumentService.hpp
     services/DocumentService.cpp
+    services/IdeLink.hpp
+    services/IdeLink.cpp
     services/ProjectService.hpp
     services/ProjectService.cpp
     services/ProjectFiles.hpp

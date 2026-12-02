@@ -273,6 +273,41 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
     CloseHandle(pi.hThread);
     return std::make_unique<ChildProcess>(std::move(impl));
 }
+
+Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd) {
+    if (argv.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "실행할 프로그램이 없다");
+    }
+    std::wstring cmd;
+    for (usize i = 0; i < argv.size(); ++i) {
+        if (i > 0) {
+            cmd += L' ';
+        }
+        appendQuoted(cmd, widen(argv[i]));
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    const std::wstring dir = cwd.empty() ? std::wstring() : cwd.wstring();
+    // 부모가 KILL_ON_JOB_CLOSE Job 안이면 (IDE 가 띄운 Studio 테스트 세션 등) 자식도 같이 죽는다 — 밖으로 나가 보고, 막혀 있으면 그 안에서
+    DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB;
+    BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);
+    if (!ok && GetLastError() == ERROR_ACCESS_DENIED) {
+        flags &= ~static_cast<DWORD>(CREATE_BREAKAWAY_FROM_JOB);
+        ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);
+    }
+    if (!ok) {
+        const DWORD err = GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+            return makeError(ErrorCode::NotFound, std::format("'{}' 를 찾을 수 없다", argv[0]));
+        }
+        return makeError(ErrorCode::IoError, std::format("'{}' 를 띄울 수 없다 (오류 {})", argv[0], err));
+    }
+    const u64 pid = pi.dwProcessId;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return pid;
+}
 #else
 struct ChildProcess::Impl {
     pid_t pid = 0;
@@ -349,6 +384,43 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
     auto impl = std::make_unique<ChildProcess::Impl>();
     impl->pid = pid;
     return std::make_unique<ChildProcess>(std::move(impl));
+}
+
+Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd) {
+    if (argv.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "실행할 프로그램이 없다");
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+    const std::string dir = cwd.string();
+    if (!dir.empty()) {
+        posix_spawn_file_actions_addchdir_np(&actions, dir.c_str());
+    }
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+#if defined(POSIX_SPAWN_SETSID)
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID); // 새 세션 — 부모의 터미널 · 신호 묶음 밖
+#endif
+    std::vector<std::string> args(argv.begin(), argv.end());
+    std::vector<char*> cargs;
+    for (std::string& a : args) {
+        cargs.push_back(a.data());
+    }
+    cargs.push_back(nullptr);
+    pid_t pid = 0;
+    const int rc = posix_spawnp(&pid, cargs[0], &actions, &attr, cargs.data(), environ);
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&actions);
+    if (rc != 0) {
+        if (rc == ENOENT) {
+            return makeError(ErrorCode::NotFound, std::format("'{}' 를 찾을 수 없다", argv[0]));
+        }
+        return makeError(ErrorCode::IoError, std::format("'{}' 를 띄울 수 없다: {}", argv[0], std::strerror(rc)));
+    }
+    return static_cast<u64>(pid);
 }
 #endif
 

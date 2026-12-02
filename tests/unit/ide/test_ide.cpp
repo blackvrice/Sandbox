@@ -2456,5 +2456,66 @@ TEST_SUITE("ide") {
         CHECK(lastLog() == "서식 맞추기는 SandboxScript (.ts) 문서만 된다");
     }
 
+    TEST_CASE("ide link (ADR-0235): 기록 · 받은 \"파일 열기\" — 그 줄 · 칸으로, 다른 프로젝트 · 프로젝트 밖 경로 · 없는 파일은 거절") {
+        namespace svc = editor::services;
+        TempProject tp;
+        TempProject link(false);
+        Rig r;
+        f64 now = 0;
+        const auto tick = [&] {
+            now += IdeWorkspace::kIdeLinkPollInterval + 0.01;
+            r.ws->setTime(now);
+            r.frame();
+        };
+        REQUIRE(r.ws->useIdeLink(link.root));
+        REQUIRE(r.ws->ideLink() != nullptr);
+        CHECK(fs::exists(r.ws->ideLink()->record()));
+        CHECK_FALSE(svc::findIdeFor(link.root, tp.root, svc::nowUnixMs()).has_value()); // 아직 프로젝트 없음
+        REQUIRE(r.ws->openProject(tp.root));
+        tick();
+        const auto ide = svc::findIdeFor(link.root, tp.root, svc::nowUnixMs());
+        REQUIRE(ide.has_value());
+        CHECK(ide->id == r.ws->ideLink()->id());
+        const auto lastLog = [&r] { return r.ws->output().rows().back().text; };
+        const auto send = [&](std::string path, u32 line, u32 column, fs::path project) {
+            svc::IdeOpenRequest q;
+            q.project = std::move(project);
+            q.path = std::move(path);
+            q.line = line;
+            q.column = column;
+            q.from = "SandboxStudio";
+            REQUIRE(svc::sendOpenRequest(link.root, *ide, q, svc::nowUnixMs()).has_value());
+            tick();
+        };
+        // 그 파일 · 줄 · 칸 (칸은 글자 차례 — 들여쓰기 넷 뒤 'r' 다음)
+        send("content/regen/scripts/regen.ts", 2, 6, tp.root);
+        REQUIRE(r.ws->activeDocument().has_value());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "content/regen/scripts/regen.ts");
+        CHECK(r.ws->editor().editor().buffer().selection().caret == editor::gui::CodePos{1, 5});
+        CHECK(lastLog() == "SandboxStudio 의 요청으로 열었다: content/regen/scripts/regen.ts:2");
+        // 줄 없이
+        send("notes.md", 0, 0, tp.root);
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+        CHECK(lastLog() == "SandboxStudio 의 요청으로 열었다: notes.md");
+        // 거절 — 다른 프로젝트 · 프로젝트 밖 경로 · 없는 파일 (지금 문서 그대로)
+        send("notes.md", 1, 1, link.root);
+        CHECK(lastLog().starts_with("SandboxStudio 의 요청을 받지 않았다 — 이 IDE 의 프로젝트가 아니다"));
+        for (const char* bad : {"../outside.md", "content/../../x.md", "/etc/passwd", "C:/Windows/win.ini", "content\\regen\\pack.json"}) {
+            send(bad, 1, 1, tp.root);
+            CHECK(lastLog().starts_with("SandboxStudio 의 요청을 받지 않았다 — 프로젝트 안 경로가 아니다"));
+        }
+        send("content/nope.ts", 1, 1, tp.root);
+        CHECK(lastLog().starts_with("SandboxStudio 의 요청: 열지 못했다"));
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
+        // 틀린 요청 파일
+        std::ofstream(r.ws->ideLink()->inbox() / "0-bad.json", std::ios::binary) << "{";
+        tick();
+        CHECK(lastLog().starts_with("연결: 읽지 못한 요청 0-bad.json"));
+        // IDE 가 없어지면 기록도 없다
+        const fs::path record = r.ws->ideLink()->record();
+        r.ws.reset();
+        CHECK_FALSE(fs::exists(record));
+    }
+
 } // TEST_SUITE
 

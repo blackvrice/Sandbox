@@ -29,6 +29,7 @@
 #include "editor/gui/DockWorkspace.hpp"
 #include "editor/gui/SettingsForm.hpp"
 #include "editor/services/AutosaveService.hpp"
+#include "editor/services/IdeLink.hpp"
 #include "editor/services/ScriptDebugService.hpp"
 #include "ide/gui/IdePanels.hpp"
 #include "ide/services/IdeProject.hpp"
@@ -149,6 +150,14 @@ public:
     // 알린 바깥 변경 (Changed · Missing — 다시 읽거나 저장하면 Same)
     [[nodiscard]] editor::services::DiskState diskState(services::IdeDocuments::DocId id) const;
     [[nodiscard]] bool diskChoiceOpen() const noexcept;
+    // Studio ↔ IDE 연결 (IDE-P10-01, ADR-0235) — dir (보통 <사용자 설정 폴더>/ipc) 에 이 IDE 를 알리고 받은 편지함을 연다. frame 이
+    // kIdeLinkPollInterval 마다 기록을 새로 쓰고 (프로젝트 · heartbeat) 받은 "파일 열기" 요청을 처리한다 (지금 프로젝트 안의 파일만)
+    static constexpr f64 kIdeLinkPollInterval = 0.25;
+    Expected<void> useIdeLink(std::filesystem::path dir);
+    [[nodiscard]] const editor::services::IdeLinkEndpoint* ideLink() const noexcept { return m_link ? &*m_link : nullptr; }
+    void pollIdeLink();
+    // 그 파일의 줄 · 칸으로 (1 부터 — 0 은 처음) — 열려 있지 않으면 연다
+    void goToLine(const std::string& rel, u32 line, u32 column);
     // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 SandboxScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
     // 읽기만 · 다른 종류면 하지 않고 출력에 까닭. 맞췄거나 이미 맞으면 true
     bool formatActive();
@@ -278,7 +287,6 @@ private:
     void showDiagnostics(); // 문제 패널의 진단 줄 (밑줄은 스크립트 편집 도움이)
     void refreshProblems();
     void goTo(const std::string& rel, usize offset);
-    void goToLine(const std::string& rel, u32 line, u32 column); // 1 부터
     void showBuildReport(const editor::services::BuildReport& r);
     void pumpRunner();             // 끝난 프로세스 · 새 로그 줄 → 출력
     [[nodiscard]] bool canBuild() const; // 열린 Sandbox 프로젝트
@@ -368,6 +376,8 @@ private:
     std::map<services::IdeDocuments::DocId, editor::services::DiskState> m_disk; // 알린 것 (Changed · Missing) — 바뀔 때만 다시 알린다
     std::optional<services::IdeDocuments::DocId> m_diskChoice; // 고르기를 연 문서 (메뉴가 닫히면 잊는다)
     f64 m_lastDiskPoll = 0;
+    std::optional<editor::services::IdeLinkEndpoint> m_link; // Studio 연결 (ADR-0235)
+    f64 m_lastLinkPoll = -1.0;
     bool m_diskFull = false; // 다음 살피기는 바이트까지 (창 포커스)
 };
 

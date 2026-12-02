@@ -145,6 +145,14 @@ int main(int argc, char** argv) {
     }
     log::info("ide", "설정: {} · 최근 프로젝트 {}", settingsFile.empty() ? std::string("없음") : settingsFile.generic_string(),
               ws.settings().recent().size());
+    // Studio 연결 (ADR-0235) — 창 모드만 (헤드리스 · 시험은 사용자 설정 폴더에 쓰지 않는다)
+    if (!opts->headless && !opts->noIdeLink) {
+        if (auto r = ws.useIdeLink(editor::services::defaultIdeLinkDir()); !r) {
+            log::warn("ide", "Studio 연결을 열지 못했다 (혼자 돈다): {}", r.error().describe());
+        } else {
+            log::info("ide", "Studio 연결: {}", ws.ideLink()->record().generic_string());
+        }
+    }
     platform::IWindow* win = window.get();
     ws.setClipboard({[win] { return win->clipboardText(); }, [win](std::string_view t) { win->setClipboardText(t); }});
     int exitCode = kExitOk;
@@ -161,7 +169,10 @@ int main(int argc, char** argv) {
                     ws.log("열지 못했다: " + f.error().describe());
                     exitCode = opts->headless ? kExitError : kExitOk;
                 } else {
-                    log::info("ide", "문서: {}", *opts->open);
+                    if (opts->line) {
+                        ws.goToLine(*opts->open, *opts->line, opts->column.value_or(1));
+                    }
+                    log::info("ide", "문서: {}{}", *opts->open, opts->line ? std::format(":{}", *opts->line) : std::string());
                 }
             }
         }

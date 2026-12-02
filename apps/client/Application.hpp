@@ -318,6 +318,9 @@ public:
 private:
     bool saveLayout(bool announce);
     void testStart(); // 테스트 세션 (v0.8 ST-06-9) — 지금 프로젝트 · 창의 값으로
+    // "IDE 에서 열기" (IDE-P10-01, ADR-0235) — 고른 스크립트 (GraphicsUI 콘텐츠 패널 → ImGui 콘텐츠 창) 의 캐럿 자리를 이 프로젝트를 연
+    // SandboxIDE 로 (살아 있으면 요청, 없으면 띄운다 — 스크립트가 없으면 프로젝트만)
+    void openInIde();
     // Studio 셸 (v0.8 UI-1): 입력 모으기 · 고른 일 적용 · 테마 (밀도)
     [[nodiscard]] ShellInputs shellInputs(bool inWorld) const;
     void applyShellActions(const ShellActions& a, PanelActions& panel);

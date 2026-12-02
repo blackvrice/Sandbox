@@ -20,6 +20,9 @@ struct IdeOptions {
     std::optional<log::Level> logLevel;
     std::optional<std::string> project; // --project <폴더>: 시작할 때 연다
     std::optional<std::string> open;    // --open <프로젝트 기준 경로>: 그 파일도 연다 (--project 와 함께)
+    std::optional<u32> line;            // --line <n>: 그 파일의 줄 (--open 과 함께 — Studio 가 IDE 를 띄울 때, ADR-0235)
+    std::optional<u32> column;          // --column <n>: 그 줄의 칸 (--line 과 함께)
+    bool noIdeLink = false;             // --no-link: Studio 연결 (사용자 설정 폴더의 ipc/) 을 열지 않는다 (헤드리스는 늘 열지 않는다)
     std::optional<u64> frames;          // 이만큼 돌고 끝 (시험)
     std::string font;                   // --font <ttf|ttc> (비면 OS 한글 글꼴)
     std::optional<std::string> theme;   // --theme dark|light|high-contrast (없으면 설정의 테마 → dark)

@@ -1159,6 +1159,18 @@ void ContentPanel::showMarks() {
     m_code.setMarks(std::move(out));
 }
 
+u32 ContentPanel::caretColumn() const {
+    const CodePos c = m_code.buffer().selection().caret;
+    const std::string_view line = m_code.buffer().line(c.line);
+    u32 column = 1;
+    for (usize i = 0; i < c.byte && i < line.size(); ++i) {
+        if ((static_cast<unsigned char>(line[i]) & 0xC0) != 0x80) { // UTF-8 이어지는 바이트가 아니면 새 글자
+            ++column;
+        }
+    }
+    return column;
+}
+
 void ContentPanel::emitContent(WorkspaceIntent::Kind kind) {
     WorkspaceIntent i = WorkspaceIntent::of(kind, kind == WorkspaceIntent::Kind::ContentNew ? m_newId.value() : m_selected,
                                             static_cast<int>(m_kind));

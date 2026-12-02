@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-02 — IDE-P10-01 (일부): Studio → SandboxIDE 파일 · 줄 열기 — 사용자 설정 폴더의 우편함 (ADR-0235)
+
+**무엇을**
+- `editor/services/IdeLink` — IDE 기록 (`ide-<id>.json` · heartbeat 2 초 · 6 초면 죽은 것 · 1 분이면 치우기) · 받은 편지함 (`ide-<id>/`, 요청 파일
+  하나씩 · 원자적), 요청 "파일 열기" 글 · 판, 살아 있는 IDE 찾기 · 보내기 · openInIde (보내기 · 없으면 띄우기 · 이미 열림), 띄울 인자.
+- IDE: `useIdeLink` (창 모드 — 헤드리스 · `--no-link` 는 끔), 0.25 초마다 기록 · 받기 → 지금 프로젝트 안 파일의 줄 · 칸. `--line` · `--column`.
+- Studio: 명령 "IDE 에서 열기" — 콘텐츠 패널 (GraphicsUI → ImGui) 의 스크립트 · 캐럿 → `ideRequestForScript` → openInIde. 새 IDE 는
+  `proc::spawnDetached` (Windows Job 밖 · POSIX 새 세션).
+
+**왜**
+- IDE-P10-01 (Todo). 쓰임이 한 방향 알림 하나라 파이프 · 소켓 (OS 마다 구현 둘 · 듣는 스레드) 대신 IDE 가 이미 하는 디스크 살피기와 같은 길을 골랐다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "ide link" 4 케이스 · "script file" (ideRequestForScript) · "프로세스: 띄우고 놓기", `unit_ide` "ide link", CTest
+  `ide_headless_open_line` · `ide_rejects_line_without_open`. editor · ide · client · script 시험 521 케이스 · 31182 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- Studio 와 IDE 를 실제 창으로 함께 띄운 확인은 하지 않았다 (QA_CHECKLIST). Linux · macOS 의 spawnDetached 는 컴파일하지 않았다 (리팩토링 뒤).
+
+**남은 일**
+- [계획] IDE 창 앞으로, IDE → Studio 알림, 응답, 위험 명령 · 토큰, POSIX 끝난 자식 거두기.
+
 ## 2026-12-02 — IDE-P7-03: SandboxScript 서식 맞추기 (ADR-0234)
 
 **무엇을**

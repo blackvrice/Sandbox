@@ -2206,6 +2206,61 @@ bool IdeWorkspace::renameOthers(const editor::ScriptWorkspace& ws, const std::ma
     return true;
 }
 
+// ---- Studio ↔ IDE 연결 (IDE-P10-01, ADR-0235) ----
+
+Expected<void> IdeWorkspace::useIdeLink(fs::path dir) {
+    m_link.reset(); // 앞 기록을 먼저 지운다
+    auto e = editor::services::IdeLinkEndpoint::open(std::move(dir), editor::services::nowUnixMs());
+    if (!e) {
+        return std::unexpected(e.error());
+    }
+    m_link.emplace(std::move(*e));
+    (void)m_link->announce(m_project ? m_project->root() : fs::path(), editor::services::nowUnixMs(), true);
+    m_lastLinkPoll = m_now;
+    return {};
+}
+
+void IdeWorkspace::pollIdeLink() {
+    if (!m_link) {
+        return;
+    }
+    m_lastLinkPoll = m_now;
+    // 기록 — 프로젝트가 바뀌었으면 곧, 아니면 heartbeat 마다 (벽시계 — 보내는 쪽이 살아 있는지 본다)
+    (void)m_link->announce(m_project ? m_project->root() : fs::path(), editor::services::nowUnixMs());
+    for (const editor::services::IdeLinkEndpoint::Received& r : m_link->receive()) {
+        if (!r.request) {
+            log("연결: 읽지 못한 요청 " + r.file + " — " + r.error);
+            continue;
+        }
+        const editor::services::IdeOpenRequest& q = *r.request;
+        const std::string from = q.from.empty() ? std::string("다른 프로그램") : q.from;
+        if (!m_project || !editor::services::sameProjectPath(q.project, m_project->root())) {
+            log(std::format("{} 의 요청을 받지 않았다 — 이 IDE 의 프로젝트가 아니다: {}", from, utf8Path(q.project)));
+            continue;
+        }
+        // 프로젝트 안의 '/' 상대 경로만 (절대 · 드라이브 · \ · .. 는 거절 — 문서 서비스도 보지만 먼저 막는다)
+        const std::string& rel = q.path;
+        bool inside = !rel.empty() && rel.front() != '/' && rel.find(':') == std::string::npos && rel.find('\\') == std::string::npos;
+        for (usize at = 0; inside && at <= rel.size();) {
+            const usize slash = std::min(rel.find('/', at), rel.size());
+            inside = rel.substr(at, slash - at) != "..";
+            at = slash + 1;
+        }
+        if (!inside) {
+            log(std::format("{} 의 요청을 받지 않았다 — 프로젝트 안 경로가 아니다: {}", from, rel));
+            continue;
+        }
+        if (auto f = openFile(rel); !f) {
+            log(std::format("{} 의 요청: 열지 못했다 — {}", from, f.error().describe()));
+            continue;
+        }
+        if (q.line > 0) {
+            goToLine(rel, q.line, std::max<u32>(q.column, 1));
+        }
+        log(q.line > 0 ? std::format("{} 의 요청으로 열었다: {}:{}", from, rel, q.line) : std::format("{} 의 요청으로 열었다: {}", from, rel));
+    }
+}
+
 // ---- 서식 맞추기 (IDE-P7-03, ADR-0234) ----
 
 bool IdeWorkspace::formatActive() {
@@ -2743,6 +2798,9 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
     }
     if (m_project && (m_diskFull || m_now - m_lastDiskPoll >= kDiskPollInterval)) {
         checkDisk(); // 바깥 변경 (ADR-0232)
+    }
+    if (m_link && m_now - m_lastLinkPoll >= kIdeLinkPollInterval) {
+        pollIdeLink(); // Studio 의 요청 (ADR-0235)
     }
     // 스크립트 편집 도움 — 완성 · hover · 색인의 답, 입력이 멈췄으면 분석 (새 진단이면 문제 패널)
     const bool focused = m_dock->focusedPane() == kEditor && m_editor->editorFocused();

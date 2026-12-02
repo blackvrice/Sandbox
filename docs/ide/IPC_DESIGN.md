@@ -1,6 +1,7 @@
 # SandboxIDE · Studio · Client · Server 프로세스 간 통신 — 설계 초안
 
-> 상태: **초안** (IDE-P10-01 Todo). 구현하지 않았다. 결정은 IDE-P10 의 새 ADR 로.
+> 상태: 첫 판은 [ADR-0235](../adr/0235-studio-ide-link-file-mailbox.md) 가 정했다 — 파이프 · 소켓 대신 **사용자 설정 폴더의 우편함** (원자적
+> 파일), 요청은 "파일 · 줄 열기" 하나 (Studio → IDE). 아래 2 · 3 장은 응답 · 잦은 메시지 · 위험 명령이 필요해질 때의 후보로 남긴다.
 
 ## 1. 쓰임
 

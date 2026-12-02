@@ -160,6 +160,7 @@ add_executable(SandboxTests
     unit/editor/test_data_form.cpp
     unit/editor/test_command_service.cpp
     unit/editor/test_document_service.cpp
+    unit/editor/test_ide_link.cpp
     unit/editor/test_editor_undo_line.cpp
     unit/editor/test_project_service.cpp
     unit/editor/test_ui_design_service.cpp
@@ -434,6 +435,13 @@ if(TARGET SandboxIDE)
              --project "${PROJECT_SOURCE_DIR}/samples/stash" --open content/stash/scripts/bonus.ts)
     set_tests_properties(ide_headless_installed_package PROPERTIES LABELS "unit;ide" TIMEOUT 60
         PASS_REGULAR_EXPRESSION "제목 \"SandboxIDE — stash — bonus.ts\" · 분석 1 · 진단 오류 0")
+    # Studio 가 IDE 를 띄울 때의 인자 (ADR-0235) — 그 파일의 줄 · 칸
+    add_test(NAME ide_headless_open_line COMMAND SandboxIDE --headless --frames 5 --log-level info
+             --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts --line 3 --column 2)
+    set_tests_properties(ide_headless_open_line PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "문서: content/ecosystem/scripts/mana.ts:3")
+    add_test(NAME ide_rejects_line_without_open COMMAND SandboxIDE --headless --line 3)
+    set_tests_properties(ide_rejects_line_without_open PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
     add_test(NAME ide_headless_missing_project COMMAND SandboxIDE --headless --frames 5 --project "${PROJECT_SOURCE_DIR}/no/such/dir")
     set_tests_properties(ide_headless_missing_project PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
     # 사용자 설정 (ADR-0221) — 헤드리스는 --settings 를 줄 때만 (빌드 폴더의 파일 — 사용자 설정 폴더를 건드리지 않는다).

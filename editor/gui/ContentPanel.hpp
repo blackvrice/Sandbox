@@ -131,6 +131,9 @@ public:
     // 앱이 보기를 만들 때 — 패널이 고른 종류 · 항목
     [[nodiscard]] content::ContentKind kind() const noexcept { return m_kind; }
     [[nodiscard]] const std::string& selected() const noexcept { return m_selected; }
+    // 캐럿의 줄 · 칸 (1 부터 — 칸은 글자 차례) — Studio 의 "IDE 에서 열기" (ADR-0235)
+    [[nodiscard]] u32 caretLine() const noexcept { return static_cast<u32>(m_code.buffer().selection().caret.line + 1); }
+    [[nodiscard]] u32 caretColumn() const;
     void setView(ContentView view);
     [[nodiscard]] const ContentView& view() const noexcept { return m_view; }
     // 검사 · 적용 · 팩 값으로의 결과 (앱) — sent = 명령을 보냈다 (그때의 지금 값과 달라지면 다시 불러온다)

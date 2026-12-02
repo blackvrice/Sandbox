@@ -14,7 +14,7 @@
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | ✅ 3/3 (진단 — ADR-0218, 완성 · 탐색 — ADR-0219, 서식 맞추기 — ADR-0234) |
 | IDE-P8 | 빌드 · 실행 관리 | 1/2 (+ Partial 1 — ADR-0222) |
 | IDE-P9 | 디버거 · 프로파일러 | 1/1 (리플레이 디버거 — ADR-0223. 프로파일러는 태스크 없음 [계획]) |
-| IDE-P10 | Studio 연동 · IPC | 시작 전 ([IPC_DESIGN](IPC_DESIGN.md) 초안) |
+| IDE-P10 | Studio 연동 · IPC | Partial 1 (Studio → IDE 파일 · 줄 열기 — ADR-0235, 실제 두 창 QA 남음) |
 | IDE-P11 | Git · 터미널 | 시작 전 |
 | IDE-P12 | 크로스 플랫폼 · 성능 | 시작 전 |
 | IDE-P13 | SandboxStudio 독립 실행 파일 | 시작 전 |
@@ -49,5 +49,6 @@
 15. ✅ IDE-P4-04 — 바깥 변경 살피기 · 곧 다시 읽기 · 고친 문서는 고르기 (ADR-0232). IDE-P4 끝.
 16. ✅ IDE-P5-04 (일부) — 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 (ADR-0233). 다중 커서 · 분할 편집은 IDE-P6.
 17. ✅ IDE-P7-03 — SandboxScript 서식 맞추기 (ADR-0234). IDE-P7 끝.
-18. 다음 후보: IDE-P10 Studio ↔ IDE IPC, IDE-P6-01 CodeEditorModel 비교 · 어댑터, IDE-P11 Git · 터미널.
-19. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+18. ✅ IDE-P10-01 (일부) — Studio → IDE 파일 · 줄 열기 (ADR-0235 — 우편함 · spawnDetached). 실제 두 창 QA 남음.
+19. 다음 후보: IDE-P6-01 CodeEditorModel 비교 · 어댑터, IDE-P11 Git · 터미널, IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림.
+20. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
