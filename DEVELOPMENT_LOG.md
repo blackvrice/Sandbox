@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-02 — IDE-P6-01: CodeEditorModel 비교 · GraphicsUI 구문 강조 어댑터 (ADR-0236)
+
+**무엇을**
+- [CODE_EDITOR_COMPARISON](docs/ide/CODE_EDITOR_COMPARISON.md) — Sandbox CodeEditor · CodeBuffer 와 GraphicsUI CodeEditorModel · TextDocument ·
+  SyntaxHighlighter · LspClientSession 의 기능 표, 판단 (Sandbox 컨트롤을 둔다), UPSTREAM IDE-UP-01 을 구체적으로.
+- `editor/gui/GuiSyntaxHighlighter` — GraphicsUI TextDocument + SyntaxHighlighter 를 ICodeHighlighter 로 (바뀐 첫 줄부터 한 편집 · 증분).
+  IDE 가 .gxml · .gcss 를 칠한다. CodeEditor::highlighter().
+
+**왜**
+- IDE-P6-01 (Todo). CodeEditorModel 에 장식 · 떠 있는 것 · 접기가 없고 다중 커서는 둘 다 없어 지금 바꾸면 잃는 것이 크다 — 쓸 수 있는 조각
+  (강조기) 부터 어댑터로.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "gui syntax adapter" 2 케이스 (40 번 편집 · 되돌리기 뒤 문서 = 버퍼, 5,000 줄 GXML: 처음 65.9 ms · 편집 뒤 13.8 ms — Debug),
+  `unit_ide` "ide gxml · gcss" · "ide file types".
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] CodeBuffer 저장소를 TextDocument 로 (측정 뒤), IME 조합 미리보기, 좁은 맞추기, Studio 의 GXML 편집.
+
 ## 2026-12-02 — IDE-P10-01 (일부): Studio → SandboxIDE 파일 · 줄 열기 — 사용자 설정 폴더의 우편함 (ADR-0235)
 
 **무엇을**

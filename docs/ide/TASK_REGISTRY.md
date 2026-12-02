@@ -80,7 +80,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P5-02 | 다중 파일 탭 | Done | 단위 시험 (두 문서 · Ctrl+Tab) | — |
 | IDE-P5-03 | 문서마다 되돌리기 기록 · 캐럿 자리 유지 | Done | 단위 시험 (ADR-0231 — 탭을 오가도 되돌리기 · 캐럿 · 스크롤 · 접기, 바깥 변경은 한 단계) | — |
 | IDE-P5-04 | 분할 편집 · 다중 커서 · 줄 이동 · 주석 토글 · 괄호 자동 완성 | Partial | 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 ✅ (ADR-0233 — CodeBuffer 한 되돌리기 단계, 언어마다 CodeEditing, 설정 autoClose). 다중 커서 · 분할 편집은 GraphicsUI CodeEditorModel (IDE-P6) | R5-01 |
-| IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Todo | [UPSTREAM_REQUIREMENTS](UPSTREAM_REQUIREMENTS.md) | — |
+| IDE-P6-01 | Sandbox CodeEditor ↔ GraphicsUI CodeEditorModel · TextDocument 비교 · 어댑터 | Done | ADR-0236 — [비교](CODE_EDITOR_COMPARISON.md) (Sandbox 컨트롤을 둔다 — 장식 · 떠 있는 것 · 접기가 GraphicsUI 에 없고 다중 커서는 둘 다 없음), 어댑터 GuiSyntaxHighlighter (GXML · GCSS 구문 색). 저장소를 TextDocument 로는 [계획] | — |
 | IDE-P7-01 | 실시간 진단 · 밑줄 · 문제 패널 (누르면 그 자리) · 상태 표시줄 | Done | ADR-0218, `unit_ide` · CTest `ide_headless_project` · `ide_headless_installed_package` (샘플 오류 0) | R5-02 |
 | IDE-P7-02 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | Done | ADR-0219 — 공용 ScriptCodeAssist (SandboxGuiKit), `unit_ide` "ide language" 2 케이스. 실제 창 확인은 [QA_CHECKLIST](QA_CHECKLIST.md) 2 | R5-02 |
 | IDE-P7-03 | SandboxScript Formatter (AST 왕복 · 컴파일 결과 같음 검증) | Done | ADR-0234 — script::formatSource (배치를 지키는 포매터, 낱말열이 같아야 적용), `unit_script` "formatter" (샘플 27 파일 · 9 팩 컴파일 결과 같음), IDE 편집 › 서식 맞추기 Shift+Alt+F. 줄 나누기 · 저장할 때 맞추기는 [계획] | R5-02 |

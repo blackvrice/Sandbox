@@ -123,6 +123,7 @@ public:
     [[nodiscard]] CodeBuffer& buffer() noexcept { return m_buffer; }
     [[nodiscard]] const CodeBuffer& buffer() const noexcept { return m_buffer; }
     void setHighlighter(ICodeHighlighter* highlighter) noexcept { m_highlighter = highlighter; }
+    [[nodiscard]] ICodeHighlighter* highlighter() const noexcept { return m_highlighter; }
     void setMarks(std::vector<CodeMark> marks) { m_marks = std::move(marks); }
     [[nodiscard]] const std::vector<CodeMark>& marks() const noexcept { return m_marks; }
     void setBreakpoints(std::vector<usize> lines) { m_breakpoints = std::move(lines); }

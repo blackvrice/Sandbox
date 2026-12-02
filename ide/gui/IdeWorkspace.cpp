@@ -66,6 +66,18 @@ std::optional<editor::SyntaxLanguage> syntaxOf(IdeFileType t) {
     }
 }
 
+// GraphicsUI 강조기가 칠하는 형식 (ADR-0236)
+std::optional<graphics_ui::core::SyntaxLanguage> guiSyntaxOf(IdeFileType t) {
+    switch (t) {
+    case IdeFileType::Gxml:
+        return graphics_ui::core::SyntaxLanguage::gxml;
+    case IdeFileType::Gcss:
+        return graphics_ui::core::SyntaxLanguage::gcss;
+    default:
+        return std::nullopt;
+    }
+}
+
 std::string fileName(std::string_view rel) {
     const usize slash = rel.rfind('/');
     return std::string(slash == std::string_view::npos ? rel : rel.substr(slash + 1));
@@ -1067,13 +1079,14 @@ void IdeWorkspace::loadActive() {
         const IdeFileType t = m_docs.type(*m_active);
         const std::string rel = m_docs.rel(*m_active);
         const std::optional<editor::SyntaxLanguage> syntax = services::ideSupport(t).syntax ? syntaxOf(t) : std::nullopt;
+        const std::optional<graphics_ui::core::SyntaxLanguage> gui = services::ideSupport(t).syntax ? guiSyntaxOf(t) : std::nullopt;
         // 설치 패키지 (.sandbox/packages — sbx add 가 쓴다) 는 읽기만 — 정의로 이동해 열어도 고치지 않는다
         const bool readOnly = services::ideInstalledPath(rel);
         if (const auto v = m_views.find(*m_active); v != m_views.end()) {
-            m_editor->restore(std::move(v->second), m_docs.text(*m_active), syntax, readOnly);
+            m_editor->restore(std::move(v->second), m_docs.text(*m_active), syntax, readOnly, gui);
             m_views.erase(v);
         } else {
-            m_editor->load(m_docs.text(*m_active), syntax, readOnly);
+            m_editor->load(m_docs.text(*m_active), syntax, readOnly, gui);
         }
         m_loaded = m_active;
         script = m_scripts.scriptOf(rel).has_value();

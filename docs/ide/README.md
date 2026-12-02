@@ -12,6 +12,7 @@ SandboxIDE 는 스크립트 · 코드 개발 환경이다. SandboxClient 와 따
   - [기능 표](FEATURE_MATRIX.md)
   - [GraphicsUI 에 바라는 것](UPSTREAM_REQUIREMENTS.md)
   - [IPC 설계 초안](IPC_DESIGN.md)
+  - [코드 편집기 비교 (Sandbox ↔ GraphicsUI)](CODE_EDITOR_COMPARISON.md)
   - [이전 안내](MIGRATION_GUIDE.md)
   - [시험 계획](TEST_PLAN.md)
   - [QA](QA_CHECKLIST.md)

@@ -24,6 +24,7 @@
 | 단위 (헤드리스 GUI) | 서식 맞추기 명령 — Shift+Alt+F · 한 되돌리기 단계 · 이미 맞음 · 문법 오류 · 스크립트만 | `tests/unit/ide/test_ide.cpp` ("ide format") | ✅ |
 | 단위 (헤드리스) | Studio 연결 — 요청 글 · 판 · 거절, 기록 · heartbeat · 치우기, 보내기 · 받기, openInIde (띄우기 · 보내기 · 이미 열림), ideRequestForScript, spawnDetached | `tests/unit/editor/test_ide_link.cpp` · `test_script_assist.cpp` ("script file") · `test_test_service.cpp` ("띄우고 놓기") | ✅ |
 | 단위 (헤드리스 GUI) · CTest | IDE 받기 — 그 줄 · 칸, 다른 프로젝트 · 프로젝트 밖 · 없는 파일 · 틀린 파일 거절 · 끝나면 기록 지움, `--line` · `--column` | `tests/unit/ide/test_ide.cpp` ("ide link") · CTest `ide_headless_open_line` | ✅ |
+| 단위 (헤드리스) · GUI | GraphicsUI 구문 강조 어댑터 — 색 · 일부 맞추기 · 편집 뒤 문서 = 버퍼 · 언어 바꾸기 · CRLF · 큰 GXML 시간, IDE 의 .gxml · .gcss | `tests/unit/client/test_gui_code_editor.cpp` ("gui syntax adapter") · `tests/unit/ide/test_ide.cpp` ("ide gxml · gcss") | ✅ |
 | 단위 (헤드리스 GUI) | 툴바 — 단추 차례 · 메뉴와 같은 켜짐 · hover 안내 · 저장 · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복 | 같은 파일 ("ide toolbar") · `unit_client` "workspace toolbar" | ✅ |
 | 단위 (헤드리스 GUI) | 설정 화면 — 거르기 · 고르기 띠 · 켜짐 · 글 칸 검사 (수 · 범위) · 확인 거절 · 확인 · 취소 · 실행 구성… · 저장 왕복 · 마지막 프로젝트 · 최근 비우기 · 작업 복구 끔 | 같은 파일 ("ide settings screen") | ✅ |
 | 단위 (헤드리스 GUI) | 명령 팔레트 — 메뉴를 펼친 명령 · 거르기 · 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자 가로채기 | 같은 파일 ("ide palette") | ✅ |

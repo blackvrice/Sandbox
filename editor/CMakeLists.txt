@@ -59,6 +59,8 @@ add_library(SandboxGuiKit STATIC
     gui/CodeEditor.cpp
     gui/SyntaxHighlighter.hpp
     gui/SyntaxHighlighter.cpp
+    gui/GuiSyntaxHighlighter.hpp
+    gui/GuiSyntaxHighlighter.cpp
     gui/DockWorkspace.hpp
     gui/DockWorkspace.cpp
     gui/ScriptCodeAssist.hpp

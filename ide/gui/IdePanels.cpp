@@ -414,16 +414,17 @@ std::optional<gui::LayoutRect> IdeEditorPanel::tabBounds(usize tab) const {
     return gui::LayoutRect{m_tabsBounds.x + r.x, m_tabsBounds.y + r.y, r.width, r.height};
 }
 
-void IdeEditorPanel::load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
+void IdeEditorPanel::load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly,
+                          std::optional<graphics_ui::core::SyntaxLanguage> gui) {
     m_editor.setText(text);
-    configure(syntax, readOnly);
+    configure(syntax, readOnly, gui);
 }
 
 void IdeEditorPanel::restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax,
-                             bool readOnly) {
+                             bool readOnly, std::optional<graphics_ui::core::SyntaxLanguage> gui) {
     m_editor.restoreView(std::move(view));
     (void)m_editor.buffer().assign(text); // 버퍼 직접 — 편집기의 Changed 를 부르지 않는다 (문서는 이미 이 글)
-    configure(syntax, readOnly);
+    configure(syntax, readOnly, gui);
 }
 
 void IdeEditorPanel::setAutoClose(bool on) {
@@ -441,13 +442,17 @@ void IdeEditorPanel::applyEditing() {
     }
 }
 
-void IdeEditorPanel::configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly) {
+void IdeEditorPanel::configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly,
+                               std::optional<graphics_ui::core::SyntaxLanguage> gui) {
     m_editor.setReadOnly(readOnly);
     m_syntax = syntax;
     applyEditing();
     if (syntax) {
         m_highlighter.setLanguage(*syntax);
         m_editor.setHighlighter(&m_highlighter);
+    } else if (gui) {
+        m_guiHighlighter.setLanguage(*gui);
+        m_editor.setHighlighter(&m_guiHighlighter);
     } else {
         m_editor.setHighlighter(nullptr);
     }

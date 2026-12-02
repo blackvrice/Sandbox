@@ -26,6 +26,7 @@
 #include <graphics-ui/core/scroll.hpp>
 
 #include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/GuiSyntaxHighlighter.hpp"
 #include "editor/gui/ScriptCodeAssist.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/gui/TextField.hpp"
@@ -152,10 +153,13 @@ public:
     [[nodiscard]] std::optional<gui::LayoutRect> tabBounds(usize tab) const; // 패널 기준 (마지막 그리기)
 
     // 문서를 싣는다 (캐럿 · 스크롤은 처음으로). syntax 가 있으면 그 구문 색, 없으면 한 색
-    void load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    // gui = GraphicsUI 강조기의 언어 (GXML · GCSS — ADR-0236). syntax 가 있으면 그것이 먼저
+    void load(std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly,
+              std::optional<graphics_ui::core::SyntaxLanguage> gui = std::nullopt);
     // 꺼내 둔 상태로 싣는다 (IDE-P5-03, ADR-0231) — 되돌리기 · 캐럿 · 스크롤 · 접기 그대로. 그사이 글이 바깥에서 바뀌었으면 (프로젝트
     // 바꾸기 · 다른 파일의 이름 바꾸기 · 복구) 다른 줄만 한 되돌리기 단계로 싣는다 (Ctrl+Z 로 그 문서의 바뀜을 되돌린다)
-    void restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    void restore(editor::gui::CodeEditorView view, std::string_view text, std::optional<editor::SyntaxLanguage> syntax, bool readOnly,
+                 std::optional<graphics_ui::core::SyntaxLanguage> gui = std::nullopt);
     [[nodiscard]] editor::gui::CodeEditor& editor() noexcept { return m_editor; }
     [[nodiscard]] const editor::gui::CodeEditor& editor() const noexcept { return m_editor; }
     // 괄호 · 따옴표 자동 닫기 (IDE-P5-04, ADR-0233 — 설정 autoClose). 줄 주석 · 줄 옮기기는 늘 켜짐
@@ -171,12 +175,13 @@ public:
 
 private:
     gui::EventReply tabsEvent(const gui::RoutedEvent& ev);
-    void configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly);
+    void configure(std::optional<editor::SyntaxLanguage> syntax, bool readOnly, std::optional<graphics_ui::core::SyntaxLanguage> gui);
     void applyEditing(); // 구문 · 설정으로 편집 도움 (ADR-0233)
 
     IdeContext& m_ctx;
     editor::gui::CodeEditor m_editor{13.0};
     editor::gui::SyntaxHighlighter m_highlighter;
+    editor::gui::GuiSyntaxHighlighter m_guiHighlighter; // GXML · GCSS (GraphicsUI 강조기 — ADR-0236)
     editor::gui::ScriptCodeAssist m_assist;
     std::optional<editor::SyntaxLanguage> m_syntax; // 실린 문서의 구문 (편집 도움을 다시 고를 때)
     bool m_autoClose = true;

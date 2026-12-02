@@ -3,7 +3,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <format>
 #include <span>
 #include <string>
@@ -11,6 +13,7 @@
 
 #include "editor/gui/CodeBuffer.hpp"
 #include "editor/gui/CodeEditor.hpp"
+#include "editor/gui/GuiSyntaxHighlighter.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/SyntaxTokens.hpp"
 #include "script/lang/Lexer.hpp"
@@ -1299,5 +1302,103 @@ TEST_SUITE("client") {
         CHECK(ed.text() == "a {\nc\n    b\n}");
         CHECK_FALSE(ed.folded(0));
         CHECK(f.sel().caret == CodePos{1, 0});
+    }
+
+    TEST_CASE("gui syntax adapter (IDE-P6-01, ADR-0236): GraphicsUI TextDocument + SyntaxHighlighter → ICodeHighlighter — 색 · 편집 뒤 일부만 "
+              "맞추기 · 문서가 버퍼와 같다 · 언어 바꾸기 · CRLF") {
+        using editor::gui::CodeTokenKind;
+        using editor::gui::GuiSyntaxHighlighter;
+        namespace gcore = graphics_ui::core;
+        CodeBuffer b("<Window id=\"main\">\n  <!-- 메모 -->\n  <Button text=\"확인\"/>\n</Window>");
+        GuiSyntaxHighlighter h(gcore::SyntaxLanguage::gxml);
+        const auto kinds = [&h, &b](usize line) {
+            std::vector<editor::gui::CodeSpan> spans;
+            h.spans(b, line, spans);
+            std::vector<CodeTokenKind> out;
+            for (const auto& s : spans) {
+                CHECK(s.end <= b.line(line).size());
+                out.push_back(s.kind);
+            }
+            return out;
+        };
+        const auto has = [](const std::vector<CodeTokenKind>& v, CodeTokenKind k) { return std::ranges::find(v, k) != v.end(); };
+        CHECK(has(kinds(0), CodeTokenKind::Keyword)); // 태그 이름
+        CHECK(has(kinds(0), CodeTokenKind::Name));    // 특성 이름
+        CHECK(has(kinds(0), CodeTokenKind::String));
+        CHECK(has(kinds(1), CodeTokenKind::Comment));
+        CHECK(h.fullSyncs() == 1);
+        (void)kinds(2); // 같은 편집 번호 — 다시 맞추지 않는다
+        CHECK(h.fullSyncs() == 1);
+        CHECK(h.partialSyncs() == 0);
+        // 편집 — 바뀐 첫 줄부터만 (일부 맞추기), 문서 글은 버퍼와 같다
+        b.moveTo({2, 2}, false);
+        b.insert("<TextBlock text=\"새\"/>\n  ", false);
+        CHECK(has(kinds(2), CodeTokenKind::Keyword));
+        CHECK(h.partialSyncs() == 1);
+        CHECK(h.fullSyncs() == 1);
+        std::string joined;
+        for (usize l = 0; l < b.lineCount(); ++l) {
+            joined += (l > 0 ? "\n" : "") + std::string(b.line(l));
+        }
+        CHECK(h.documentText() == joined);
+        // 여러 편집 · 되돌리기 뒤에도 같다 (한글 · 줄 잇기 · 줄 나누기)
+        for (int i = 0; i < 40; ++i) {
+            const usize line = static_cast<usize>(i * 7) % b.lineCount();
+            b.moveTo({line, static_cast<usize>(i) % (b.line(line).size() + 1)}, false);
+            if (i % 3 == 0) {
+                b.insert("가<", false);
+            } else if (i % 3 == 1) {
+                b.eraseBack();
+            } else {
+                b.newline();
+            }
+            if (i % 5 == 0) {
+                (void)b.undo();
+            }
+            (void)kinds(0);
+        }
+        joined.clear();
+        for (usize l = 0; l < b.lineCount(); ++l) {
+            joined += (l > 0 ? "\n" : "") + std::string(b.line(l));
+        }
+        CHECK(h.documentText() == joined);
+        // 다른 버퍼 · 언어 바꾸기는 처음부터
+        CodeBuffer css(".title {\r\n  color: #ffffff;\r\n}\r\n");
+        h.setLanguage(gcore::SyntaxLanguage::gcss);
+        std::vector<editor::gui::CodeSpan> spans;
+        h.spans(css, 1, spans);
+        CHECK_FALSE(spans.empty());
+        CHECK(h.documentText() == ".title {\n  color: #ffffff;\n}\n"); // CRLF 문서도 "\n" 으로 (줄 기준 바이트가 같다)
+        CHECK(h.fullSyncs() == 2);
+        CHECK(GuiSyntaxHighlighter::tokenKind(gcore::SyntaxTokenKind::operator_token) == CodeTokenKind::Punct);
+        CHECK(GuiSyntaxHighlighter::tokenKind(gcore::SyntaxTokenKind::identifier) == CodeTokenKind::Text);
+    }
+
+    TEST_CASE("gui syntax adapter (ADR-0236): 큰 GXML — 처음 맞추기 · 가운데 편집 뒤 보이는 줄 칠하기 시간 (MESSAGE)") {
+        using editor::gui::GuiSyntaxHighlighter;
+        std::string big;
+        for (int i = 0; i < 5000; ++i) {
+            big += std::format("  <Button id=\"b{}\" class=\"wide\" text=\"단추 {}\" onClick=\"press_{}\"/> <!-- {} -->\n", i, i, i, i);
+        }
+        CodeBuffer b(big);
+        GuiSyntaxHighlighter h(graphics_ui::core::SyntaxLanguage::gxml);
+        std::vector<editor::gui::CodeSpan> spans;
+        const auto paint = [&] {
+            for (usize l = 2500; l < 2540; ++l) {
+                spans.clear();
+                h.spans(b, l, spans);
+            }
+        };
+        const auto t0 = std::chrono::steady_clock::now();
+        paint();
+        const auto t1 = std::chrono::steady_clock::now();
+        b.moveTo({2510, 4}, false);
+        b.insert("x", true);
+        paint();
+        const auto t2 = std::chrono::steady_clock::now();
+        CHECK_FALSE(spans.empty());
+        CHECK(h.partialSyncs() == 1);
+        const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        MESSAGE("GraphicsUI 강조기 5000 줄 GXML: 처음 " << ms(t1 - t0) << " ms · 가운데 한 글자 뒤 " << ms(t2 - t1) << " ms (40 줄 칠하기 포함, Debug)");
     }
 }

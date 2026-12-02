@@ -262,6 +262,8 @@ TEST_SUITE("ide") {
         CHECK_FALSE(ideSupport(IdeFileType::Json).semantic);
         CHECK(ideSupport(IdeFileType::Json).validate);
         CHECK_FALSE(ideSupport(IdeFileType::Yaml).syntax);
+        CHECK(ideSupport(IdeFileType::Gxml).syntax); // GraphicsUI 강조기 (ADR-0236)
+        CHECK(ideSupport(IdeFileType::Gcss).syntax);
         CHECK_FALSE(ideSupport(IdeFileType::Markdown).validate);
         CHECK_FALSE(ideSupport(IdeFileType::Binary).edit);
     }
@@ -2515,6 +2517,42 @@ TEST_SUITE("ide") {
         const fs::path record = r.ws->ideLink()->record();
         r.ws.reset();
         CHECK_FALSE(fs::exists(record));
+    }
+
+    TEST_CASE("ide gxml · gcss (ADR-0236): GraphicsUI 강조기로 칠한다 — 스크립트 · JSON 은 Sandbox 강조기, 글은 한 색") {
+        TempProject tp;
+        tp.write("hud.gxml", "<Window id=\"hud\">\n  <!-- 주석 -->\n  <Button text=\"확인\"/>\n</Window>\n");
+        tp.write("hud.gcss", ".title { color: #ffffff; }\n");
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        editor::gui::CodeEditor& ed = r.ws->editor().editor();
+        const auto kinds = [&ed](usize line) {
+            std::vector<editor::gui::CodeSpan> spans;
+            REQUIRE(ed.highlighter() != nullptr);
+            ed.highlighter()->spans(ed.buffer(), line, spans);
+            std::vector<editor::gui::CodeTokenKind> out;
+            for (const auto& s : spans) {
+                out.push_back(s.kind);
+            }
+            return out;
+        };
+        const auto has = [](const std::vector<editor::gui::CodeTokenKind>& v, editor::gui::CodeTokenKind k) { return std::ranges::find(v, k) != v.end(); };
+        REQUIRE(r.ws->openFile("hud.gxml"));
+        r.frame();
+        REQUIRE(dynamic_cast<editor::gui::GuiSyntaxHighlighter*>(ed.highlighter()) != nullptr);
+        CHECK(has(kinds(0), editor::gui::CodeTokenKind::Keyword)); // 태그
+        CHECK(has(kinds(0), editor::gui::CodeTokenKind::String));
+        CHECK(has(kinds(1), editor::gui::CodeTokenKind::Comment));
+        REQUIRE(r.ws->openFile("hud.gcss"));
+        r.frame();
+        REQUIRE(dynamic_cast<editor::gui::GuiSyntaxHighlighter*>(ed.highlighter()) != nullptr);
+        CHECK_FALSE(kinds(0).empty());
+        REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+        r.frame();
+        CHECK(dynamic_cast<editor::gui::SyntaxHighlighter*>(ed.highlighter()) != nullptr);
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        CHECK(ed.highlighter() == nullptr);
     }
 
 } // TEST_SUITE

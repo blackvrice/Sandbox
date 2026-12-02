@@ -84,8 +84,8 @@ std::string_view ideFileTypeName(IdeFileType type) noexcept {
 IdeSupport ideSupport(IdeFileType type) noexcept {
     IdeSupport s;
     s.edit = type != IdeFileType::Binary;
-    // 구문 색은 SyntaxTokens 가 아는 두 언어만 (SandboxScript · JSON — editor/services/SyntaxTokens)
-    s.syntax = type == IdeFileType::SandboxScript || type == IdeFileType::Json;
+    // 구문 색 — SandboxScript · JSON 은 editor/services/SyntaxTokens, GXML · GCSS 는 GraphicsUI 강조기 (ADR-0236)
+    s.syntax = type == IdeFileType::SandboxScript || type == IdeFileType::Json || type == IdeFileType::Gxml || type == IdeFileType::Gcss;
     s.validate = type == IdeFileType::Json; // DocumentService 의 .json 검사
     s.semantic = type == IdeFileType::SandboxScript; // 진단 (팩의 scripts/ 안 파일 — IdeScriptIndex · ADR-0218). 완성 · 정의로는 IDE-P7-02
     return s;
