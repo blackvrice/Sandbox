@@ -1401,4 +1401,158 @@ TEST_SUITE("client") {
         const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
         MESSAGE("GraphicsUI 강조기 5000 줄 GXML: 처음 " << ms(t1 - t0) << " ms · 가운데 한 글자 뒤 " << ms(t2 - t1) << " ms (40 줄 칠하기 포함, Debug)");
     }
+
+    TEST_CASE("code buffer multi-cursor (IDE-P5-04, ADR-0238): 더하기 · 합치기 · 치기 · 지우기 · Enter · Tab · 한 되돌리기 단계 · 옮기기 · "
+              "다음 같은 글 · 모든 같은 글 · 붙여넣기 나누기 · 줄 단위 일은 하나로") {
+        CodeBuffer b("let a = 1\nlet b = 2\nlet c = 3");
+        b.moveTo({0, 0}, false);
+        b.addSelection({{1, 0}, {1, 0}});
+        b.addSelection({{2, 0}, {2, 0}});
+        CHECK(b.multi());
+        CHECK(b.selection().caret == CodePos{2, 0}); // 새 것이 주 선택
+        CHECK(b.selections().size() == 3);
+        b.addSelection({{1, 0}, {1, 0}}); // 같은 자리 — 합친다
+        CHECK(b.selections().size() == 3);
+        // 치기 — 커서마다, 한 되돌리기 단계
+        b.insert("const ", true);
+        CHECK(b.text() == "const let a = 1\nconst let b = 2\nconst let c = 3");
+        CHECK(b.selections() == std::vector<CodeSelection>{{{0, 6}, {0, 6}}, {{1, 6}, {1, 6}}, {{2, 6}, {2, 6}}});
+        // 낱말 지우기 (Ctrl+Backspace) — 커서마다
+        b.eraseBack(true);
+        CHECK(b.text() == "let a = 1\nlet b = 2\nlet c = 3");
+        REQUIRE(b.undo());
+        CHECK(b.text() == "const let a = 1\nconst let b = 2\nconst let c = 3");
+        CHECK(b.selections().size() == 3); // 되돌리면 커서들도
+        REQUIRE(b.undo());
+        CHECK(b.text() == "let a = 1\nlet b = 2\nlet c = 3");
+        CHECK(b.selections().size() == 3);
+        REQUIRE(b.redo());
+        CHECK(b.text() == "const let a = 1\nconst let b = 2\nconst let c = 3");
+        CHECK(b.selections().size() == 3);
+        REQUIRE(b.undo());
+        // 옮기기 — 커서마다 (End), 끝에 붙이기
+        b.forEachSelection([&b] { b.moveEnd(false); });
+        CHECK(b.selections() == std::vector<CodeSelection>{{{0, 9}, {0, 9}}, {{1, 9}, {1, 9}}, {{2, 9}, {2, 9}}});
+        b.insert(";", true);
+        CHECK(b.text() == "let a = 1;\nlet b = 2;\nlet c = 3;");
+        // Enter — 커서마다 들여쓰기를 잇는다, Tab — 커서마다 빈칸
+        b.newline();
+        CHECK(b.lineCount() == 6);
+        CHECK(b.line(1).empty());
+        CHECK(b.line(5).empty());
+        b.indent();
+        CHECK(b.line(1) == "    ");
+        CHECK(b.line(3) == "    ");
+        // Backspace 를 겹치게 — 줄 처음 커서들이 앞 줄과 이어져도 편집이 겹치지 않는다
+        b.eraseBack();
+        b.eraseBack();
+        CHECK(b.text() == "let a = 1;\n  \nlet b = 2;\n  \nlet c = 3;\n  ");
+        b.eraseBack(true); // 남은 빈칸
+        b.eraseBack();     // 줄 처음 — 앞 줄과 잇는다 (커서마다)
+        CHECK(b.text() == "let a = 1;\nlet b = 2;\nlet c = 3;");
+        CHECK(b.selections() == std::vector<CodeSelection>{{{0, 10}, {0, 10}}, {{1, 10}, {1, 10}}, {{2, 10}, {2, 10}}});
+        // 줄 단위 일 (줄 옮기기) 은 주 커서만 — 더한 것은 버린다
+        b.setText("x\ny\nz");
+        b.moveTo({0, 0}, false);
+        b.addSelection({{2, 0}, {2, 0}});
+        REQUIRE(b.moveLines(false));
+        CHECK(b.text() == "x\nz\ny");
+        CHECK_FALSE(b.multi());
+        // 자리 정하기 (moveTo · setSelection · selectAll) 는 하나로
+        b.addSelection({{0, 0}, {0, 0}});
+        CHECK(b.multi());
+        b.moveTo({1, 0}, false);
+        CHECK_FALSE(b.multi());
+
+        // 다음 같은 글 (Ctrl+D) — 빈 선택이면 낱말, 다음 곳 · 끝이면 처음부터 · 이미 고른 곳은 건너뛴다
+        CodeBuffer d("foo bar foo\nfoo baz");
+        d.moveTo({0, 5}, false);
+        REQUIRE(d.addNextOccurrence());
+        CHECK(d.selection() == CodeSelection{{0, 4}, {0, 7}}); // "bar"
+        CHECK_FALSE(d.addNextOccurrence());                   // 다른 "bar" 없음
+        d.moveTo({0, 0}, false);
+        REQUIRE(d.addNextOccurrence()); // "foo"
+        REQUIRE(d.addNextOccurrence());
+        CHECK(d.selection() == CodeSelection{{0, 8}, {0, 11}});
+        REQUIRE(d.addNextOccurrence());
+        CHECK(d.selection() == CodeSelection{{1, 0}, {1, 3}});
+        CHECK_FALSE(d.addNextOccurrence()); // 셋 다 골랐다
+        d.insert("qux", true);
+        CHECK(d.text() == "qux bar qux\nqux baz");
+        // 모든 같은 글 (Ctrl+Shift+L)
+        d.moveTo({0, 1}, false);
+        CHECK(d.selectAllOccurrences() == 3);
+        d.eraseBack();
+        CHECK(d.text() == " bar \n baz");
+
+        // 붙여넣기 — 줄 수가 커서 수와 같으면 나눈다, 아니면 모두에 같은 글
+        CodeBuffer p("a\nb");
+        p.moveTo({0, 1}, false);
+        p.addSelection({{1, 1}, {1, 1}});
+        p.insertEach("1\n2");
+        CHECK(p.text() == "a1\nb2");
+        p.insertEach("!");
+        CHECK(p.text() == "a1!\nb2!");
+        p.insertEach("x\ny\nz");
+        CHECK(p.text() == "a1!x\ny\nz\nb2!x\ny\nz");
+    }
+
+    TEST_CASE("code editor multi-cursor (ADR-0238): Alt+누르기 · Ctrl+Alt+↓ · Ctrl+D · Esc · 커서마다 치기 · 옮기기 · 복사 · 그리기") {
+        Fixture f("one\ntwo\nthree");
+        CodeEditor& ed = f.screen.ed;
+        // Ctrl+Alt+↓ — 아래 줄에 커서 둘 더
+        f.key(Key::Down, Modifiers::kCtrl | Modifiers::kAlt);
+        f.key(Key::Down, Modifiers::kCtrl | Modifiers::kAlt);
+        CHECK(ed.buffer().selections().size() == 3);
+        f.type(U">");
+        CHECK(ed.text() == ">one\n>two\n>three");
+        // 옮기기 — 커서마다
+        f.key(Key::End);
+        f.type(U"<");
+        CHECK(ed.text() == ">one<\n>two<\n>three<");
+        // 그리기 — 커서마다 캐럿 (포커스 — 캐럿 사각형 셋)
+        REQUIRE(f.host->frame(f.host->viewport()));
+        CHECK(ed.buffer().selections().size() == 3);
+        // 복사 — 선택들을 줄로 잇는다
+        f.key(Key::Home, Modifiers::kShift);
+        f.key(Key::C, Modifiers::kCtrl);
+        CHECK(f.clipboard == ">one<\n>two<\n>three<");
+        // Esc — 하나로 (화면으로 가지 않는다), 다음 Esc 는 화면의 것
+        f.key(Key::Escape);
+        CHECK_FALSE(ed.buffer().multi());
+        CHECK(f.screen.hooked.empty());
+        f.key(Key::Escape);
+        CHECK(f.screen.hooked == std::vector<gui::KeyCode>{gui::escape_key});
+        // Ctrl+Z — 한 단계씩 (치기 둘)
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == ">one\n>two\n>three");
+        f.key(Key::Z, Modifiers::kCtrl);
+        CHECK(ed.text() == "one\ntwo\nthree");
+        // Alt+누르기 — 그 자리에 커서
+        ed.buffer().moveTo({0, 0}, false);
+        const Vec2 at = f.at(2, 2);
+        // 마우스 이벤트에는 수식 키가 없다 — 호스트는 마지막 키의 수식 키를 쓴다 (Alt 를 누른 채)
+        f.feed(std::array<PlatformEvent, 5>{KeyDown{Key::LeftAlt, 0, Modifiers{Modifiers::kAlt}, false}, MouseMove{at, {}},
+                                            MouseButtonDown{MouseButton::Left, at, 1}, MouseButtonUp{MouseButton::Left, at},
+                                            KeyUp{Key::LeftAlt, 0, Modifiers{}}});
+        CHECK(ed.buffer().selections().size() == 2);
+        CHECK(ed.buffer().selection().caret.line == 2);
+        // Ctrl+D — 낱말 → 다음 같은 글
+        ed.setText("val x = val + val");
+        f.key(Key::D, Modifiers::kCtrl);
+        CHECK(ed.buffer().selectedText() == "val");
+        f.key(Key::D, Modifiers::kCtrl);
+        f.key(Key::D, Modifiers::kCtrl);
+        CHECK(ed.buffer().selections().size() == 3);
+        f.type(U"v");
+        CHECK(ed.text() == "v x = v + v");
+        // 짝 자동 닫기는 커서 하나일 때만
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        ed.setText("a\nb");
+        f.key(Key::End);
+        f.key(Key::Down, Modifiers::kCtrl | Modifiers::kAlt);
+        f.key(Key::End);
+        f.type(U"(");
+        CHECK(ed.text() == "a(\nb(");
+    }
 }

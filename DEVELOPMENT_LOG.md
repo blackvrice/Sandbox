@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-02 — IDE-P5-04 (더): 코드 편집기 여러 커서 (ADR-0238)
+
+**무엇을**
+- CodeBuffer: 더한 선택 (addSelection · normalizeSelections · selections · forEachSelection · addNextOccurrence · selectAllOccurrences ·
+  insertEach), 커서마다 편집 applyMulti (걸친 줄 구역 하나 — 한 되돌리기 단계, Edit 에 더한 선택), insert · newline · eraseBack · eraseForward ·
+  indent 가 여러 커서를 따른다. 줄 단위 일 · 자리 정하기는 하나로.
+- CodeEditor: Alt+누르기 · Ctrl+Alt+↑↓ (addCaretVertical) · Ctrl+D · Ctrl+Shift+L · Esc, 옮기기는 커서마다, 복사 · 붙여넣기, 선택 · 캐럿 모두 그리기,
+  짝 자동 닫기는 하나일 때만.
+
+**왜**
+- IDE-P5-04 의 다중 커서 (GraphicsUI 에도 없다 — ADR-0236). 분할 편집은 글 · 보기 나누기가 필요해 [계획].
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer multi-cursor" · "code editor multi-cursor" (새 2 케이스). IDE · 편집기 · 클라이언트 시험 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 키보드 · IME QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] 분할 편집, 커서마다 이어 치기 합치기, 여러 커서의 짝 자동 닫기.
+
 ## 2026-12-02 — IDE-P11-01 (일부): SandboxIDE Git 상태 — 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237)
 
 **무엇을**

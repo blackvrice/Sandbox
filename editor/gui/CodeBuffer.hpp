@@ -8,8 +8,13 @@
 //           이어 치기 · 이어 지우기는 한 단계로 합친다 (자리를 옮기거나 다른 편집이면 끊긴다). 단계 상한 kUndoLimit
 //   줄 단위  Tab = 다음 탭 칸까지 빈칸 (여러 줄을 고르면 그 줄들 들여쓰기), Shift+Tab = 내어쓰기, Enter = 앞 줄의 들여쓰기를 잇는다,
 //            줄 옮기기 · 한 벌 더 · 줄 주석 · 짝 넣기 · 짝 지우기 (ADR-0233) — 모두 한 되돌리기 단계
+//   여러 커서 (IDE-P5-04, ADR-0238) 주 선택 (selection — 마지막에 더한 것) + 더한 선택 (extraSelections). 치기 · 붙여넣기 · Enter · Tab ·
+//            지우기는 선택마다 — 걸친 줄 구역 하나를 바꾼 글로 한 되돌리기 단계 (되돌리면 모든 선택이 돌아온다). 옮기기는 선택마다
+//            (forEachSelection), 겹치면 합친다. 줄 단위 일 (줄 옮기기 · 주석 · 내어쓰기 · 짝) · 찾아 바꾸기 · 자리 정하기 (setSelection ·
+//            moveTo) 는 더한 선택을 버리고 주 선택으로
 
 #include <compare>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -69,8 +74,22 @@ public:
     [[nodiscard]] std::optional<usize> firstChangedSince(u64 revision) const;
 
     [[nodiscard]] const CodeSelection& selection() const noexcept { return m_sel; }
-    // 줄 · 그래핌 경계로 맞춘다. 이어 치기를 끊는다
+    // 줄 · 그래핌 경계로 맞춘다. 이어 치기를 끊는다. 더한 선택은 버린다
     void setSelection(CodeSelection sel);
+    // ---- 여러 커서 (ADR-0238) ----
+    [[nodiscard]] const std::vector<CodeSelection>& extraSelections() const noexcept { return m_extra; }
+    [[nodiscard]] bool multi() const noexcept { return !m_extra.empty(); }
+    [[nodiscard]] std::vector<CodeSelection> selections() const; // 주 선택 + 더한 것 (문서 차례)
+    // 선택을 더한다 — 새 것이 주 선택 (앞 주 선택은 더한 것으로). 겹치면 합친다
+    void addSelection(CodeSelection sel);
+    void clearExtraSelections() noexcept { m_extra.clear(); }
+    // Ctrl+D — 선택이 비면 캐럿의 낱말을 고르고, 한 줄 선택이면 그 글의 다음 곳 (끝이면 처음부터, 이미 고른 곳은 건너뛴다) 을 더한다.
+    // 더할 것이 없으면 false
+    bool addNextOccurrence();
+    // Ctrl+Shift+L — 주 선택의 글 (비면 캐럿의 낱말) 이 나오는 모든 곳 (대소문자 구분). 고른 수
+    usize selectAllOccurrences();
+    // 옮기기를 선택마다 — op 는 selection() 을 옮기는 함수 (moveLeft 등). 뒤에 겹친 것을 합친다
+    void forEachSelection(const std::function<void()>& op);
     void moveTo(CodePos pos, bool extend);
     void selectAll();
     [[nodiscard]] std::string selectedText() const;
@@ -81,6 +100,8 @@ public:
     // ---- 편집 (선택을 바꾼다) ----
     // 확정 글자 · 붙여넣기 (여러 줄 가능, "\r\n" · "\r" 은 "\n"). typed = 이어 치기로 합칠 수 있다 (붙여넣기는 false)
     void insert(std::string_view utf8, bool typed = true);
+    // 붙여넣기 (ADR-0238) — 여러 커서이고 글의 줄 수가 커서 수와 같으면 커서마다 한 줄씩 (문서 차례), 아니면 insert
+    void insertEach(std::string_view utf8);
     // 앞 줄의 들여쓰기를 잇는다. blockPairs (두 글자씩 "()[]{}") 의 여는 · 닫는 글자 사이면 (IDE-P5-04, ADR-0233) 가운데 줄을 한 칸
     // 더 들이고 닫는 글자는 그 아래 줄로 — 한 되돌리기 단계
     void newline(std::string_view blockPairs = {});
@@ -132,7 +153,18 @@ private:
         std::string inserted;  // 넣은 글
         CodeSelection before;  // 되돌리면 이 선택
         CodeSelection after;   // 다시 하면 이 선택
+        std::vector<CodeSelection> beforeExtra{}; // 더한 선택 (ADR-0238)
+        std::vector<CodeSelection> afterExtra{};
     };
+    struct SelEdit { // 선택 하나의 편집 (여러 커서) — [begin, end) 를 text 로, 캐럿은 text 끝
+        CodePos begin;
+        CodePos end;
+        std::string text;
+    };
+    // 선택마다 gen 의 편집을 한 되돌리기 단계로 (편집은 겹치지 않게 앞 것 끝으로 자른다)
+    void applyMulti(const std::function<SelEdit(const CodeSelection&)>& gen);
+    void normalizeSelections(); // 합치기 · 차례 (주 선택은 그대로 주)
+    [[nodiscard]] CodeSelection wordAt(CodePos p) const;
 
     // [begin, end) 를 text 로 — 끝 자리를 돌려준다. 기록하지 않는다
     CodePos replaceRaw(CodePos begin, CodePos end, std::string_view text);
@@ -155,6 +187,8 @@ private:
 
     std::vector<std::string> m_lines{std::string()};
     CodeSelection m_sel;
+    std::vector<CodeSelection> m_extra; // 더한 선택 (ADR-0238)
+    std::vector<CodeSelection> m_nextExtra; // replace 가 편집 뒤 m_extra 로 (applyMulti 만 채운다)
     bool m_crlf = false;
     u64 m_revision = 0;
     std::vector<Edit> m_undo;

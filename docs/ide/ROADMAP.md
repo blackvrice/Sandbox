@@ -9,7 +9,7 @@
 | IDE-P2 | SandboxIDE 독립 실행 파일 | 5/7 (직접 렌더 Blocked · 실제 창 확인 Todo) |
 | IDE-P3 | 기본 셸 · 도킹 (메뉴 · 상태 표시줄 · 테마 · 단축키) | 9/12 (시작 화면 · 설정 — ADR-0221, 명령 팔레트 — ADR-0227, 설정 화면 — ADR-0228, 툴바 — ADR-0229) |
 | IDE-P4 | 프로젝트 · 파일 관리 | ✅ 9/9 (파일 조작 · 맥락 메뉴 · 끌어다 놓기 · 검색 · 바꾸기 · 끝내기 확인 · 복구 · 최근 파일 · 바깥 변경 — ADR-0220 · 0224 · 0226 · 0225 · 0230 · 0232) |
-| IDE-P5 | 기존 코드 편집기 이전 | 3/4 + Partial 1 (문서마다 편집 상태 — ADR-0231 · 줄 옮기기 · 줄 주석 · 자동 닫기 — ADR-0233) |
+| IDE-P5 | 기존 코드 편집기 이전 | 3/4 + Partial 1 (문서마다 편집 상태 — ADR-0231 · 줄 옮기기 · 줄 주석 · 자동 닫기 — ADR-0233 · 여러 커서 — ADR-0238. 분할 편집 남음) |
 | IDE-P6 | GraphicsUI 공통 코드 편집기 (CodeEditorModel · TextDocument) 통합 | ✅ 1/1 (비교 · Sandbox 컨트롤을 둠 · 구문 강조 어댑터 — ADR-0236) |
 | IDE-P7 | LanguageService (진단 · 완성 · 탐색) · Formatter | ✅ 3/3 (진단 — ADR-0218, 완성 · 탐색 — ADR-0219, 서식 맞추기 — ADR-0234) |
 | IDE-P8 | 빌드 · 실행 관리 | 1/2 (+ Partial 1 — ADR-0222) |
@@ -52,5 +52,6 @@
 18. ✅ IDE-P10-01 (일부) — Studio → IDE 파일 · 줄 열기 (ADR-0235 — 우편함 · spawnDetached). 실제 두 창 QA 남음.
 19. ✅ IDE-P6-01 — CodeEditorModel 비교 · GXML · GCSS 구문 강조 어댑터 (ADR-0236). Sandbox 편집 컨트롤을 둔다.
 20. ✅ IDE-P11-01 (일부) — Git 상태 읽기: 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237). 터미널 · stage · commit 은 남음.
-21. 다음 후보: IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일, IDE-P11 터미널.
-22. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+21. ✅ IDE-P5-04 (더) — 여러 커서 (ADR-0238). 분할 편집만 남음.
+22. 다음 후보: IDE-P11 Git 쓰기 · 터미널, IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일.
+23. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).

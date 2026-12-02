@@ -26,7 +26,10 @@
 //   줄 · 짝 (IDE-P5-04, ADR-0233) Alt+↑↓ = 고른 줄 옮기기, Shift+Alt+↑↓ = 한 벌 더, Ctrl+/ = 줄 주석 (CodeEditing::lineComment — 없으면
 //            화면의 것), 짝 (CodeEditing::pairs) — 여는 글자는 뒤가 비었거나 닫는 쪽 글자면 닫는 글자까지 넣고 (선택이 있으면 감싼다),
 //            자동으로 닫은 글자 앞에서 그 글자를 치면 넘어가고, 그 사이 Backspace 는 둘 다 지운다. 괄호 사이 Enter 는 블록으로 벌린다
-//   못 하는 것 [계획] 여러 커서 · 분할 편집, 접은 줄째 옮기기 (지금은 펴고 옮긴다), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
+//   여러 커서 (IDE-P5-04, ADR-0238) Alt+누르기 = 커서 더하기, Ctrl+Alt+↑↓ = 위 · 아래 줄에 더하기, Ctrl+D = 다음 같은 글 (빈 선택이면 낱말),
+//            Ctrl+Shift+L = 모든 같은 글, Esc = 하나로. 치기 · 지우기 · Enter · Tab · 옮기기는 커서마다, 복사는 선택들을 줄로 잇고 붙여넣기는
+//            줄 수가 커서 수와 같으면 하나씩 나눈다. 짝 자동 닫기 · 줄 단위 일은 주 커서만 (더한 것을 버린다)
+//   못 하는 것 [계획] 분할 편집, 접은 줄째 옮기기 (지금은 펴고 옮긴다), 탭 글자는 넓히지 않는다 (Tab 키는 빈칸을 넣는다)
 
 #include <array>
 #include <functional>
@@ -201,6 +204,9 @@ public:
     void revealCaret();
     [[nodiscard]] CodePos posAt(double x, double y) const;
     [[nodiscard]] gui::LayoutRect caretRect() const;
+    [[nodiscard]] gui::LayoutRect caretRectAt(CodePos p) const;
+    // 여러 커서 (ADR-0238) — 주 커서 위 · 아래 줄 (dir = -1 · +1) 의 같은 x 에 커서를 더한다 (맨 위 · 맨 아래 커서 기준)
+    bool addCaretVertical(int dir);
     // 시험 · 벤치: 마지막 그리기의 줄 수 (가상 — 보이는 줄만)
     [[nodiscard]] usize linesPainted() const noexcept { return m_linesPainted; }
 

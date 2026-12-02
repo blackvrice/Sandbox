@@ -103,6 +103,8 @@ void CodeBuffer::setText(std::string_view text) {
         start = nl + 1;
     }
     m_sel = {};
+    m_extra.clear();
+    m_nextExtra.clear();
     m_undo.clear();
     m_redo.clear();
     m_merge = Merge::None;
@@ -111,6 +113,7 @@ void CodeBuffer::setText(std::string_view text) {
 }
 
 bool CodeBuffer::assign(std::string_view text) {
+    m_extra.clear(); // 바깥에서 바뀐 글 — 여러 커서는 버린다 (자리를 옮기지 않는다)
     bool crlf = false;
     const std::string next = normalizeEol(text, &crlf);
     std::string old;
@@ -287,6 +290,7 @@ CodePos CodeBuffer::clamp(CodePos pos) const {
 
 void CodeBuffer::setSelection(CodeSelection sel) {
     m_sel = {clamp(sel.anchor), clamp(sel.caret)};
+    m_extra.clear();
     breakMerge();
 }
 
@@ -296,12 +300,249 @@ void CodeBuffer::moveTo(CodePos pos, bool extend) {
     if (!extend) {
         m_sel.anchor = pos;
     }
+    m_extra.clear();
     breakMerge();
 }
 
 void CodeBuffer::selectAll() {
     m_sel = {{0, 0}, {m_lines.size() - 1, m_lines.back().size()}};
+    m_extra.clear();
     breakMerge();
+}
+
+// ---- 여러 커서 (IDE-P5-04, ADR-0238) ----
+
+std::vector<CodeSelection> CodeBuffer::selections() const {
+    std::vector<CodeSelection> all;
+    all.reserve(m_extra.size() + 1);
+    all.push_back(m_sel);
+    all.insert(all.end(), m_extra.begin(), m_extra.end());
+    std::ranges::sort(all, [](const CodeSelection& a, const CodeSelection& b) { return a.begin() < b.begin(); });
+    return all;
+}
+
+void CodeBuffer::normalizeSelections() {
+    if (m_extra.empty()) {
+        return;
+    }
+    struct Item {
+        CodeSelection sel;
+        bool primary = false;
+    };
+    std::vector<Item> all;
+    all.push_back({{clamp(m_sel.anchor), clamp(m_sel.caret)}, true});
+    for (const CodeSelection& s : m_extra) {
+        all.push_back({{clamp(s.anchor), clamp(s.caret)}, false});
+    }
+    std::ranges::sort(all, [](const Item& a, const Item& b) { return a.sel.begin() < b.sel.begin(); });
+    std::vector<Item> merged;
+    for (const Item& it : all) {
+        if (!merged.empty()) {
+            Item& last = merged.back();
+            // 겹치거나 같은 자리의 캐럿 — 하나로 (방향은 주 선택이면 그것, 아니면 앞 것)
+            if (it.sel.begin() < last.sel.end() || it.sel.begin() == last.sel.begin()) {
+                const CodePos b = std::min(last.sel.begin(), it.sel.begin());
+                const CodePos e = std::max(last.sel.end(), it.sel.end());
+                const CodeSelection& dir = it.primary ? it.sel : last.sel;
+                last.sel = dir.caret < dir.anchor ? CodeSelection{e, b} : CodeSelection{b, e};
+                last.primary = last.primary || it.primary;
+                continue;
+            }
+        }
+        merged.push_back(it);
+    }
+    m_extra.clear();
+    for (const Item& it : merged) {
+        if (it.primary) {
+            m_sel = it.sel;
+        } else {
+            m_extra.push_back(it.sel);
+        }
+    }
+}
+
+void CodeBuffer::addSelection(CodeSelection sel) {
+    m_extra.push_back(m_sel);
+    m_sel = {clamp(sel.anchor), clamp(sel.caret)};
+    normalizeSelections();
+    breakMerge();
+}
+
+void CodeBuffer::forEachSelection(const std::function<void()>& op) {
+    if (m_extra.empty()) {
+        op();
+        return;
+    }
+    // 더한 것을 하나씩 주 선택 자리에 놓고 같은 옮기기 (글이 바뀌지 않으니 자리는 그대로 맞다)
+    std::vector<CodeSelection> extras = std::move(m_extra);
+    m_extra.clear();
+    const CodeSelection primary = m_sel;
+    for (CodeSelection& s : extras) {
+        m_sel = s;
+        op();
+        s = m_sel;
+    }
+    m_sel = primary;
+    op();
+    m_extra = std::move(extras);
+    normalizeSelections();
+}
+
+CodeSelection CodeBuffer::wordAt(CodePos p) const {
+    p = clamp(p);
+    const std::string_view s = m_lines[p.line];
+    usize b = p.byte;
+    usize e = p.byte;
+    while (b > 0 && charClass(s[b - 1]) == 1) {
+        --b;
+    }
+    while (e < s.size() && charClass(s[e]) == 1) {
+        ++e;
+    }
+    return {{p.line, b}, {p.line, e}};
+}
+
+bool CodeBuffer::addNextOccurrence() {
+    if (m_sel.empty()) {
+        const CodeSelection w = wordAt(m_sel.caret);
+        if (w.empty()) {
+            return false;
+        }
+        m_sel = w;
+        normalizeSelections();
+        breakMerge();
+        return true;
+    }
+    if (m_sel.begin().line != m_sel.end().line) {
+        return false; // 여러 줄 글은 찾지 않는다 (findAll 은 한 줄)
+    }
+    const std::vector<CodeRange> found = findAll(selectedText(), true);
+    const std::vector<CodeSelection> taken = selections();
+    const auto isTaken = [&taken](const CodeRange& r) {
+        return std::ranges::any_of(taken, [&r](const CodeSelection& s) {
+            return s.begin() == CodePos{r.line, r.begin} && s.end() == CodePos{r.line, r.end};
+        });
+    };
+    // 주 선택 (마지막에 더한 것) 뒤의 첫 곳부터 — 끝이면 처음으로
+    const CodePos from = m_sel.end();
+    const auto start = std::ranges::find_if(found, [&from](const CodeRange& r) { return CodePos{r.line, r.begin} >= from; });
+    const usize n = found.size();
+    const usize first = static_cast<usize>(start - found.begin());
+    for (usize k = 0; k < n; ++k) {
+        const CodeRange& r = found[(first + k) % n];
+        if (!isTaken(r)) {
+            m_extra.push_back(m_sel);
+            m_sel = {{r.line, r.begin}, {r.line, r.end}};
+            normalizeSelections();
+            breakMerge();
+            return true;
+        }
+    }
+    return false;
+}
+
+usize CodeBuffer::selectAllOccurrences() {
+    CodeSelection base = m_sel;
+    if (base.empty()) {
+        base = wordAt(base.caret);
+    }
+    if (base.empty() || base.begin().line != base.end().line) {
+        return 0;
+    }
+    const std::string needle = textIn(base.begin(), base.end());
+    const std::vector<CodeRange> found = findAll(needle, true);
+    if (found.empty()) {
+        return 0;
+    }
+    m_extra.clear();
+    m_sel = base;
+    for (const CodeRange& r : found) {
+        const CodeSelection s{{r.line, r.begin}, {r.line, r.end}};
+        if (s.begin() != base.begin()) {
+            m_extra.push_back(s);
+        }
+    }
+    normalizeSelections();
+    breakMerge();
+    return m_extra.size() + 1;
+}
+
+void CodeBuffer::applyMulti(const std::function<SelEdit(const CodeSelection&)>& gen) {
+    const std::vector<CodeSelection> sels = selections();
+    usize primary = 0;
+    for (usize i = 0; i < sels.size(); ++i) {
+        if (sels[i] == m_sel) {
+            primary = i;
+            break;
+        }
+    }
+    // 선택마다 편집 — 겹치면 앞 것 끝으로 자른다 (선택은 합쳐져 있어 지우기의 앞 글자만 겹칠 수 있다)
+    std::vector<SelEdit> edits;
+    edits.reserve(sels.size());
+    for (const CodeSelection& s : sels) {
+        SelEdit e = gen(s);
+        e.begin = clamp(e.begin);
+        e.end = clamp(e.end);
+        if (e.end < e.begin) {
+            std::swap(e.begin, e.end);
+        }
+        if (!edits.empty() && e.begin < edits.back().end) {
+            e.begin = edits.back().end;
+            e.end = std::max(e.end, e.begin);
+        }
+        edits.push_back(std::move(e));
+    }
+    const usize first = edits.front().begin.line;
+    const usize last = edits.back().end.line;
+    // 구역 글 · 줄 처음 자리 — 편집을 바이트 자리로 바꿔 앞에서부터 붙인다
+    const std::string region = joinLines(first, last);
+    std::vector<usize> starts;
+    for (usize l = first, at = 0; l <= last; ++l) {
+        starts.push_back(at);
+        at += m_lines[l].size() + 1;
+    }
+    const auto offsetOf = [&](CodePos p) { return starts[p.line - first] + p.byte; };
+    std::string out;
+    out.reserve(region.size() + 16 * edits.size());
+    std::vector<usize> carets;
+    usize at = 0;
+    for (const SelEdit& e : edits) {
+        const usize b = offsetOf(e.begin);
+        out.append(region, at, b - at);
+        out += e.text;
+        carets.push_back(out.size());
+        at = offsetOf(e.end);
+    }
+    out.append(region, at, std::string::npos);
+    // 새 글의 바이트 자리 → (줄, 바이트)
+    const auto posOf = [&](usize off) {
+        const usize nl = off == 0 ? std::string::npos : out.rfind('\n', off - 1);
+        const usize line = first + static_cast<usize>(std::count(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(off), '\n'));
+        return CodePos{line, nl == std::string::npos ? off : off - nl - 1};
+    };
+    std::vector<CodeSelection> after;
+    for (const usize c : carets) {
+        const CodePos p = posOf(c);
+        after.push_back({p, p});
+    }
+    m_nextExtra.clear();
+    for (usize i = 0; i < after.size(); ++i) {
+        if (i != primary) {
+            m_nextExtra.push_back(after[i]);
+        }
+    }
+    if (out == region) { // 바뀐 것 없음 (문서 처음의 Backspace 등) — 선택만
+        m_sel = after[primary];
+        m_extra = std::move(m_nextExtra);
+        m_nextExtra.clear();
+        normalizeSelections();
+        return;
+    }
+    replace({first, 0}, {last, m_lines[last].size()}, out, after[primary], Merge::None);
+    m_nextExtra.clear();
+    normalizeSelections();
+    m_undo.back().after = m_sel; // 합친 뒤의 선택으로 (다시 하기)
+    m_undo.back().afterExtra = m_extra;
 }
 
 CodePos CodeBuffer::leftOf(CodePos p) const {
@@ -432,12 +673,13 @@ CodePos CodeBuffer::replaceRaw(CodePos begin, CodePos end, std::string_view text
 }
 
 void CodeBuffer::replace(CodePos begin, CodePos end, std::string_view text, CodeSelection after, Merge merge) {
-    Edit ed{begin, textIn(begin, end), std::string(text), m_sel, after};
+    Edit ed{begin, textIn(begin, end), std::string(text), m_sel, after, m_extra, m_nextExtra};
     if (ed.removed.empty() && ed.inserted.empty()) {
         return;
     }
     (void)replaceRaw(begin, end, text);
     m_sel = after;
+    m_extra = ed.afterExtra; // 한 선택의 편집이면 빈 것 — 더한 선택을 버린다
     m_redo.clear();
     bool merged = false;
     if (merge != Merge::None && merge == m_merge && !m_undo.empty()) {
@@ -447,6 +689,7 @@ void CodeBuffer::replace(CodePos begin, CodePos end, std::string_view text, Code
             if (ed.removed.empty() && endOf(prev.at, prev.inserted) == ed.at) {
                 prev.inserted += ed.inserted;
                 prev.after = ed.after;
+                prev.afterExtra = ed.afterExtra;
                 merged = true;
             }
             break;
@@ -480,6 +723,10 @@ void CodeBuffer::replace(CodePos begin, CodePos end, std::string_view text, Code
 
 void CodeBuffer::insert(std::string_view utf8, bool typed) {
     const std::string text = normalizeEol(utf8);
+    if (!m_extra.empty()) {
+        applyMulti([&text](const CodeSelection& s) { return SelEdit{s.begin(), s.end(), text}; });
+        return;
+    }
     const CodePos b = m_sel.begin();
     const CodePos e = m_sel.end();
     if (text.empty() && b == e) {
@@ -490,7 +737,38 @@ void CodeBuffer::insert(std::string_view utf8, bool typed) {
     replace(b, e, text, {caret, caret}, merge ? Merge::Typing : Merge::None);
 }
 
+void CodeBuffer::insertEach(std::string_view utf8) {
+    const std::string text = normalizeEol(utf8);
+    if (m_extra.empty()) {
+        insert(text, false);
+        return;
+    }
+    std::vector<std::string> parts;
+    for (usize at = 0;;) {
+        const usize nl = text.find('\n', at);
+        parts.emplace_back(text.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+        if (nl == std::string::npos) {
+            break;
+        }
+        at = nl + 1;
+    }
+    if (parts.size() != m_extra.size() + 1) {
+        insert(text, false);
+        return;
+    }
+    usize next = 0; // applyMulti 는 선택을 문서 차례로 부른다
+    applyMulti([&](const CodeSelection& s) { return SelEdit{s.begin(), s.end(), parts[next++]}; });
+}
+
 void CodeBuffer::newline(std::string_view blockPairs) {
+    if (!m_extra.empty()) { // 선택마다 — 그 줄의 들여쓰기를 잇는다 (블록 벌리기는 주 선택 하나일 때만)
+        applyMulti([this](const CodeSelection& s) {
+            const CodePos at = s.begin();
+            const std::string_view l = m_lines[at.line];
+            return SelEdit{at, s.end(), "\n" + std::string(l.substr(0, std::min(leadingSpaces(l), at.byte)))};
+        });
+        return;
+    }
     const CodePos b = m_sel.begin();
     const std::string_view l = m_lines[b.line];
     const usize indent = std::min(leadingSpaces(l), b.byte);
@@ -673,6 +951,15 @@ bool CodeBuffer::erasePair() {
 }
 
 void CodeBuffer::eraseBack(bool word) {
+    if (!m_extra.empty()) {
+        applyMulti([this, word](const CodeSelection& s) {
+            if (!s.empty()) {
+                return SelEdit{s.begin(), s.end(), {}};
+            }
+            return SelEdit{word ? wordLeft(s.caret) : leftOf(s.caret), s.caret, {}};
+        });
+        return;
+    }
     if (!m_sel.empty()) {
         const CodePos b = m_sel.begin();
         replace(b, m_sel.end(), {}, {b, b}, Merge::None);
@@ -687,6 +974,15 @@ void CodeBuffer::eraseBack(bool word) {
 }
 
 void CodeBuffer::eraseForward(bool word) {
+    if (!m_extra.empty()) {
+        applyMulti([this, word](const CodeSelection& s) {
+            if (!s.empty()) {
+                return SelEdit{s.begin(), s.end(), {}};
+            }
+            return SelEdit{s.caret, word ? wordRight(s.caret) : rightOf(s.caret), {}};
+        });
+        return;
+    }
     if (!m_sel.empty()) {
         const CodePos b = m_sel.begin();
         replace(b, m_sel.end(), {}, {b, b}, Merge::None);
@@ -701,6 +997,12 @@ void CodeBuffer::eraseForward(bool word) {
 }
 
 void CodeBuffer::indent() {
+    if (!m_extra.empty()) { // 선택마다 다음 탭 칸까지 빈칸 (줄 들여쓰기는 하나일 때만)
+        applyMulti([](const CodeSelection& s) {
+            return SelEdit{s.begin(), s.end(), std::string(kTabWidth - (s.begin().byte % kTabWidth), ' ')};
+        });
+        return;
+    }
     const CodePos b = m_sel.begin();
     const CodePos e = m_sel.end();
     if (b.line == e.line) {
@@ -731,6 +1033,7 @@ void CodeBuffer::indent() {
 }
 
 void CodeBuffer::unindent() {
+    m_extra.clear(); // 줄 단위 — 주 선택으로
     const CodePos b = m_sel.begin();
     const CodePos e = m_sel.end();
     const usize last = (e.line > b.line && e.byte == 0) ? e.line - 1 : e.line;
@@ -830,6 +1133,7 @@ bool CodeBuffer::undo() {
     m_undo.pop_back();
     (void)replaceRaw(e.at, endOf(e.at, e.inserted), e.removed);
     m_sel = e.before;
+    m_extra = e.beforeExtra;
     m_redo.push_back(std::move(e));
     breakMerge();
     return true;
@@ -843,6 +1147,7 @@ bool CodeBuffer::redo() {
     m_redo.pop_back();
     (void)replaceRaw(e.at, endOf(e.at, e.removed), e.inserted);
     m_sel = e.after;
+    m_extra = e.afterExtra;
     m_undo.push_back(std::move(e));
     breakMerge();
     return true;
