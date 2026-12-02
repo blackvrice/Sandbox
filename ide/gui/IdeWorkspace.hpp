@@ -149,6 +149,9 @@ public:
     // 알린 바깥 변경 (Changed · Missing — 다시 읽거나 저장하면 Same)
     [[nodiscard]] editor::services::DiskState diskState(services::IdeDocuments::DocId id) const;
     [[nodiscard]] bool diskChoiceOpen() const noexcept;
+    // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 SandboxScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
+    // 읽기만 · 다른 종류면 하지 않고 출력에 까닭. 맞췄거나 이미 맞으면 true
+    bool formatActive();
 
     void log(std::string line);                         // 출력 패널 (최근 2,000 줄)
     void problem(std::string where, std::string what);  // 문제 패널 (저장 실패 · 검사 실패 …)
@@ -240,7 +243,9 @@ private:
         // 최근 파일 · 파일로 가기 (ADR-0230)
         GoToFile, ClearRecentFiles,
         // 바깥 변경 (ADR-0232)
-        DiskReload, DiskOverwrite, DiskKeep, About
+        DiskReload, DiskOverwrite, DiskKeep,
+        // 서식 맞추기 (ADR-0234)
+        FormatDocument, About
     };
 
     IdeWorkspace() = default;

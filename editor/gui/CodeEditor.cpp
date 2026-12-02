@@ -218,6 +218,14 @@ bool CodeEditor::typePair(char c) {
     return false;
 }
 
+bool CodeEditor::assignText(std::string_view text) {
+    if (m_readOnly || !m_buffer.assign(text)) {
+        return false;
+    }
+    edited();
+    return true;
+}
+
 void CodeEditor::replace(CodePos begin, CodePos end, std::string_view text) {
     if (m_readOnly) {
         return;

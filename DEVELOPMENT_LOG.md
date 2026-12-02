@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-02 — IDE-P7-03: SandboxScript 서식 맞추기 (ADR-0234)
+
+**무엇을**
+- `script/lang/Formatter` — formatSource: 낱말 · 주석 조각으로 나눠 줄바꿈 · 낱말 · 주석은 그대로, 줄 처음 들여쓰기 (괄호 깊이 — 한 줄에서 연
+  괄호들은 한 칸 · switch case · 이어지는 줄) 와 줄 안 빈칸 (낱말 짝 규칙, 모르는 짝은 원래대로) · 빈 줄 · 끝 줄바꿈 · CRLF. 낱말 · 문법 오류나
+  다시 자른 낱말열이 다르면 거절 (sameTokens).
+- CodeEditor::assignText (바뀐 줄만 한 되돌리기 단계 + Changed). IDE 편집 › 서식 맞추기 (Shift+Alt+F · 팔레트), formatActive.
+
+**왜**
+- IDE-P7-03 (Todo — 어디에도 포매터가 없었다). AST 다시 쓰기는 주석 · 빈 줄을 잃고 줄 번호 (진단 · 중단점) 를 옮긴다 — 낱말 자리가 남아 있어
+  배치를 지키는 쪽을 골랐다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_script` "formatter" 4 케이스: 규칙 · 거절 · 샘플 27 파일 (그대로 · 망가뜨린 글 → 처음 글 · 9 팩 바이트코드가 소스 자리 빼고 같음) ·
+  5,610 줄 Debug 1.33 s. `unit_ide` "ide format".
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목). Release 시간은 재지 않았다.
+
+**남은 일**
+- [계획] 줄 나누기 · 합치기, 저장할 때 맞추기, 고른 곳만, Studio 콘텐츠 패널 · `sbx fmt`, 여러 줄 이어지는 식의 칸.
+
 ## 2026-12-01 — IDE-P5-04 (일부): 코드 편집기 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 (ADR-0233)
 
 **무엇을**

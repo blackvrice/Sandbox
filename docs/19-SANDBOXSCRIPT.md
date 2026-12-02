@@ -221,6 +221,7 @@ script/                SandboxScript (정적 라이브러리) — 의존 Foundat
   vm/Interpreter       Interpreter (call · 아레나 · 예산 · 트랩) · Value · IHost · IScriptExecutor (실행 경계 — v0.9 M6-T4)
   vm/ScriptExecutor    makeScriptExecutor (종류 → 실행자) · describeCallDifference (실행자 계약 비교 — ADR-0127), vm/ExecutorKind
   sdk/SdkGenerator     sandbox.d.ts 생성 (Host 표 · 불투명 타입 · SDK 내장)
+  lang/Formatter       서식 맞추기 — 배치를 지키는 포매터 (줄바꿈 · 낱말 · 주석 그대로, 낱말열이 같아야 적용 — ADR-0234)
 core/script/          엔진 쪽 (SandboxCore — SandboxScript 를 링크한다)
   ScriptHost           Host 바인딩 목록 · 계약 검사 (도메인마다) · ScriptHost (IHost — 호출마다 ctx 핸들, 로그)
   ScriptValues         컴포넌트 값 바이트 → VM 칸 (서버 · 클라이언트 Host 공용)

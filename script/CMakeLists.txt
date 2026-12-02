@@ -25,6 +25,8 @@ add_library(SandboxScript STATIC
     lang/ProgramCache.cpp
     lang/LanguageIndex.hpp
     lang/LanguageIndex.cpp
+    lang/Formatter.hpp
+    lang/Formatter.cpp
     vm/Bytecode.hpp
     vm/Bytecode.cpp
     vm/Verifier.hpp

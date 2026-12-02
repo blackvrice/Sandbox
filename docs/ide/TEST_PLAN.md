@@ -20,6 +20,8 @@
 | 단위 (헤드리스 GUI) | 바깥 변경 — 곧 다시 읽기 (한 단계) · 고친 문서 고르기 (유지 · 덮어쓰기 · 다시 읽기) · 저장 거절 · 다른 탭 · 지워짐 · 창 포커스 · 설정으로 끄기 | `tests/unit/ide/test_ide.cpp` ("ide disk changes") | ✅ |
 | 단위 (헤드리스) | 줄 옮기기 · 한 벌 더 · 줄 주석 · 짝 넣기 · 감싸기 · 짝 지우기 · 블록 Enter (CodeBuffer) · 키 · 덮어 치기 · 따옴표 규칙 · 끄기 · 보기만 · 접힘 (CodeEditor) | `tests/unit/client/test_gui_code_editor.cpp` ("lines · pairs") | ✅ |
 | 단위 (헤드리스 GUI) | 편집 도움 — 언어마다 CodeEditing · Ctrl+/ · Alt+↓ · 짝 · 설정 autoClose · ide.json | `tests/unit/ide/test_ide.cpp` ("ide editing help") | ✅ |
+| 단위 (헤드리스) | 서식 맞추기 — 규칙 · 거절 · 낱말열 견주기 · 샘플 (맞춘 글 그대로 · 망가뜨린 글 → 처음 글 · 팩 컴파일 결과 같음) · 큰 파일 시간 | `tests/unit/script/test_formatter.cpp` | ✅ |
+| 단위 (헤드리스 GUI) | 서식 맞추기 명령 — Shift+Alt+F · 한 되돌리기 단계 · 이미 맞음 · 문법 오류 · 스크립트만 | `tests/unit/ide/test_ide.cpp` ("ide format") | ✅ |
 | 단위 (헤드리스 GUI) | 툴바 — 단추 차례 · 메뉴와 같은 켜짐 · hover 안내 · 저장 · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복 | 같은 파일 ("ide toolbar") · `unit_client` "workspace toolbar" | ✅ |
 | 단위 (헤드리스 GUI) | 설정 화면 — 거르기 · 고르기 띠 · 켜짐 · 글 칸 검사 (수 · 범위) · 확인 거절 · 확인 · 취소 · 실행 구성… · 저장 왕복 · 마지막 프로젝트 · 최근 비우기 · 작업 복구 끔 | 같은 파일 ("ide settings screen") | ✅ |
 | 단위 (헤드리스 GUI) | 명령 팔레트 — 메뉴를 펼친 명령 · 거르기 · 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자 가로채기 | 같은 파일 ("ide palette") | ✅ |

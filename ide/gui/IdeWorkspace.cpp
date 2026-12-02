@@ -11,6 +11,7 @@
 #include "editor/services/TestService.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
+#include "script/lang/Formatter.hpp"
 
 namespace sbx::ide::gui {
 
@@ -2205,6 +2206,32 @@ bool IdeWorkspace::renameOthers(const editor::ScriptWorkspace& ws, const std::ma
     return true;
 }
 
+// ---- 서식 맞추기 (IDE-P7-03, ADR-0234) ----
+
+bool IdeWorkspace::formatActive() {
+    if (!m_active || !m_docs.isOpen(*m_active) || m_docs.type(*m_active) != IdeFileType::SandboxScript) {
+        log("서식 맞추기는 SandboxScript (.ts) 문서만 된다");
+        return false;
+    }
+    editor::gui::CodeEditor& ed = m_editor->editor();
+    const std::string rel = m_docs.rel(*m_active);
+    if (ed.readOnly()) {
+        log("읽기만 하는 문서다 — 서식을 맞추지 않는다: " + rel);
+        return false;
+    }
+    auto formatted = script::formatSource(ed.text(), rel);
+    if (!formatted) {
+        log("서식을 맞추지 못했다: " + rel + " — " + formatted.error().message);
+        return false;
+    }
+    if (!ed.assignText(*formatted)) { // 바뀐 줄만 한 되돌리기 단계 (Changed — 고친 표시 · 진단)
+        log("서식이 이미 맞다: " + rel);
+        return true;
+    }
+    log("서식을 맞췄다: " + rel + " (Ctrl+Z 로 되돌린다)");
+    return true;
+}
+
 void IdeWorkspace::assistAction(editor::gui::ScriptCodeAssist::Action a) {
     if (!m_active) {
         return;
@@ -2265,6 +2292,8 @@ bool IdeWorkspace::globalKey(const gui::KeyEvent& k) {
         run(Command::StopRun);
     } else if (m == gui::KeyModifiers::none && k.chord.key == kF9) {
         run(Command::ToggleBreakpoint);
+    } else if (m == (gui::KeyModifiers::shift | gui::KeyModifiers::alt) && k.chord.key == 'F') {
+        run(Command::FormatDocument);
     } else if ((command(m) || commandShift(m)) && k.chord.key == kKeyTab) {
         if (!m_order.empty() && m_active) {
             const auto at = static_cast<usize>(std::ranges::find(m_order, *m_active) - m_order.begin());
@@ -2389,6 +2418,9 @@ void IdeWorkspace::run(Command c) {
         break;
     case Command::QuickFix:
         assistAction(editor::gui::ScriptCodeAssist::Action::QuickFix);
+        break;
+    case Command::FormatDocument:
+        (void)formatActive();
         break;
     case Command::ThemeDark:
         setTheme(editor::services::StudioTheme::Dark);
@@ -2521,6 +2553,7 @@ void IdeWorkspace::refreshMenu() {
     const bool proj = m_project.has_value();
     const bool script = doc && m_editor->assist().enabled();
     const bool writable = script && !m_editor->editor().readOnly();
+    const bool formattable = doc && m_docs.isOpen(*m_active) && m_docs.type(*m_active) == IdeFileType::SandboxScript && !m_editor->editor().readOnly();
     std::vector<gui::MenuBarItem> menus;
     const auto menu = [&](std::string label, std::vector<MenuItem> items) {
         gui::MenuBarItem m;
@@ -2582,7 +2615,8 @@ void IdeWorkspace::refreshMenu() {
                   check(Command::SearchCase, "대소문자 구분", m_search.caseSensitive, proj), check(Command::SearchWord, "낱말 단위", m_search.wholeWord, proj),
                   sep(),
                   item(Command::Complete, "완성    Ctrl+Space", writable), item(Command::QuickFix, "빠른 수정    Ctrl+.", writable),
-                  item(Command::Rename, "이름 바꾸기    F2", writable)});
+                  item(Command::Rename, "이름 바꾸기    F2", writable), sep(),
+                  item(Command::FormatDocument, "서식 맞추기    Shift+Alt+F", formattable)});
     menu("이동", {item(Command::GoToFile, "파일로 가기…    Ctrl+P", proj), sep(), item(Command::Definition, "정의로 이동    F12", script), item(Command::References, "참조 찾기    Shift+F12", script)});
     menu("보기", {item(Command::ShowExplorer, "프로젝트 탐색기"), item(Command::ShowEditor, "편집기"), item(Command::ShowOutput, "출력"),
                   item(Command::ShowProblems, "문제"), item(Command::ShowReferences, "찾기 결과"), item(Command::ShowDebugger, "디버거"), sep(),

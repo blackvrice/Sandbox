@@ -2409,5 +2409,52 @@ TEST_SUITE("ide") {
         }
     }
 
+    TEST_CASE("ide format (ADR-0234): Shift+Alt+F · 편집 › 서식 맞추기 — 바뀐 줄만 한 되돌리기 단계, 이미 맞음, 문법 오류는 그대로, 스크립트만") {
+        TempProject tp;
+        Rig r;
+        REQUIRE(r.ws->openProject(tp.root));
+        REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
+        r.frame();
+        editor::gui::CodeEditor& ed = r.ws->editor().editor();
+        const IdeDocuments::DocId id = *r.ws->activeDocument();
+        const auto lastLog = [&r] { return r.ws->output().rows().back().text; };
+        const auto formatItem = [&r]() -> const gui::MenuItem* {
+            for (const auto& m : r.ws->menus()) {
+                for (const gui::MenuItem& i : m.items) {
+                    if (i.label == "서식 맞추기    Shift+Alt+F") {
+                        return &i;
+                    }
+                }
+            }
+            return nullptr;
+        };
+        REQUIRE(formatItem() != nullptr);
+        CHECK(formatItem()->enabled);
+        const std::string original = ed.text();
+        REQUIRE(original == "export function onTick() {\n    return 1;\n}\n");
+        r.key(Key::F, Modifiers::kShift | Modifiers::kAlt);
+        CHECK(ed.text() == "export function onTick() {\n  return 1;\n}\n");
+        CHECK(lastLog().starts_with("서식을 맞췄다: content/regen/scripts/regen.ts"));
+        CHECK(r.ws->dirty(id));
+        r.key(Key::F, Modifiers::kShift | Modifiers::kAlt);
+        CHECK(lastLog().starts_with("서식이 이미 맞다: content/regen/scripts/regen.ts"));
+        r.ctrl(Key::Z); // 한 단계
+        CHECK(ed.text() == original);
+        // 문법 오류 — 글은 그대로, 까닭은 출력에
+        ed.buffer().moveDocEnd(false);
+        r.type(U"const = ");
+        const std::string broken = ed.text();
+        CHECK_FALSE(r.ws->formatActive());
+        CHECK(ed.text() == broken);
+        CHECK(lastLog().starts_with("서식을 맞추지 못했다: content/regen/scripts/regen.ts — 문법 오류가 있어 맞추지 않는다"));
+        // 스크립트가 아니면 메뉴는 꺼지고 하지 않는다
+        REQUIRE(r.ws->openFile("notes.md"));
+        r.frame();
+        REQUIRE(formatItem() != nullptr);
+        CHECK_FALSE(formatItem()->enabled);
+        CHECK_FALSE(r.ws->formatActive());
+        CHECK(lastLog() == "서식 맞추기는 SandboxScript (.ts) 문서만 된다");
+    }
+
 } // TEST_SUITE
 

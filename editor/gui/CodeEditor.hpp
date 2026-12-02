@@ -181,6 +181,9 @@ public:
     [[nodiscard]] std::optional<gui::LayoutRect> findRect() const noexcept { return m_findRect; }
     // 바깥이 하는 편집 (완성 넣기 등) — 한 되돌리기 단계, Changed 를 부른다. readOnly 면 하지 않는다
     void replace(CodePos begin, CodePos end, std::string_view text);
+    // 바깥이 고친 글 전체로 (서식 맞추기 — ADR-0234) — 다른 줄 구역만 한 되돌리기 단계 (CodeBuffer::assign), Changed 를 부른다.
+    // readOnly 거나 같으면 하지 않는다 (false)
+    bool assignText(std::string_view text);
     // 마지막 확정 글자 묶음 (글자 대상으로 온 것 — 다른 편집이면 비운다). '.' 완성 같은 것
     [[nodiscard]] const std::string& lastTyped() const noexcept { return m_lastTyped; }
     [[nodiscard]] bool readOnly() const noexcept { return m_readOnly; }
