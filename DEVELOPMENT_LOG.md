@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-02 — IDE-P11-01 (일부): SandboxIDE Git 상태 — 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237)
+
+**무엇을**
+- `ide/services/IdeGit` — rev-parse --show-prefix · status --porcelain=v2 --branch -z 인자, porcelain 읽기 (가지 · upstream · 앞뒤 · 일곱 갈래 ·
+  stage, 저장소 기준 → 프로젝트 기준, 경고 줄 건너뛰기), readIdeGitStatus (앱이 넘긴 IdeGitRun).
+- IdeWorkspace — setGitRunner · refreshGit (std::async — 다른 스레드, 읽는 중이면 끝난 뒤 한 번 더) · pumpGit · waitGit, 변경 패널 (아래 탭,
+  누르면 그 파일), 탐색기 글자, 상태 표시줄, 보기 › 변경 (Git) · Git 상태 새로 고침. 열 때 · 저장 · 파일 조작 · 새로 고침 · 창 포커스. 배치 판 3.
+- apps/ide — 창 모드에서 proc::runProcess 로 git.
+
+**왜**
+- IDE-P11-01 (Todo). 무엇을 고쳤는지 · 어느 가지인지를 IDE 안에서. 쓰는 명령 · 터미널은 크고 확인 화면이 필요해 뒤로.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_ide` "ide git" 3 케이스 (porcelain 읽기 · 변경 패널 (가짜 실행 함수 · 다른 스레드) · 진짜 git 임시 저장소 — 고침 · 추적 안 함 · 하위 폴더
+  · 저장소 밖). IDE · 편집기 · 클라이언트 시험 291 케이스 · 8741 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] 터미널, stage · commit · 되돌리기 · diff · 가지 바꾸기 (확인 화면), 파일 감시.
+
 ## 2026-12-02 — IDE-P6-01: CodeEditorModel 비교 · GraphicsUI 구문 강조 어댑터 (ADR-0236)
 
 **무엇을**

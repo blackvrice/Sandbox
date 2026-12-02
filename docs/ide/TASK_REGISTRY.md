@@ -88,7 +88,7 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P8-02 | 실행 구성 · SandboxClient / SandboxServer 프로세스 시작 · 중지 · 로그 | Partial | ADR-0222 — F5 게임 · Ctrl+F5 테스트 세션 · Shift+F5 · 로그 꼬리 (가짜 런처 시험 · 인자는 헤드리스 수동 실행). 구성 편집 ✅ (ADR-0224 — 클라이언트 수 · 흉내, ide.json). 남은 것: IDE 에서 진짜 프로세스 실행 확인 (QA) | — |
 | IDE-P9-01 | 리플레이 디버거 (ScriptDebugService) | Done | ADR-0223 — Studio 디버거 패널을 SandboxGuiKit 으로 옮겨 같이 쓴다, F9 · 줄 번호 칸 중단점 · 멈춘 줄 · 편집기에서 보기. `unit_ide` "ide debugger" (진짜 기록 · 디버그 스레드) | R5-03 |
 | IDE-P10-01 | IPC 계약 (ADR) · Studio ↔ IDE 파일 · 줄 열기 | Partial | ADR-0235 — 우편함 (editor/services/IdeLink), IDE 받기 · `--line`, Studio 명령 "IDE 에서 열기" · spawnDetached (단위 시험 · CTest). 두 프로그램을 실제 창으로 함께 띄운 확인은 [QA_CHECKLIST](QA_CHECKLIST.md). IDE → Studio · 창 앞으로는 [계획] | — |
-| IDE-P11-01 | Git · 터미널 | Todo | | — |
+| IDE-P11-01 | Git · 터미널 | Partial | Git 상태 읽기 ✅ (ADR-0237 — 변경 패널 · 탐색기 글자 · 상태 표시줄, 다른 스레드, 진짜 git 시험). stage · commit · diff · 터미널은 [계획] | — |
 | IDE-P12-01 | Linux · macOS 빌드 · 실행 | Todo | 사용자 지시 — 리팩토링 뒤 한꺼번에 | R8 |
 | IDE-P13-01 | SandboxStudio 독립 실행 파일 | Todo | ADR-0089 결정 1 을 Studio 에 대해 바꾸는 새 ADR | — |
 | IDE-P14-01 | SandboxClient 의 제작 기능 제거 (기능 동등 검증 뒤) | Todo | ADR-0217 결정 5 | R10 |

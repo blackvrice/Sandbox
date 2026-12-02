@@ -20,6 +20,7 @@
 #include "core/replay/Replay.hpp"
 #include "core/simulation/SimulationWorld.hpp"
 #include "ide/gui/IdeWorkspace.hpp"
+#include "platform/process/Process.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
 #include "ide/services/IdeSearch.hpp"
@@ -2553,6 +2554,206 @@ TEST_SUITE("ide") {
         REQUIRE(r.ws->openFile("notes.md"));
         r.frame();
         CHECK(ed.highlighter() == nullptr);
+    }
+
+    TEST_CASE("ide git (ADR-0237): porcelain v2 읽기 — 가지 · 앞뒤 · 고침 · 더함 · 지움 · 이름 바꿈 · 추적 안 함 · 충돌 · 저장소 밖 경로 · 경고 줄") {
+        using namespace ide::services;
+        using namespace std::string_literals;
+        const std::string out =
+            "warning: 경고 한 줄\n# branch.oid 0123456789abcdef\0"s
+            "# branch.head main\0"s
+            "# branch.upstream origin/main\0"s
+            "# branch.ab +2 -1\0"s
+            "1 .M N... 100644 100644 100644 aaaa bbbb proj/content/a.ts\0"s
+            "1 A. N... 000000 100644 100644 0000 cccc proj/new file.md\0"s
+            "1 D. N... 100644 000000 000000 dddd 0000 proj/gone.json\0"s
+            "2 R. N... 100644 100644 100644 eeee eeee R100 proj/b.ts\0proj/old.ts\0"s
+            "u UU N... 100644 100644 100644 100644 1111 2222 3333 proj/clash.ts\0"s
+            "? proj/notes.md\0"s
+            "? other/outside.md\0"s
+            "! proj/ignored.tmp\0"s;
+        const IdeGitStatus st = parseIdeGitStatus(out, "proj/");
+        CHECK(st.repo);
+        CHECK(st.branch == "main");
+        CHECK(st.upstream == "origin/main");
+        CHECK(st.ahead == 2);
+        CHECK(st.behind == 1);
+        REQUIRE(st.entries.size() == 6); // 저장소 밖 · 무시한 파일은 뺀다
+        const auto at = [&st](std::string_view p) -> const IdeGitEntry& {
+            const auto it = std::ranges::find_if(st.entries, [p](const IdeGitEntry& e) { return e.path == p; });
+            REQUIRE(it != st.entries.end());
+            return *it;
+        };
+        CHECK(at("content/a.ts").change == IdeGitChange::Modified);
+        CHECK(at("content/a.ts").index == '.');
+        CHECK(at("content/a.ts").worktree == 'M');
+        CHECK(at("new file.md").change == IdeGitChange::Added); // 공백이 든 경로
+        CHECK(at("gone.json").change == IdeGitChange::Deleted);
+        CHECK(at("b.ts").change == IdeGitChange::Renamed);
+        CHECK(at("b.ts").origPath == "old.ts");
+        CHECK(at("clash.ts").change == IdeGitChange::Conflict);
+        CHECK(at("notes.md").change == IdeGitChange::Untracked);
+        CHECK(st.entries.front().path == "b.ts"); // 경로 차례
+        CHECK(ideGitLetter(IdeGitChange::Untracked) == '?');
+        CHECK(ideGitChangeName(IdeGitChange::Conflict) == "충돌");
+        // 뿌리가 곧 프로젝트 (prefix 빈) · 첫 커밋 전 · 떨어진 HEAD
+        const IdeGitStatus root = parseIdeGitStatus("# branch.oid (initial)\0# branch.head (detached)\0? a.md\0"s, "");
+        CHECK(root.branch == "(detached)");
+        REQUIRE(root.entries.size() == 1);
+        CHECK(root.entries[0].path == "a.md");
+        // 두 명령 — 인자 · 저장소 아님 · git 없음
+        CHECK(ideGitPrefixArgs("D:/p") == std::vector<std::string>{"git", "-C", "D:/p", "rev-parse", "--show-prefix"});
+        CHECK(ideGitStatusArgs("D:/p")[3] == "status");
+        std::vector<std::vector<std::string>> calls;
+        const IdeGitRun notRepo = [&calls](const std::vector<std::string>& argv) -> Expected<IdeProcessOutput> {
+            calls.push_back(argv);
+            return IdeProcessOutput{128, "fatal: not a git repository\n"};
+        };
+        IdeGitStatus none = readIdeGitStatus("D:/p", notRepo);
+        CHECK_FALSE(none.repo);
+        CHECK(none.error.empty());
+        CHECK(calls.size() == 1);
+        const IdeGitRun missing = [](const std::vector<std::string>&) -> Expected<IdeProcessOutput> {
+            return makeError(ErrorCode::NotFound, "없다");
+        };
+        none = readIdeGitStatus("D:/p", missing);
+        CHECK_FALSE(none.repo);
+        CHECK(none.error == "git 을 찾을 수 없다 (PATH)");
+        const IdeGitRun ok = [](const std::vector<std::string>& argv) -> Expected<IdeProcessOutput> {
+            if (argv[3] == "rev-parse") {
+                return IdeProcessOutput{0, "hint: x\nproj/\n"};
+            }
+            return IdeProcessOutput{0, "# branch.head dev\0? proj/x.md\0"s};
+        };
+        const IdeGitStatus good = readIdeGitStatus("D:/p", ok);
+        CHECK(good.repo);
+        CHECK(good.branch == "dev");
+        REQUIRE(good.entries.size() == 1);
+        CHECK(good.entries[0].path == "x.md");
+    }
+
+    TEST_CASE("ide git (ADR-0237): 변경 패널 · 탐색기 표시 · 상태 표시줄 — 열 때 · 저장 뒤 다시 읽기, 누르면 그 파일, 다른 스레드") {
+        using namespace ide::services;
+        using namespace std::string_literals;
+        TempProject tp;
+        Rig r;
+        std::atomic<int> statusCalls{0};
+        std::string answer = "# branch.head main\0# branch.ab +1 -0\0"s "1 .M N... 100644 100644 100644 a b content/regen/scripts/regen.ts\0? notes.md\0"s;
+        std::mutex mutex;
+        r.ws->setGitRunner([&](const std::vector<std::string>& argv) -> Expected<IdeProcessOutput> {
+            if (argv[3] == "rev-parse") {
+                return IdeProcessOutput{0, "\n"};
+            }
+            ++statusCalls;
+            const std::lock_guard lock(mutex);
+            return IdeProcessOutput{0, answer};
+        });
+        r.ws->waitGit();
+        CHECK_FALSE(r.ws->git().repo); // 프로젝트가 없으면 부르지 않는다
+        CHECK(statusCalls == 0);
+        REQUIRE(r.ws->openProject(tp.root));
+        r.ws->waitGit();
+        r.frame();
+        CHECK(statusCalls == 1);
+        REQUIRE(r.ws->git().repo);
+        CHECK(r.ws->git().entries.size() == 2);
+        CHECK(r.ws->statusBar().left().find("main ↑1 ↓0 · 변경 2") != std::string::npos);
+        // 탐색기 — 바뀐 파일 줄에 글자
+        const auto explorerDetail = [&r](std::string_view name) {
+            for (const ide::gui::IdeRow& row : r.ws->explorer().rows()) {
+                if (row.text == name) {
+                    return row.detail;
+                }
+            }
+            return std::string("(없음)");
+        };
+        CHECK(explorerDetail("regen.ts") == "M · SandboxScript");
+        CHECK(explorerDetail("notes.md") == "? · Markdown");
+        CHECK(explorerDetail("pack.json") == "JSON");
+        // 변경 패널 — 머리글 · 줄 · 누르면 그 파일
+        ide::gui::IdeListPanel& changes = r.ws->changes();
+        CHECK(changes.header() == "main — 바뀐 파일 2");
+        REQUIRE(changes.rows().size() == 2);
+        CHECK(changes.rows()[0].text == "M  content/regen/scripts/regen.ts");
+        CHECK(changes.rows()[1].text == "?  notes.md");
+        CHECK(changes.rows()[1].detail == "추적 안 함");
+        changes.activateRow(0);
+        REQUIRE(r.ws->activeDocument().has_value());
+        CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "content/regen/scripts/regen.ts");
+        // 저장하면 다시 읽는다 — 이번에는 바뀐 것 없음
+        {
+            const std::lock_guard lock(mutex);
+            answer = "# branch.head main\0"s;
+        }
+        r.type(U"x");
+        r.ctrl(Key::S);
+        r.ws->waitGit();
+        r.frame();
+        CHECK(statusCalls == 2);
+        CHECK(r.ws->git().entries.empty());
+        CHECK(changes.header() == "main — 바뀐 파일 없음");
+        CHECK(explorerDetail("regen.ts") == "SandboxScript");
+        // 보기 › 변경 (Git) · Git 상태 새로 고침
+        const auto& view = r.ws->menus()[3].items;
+        CHECK(std::ranges::any_of(view, [](const gui::MenuItem& i) { return i.label == "변경 (Git)" && i.enabled; }));
+        CHECK(std::ranges::any_of(view, [](const gui::MenuItem& i) { return i.label == "Git 상태 새로 고침" && i.enabled; }));
+        r.ws->refreshGit();
+        r.ws->waitGit();
+        CHECK(statusCalls == 3);
+        // 프로젝트를 닫으면 비운다
+        REQUIRE(r.ws->closeProject());
+        CHECK_FALSE(r.ws->git().repo);
+        CHECK(changes.rows().empty());
+    }
+
+    TEST_CASE("ide git (ADR-0237): 진짜 git — 임시 저장소의 고침 · 추적 안 함 · 하위 폴더 프로젝트 (git 이 없으면 건너뛴다)") {
+        using namespace ide::services;
+        const IdeGitRun run = [](const std::vector<std::string>& argv) -> Expected<IdeProcessOutput> {
+            auto res = proc::runProcess(argv, {});
+            if (!res) {
+                return std::unexpected(res.error());
+            }
+            return IdeProcessOutput{res->exitCode, std::move(res->output)};
+        };
+        const auto version = run({"git", "--version"});
+        if (!version || version->exitCode != 0) {
+            MESSAGE("git 이 없다 — 건너뛴다");
+            return;
+        }
+        TempProject repo(false);
+        const std::string root = repo.root.generic_string();
+        const auto git = [&](std::vector<std::string> args) {
+            std::vector<std::string> argv{"git", "-C", root};
+            argv.insert(argv.end(), args.begin(), args.end());
+            const auto res = run(argv);
+            REQUIRE(res.has_value());
+            REQUIRE_MESSAGE(res->exitCode == 0, res->output);
+        };
+        git({"init", "-q"});
+        git({"config", "user.email", "test@example.invalid"});
+        git({"config", "user.name", "Sandbox Test"});
+        git({"config", "core.autocrlf", "false"});
+        git({"add", "content/regen/scripts/regen.ts", "content/regen/pack.json"});
+        git({"commit", "-q", "-m", "first"});
+        repo.write("content/regen/scripts/regen.ts", "export function onTick() {\n    return 2;\n}\n");
+        // 뿌리 = 프로젝트
+        IdeGitStatus st = readIdeGitStatus(repo.root, run);
+        REQUIRE(st.repo);
+        CHECK_FALSE(st.branch.empty());
+        const auto has = [&st](std::string_view p, IdeGitChange c) {
+            return std::ranges::any_of(st.entries, [&](const IdeGitEntry& e) { return e.path == p && e.change == c; });
+        };
+        CHECK(has("content/regen/scripts/regen.ts", IdeGitChange::Modified));
+        CHECK(has("notes.md", IdeGitChange::Untracked));
+        CHECK(has("icon.png", IdeGitChange::Untracked));
+        // 하위 폴더를 프로젝트로 — 경로는 그 폴더 기준, 밖의 파일은 없다
+        st = readIdeGitStatus(repo.root / "content" / "regen", run);
+        REQUIRE(st.repo);
+        CHECK(has("scripts/regen.ts", IdeGitChange::Modified));
+        CHECK_FALSE(std::ranges::any_of(st.entries, [](const IdeGitEntry& e) { return e.path == "notes.md"; }));
+        // 저장소 밖
+        TempProject plain(false);
+        CHECK_FALSE(readIdeGitStatus(plain.root, run).repo);
     }
 
 } // TEST_SUITE

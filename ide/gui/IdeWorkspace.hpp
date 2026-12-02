@@ -17,6 +17,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -32,6 +33,7 @@
 #include "editor/services/IdeLink.hpp"
 #include "editor/services/ScriptDebugService.hpp"
 #include "ide/gui/IdePanels.hpp"
+#include "ide/services/IdeGit.hpp"
 #include "ide/services/IdeProject.hpp"
 #include "ide/services/IdeRun.hpp"
 #include "ide/services/IdeScripts.hpp"
@@ -42,7 +44,7 @@ namespace sbx::ide::gui {
 
 class IdeWorkspace {
 public:
-    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5, kDebugger = 6 };
+    enum : gui::DockPaneId { kExplorer = 1, kEditor = 2, kOutput = 3, kProblems = 4, kReferences = 5, kDebugger = 6, kChanges = 7 };
 
     [[nodiscard]] static Expected<std::unique_ptr<IdeWorkspace>> create(const uihost::ITextMeasure& text);
     ~IdeWorkspace();
@@ -50,7 +52,7 @@ public:
     IdeWorkspace& operator=(const IdeWorkspace&) = delete;
 
     // 배치 판 — 패널을 더하거나 빼면 올린다 (저장한 다른 판의 배치는 쓰지 않는다)
-    static constexpr u32 kLayoutVersion = 2; // 2 = 디버거 패널 (ADR-0223)
+    static constexpr u32 kLayoutVersion = 3; // 2 = 디버거 패널 (ADR-0223), 3 = 변경 패널 (ADR-0237)
 
     // 프로젝트 (폴더) 를 연다 — 열린 문서가 고친 채면 거절 (먼저 저장하거나 닫는다). 열면 최근 목록 맨 앞 (설정이 있으면 저장)
     Expected<void> openProject(const std::filesystem::path& dir);
@@ -158,6 +160,13 @@ public:
     void pollIdeLink();
     // 그 파일의 줄 · 칸으로 (1 부터 — 0 은 처음) — 열려 있지 않으면 연다
     void goToLine(const std::string& rel, u32 line, u32 column);
+    // Git 상태 (IDE-P11-01, ADR-0237) — 읽기만. run = git 을 띄우는 함수 (앱 — runProcess). 프로젝트를 열 때 · 저장 · 파일 조작 · 새로 고침 ·
+    // 창 포커스 때 다른 스레드에서 읽고 (refreshGit), 끝나면 frame 이 "변경" 패널 · 탐색기 표시 · 상태 표시줄에 (읽는 중이면 끝난 뒤 한 번 더)
+    void setGitRunner(services::IdeGitRun run);
+    void refreshGit();
+    [[nodiscard]] const services::IdeGitStatus& git() const noexcept { return m_git; }
+    [[nodiscard]] bool gitBusy() const noexcept { return m_gitJob.valid(); }
+    void waitGit(); // 시험 — 읽기가 끝날 때까지 기다려 적용 (다시 읽기도)
     // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 SandboxScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
     // 읽기만 · 다른 종류면 하지 않고 출력에 까닭. 맞췄거나 이미 맞으면 true
     bool formatActive();
@@ -217,6 +226,7 @@ public:
     [[nodiscard]] IdeListPanel& output() noexcept { return *m_output; }
     [[nodiscard]] IdeListPanel& problems() noexcept { return *m_problems; }
     [[nodiscard]] IdeListPanel& references() noexcept { return *m_references; }
+    [[nodiscard]] IdeListPanel& changes() noexcept { return *m_changes; } // 변경 (Git — ADR-0237)
     [[nodiscard]] editor::gui::DebuggerPanel& debugger() noexcept { return *m_debugger; }
     // 스크립트 디버거 (IDE-P9-01, ADR-0223) — Studio 와 같은 ScriptDebugService (리플레이 재생 · 중단점 · 단계). Sandbox 프로젝트의 worlds/ 기록
     [[nodiscard]] editor::services::ScriptDebugService& debugService() noexcept { return *m_debug; }
@@ -254,7 +264,9 @@ private:
         // 바깥 변경 (ADR-0232)
         DiskReload, DiskOverwrite, DiskKeep,
         // 서식 맞추기 (ADR-0234)
-        FormatDocument, About
+        FormatDocument,
+        // Git (ADR-0237)
+        ShowChanges, GitRefresh, About
     };
 
     IdeWorkspace() = default;
@@ -377,6 +389,15 @@ private:
     std::optional<services::IdeDocuments::DocId> m_diskChoice; // 고르기를 연 문서 (메뉴가 닫히면 잊는다)
     f64 m_lastDiskPoll = 0;
     std::optional<editor::services::IdeLinkEndpoint> m_link; // Studio 연결 (ADR-0235)
+    // Git (ADR-0237)
+    IdeListPanel* m_changes = nullptr;
+    services::IdeGitRun m_gitRun;
+    std::future<services::IdeGitStatus> m_gitJob;
+    std::filesystem::path m_gitRoot; // 읽는 중인 프로젝트 (바뀌었으면 결과를 버린다)
+    bool m_gitAgain = false;
+    services::IdeGitStatus m_git;
+    void pumpGit();
+    void refreshChanges();
     f64 m_lastLinkPoll = -1.0;
     bool m_diskFull = false; // 다음 살피기는 바이트까지 (창 포커스)
 };

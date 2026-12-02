@@ -13,6 +13,8 @@ add_library(SandboxIdeServices STATIC
     services/IdeRun.cpp
     services/IdeSearch.hpp
     services/IdeSearch.cpp
+    services/IdeGit.hpp
+    services/IdeGit.cpp
 )
 add_library(Sandbox::IdeServices ALIAS SandboxIdeServices)
 target_link_libraries(SandboxIdeServices PUBLIC SandboxEditorServices PRIVATE sbx_warnings)

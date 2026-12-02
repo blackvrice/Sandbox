@@ -30,6 +30,7 @@
 #include "ide/gui/IdeWorkspace.hpp"
 #include "platform/common/HeadlessWindow.hpp"
 #include "platform/common/Platform.hpp"
+#include "platform/process/Process.hpp"
 #include "render/rhi/RenderDevice.hpp"
 
 namespace {
@@ -145,6 +146,16 @@ int main(int argc, char** argv) {
     }
     log::info("ide", "설정: {} · 최근 프로젝트 {}", settingsFile.empty() ? std::string("없음") : settingsFile.generic_string(),
               ws.settings().recent().size());
+    // Git 상태 (ADR-0237) — 창 모드만 (헤드리스 · CI 는 git 을 띄우지 않는다). 다른 스레드에서 부른다 — runProcess 는 상태가 없다
+    if (!opts->headless) {
+        ws.setGitRunner([](const std::vector<std::string>& argv) -> Expected<ide::services::IdeProcessOutput> {
+            auto r = proc::runProcess(argv, {}, 4u << 20);
+            if (!r) {
+                return std::unexpected(r.error());
+            }
+            return ide::services::IdeProcessOutput{r->exitCode, std::move(r->output)};
+        });
+    }
     // Studio 연결 (ADR-0235) — 창 모드만 (헤드리스 · 시험은 사용자 설정 폴더에 쓰지 않는다)
     if (!opts->headless && !opts->noIdeLink) {
         if (auto r = ws.useIdeLink(editor::services::defaultIdeLinkDir()); !r) {

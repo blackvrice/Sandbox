@@ -74,6 +74,12 @@ public:
     void setRows(std::vector<IdeRow> rows); // 고른 줄은 차례로 남는다 (줄 수보다 크면 없앤다)
     [[nodiscard]] const std::vector<IdeRow>& rows() const noexcept { return m_rows; }
     void setActivate(Activate activate) { m_activate = std::move(activate); }
+    // 그 줄을 누른 것과 같다 (시험 · 키)
+    void activateRow(usize row) {
+        if (m_activate && row < m_rows.size()) {
+            m_activate(row);
+        }
+    }
     void setContext(Context context) { m_context = std::move(context); }
     void setKeys(Keys keys) { m_panelKeys = std::move(keys); }
     // 한 줄 글 칸을 연다 (label = 머리글 자리, initial = 고른 채). done 은 한 번 — Enter · Esc · 다시 열기 (그만)
