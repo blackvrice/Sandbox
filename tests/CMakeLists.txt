@@ -491,21 +491,27 @@ if(TARGET SandboxClient)
         set_tests_properties(studio_headless_smoke PROPERTIES LABELS "unit;client"
             PASS_REGULAR_EXPRESSION "SandboxStudio 끝: frames 30 state Shutdown")
     endif()
+    # SandboxClient 는 게임 (IDE-P14-01, ADR-0242) — 제작 옵션은 거절하고 SandboxStudio 로 안내한다
+    add_test(NAME client_rejects_studio_options COMMAND SandboxClient --headless --new-project x --frames 5)
+    set_tests_properties(client_rejects_studio_options PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+    add_test(NAME client_rejects_studio_options_message COMMAND SandboxClient --headless --run-command studio.build)
+    set_tests_properties(client_rejects_studio_options_message PROPERTIES LABELS "unit;client"
+        PASS_REGULAR_EXPRESSION "SandboxClient 는 게임이다 — 제작 옵션 \\(--run-command\\) 은 SandboxStudio 로")
     add_test(NAME client_headless_smoke COMMAND SandboxClient --headless --frames 30 --fps 120)
     set_tests_properties(client_headless_smoke PROPERTIES LABELS "unit;client"
         PASS_REGULAR_EXPRESSION "SandboxClient 끝: frames 30 state Shutdown")
     # UI-R1 (ADR-0174): --ui graphicsui — Studio 홈을 GraphicsUI 호스트 · 화면 · 과도기 브리지로 (헤드리스: ImGui 레이어는 있고
     # 렌더러는 없다 — 배치 · 입력 · DisplayList · ImDrawList 까지). 실패해 기존 UI 로 돌아가면 FAIL
-    add_test(NAME client_graphicsui_home_headless COMMAND SandboxClient --headless --ui graphicsui --frames 30 --fps 120)
+    add_test(NAME client_graphicsui_home_headless COMMAND SandboxStudio --headless --ui graphicsui --frames 30 --fps 120) # Studio 화면 — ADR-0242
     set_tests_properties(client_graphicsui_home_headless PROPERTIES LABELS "unit;client"
-        PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+ · 그리기 명령 [1-9][0-9]*.*GraphicsUI 평균 \\([0-9]+ 프레임\\).*버린 입력 0 · 작업자 오류 0.*SandboxClient 끝: frames 30 state Shutdown"
+        PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+ · 그리기 명령 [1-9][0-9]*.*GraphicsUI 평균 \\([0-9]+ 프레임\\).*버린 입력 0 · 작업자 오류 0.*SandboxStudio 끝: frames 30 state Shutdown"
         FAIL_REGULAR_EXPRESSION "기존 UI 로:")
     # ADR-0179: --ui graphicsui 로 월드에 들어가면 ImGui 셸 대신 작업 공간 (장면 통과). --safe-mode — 사용자의 지금 레이아웃
     # (studio.json · studio/layouts) 을 읽지도 쓰지도 않는다 (그 이름의 프리셋에 따라 그룹 수가 달라진다)
     add_test(NAME client_graphicsui_world_headless
-        COMMAND SandboxClient --headless --safe-mode --ui graphicsui --world ecosystem_small --frames 90 --fps 120)
+        COMMAND SandboxStudio --headless --safe-mode --ui graphicsui --world ecosystem_small --frames 90 --fps 120)
     set_tests_properties(client_graphicsui_world_headless PROPERTIES LABELS "unit;client"
-        PASS_REGULAR_EXPRESSION "GraphicsUI 작업 공간 \\(프로젝트 안 — 장면 통과, 그룹 4 · 패널 20\\).*SandboxClient 끝: frames 90"
+        PASS_REGULAR_EXPRESSION "GraphicsUI 작업 공간 \\(프로젝트 안 — 장면 통과, 그룹 4 · 패널 20\\).*SandboxStudio 끝: frames 90"
         FAIL_REGULAR_EXPRESSION "작업 공간을 만들지 못했다")
     add_test(NAME client_ui_rejects_unknown COMMAND SandboxClient --ui qt)
     set_tests_properties(client_ui_rejects_unknown PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
@@ -538,9 +544,9 @@ if(TARGET SandboxClient)
             # UI-R1 (ADR-0174): 실제 X11 창 · lavapipe 스왑체인 위에서 GraphicsUI 홈 (과도기 경로 = ImGui 렌더러가 GPU 로 그린다)
             add_test(NAME client_x11_graphicsui_home
                 COMMAND "${SBX_XVFB_RUN}" -a -s "-screen 0 1280x800x24 -noreset"
-                        $<TARGET_FILE:SandboxClient> --ui graphicsui --frames 60 --width 800 --height 500)
+                        $<TARGET_FILE:SandboxStudio> --ui graphicsui --frames 60 --width 800 --height 500) # Studio 화면 — ADR-0242
             set_tests_properties(client_x11_graphicsui_home PROPERTIES LABELS "client" RUN_SERIAL TRUE
-                PASS_REGULAR_EXPRESSION "GraphicsSDK 스왑체인.*GraphicsUI 홈: 컴포넌트 [0-9]+.*SandboxClient 끝: frames 60 state Shutdown"
+                PASS_REGULAR_EXPRESSION "GraphicsSDK 스왑체인.*GraphicsUI 홈: 컴포넌트 [0-9]+.*SandboxStudio 끝: frames 60 state Shutdown"
                 FAIL_REGULAR_EXPRESSION "렌더러 없이 계속합니다;기존 UI 로:"
                 ENVIRONMENT "VK_DRIVER_FILES=${SBX_LAVAPIPE_ICD};VK_ICD_FILENAMES=${SBX_LAVAPIPE_ICD}")
             # 자기 PNG 게임 (v0.6 M6-T9) — 패키지만 다른 폴더 · 빈 캐시로, 창 클라이언트 (렌더러) 가 그 그림을 올린다.
@@ -675,40 +681,41 @@ if(TARGET sbx)
     # Studio 홈의 새 프로젝트 (v0.8 M6-T1 — 28 3장 G1): 헤드리스 클라이언트의 명령 studio.new-project → InWorld → sbx check 0 · 0
     if(TARGET SandboxClient)
         add_test(NAME studio_new_project
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new_project"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_new_project.cmake")
         set_tests_properties(studio_new_project PROPERTIES LABELS "content;client" TIMEOUT 300)
         # Studio 빌드 (v0.8 M6-T3 — 28 G8): 명령 studio.build (일꾼) → 패키지 · A8 경고 → 빈 캐시에서 sbx check → 누락 에셋 A6
         add_test(NAME studio_build
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_build"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_build.cmake")
         set_tests_properties(studio_build PROPERTIES LABELS "content;client" TIMEOUT 600)
         # 자동 저장 · 크래시 복구 (v0.8 M6-T7 — 28 3장 "복구", 24 D3): 강제 종료 → --recover → 같은 tick · 해시의 세이브 → 깨끗하면 제안 없음
         if(SBX_ENABLE_TEST_HOOKS) # --abort-after-autosaves 는 시험 훅 (ADR-0216)
             add_test(NAME studio_recovery
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_recovery"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
             set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
         endif()
         # 레이아웃 · Studio 설정 (v0.8 M6-T6 — 25 4장): 저장한 배치 → 적용 · 꺼내기 왕복 · 기억 · 기본 배치로 · 깨진 ini · 안전 모드
         add_test(NAME studio_layout
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_layout"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_layout.cmake")
         set_tests_properties(studio_layout PROPERTIES LABELS "content;client" TIMEOUT 900)
         # Studio 시험 층 (v0.8 NG-07 — 28 3.1): 층 2 흐름 E2E (새 프로젝트 → 가져오기 → 빌드 → 패키지 플레이)
         add_test(NAME studio_flow_e2e
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DPLAYER=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_flow_e2e"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_flow_e2e.cmake")
         set_tests_properties(studio_flow_e2e PROPERTIES LABELS "content;client" TIMEOUT 900)
         # v0.10 통합 시험 NG-18 (ADR-0147): 버튼 · 판 게임 — 생성 (board) → UI (sbx ui) → 스크립트 → 저장 → 실행 → 재실행 → 패키지
         if(TARGET SandboxServer)
             add_test(NAME ng18_board_flow
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSERVER=$<TARGET_FILE:SandboxServer>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUDIO=$<TARGET_FILE:SandboxStudio>
+                        -DSERVER=$<TARGET_FILE:SandboxServer>
                         -DSBX=$<TARGET_FILE:sbx> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ng18_board_flow"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/ng18_board_flow.cmake")
             set_tests_properties(ng18_board_flow PROPERTIES LABELS "content;client" TIMEOUT 900
@@ -717,7 +724,7 @@ if(TARGET sbx)
         # 층 3 GUI smoke — 실제 창 · 렌더러 (Windows D3D12 WARP). CI 또는 SBX_GUI_TESTS=1 일 때만 창을 띄우고, 아니면 "건너뜀" (SKIPPED)
         if(WIN32)
             add_test(NAME studio_gui_smoke
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_gui_smoke"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_gui_smoke.cmake")
             set_tests_properties(studio_gui_smoke PROPERTIES LABELS "client;gui" TIMEOUT 600
@@ -749,7 +756,7 @@ if(TARGET sbx)
         # 테스트 세션 (v0.8 ST-06-9 — 25 3장): Studio 가 서버 + 2 헤드리스 클라이언트를 프로세스로 · 흉내 · 모두 스스로 끝 (서버가 있을 때)
         if(TARGET SandboxServer)
             add_test(NAME studio_test_session
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_test_session" -DPORT=47913
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_test_session.cmake")
             set_tests_properties(studio_test_session PROPERTIES LABELS "content;client;net" TIMEOUT 600)

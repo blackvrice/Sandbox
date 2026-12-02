@@ -82,6 +82,13 @@ int main(int argc, char** argv) {
             opts = sbx::makeError(sbx::ErrorCode::InvalidArgument,
                                   "SandboxStudio 는 제작 도구다 — 게임 열기 (--play · --player · .sbpkg) 는 SandboxClient 로");
         }
+    } else if (opts && !opts->studioOnly.empty()) { // SandboxClient 는 게임 (IDE-P14-01, ADR-0242)
+        std::string flags;
+        for (const std::string& f : opts->studioOnly) {
+            flags += (flags.empty() ? "" : " · ") + f;
+        }
+        opts = sbx::makeError(sbx::ErrorCode::InvalidArgument,
+                              std::format("SandboxClient 는 게임이다 — 제작 옵션 ({}) 은 SandboxStudio 로", flags));
     }
     if (!opts) {
         sbx::platform::attachConsole();
@@ -475,22 +482,24 @@ int main(int argc, char** argv) {
         sbx::log::warn("client", "{}", w);
         notices.push_back(w); // 아래에서 cfg.notices 로 옮긴다
     }
-    if (opts->player) {
+    // SandboxClient 는 늘 게임 (Player 모드 — 편집 · 진단 · Studio 창 없음, ADR-0242). SandboxStudio 는 --play 를 거절했다
+    const bool playerApp = !kStudioApp || opts->player;
+    if (playerApp) {
         cfg.playerMode = true;
         cfg.library = &library;
         cfg.playError = playError;
         cfg.layouts = nullptr;
         cfg.tests = nullptr;
         cfg.builds = nullptr;
-        if (world && opts->world) { // --play 로 연 게임을 최근 목록에
+        if (opts->player && world && opts->world) { // --play 로 연 게임을 최근 목록에 (--world · --connect 는 아니다)
             const std::string& p = *opts->world;
             library.remember(sbx::client::recentGameOf(std::filesystem::path(std::u8string(p.begin(), p.end()))));
         }
     }
     // Studio 홈 (v0.8 M6-T1): --world · --connect 가 없으면 홈 — 만들거나 연 프로젝트는 --world <프로젝트> 와 같은
     // 세션으로. Player 모드는 같은 길로 게임 파일을 연다
-    if ((!opts->world && !opts->connect) || opts->player) {
-        cfg.projects = opts->player ? nullptr : &projects;
+    if ((!opts->world && !opts->connect) || playerApp) {
+        cfg.projects = playerApp ? nullptr : &projects;
         cfg.openWorld = [&](const std::filesystem::path& dir) -> sbx::Expected<sbx::client::OpenedWorld> {
             sbx::client::ClientOptions o = *opts;
             const std::u8string d = dir.generic_u8string();

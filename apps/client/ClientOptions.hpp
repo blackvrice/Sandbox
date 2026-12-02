@@ -90,6 +90,8 @@ struct ClientOptions {
     // 받는 사람으로 연다 (편집 · 개발 창 없음), --player = 최근 게임 화면. 열지 못하면 오류 화면 (헤드리스면 종료 코드
     // 2)
     bool player = false;
+    // 제작 옵션 (IDE-P14-01, ADR-0242) — 받은 차례로. SandboxClient (게임) 는 이것이 있으면 거절하고 SandboxStudio 로 안내한다
+    std::vector<std::string> studioOnly;
     bool reportOnExit = false;
     // --net-sim <글>: --connect 의 보내는 쪽 지연 · 손실 흉내 (v0.8 ST-06-9 — Studio 테스트 세션)
     std::optional<net::SimulatedLinkDesc> netSim;

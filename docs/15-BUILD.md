@@ -410,7 +410,9 @@ sbx_bench [--quick] [--out result.json] [--machine name] [--threads n] [--only <
     예: --only net. → net.snapshot (50k, 클라이언트 1 · 4 · 16, 관심 = 월드 전체 · 화면) · net.late_join (Phase 11).
     --quick 은 10k · 클라이언트 4 까지. 숫자는 Release 로
 
-SandboxClient (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록)
+SandboxClient · SandboxStudio (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록). SandboxClient 는 게임 — 늘 Player 모드, 아래의 제작 옵션
+    (--new-project · --template · --project-name · --game-id · --recover · --autosave-seconds · --abort-after-autosaves · --run-command ·
+    --quit-after-commands · --test-* · --layout · --ui) 은 SandboxStudio 만 받는다 (ADR-0242). SandboxStudio 는 --play · --player 를 받지 않는다 (ADR-0241)
     [--console] [--headless] [--frames N] [--fps HZ] [--width W] [--height H] [--input settings.json] [--log-input]
     [--log-level L] [--version]
     (Phase 7A) [--no-render] [--rhi-debug] [--rhi-gbv] [--rhi-warp] [--rhi-fl11] [--vsync on|off] [--frames-in-flight 2|3]

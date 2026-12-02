@@ -3,7 +3,8 @@
 #   2. 에셋 가져오기 (sbx asset import — Studio 의 가져오기 화면은 v0.10 ST-06-3)
 #   3. 빌드 (명령 studio.build — 홈 · 툴바의 빌드 단추와 같은 명령) → 패키지
 #   4. 플레이 — 다른 빈 캐시에서 SandboxClient --world <패키지> 로 들어가 돈다 (받는 사람의 길)
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_flow_e2e.cmake
+#   cmake -DCLIENT=<SandboxStudio> [-DPLAYER=<SandboxClient>] -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_flow_e2e.cmake
+#   (제작은 SandboxStudio, 플레이는 SandboxClient — ADR-0242. PLAYER 가 없으면 CLIENT)
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")
@@ -56,7 +57,10 @@ endif()
 set(ENV{TMP} "${OUT}/tmp")
 set(ENV{TEMP} "${OUT}/tmp")
 set(ENV{TMPDIR} "${OUT}/tmp")
-run(0 "패키지로 플레이" "${CLIENT}" --headless --world "${package}" --frames 120)
+if(NOT DEFINED PLAYER OR PLAYER STREQUAL "")
+    set(PLAYER "${CLIENT}")
+endif()
+run(0 "패키지로 플레이" "${PLAYER}" --headless --world "${package}" --frames 120)
 if(NOT last MATCHES "Connecting → InWorld")
     message(FATAL_ERROR "패키지로 월드에 들어가지 않았다")
 endif()

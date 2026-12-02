@@ -1,5 +1,6 @@
 #include "apps/client/ClientOptions.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdlib>
@@ -41,8 +42,16 @@ Expected<u64> parseU64(std::string_view option, std::string_view text) {
 Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> args) {
     ClientOptions opts;
     std::string replayDir; // --replay (고리 뒤에 월드로 바꾼다)
+    // 제작 옵션 (ADR-0242) — 새 프로젝트 · 복구 · 명령 자동화 · 테스트 세션 · 배치 · GraphicsUI Studio 화면
+    static constexpr std::array<std::string_view, 15> kStudioOnly{
+        "--new-project", "--template",   "--project-name",        "--game-id",    "--recover",
+        "--autosave-seconds", "--abort-after-autosaves", "--run-command", "--quit-after-commands", "--test-clients",
+        "--test-port", "--test-net-sim", "--test-headless-frames", "--layout",    "--ui"};
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view a = args[i];
+        if (std::ranges::find(kStudioOnly, a) != kStudioOnly.end()) {
+            opts.studioOnly.emplace_back(a);
+        }
         const auto value = [&]() -> Expected<std::string_view> {
             if (i + 1 >= args.size()) {
                 return makeError(ErrorCode::InvalidArgument, std::format("{} 에 값이 필요합니다", a));

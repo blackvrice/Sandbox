@@ -21,7 +21,7 @@
 | 여러 커서 | ✅ (ADR-0238 — Alt+누르기 · Ctrl+Alt+↑↓ · Ctrl+D · Ctrl+Shift+L) | ✅ (같은 CodeEditor — 콘텐츠 패널) | 분할 편집 · 커서마다 이어 치기 합치기는 [계획] |
 | Git 스테이지 · 커밋 · 터미널 | ✅ (ADR-0239 — 한 줄 명령, 대화형 아님) | ❌ | PTY · 되돌리기 · diff · push 는 [계획] |
 | 배포 묶음 | ✅ (ADR-0240 — SandboxIDE 포함) | ✅ (SandboxClient) | 설치 프로그램은 [계획] |
-| 실행 파일 | SandboxIDE | SandboxStudio (ADR-0241 — 제작) · SandboxClient (게임 · 아직 Studio 도) | SandboxClient 에서 제작 빼기는 IDE-P14 |
+| 실행 파일 | SandboxIDE | SandboxStudio (ADR-0241 — 제작) · SandboxClient (ADR-0242 — 게임만) | 제작 코드를 링크하지 않는 작은 클라이언트는 [계획] |
 | 끝내기 전 확인 · 비정상 종료 뒤 복구 | ✅ (ADR-0225 — 문서) | ✅ (월드 · 문서) | 같은 AutosaveService — 복구본 폴더는 따로 |
 | 실시간 진단 · 밑줄 · 문제 목록 | ✅ (월드 없이 — ADR-0218) | ✅ (월드가 있을 때) | 같은 analyzeScript |
 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | ✅ (월드 없이 — ADR-0219) | ✅ (월드가 있을 때) | 같은 키 · 같은 언어 서비스. IDE 의 다른 파일 이름 바꾸기 = 고친 채 연 문서, Studio = drafts |

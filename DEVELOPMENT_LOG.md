@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-02 — IDE-P14-01: SandboxClient 는 게임 — 늘 Player 모드, 제작 옵션은 SandboxStudio 로 (ADR-0242)
+
+**무엇을**
+- main (SandboxClient): 늘 Player 모드 (인자 없으면 Player 홈, 최근 게임은 --play 만), ClientOptions::studioOnly (제작 옵션 15 가지) 가 있으면 거절 —
+  "SandboxClient 는 게임이다 — 제작 옵션 (…) 은 SandboxStudio 로".
+- CTest: Studio 시험 (studio_* 7 · client_graphicsui_home · world · x11 graphicsui 홈) 은 SandboxStudio 로, flow_e2e 의 플레이는 SandboxClient (-DPLAYER),
+  새 client_rejects_studio_options · _message. README · 15-BUILD · MIGRATION_GUIDE.
+
+**왜**
+- IDE-P14-01 (Todo). 사용자 선택 (2026-12-02): "Client 를 게임 전용으로" — Studio 안 스크립트 편집은 둔다. 동등은 같은 코드 (ADR-0241).
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest client_* · studio_* · player_mode · client_replay · release_bundle · ide_* 36 개 통과. 전체 빌드 (Debug · ci-werror /WX) · CTest — 결과는 커밋 보고에.
+
+**남은 일**
+- [계획] 제작 코드를 링크하지 않는 작은 SandboxClient (앱 코드를 게임 · 제작으로 나누기).
+
 ## 2026-12-02 — IDE-P13-01: SandboxStudio 독립 실행 파일 (ADR-0241)
 
 **무엇을**

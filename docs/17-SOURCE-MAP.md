@@ -534,7 +534,7 @@ tests/          unit/<모듈> · property/ · net/ · render/ · arch/ · projec
 
 | 실행 파일          | 소스                       | 용도                                     |
 |--------------------|----------------------------|------------------------------------------|
-| `SandboxClient`    | `apps/client/main.cpp`     | 에디터·관찰·플레이, 싱글플레이 내장 서버 |
+| `SandboxClient`    | `apps/client/main.cpp`     | 게임 — 늘 Player 모드, 싱글플레이 내장 서버 · 접속 · 리플레이 (제작 옵션은 거절 → SandboxStudio, ADR-0242) |
 | `SandboxStudio`    | `apps/client/main.cpp` (SBX_APP_STUDIO) | 제작 도구 — SandboxClient 와 같은 앱 코드 (SandboxClientApp), 게임 열기는 거절 (ADR-0241) |
 | `SandboxServer`    | `apps/server/main.cpp`     | 헤드리스 전용 서버                       |
 | `SandboxTests`     | `tests/main.cpp` (doctest) | 단위·속성·시나리오·네트워크              |
