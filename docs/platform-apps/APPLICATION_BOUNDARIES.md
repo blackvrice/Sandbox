@@ -1,0 +1,74 @@
+# 프로그램 경계 — 책임 · 넣지 않는 것 · 지금 상태 (APP-A-02)
+
+> 상태 표기: ✅ 구현 + 자동 시험, ◐ 일부 · 창 QA 남음, ❌ 없음, [계획] 태스크 있음. 근거는 칸의 ADR · 시험 · 파일. 2026-12-02 기준.
+
+## 1. Sandbox Hub — ❌ 없음 (APP-E-01 · E-02)
+
+| 요청 기능 | 상태 | 비고 |
+|-----------|------|------|
+| 계정 로그인 · 관리, 게임 탐색 · 검색, 즐겨찾기 서버 동기, 다운로드 · 업데이트 | ❌ [계획] | 플랫폼 서비스 (계정 PS-12-2 · 카탈로그 PS-12-4 · 배포 PS-13-2) 가 없다 — Hub 는 "서비스 없음 (오프라인)" 으로 보이고 가짜 목록을 만들지 않는다 |
+| 게임 라이브러리 · 최근 플레이 | ◐ | Player 홈의 player.json (PlayerLibrary — 최근 게임) 이 있다 → Hub 가 같은 파일을 읽는다 (APP-E-01) |
+| 프로그램 (Client · Studio · IDE · Server · SDK) 찾기 · 버전 · 실행 | ❌ | 실행 파일 옆 · 설치 폴더에서 찾고 `--version` 으로 판 — 분리 프로세스 (spawnDetached — ADR-0235) |
+| 개발 프로젝트 목록 · 만들기 · 가져오기 · 최근 | ◐ | Studio 홈 (ProjectService — studio 최근 목록) · IDE 시작 화면 (ide.json) · `sbx new` 가 따로 있다 → Hub 는 같은 서비스 · 파일을 쓴다 (중복 구현 금지) |
+| Studio · IDE 실행 · 실행 옵션 | ❌ | 명령줄 인자로 (`SandboxStudio --world <p>` · `SandboxIDE --project <p>`) |
+| 설치 경로 · 저장 공간 · 플랫폼 설정 · 오프라인 모드 · 업데이트 복구 · 롤백 | ❌ [계획] | 설치 · 업데이트는 APP-F-03 (PS-20-1 서명 업데이트) |
+| **구조**: 런타임을 직접 실행하지 않는다 · 다른 프로그램을 품지 않는다 · 별도 프로세스 · Hub 가 끝나도 다른 것은 돈다 · Hub 없이도 각 프로그램 실행 | [계획] | 링크 규칙 (Hub 는 Core · Network · Render · Editor · Studio · IDE 앱을 링크하지 않는다) 을 처음부터 |
+
+## 2. Sandbox Client — ◐ (실행 경로 ✅, 소스 · 링크 분리 ❌)
+
+| 요청 | 상태 | 근거 · 비고 |
+|------|------|-------------|
+| 패키지 로딩 · 무결성 검증 | ✅ | `--play <.sbpkg>` · `--world <.sbpkg>` — 파일마다 SHA-256 · digest (ADR-0054), CTest player_mode · tech_alpha_e2e |
+| 게임 실행 · 종료 · 렌더 · 게임 UI · 입력 · 오디오 | ✅ | Render (D3D12 · Vulkan · Metal), 게임 UI 런타임 (v0.7), 오디오 (v0.11 — 세 OS 소리 수동 QA 남음) |
+| 멀티플레이 접속 · 재접속 · 접속 실패 처리 | ✅ / ◐ | `--connect`, NetworkSession 재접속 · 오류 화면 (Player). 보안 전송은 [계획] (PS-14-1) |
+| 클라이언트 예측 · 보간 | ◐ | 보간 (InterpolationClock) ✅. 예측은 [계획] (v0.17) |
+| 게임별 · 그래픽 · 성능 설정 | ◐ | client.json (vsync · 게임 UI 배율 · 로케일 · 키), 게임별 설정은 [계획] |
+| **넣지 않는 것**: 에디터 · Scene · Component · Prefab 편집기 · Script IDE · 배포 관리 · 에셋 변환 · Studio 디버그 UI · 백엔드 관리 | ◐ | **실행 경로**: Player 모드 고정 · 제작 옵션 거절 (ADR-0242, CTest client_rejects_studio_options). **소스 · 링크**: 아직 포함 — `SandboxClientApp` 이 Editor · StudioGui · EditorServices 를 링크 (APP-B-01 · B-02 · C-02) |
+| 권위 서버 판정 · 싱글플레이 별도 모드 | ✅ | 싱글플레이도 같은 프로세스의 로컬 서버 (LocalServerHost) 에 명령으로 — 판정은 서버 (02 · 08) |
+| 개발용 삼각형 · 테스트 Scene · 임시 통계 · 강제 시뮬레이션이 일반 실행에 안 보임 | ◐ | Player 모드는 진단 · 개발자 창을 끈다 (ADR-0121). 인자 없는 실행 = Player 홈 (ADR-0242). 렌더러의 지우기 색 흐름 (Phase 7A 데모) 이 Player 홈 뒤에 남는지 창 QA [계획] (APP-C-05) |
+
+## 3. Sandbox Studio — ◐
+
+| 요청 | 상태 | 근거 |
+|------|------|------|
+| 프로젝트 만들기 · 열기 · 탐색기 · 설정 | ✅ | Studio 홈 (M6-T1 · UI-2), ProjectExplorerPanel, ProjectService |
+| 월드 · 엔티티 · 컴포넌트 · Sprite 배치 · Prefab · 에셋 브라우저 · 인스펙터 · 계층 · Undo / Redo · 끌어다 놓기 · 도킹 | ✅ | editor/ · editor/gui (UI-R2 ~ R3), 시험 unit_editor · unit_client |
+| 2D 뷰포트 | ✅ | / **3D 뷰포트 ❌** (엔진이 2D) |
+| 게임 UI 디자이너 | ✅ | GameUiDesignerPanel (v0.10 ST-06-4 — 창 QA 남음) |
+| 창 분리 (독립 OS 창) | ❌ | 다중 OS 창 (UPSTREAM S-01) |
+| 스크립트 연결 — 전체 IDE 를 품지 않는다, IDE 로 파일 · 위치 | ◐ | "IDE 에서 열기" (ADR-0235). Studio 콘텐츠 패널의 스크립트 편집은 사용자 결정 (2026-12-02) 으로 둔다 — 경량 편집 범위 정의는 APP-D-08 |
+| 미리보기 · 로컬 서버 · Client + Server · 다중 Client · 원격 서버 | ◐ | 테스트 세션 (ST-06-9 — 서버 + 1 ~ 4 클라이언트 프로세스), 플레이 (같은 프로세스 로컬 서버). 원격 테스트 서버 접속은 `--connect` 로만 (APP-D-05) |
+| 빌드 · 패키징 요청 · 게시 요청 · 테스트 · 프로파일 | ◐ | 빌드 (M6-T3 — BuildService), 프로파일 (스크립트 프로파일). 게시 [계획] (PS-13-1) |
+| 에디터 상태 ↔ 게임 실행 상태 분리 (테스트가 원본을 고치지 않음) | ◐ | 테스트 플레이 · 리플레이는 따로 된 세션 — 원본 보호 시험은 APP-D-07 |
+
+## 4. Sandbox IDE — ◐ ([ide/CURRENT_STATUS](../ide/CURRENT_STATUS.md))
+
+| 요청 | 상태 |
+|------|------|
+| 탐색기 · 다중 파일 · 편집기 · 구문 색 · 완성 · 서명 · 정의 · 참조 · 검색 · 진단 · 서식 · 이름 바꾸기 · Git · 프로젝트 설정 | ✅ (IDE-P3 · P4 · P5 · P7 · P11, ADR-0218 ~ 0239) |
+| Symbol Explorer | ❌ [계획] (APP-D-09) |
+| Breakpoint · Step · 변수 · Call Stack · Debug Console | ◐ 기록 재생 디버거 (ADR-0223 — 같은 ScriptDebugService). **라이브** Client · Server 디버깅은 ❌ (APP-D-06 Debug Protocol) |
+| 컴파일 · 빌드 · 스크립트 시험 | ✅ (F7 검사 · Ctrl+Shift+B 빌드 · F5 실행 — ADR-0222) |
+| SDK API 문서 연동 | ◐ hover · 완성의 SDK 문서 (sandbox.d.ts) |
+| **구조**: Hub · Client · Studio 없이 실행 · 런타임 전체를 품지 않음 · 언어 서비스는 라이브러리 | ✅ (SandboxIDE 는 Network · Editor · StudioGui 링크 금지 — ADR-0217), 언어 서비스는 SandboxScript |
+| Studio · IDE 동시 접근 — 변경 감지 · 저장 충돌 방지 · 알림 · 동기화 | ◐ IDE 쪽 ✅ (ADR-0232), Studio 쪽 [계획] (APP-D-04) |
+
+## 5. Sandbox Server — ◐
+
+| 요청 | 상태 |
+|------|------|
+| Dedicated · 로컬 시험 서버 · 권위 시뮬레이션 · ECS · 서버 스크립트 · 틱 · 세션 · 동기화 · 로그 · 성능 · 정상 종료 · 관리자 명령 · 잘못된 패킷 · 자원 제한 | ✅ (08 · 03 · 24 — 서버 명령 · 속도 제한 · 예산 · CTest net_*) |
+| 접속 · 인증 검증 | ◐ 역할 · 소유자 열쇠 (LAN). 계정 인증 · 보안 전송 [계획] (PS-12-2 · PS-14-1) |
+| 게임방 · 세션 관리 | ◐ 한 프로세스 = 한 월드. 방 · 디렉터리 [계획] (PS-14-2) |
+| **구조**: 헤드리스 · GraphicsUI · GraphicsSDK · GPU · 오디오 · 입력 · Client UI · Studio · IDE 를 링크하지 않음 | ✅ 링크 금지 규칙 (루트 CMake `sbx_forbid_link(SandboxServer …)`). **GUI · 클라이언트를 끈 빌드의 검증은 없다** (APP-C-03) |
+| GPU 없는 Linux · Windows | ◐ Windows · CI Linux 헤드리스 ✅, 물리 서버 실기는 미검증 |
+| 서버 패키지 (서버 코드 · 데이터만) · 클라이언트 패키지에 비밀 없음 | ❌ 지금 .sbpkg 하나에 다 (APP-C-04) |
+
+## 6. Sandbox CLI — ◐ (`sbx`)
+
+| 요청 명령 | 지금 `sbx` | 계획 |
+|-----------|------------|------|
+| create · validate · build · package · test · install · update · doctor · version | new · check · build (.sbpkg) · test · install · update · doctor · --version | 이름 호환 — `sandbox` 실행 파일 · 별명 (APP-E-03) |
+| open · run · server start · server stop | ❌ | open = Studio / IDE 띄우기, run = Client 띄우기, server start / stop = SandboxServer 분리 실행 · pid 파일 (APP-E-03) |
+| publish | ❌ | 서비스 [계획] (PS-13-1) — 명령은 "서비스 없음" 을 알리고 실패 (가짜 성공 금지) |
+| CI · 헤드리스 · 외부 IDE | ✅ | 네트워크 · 창 · 렌더를 링크하지 않는다 (`sbx_forbid_link(sbx …)`) |

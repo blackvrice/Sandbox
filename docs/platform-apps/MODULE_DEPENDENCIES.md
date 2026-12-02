@@ -1,0 +1,56 @@
+# 모듈 의존성 — 지금 · 목표 · 검사 (APP-A-03)
+
+> 지금 그래프는 2026-12-02 CMake (`target_link_libraries`) 에서 읽었다 — [PLATFORM_ARCHITECTURE](PLATFORM_ARCHITECTURE.md) 2 장. 검사 도구:
+> 루트 `CMakeLists.txt` 의 `sbx_forbid_link` (설정 때 링크 닫힘을 본다 — 어기면 configure 실패), `tools/check_includes.py` (include 층, CTest).
+
+## 1. 실행 파일이 링크하는 것 (지금)
+
+| 실행 파일 | 직접 링크 | GUI · GPU | 제작 코드 |
+|-----------|-----------|-----------|-----------|
+| SandboxServer | Network · Core · Crash | 없음 (규칙) | 없음 |
+| sbx (CLI) | Core · EditorServices · Process | 없음 (규칙) | EditorServices (BuildService · 프로젝트 파일 — 공통 Toolchain) |
+| SandboxIDE | IdeGui · IdeServices · AppShell · Platform · Render · Process · ImGui | GraphicsUI · GraphicsSDK (과도기 렌더 — GUI-UP-01) | GuiKit (공용 컨트롤) — Network · Editor · StudioGui 금지 (규칙) |
+| SandboxClient | **SandboxClientApp** (Editor · Network · Render · Platform · Core · GameUI · UiHost · AppShell · StudioGui · Crash · Process · ImGui) | 있음 (게임 렌더) | **있음 — 분리 대상** |
+| SandboxStudio | SandboxClientApp (같다) | 있음 | 있음 (제작 도구) |
+
+## 2. 목표 그래프
+
+```text
+                     Foundation
+          ┌───────────┼──────────────┬──────────────┐
+        Script      GameUI        Platform       Crash · Process
+          └─────┬─────┘              │
+               Core ────────── Network            Render (GraphicsSDK)      UiHost (GraphicsUI)
+                │                │                   │                         │
+         EditorServices      Server Runtime     ClientRuntime ◄── Network · Render · Platform · GameUI · Core   (APP-B-01)
+          │      │              (apps/server)        │
+        GuiKit  sbx (CLI)                    ┌───────┴────────┐
+       ┌──┴──────────┐                       │                │
+   StudioGui     IdeGui                SandboxClient     StudioApp ◄── ClientRuntime · Editor · StudioGui · EditorServices   (APP-B-02)
+       │            │                   (게임만)              │
+       └── StudioApp   SandboxIDE                        SandboxStudio
+   SandboxHub ◄── HubApp ◄── EditorServices(프로젝트 · 최근) · GuiKit · UiHost · AppShell · Process   (APP-E-01 — Core 의 시뮬레이션 · Network · Render 를 쓰지 않는다)
+```
+
+규칙 (목표 — 지킨 것은 ✅):
+
+| 규칙 | 상태 |
+|------|------|
+| Foundation · Script · Core · Network 는 그래픽 · 창 · ImGui · 오디오를 모른다 | ✅ check_includes · sbx_forbid_link |
+| Server · sbx 는 Platform · Render · Editor · ImGui · UiHost · GraphicsUI · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link |
+| IDE 는 Network · Editor · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link (ADR-0217) |
+| **앱 라이브러리 사이 금지** — IdeGui ↛ ClientApp, ClientRuntime ↛ Editor · StudioGui · EditorServices · IdeGui, Hub ↛ Network · Render · Editor · StudioGui · IdeGui | ◐ IDE 쪽만. ClientRuntime · Hub 는 그 라이브러리를 만들 때 규칙을 같이 (APP-B-01 · E-01) |
+| SandboxClient 실행 파일 ↛ Editor · StudioGui · EditorServices | ❌ (APP-C-02 — B-01 · B-02 뒤) |
+| GraphicsSDK · GraphicsUI ↛ Sandbox | ✅ (벤더 — 고치지 않는다) |
+
+## 3. 지금의 위반 · 기술 부채 (분리 대상)
+
+| # | 무엇 | 어디 | 태스크 |
+|---|------|------|--------|
+| D1 | 게임 클라이언트와 Studio 가 한 클래스 | `apps/client/Application.{hpp,cpp}` (3,155 줄 — 게임 프레임 · Player 화면 · Studio 셸 · 패널 · 명령 · 테스트 세션 · 빌드) | APP-B-02 |
+| D2 | 게임 세션이 편집 통로를 같이 구현 | `NetworkSession : IWorldSession, editor::IEditorHost` (editor/EditorHost.hpp — 헤더만, core · render 만 앎) | APP-B-01 (편집 통로를 Studio 쪽 꾸미개로) |
+| D3 | 클라이언트 앱이 Editor · StudioGui · EditorServices 를 링크 | apps/client/CMakeLists | APP-C-02 |
+| D4 | 스크립트 라이브러리가 컴파일러 · VM · 언어 서비스 · 서식을 한 덩어리로 | script/CMakeLists | APP-B-03 (측정 뒤) |
+| D5 | Core 가 GameUI 를 링크 (게임 UI 문서 검사) | core/CMakeLists | 받아들임 — GameUI 는 Foundation 만 (GPU · GraphicsUI 없음), 서버의 프로젝트 검사가 쓴다 |
+| D6 | 프로젝트 목록 · 최근이 셋 | Studio (ProjectService — studio 설정), IDE (ide.json 최근), Player (player.json) | APP-E-01 (Hub 는 읽기만 — 셋을 하나로 합치는 것은 APP-B-04) |
+| D7 | 과도기 렌더 — GraphicsUI → ImGui | AppShell (IDE · Studio · Client) | GUI-UP-01 (UPSTREAM) |

@@ -7,6 +7,21 @@
 
 ---
 
+## 2026-12-02 — APP-A: 플랫폼 프로그램 분리 — 저장소 분석 · 경계 · 계획 (ADR-0243)
+
+**무엇을**
+- docs/platform-apps (13 문서): 지금 타깃 · 진입점 · 링크 그래프 · 프로그램별 요구 항목 상태 · 위반 (D1 ~ D7 — Application 에 게임 · Studio 섞임, NetworkSession 이
+  편집 통로도, Client 실행 파일이 제작 코드를 링크 …) · 통신 · 형식 · 버전 · 서비스 (없음) · 보안 상태 · 시험 표 · 마이그레이션 · 태스크 APP-A ~ G.
+
+**왜**
+- 사용자 요청 — 여섯 독립 프로그램의 플랫폼. 기존 로드맵 · 형식 · 기능을 보존하며 실제 경계를 나누려면 지금 구현을 기준으로 계획이 먼저다.
+
+**어떻게 검증했나**
+- 분석은 CMake (target_link_libraries · sbx_forbid_link) · 소스 (include · 클래스) · CTest 목록에서. check_docs.
+
+**남은 일**
+- APP-C-03 서버 전용 빌드 검증부터 (PLATFORM_ROADMAP 의 순서).
+
 ## 2026-12-02 — IDE-P14-01: SandboxClient 는 게임 — 늘 Player 모드, 제작 옵션은 SandboxStudio 로 (ADR-0242)
 
 **무엇을**

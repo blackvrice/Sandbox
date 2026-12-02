@@ -1,0 +1,30 @@
+# 마이그레이션 계획 (APP-A-04)
+
+> 원칙: 거대한 한 번의 리팩토링이 아니라, **단계마다 빌드 · 전체 시험이 통과하는 커밋**. 파일 이동은 경계를 만들 때만 (폴더 이름 바꾸기만의 커밋은 하지
+> 않는다 — 요청 1 장). 태스크 표는 [PLATFORM_ROADMAP](PLATFORM_ROADMAP.md).
+
+## 순서와 까닭
+
+```text
+A 분석 · 경계 · 검사 규칙 ─┬─> C-03 서버 전용 빌드 검증 (작고 바로 가치)            ← 먼저
+                          ├─> E-03 `sandbox` CLI (sbx 호환 — 명령 이름 · run · server start/stop)
+                          ├─> E-01 SandboxHub (새 앱 — 프로그램 찾기 · 실행 · 프로젝트 · 라이브러리, 계정 · 스토어는 "서비스 없음")
+                          └─> B-01 ClientRuntime 추출 ─> B-02 Application 나누기 ─> C-02 Client 가 제작 코드를 링크하지 않음
+                                                                                (가장 크다 — 작은 조각 여럿: 아래)
+F-01 프로그램별 묶음 (C-02 · E-01 · E-03 뒤) ─> F-02 버전 매니페스트 ─> G-01 통합 시나리오 시험
+D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-03 Script 경계는 그 사이 · 뒤 (각자 독립)
+```
+
+## B-01 · B-02 · C-02 의 조각 (Client 분리)
+
+1. `NetworkSession` 의 편집 통로 (IEditorHost) 를 따로 된 클래스로 — 게임 세션은 IWorldSession 만, Studio 가 꾸미개로 편집 통로를 붙인다.
+2. 게임 런타임 파일 (NetworkSession · WorldSession · presentation/ · DefaultInput · PlayKeys · UserSettings · ReleaseFeed · player/) 을 정적 라이브러리
+   `SandboxClientRuntime` 으로 — 링크 규칙: Editor · StudioGui · EditorServices · IdeGui 금지 (configure 가 막는다).
+3. `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
+   명령 · 테스트 세션 · 빌드는 Studio 쪽 (StudioApplication) 이 그 위에.
+4. SandboxClient 실행 파일 = main(게임) + ClientRuntime, SandboxStudio = main(Studio) + StudioApp + ClientRuntime. 실행 파일의 링크 목록이 경계를 증명한다.
+5. 각 조각마다 client_* · studio_* · player_mode · sample_* · release_bundle 이 그대로 통과해야 한다.
+
+## 되돌림
+
+각 조각은 커밋 하나 — 문제가 나오면 그 커밋만 되돌린다. 형식 (프로젝트 · 패키지 · 프로토콜) 은 이 계획에서 바꾸지 않는다 (C-04 만 형식 4 — 그때 ADR).
