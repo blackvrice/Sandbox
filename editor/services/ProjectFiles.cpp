@@ -74,8 +74,18 @@ std::string join(std::string_view parent, std::string_view name) {
     return parent.empty() ? std::string(name) : std::format("{}/{}", parent, name);
 }
 
+// 프로젝트 경로 · 이름은 UTF-8 — Windows 의 std::string ↔ path 는 ANSI 코드 페이지라 한글 이름이 UTF-8 이 아니게 된다 (u8 로)
+fs::path pathOfUtf8(std::string_view utf8) {
+    return fs::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+std::string utf8Of(const fs::path& p) {
+    const std::u8string s = p.generic_u8string();
+    return {s.begin(), s.end()};
+}
+
 fs::path absOf(const fs::path& projectDir, std::string_view rel) {
-    return rel.empty() ? projectDir : projectDir / fs::path(std::string(rel));
+    return rel.empty() ? projectDir : projectDir / pathOfUtf8(rel);
 }
 
 // 프로젝트 폴더에서 rel 까지 심볼릭 링크를 지나나 (마지막 마디 포함 — 없는 마디는 거기서 멈춘다)
@@ -83,7 +93,7 @@ bool crossesSymlink(const fs::path& projectDir, std::string_view rel) {
     fs::path cur = projectDir;
     std::error_code ec;
     for (const std::string_view seg : segments(rel)) {
-        cur /= fs::path(std::string(seg));
+        cur /= pathOfUtf8(seg);
         const fs::file_status st = fs::symlink_status(cur, ec);
         if (ec || st.type() == fs::file_type::not_found) {
             return false;
@@ -152,8 +162,8 @@ std::vector<std::string> filesUnder(const fs::path& projectDir, std::string_view
             it.disable_recursion_pending();
             continue;
         }
-        if (it->is_regular_file(ec) && !isMeta(it->path().filename().string())) {
-            out.push_back(fs::relative(it->path(), projectDir, ec).generic_string());
+        if (it->is_regular_file(ec) && !isMeta(utf8Of(it->path().filename()))) {
+            out.push_back(utf8Of(fs::relative(it->path(), projectDir, ec)));
         }
     }
     std::ranges::sort(out);
@@ -217,7 +227,7 @@ void listInto(const fs::path& dir, const std::string& relDir, u32 depth, std::ve
     std::vector<ProjectFileEntry> children;
     std::error_code ec;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string name = it->path().filename().generic_string();
+        const std::string name = utf8Of(it->path().filename());
         if (it->is_symlink(ec) || hiddenSegment(name, depth) || isMeta(name)) {
             continue;
         }
@@ -249,7 +259,7 @@ void listInto(const fs::path& dir, const std::string& relDir, u32 depth, std::ve
         }
         const bool folder = e.kind == ProjectFileKind::Folder;
         const std::string rel = e.rel;
-        const fs::path sub = dir / fs::path(e.name);
+        const fs::path sub = dir / pathOfUtf8(e.name);
         out.push_back(std::move(e));
         if (folder) {
             listInto(sub, rel, depth + 1, out);
@@ -464,7 +474,7 @@ Expected<std::string> duplicateProjectEntry(const fs::path& projectDir, std::str
         const fs::path target = dest / fs::relative(it->path(), from, ec);
         if (it->is_directory(ec)) {
             fs::create_directories(target, ec);
-        } else if (it->is_regular_file(ec) && !(underAssets(rel) && isMeta(it->path().filename().string()))) {
+        } else if (it->is_regular_file(ec) && !(underAssets(rel) && isMeta(utf8Of(it->path().filename())))) {
             fs::copy_file(it->path(), target, ec);
         }
         if (ec) {
@@ -513,7 +523,7 @@ Expected<fs::path> trashProjectEntry(const fs::path& projectDir, std::string_vie
                 projectDir));
         }
     }
-    const fs::path dest = freeTrashSlot(projectDir) / fs::path(std::string(rel));
+    const fs::path dest = freeTrashSlot(projectDir) / pathOfUtf8(rel);
     fs::create_directories(dest.parent_path(), ec);
     if (ec = io::renameRetrying(from, dest); ec) {
         return makeError(ErrorCode::IoError, std::format("휴지통으로 옮기지 못했다: {}", ec.message()),

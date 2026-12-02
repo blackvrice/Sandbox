@@ -97,6 +97,30 @@ bool listed(const std::vector<ProjectFileEntry>& entries, std::string_view rel) 
 } // namespace
 
 TEST_SUITE("editor") {
+    TEST_CASE("project files: 바깥에서 만든 한글 이름은 UTF-8 — 목록 이름 · 경로 · 이름 바꾸기 · 휴지통 (Windows ANSI 코드 페이지로 바꾸지 않는다)") {
+        Project p("hangul");
+        std::ofstream(p.root() / fs::path(u8"메모-한글.md"), std::ios::binary) << "x";
+        fs::create_directories(p.root() / fs::path(u8"그림"));
+        std::ofstream(p.root() / fs::path(u8"그림") / fs::path(u8"하나.txt"), std::ios::binary) << "1";
+        const std::vector<ProjectFileEntry> all = listProjectFiles(p.root());
+        // 앞에는 이름이 코드 페이지 (CP949) 바이트였다 — GraphicsUI 가 UTF-8 이 아닌 글을 그리지 않아 IDE 그리기가 실패했다
+        CHECK(listed(all, "메모-한글.md"));
+        CHECK(listed(all, "그림"));
+        CHECK(listed(all, "그림/하나.txt"));
+        const auto it = std::ranges::find_if(all, [](const ProjectFileEntry& e) { return e.rel == "메모-한글.md"; });
+        REQUIRE(it != all.end());
+        CHECK(it->name == "메모-한글.md");
+        // 새 이름은 프로젝트 경로 규칙 ([A-Za-z0-9_.-]) — 한글 이름에서 바꾸기는 된다
+        auto renamed = renameProjectEntry(p.root(), "메모-한글.md", "memo.md");
+        REQUIRE_MESSAGE(renamed.has_value(), (renamed ? std::string() : renamed.error().describe()));
+        CHECK(*renamed == "memo.md");
+        CHECK(fs::exists(p.root() / "memo.md"));
+        CHECK_FALSE(fs::exists(p.root() / fs::path(u8"메모-한글.md")));
+        CHECK_FALSE(renameProjectEntry(p.root(), "memo.md", "새-이름.md").has_value()); // 규칙 밖
+        REQUIRE(trashProjectEntry(p.root(), "그림").has_value());
+        CHECK_FALSE(fs::exists(p.root() / fs::path(u8"그림")));
+    }
+
     TEST_CASE("project files (v0.13 ST-08-3): 트리 · 숨김 · 차례 · 종류 · 거르기") {
         Project p("tree");
         const std::vector<ProjectFileEntry> all = listProjectFiles(p.root());

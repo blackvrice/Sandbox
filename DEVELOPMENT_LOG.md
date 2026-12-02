@@ -7,6 +7,22 @@
 
 ---
 
+## 2026-12-02 — 버그: 한글 이름 파일이 있는 프로젝트에서 IDE 그리기 실패 (ProjectFiles 의 경로 글자)
+
+**무엇을**
+- `editor/services/ProjectFiles` — 이름 · 경로를 `path::string()` / `generic_string()` (Windows ANSI 코드 페이지) 대신 UTF-8 (`generic_u8string` ·
+  `u8string` 으로 path) 로. DocumentService 의 되돌리기 이름도.
+
+**왜**
+- 터미널 시험에서 찾았다: 프로젝트에 "메모-한글.md" 가 있으면 탐색기 줄 이름이 CP949 바이트라 GraphicsUI buildDisplayList 가 거절 → IDE frame 실패.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "project files: 바깥에서 만든 한글 이름은 UTF-8" (목록 이름 · 경로 · 한글 이름에서 바꾸기 · 휴지통). 새 이름은 프로젝트 경로 규칙
+  ([A-Za-z0-9_.-]) 그대로. 전체 빌드 (Debug · ci-werror /WX) · CTest 는 다음 커밋 (IDE-P11-01) 과 함께 돌렸다.
+
+**남은 일**
+- 다른 모듈의 `path::string()` 도 같은 문제가 있는지 훑기 [계획].
+
 ## 2026-12-02 — IDE-P5-04 (더): 코드 편집기 여러 커서 (ADR-0238)
 
 **무엇을**

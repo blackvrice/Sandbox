@@ -154,7 +154,7 @@ Expected<void> DocumentService::apply(DocId id, const TextEdit& edit, std::strin
     replace(*d, edit.offset, edit.remove, edit.insert);
     if (m_undo != nullptr) {
         m_undo->record(UndoKind::Document,
-                       label.empty() ? std::format("{} 고침", d->path.filename().generic_string()) : std::move(label),
+                       label.empty() ? std::format("{} 고침", [&] { const std::u8string n = d->path.filename().generic_u8string(); return std::string(n.begin(), n.end()); }()) : std::move(label),
                        id);
     }
     return {};
