@@ -90,6 +90,6 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P10-01 | IPC 계약 (ADR) · Studio ↔ IDE 파일 · 줄 열기 | Partial | ADR-0235 — 우편함 (editor/services/IdeLink), IDE 받기 · `--line`, Studio 명령 "IDE 에서 열기" · spawnDetached (단위 시험 · CTest). 두 프로그램을 실제 창으로 함께 띄운 확인은 [QA_CHECKLIST](QA_CHECKLIST.md). IDE → Studio · 창 앞으로는 [계획] | — |
 | IDE-P11-01 | Git · 터미널 | Done | Git 상태 읽기 (ADR-0237), 스테이지 · 스테이지 취소 · 커밋 · 한 줄 터미널 (ADR-0239 — PowerShell / sh, 진짜 셸 시험). 대화형 (PTY) 터미널 · 되돌리기 · diff · 가지 · push 는 [계획] | — |
 | IDE-P12-01 | Linux · macOS 빌드 · 실행 | Todo | 사용자 지시 — 리팩토링 뒤 한꺼번에 | R8 |
-| IDE-P13-01 | SandboxStudio 독립 실행 파일 | Todo | ADR-0089 결정 1 을 Studio 에 대해 바꾸는 새 ADR | — |
+| IDE-P13-01 | SandboxStudio 독립 실행 파일 | Done | ADR-0241 — SandboxClientApp (정적 라이브러리) + main 의 SBX_APP_STUDIO, CTest studio_version · studio_rejects_player · studio_headless_smoke · release_bundle | — |
 | IDE-P14-01 | SandboxClient 의 제작 기능 제거 (기능 동등 검증 뒤) | Todo | ADR-0217 결정 5 | R10 |
 | IDE-P15-01 | 통합 QA · 배포 묶음에 SandboxIDE | Partial | 배포 묶음 ✅ (ADR-0240 — CTest release_bundle 이 푼 묶음의 SandboxIDE 를 헤드리스로). 실제 창 통합 QA 는 [QA_CHECKLIST](QA_CHECKLIST.md) | R10 |

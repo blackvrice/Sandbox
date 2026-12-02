@@ -50,7 +50,7 @@ S6 "Core 에 꼭 들어가야 하나?" — 시뮬레이션 · 저장 · 복제�
 ## 2. 목표 계층 (요청의 가설을 소스에 맞춰 고친 것)
 
 ```text
-SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← 새 실행 파일을 만들지 않는다 (ADR-0089 1)
+SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← ADR-0089 1 — Studio 는 ADR-0241 로 SandboxStudio 도 (같은 앱 코드)
 │
 ├─ Studio Shell        apps/client/studio/  ✅ 홈 (v0.8 M6-T1 — StudioHome)  ImGui
 │    Home (새 · 열기 · 최근 · 템플릿) · Workspace (레이아웃 프리셋) · Dock · Command Palette · Settings · 알림 (기존)

@@ -2,8 +2,10 @@
 # presentation/(복제 월드 → RenderWorld). Phase 10B: + Network (NetworkSession — 로컬 서버 · 원격 서버).
 # Phase 12A: + Editor (툴 · "편집" 패널).
 # 의존 계획: Editor + Network + Render + Platform + Core (docs/01-ARCHITECTURE.md 2장).
-add_executable(SandboxClient
-    main.cpp
+# IDE-P13-01 (ADR-0241): 앱 코드 (main.cpp 밖 전부) 는 정적 라이브러리 SandboxClientApp — 실행 파일 둘이 같이 쓴다.
+#   SandboxClient — 게임 (Player) · 지금까지의 Studio 도 (IDE-P14 에서 제작 기능을 뺀다)
+#   SandboxStudio — 제작 도구 (같은 앱, main 의 SBX_APP_STUDIO — 이름 · 창 제목, 게임 열기 (--play · --player) 거절)
+add_library(SandboxClientApp STATIC
     Application.hpp
     Application.cpp
     ClientOptions.hpp
@@ -73,17 +75,23 @@ add_executable(SandboxClient
     ReleaseFeed.hpp
     ReleaseFeed.cpp
 )
-target_link_libraries(SandboxClient PRIVATE SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess sbx_imgui sbx_test_hooks sbx_warnings)
-target_compile_definitions(SandboxClient PRIVATE SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
-                                                 SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"
-                                                 SBX_DEFAULT_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
+target_link_libraries(SandboxClientApp PUBLIC SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess sbx_imgui sbx_test_hooks
+                                        PRIVATE sbx_warnings)
+target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
+                                                   SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"
+                                                   SBX_DEFAULT_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 
-if(WIN32)
-    # GUI 서브시스템 (콘솔 창 없음) + main 진입점 (docs/07-PLATFORM.md 6.1). 로그는 --console.
-    set_target_properties(SandboxClient PROPERTIES WIN32_EXECUTABLE ON)
-    if(MSVC)
-        target_link_options(SandboxClient PRIVATE /ENTRY:mainCRTStartup)
-        # Per-Monitor DPI v2. MSVC 링커가 .manifest 소스를 실행 파일에 넣는다. MinGW 는 런타임에 같은 설정을 한다.
-        target_sources(SandboxClient PRIVATE SandboxClient.manifest)
+foreach(_sbx_app SandboxClient SandboxStudio)
+    add_executable(${_sbx_app} main.cpp)
+    target_link_libraries(${_sbx_app} PRIVATE SandboxClientApp sbx_warnings)
+    if(WIN32)
+        # GUI 서브시스템 (콘솔 창 없음) + main 진입점 (docs/07-PLATFORM.md 6.1). 로그는 --console.
+        set_target_properties(${_sbx_app} PROPERTIES WIN32_EXECUTABLE ON)
+        if(MSVC)
+            target_link_options(${_sbx_app} PRIVATE /ENTRY:mainCRTStartup)
+            # Per-Monitor DPI v2. MSVC 링커가 .manifest 소스를 실행 파일에 넣는다 (둘이 같은 매니페스트). MinGW 는 런타임에 같은 설정을 한다.
+            target_sources(${_sbx_app} PRIVATE SandboxClient.manifest)
+        endif()
     endif()
-endif()
+endforeach()
+target_compile_definitions(SandboxStudio PRIVATE SBX_APP_STUDIO=1)

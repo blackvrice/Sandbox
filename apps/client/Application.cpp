@@ -3103,7 +3103,7 @@ void Application::playerOpen(const std::filesystem::path& package) {
 
 void Application::playerReport() {
     diag::ReportInfo info;
-    info.app = "SandboxClient";
+    info.app = m_config.appName;
     info.reason =
         m_config.playError ? std::format("Player — {}", m_config.playError->title) : std::string("Player 보고");
     if (m_config.playError) {

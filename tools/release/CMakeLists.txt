@@ -25,6 +25,10 @@ if(TARGET SandboxIDE) # IDE-P15-01 (ADR-0240)
     set(_sbx_release_ide "-DIDE=$<TARGET_FILE:SandboxIDE>")
     list(APPEND _sbx_release_deps SandboxIDE)
 endif()
+if(TARGET SandboxStudio) # IDE-P13-01 (ADR-0241)
+    list(APPEND _sbx_release_ide "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
+    list(APPEND _sbx_release_deps SandboxStudio)
+endif()
 
 add_custom_target(sbx_release
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_BINARY_DIR}/release/$<CONFIG>"

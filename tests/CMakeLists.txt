@@ -481,6 +481,16 @@ if(TARGET SandboxClient)
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/client_safe_mode"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/project/client_safe_mode.cmake")
     set_tests_properties(client_safe_mode PROPERTIES LABELS "unit;client" TIMEOUT 300)
+    # SandboxStudio (IDE-P13-01, ADR-0241) — 같은 앱 코드, 이름 · 게임 열기 거절
+    if(TARGET SandboxStudio)
+        add_test(NAME studio_version COMMAND SandboxStudio --version)
+        set_tests_properties(studio_version PROPERTIES LABELS "unit;client" PASS_REGULAR_EXPRESSION "SandboxStudio ${PROJECT_VERSION} ")
+        add_test(NAME studio_rejects_player COMMAND SandboxStudio --player --headless)
+        set_tests_properties(studio_rejects_player PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+        add_test(NAME studio_headless_smoke COMMAND SandboxStudio --headless --frames 30 --fps 120)
+        set_tests_properties(studio_headless_smoke PROPERTIES LABELS "unit;client"
+            PASS_REGULAR_EXPRESSION "SandboxStudio 끝: frames 30 state Shutdown")
+    endif()
     add_test(NAME client_headless_smoke COMMAND SandboxClient --headless --frames 30 --fps 120)
     set_tests_properties(client_headless_smoke PROPERTIES LABELS "unit;client"
         PASS_REGULAR_EXPRESSION "SandboxClient 끝: frames 30 state Shutdown")
@@ -796,6 +806,9 @@ if(TARGET sbx)
         set(_sbx_release_ide_arg "")
         if(TARGET SandboxIDE) # 묶음의 SandboxIDE (IDE-P15-01)
             set(_sbx_release_ide_arg "-DIDE=$<TARGET_FILE:SandboxIDE>")
+        endif()
+        if(TARGET SandboxStudio) # 묶음의 SandboxStudio (IDE-P13-01)
+            list(APPEND _sbx_release_ide_arg "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
         endif()
         add_test(NAME release_bundle
             COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_bundle"

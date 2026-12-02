@@ -21,6 +21,7 @@
 [ ] 여러 커서 — 실제 키보드로 Alt+누르기 (macOS Option) · Ctrl+Alt+↓ · Ctrl+D · Ctrl+Shift+L · Esc, 한글 IME 로 여러 커서에 치기, Ctrl+Z 한 번
 [ ] Git 쓰기 · 터미널 — 변경 패널 맥락 메뉴 스테이지 · 커밋 (메시지 칸), Ctrl+` 로 `git log --oneline -3` · `sbx --help` · 한글 출력, 오래 도는 명령 (ping -t) 을 터미널: 중지
 [ ] 배포 묶음 — sbx_release 의 zip 을 다른 폴더에 풀어 SandboxIDE 를 두 번 눌러 열고, 샘플 프로젝트 · 스크립트 · F5 (같은 묶음의 클라이언트)
+[ ] SandboxStudio — 두 번 눌러 열면 Studio 홈 · 창 제목 SandboxStudio, 테스트 세션 (서버 + 클라이언트) 이 옆의 SandboxClient 를 띄운다, .sbpkg 는 SandboxClient 로 열린다
 [ ] 툴바 — 글자 자리 · hover 색 · 오른쪽 끝 안내 · 저장 · 실행 단추 · 보기 › 툴바 끄기 (도킹이 올라간다) · 고대비 테마
 [ ] Ctrl+, 설정 — 자리 · 한글 찾기 · Tab 순서 · 고르기 띠 누르기 · 켜짐 · 글 칸 오류 줄 · 확인 → 다시 실행해도 남는다 (ide.json)
 [ ] 설정 "시작할 때 마지막 프로젝트 열기" → 끝내기 → 인자 없이 실행 = 그 프로젝트

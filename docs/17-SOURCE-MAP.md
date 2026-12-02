@@ -333,7 +333,7 @@
 | `external/graphics-ui/` · `cmake/SbxGraphicsUi.cmake` · `tools/vendor_graphics_ui.py` | GraphicsUI Core 만 (고정 커밋 `VENDORED_COMMIT` · `CORE_SOURCES.txt` · `VERSION`, 수정 없음) · 같은 이름의 타깃 정의 · 갱신 도구 (ADR-0174) | `GraphicsUI::Core` (GraphicsUICore) |
 | `external/graphics-sdk/` · `cmake/SbxGraphicsSdk.cmake` · `tools/vendor_graphics_sdk.py` | Graphics SDK 코어 (고정 커밋 `VENDORED_COMMIT`, 수정 없음) · 공급 (기본 함께 빌드, `SBX_SYSTEM_GRAPHICS_SDK` = 설치본) · 갱신 도구 (ADR-0169) | `GraphicsSDK::Core` |
 | `external/spirv-cross/`                                                                                     | SPIRV-Cross 1.4.304.1 의 코어 · GLSL · MSL 소스 (수정 없음 — ADR-0035)                                                                                              | sbx_spirv_cross             |
-| `apps/client/main.cpp`                                                                                      | 클라이언트 진입점 (Windows: GUI 서브시스템 + main)                                                                                                                  | SandboxClient               |
+| `apps/client/main.cpp`                                                                                      | 클라이언트 · Studio 진입점 (Windows: GUI 서브시스템 + main) — SBX_APP_STUDIO 면 SandboxStudio (이름 · 게임 열기 거절 · 테스트 세션의 클라이언트, ADR-0241). 나머지 apps/client 는 정적 라이브러리 SandboxClientApp | SandboxClient · SandboxStudio |
 | `apps/client/Application.{hpp,cpp}`                                                                         | 앱 상태기계(`AppState`, 전이 표), 프레임 루프, 제목 줄 (Studio 제목 · 개발자 진단 — ADR-0216), ImGui 프레임 · 패널 액션 (8C)                                                                   | SandboxClient               |
 | `apps/client/ClientOptions.{hpp,cpp}`, `DefaultInput.{hpp,cpp}`                                             | 명령줄 파싱(`--world` · `--connect` · `--name` 10B, `--font` · `--no-ui` 8C), 기본 키 바인딩 JSON                                                                   | SandboxClient               |
 | `apps/client/SandboxClient.manifest`                                                                        | Per-Monitor DPI v2 매니페스트 (MSVC)                                                                                                                                | SandboxClient               |
@@ -535,6 +535,7 @@ tests/          unit/<모듈> · property/ · net/ · render/ · arch/ · projec
 | 실행 파일          | 소스                       | 용도                                     |
 |--------------------|----------------------------|------------------------------------------|
 | `SandboxClient`    | `apps/client/main.cpp`     | 에디터·관찰·플레이, 싱글플레이 내장 서버 |
+| `SandboxStudio`    | `apps/client/main.cpp` (SBX_APP_STUDIO) | 제작 도구 — SandboxClient 와 같은 앱 코드 (SandboxClientApp), 게임 열기는 거절 (ADR-0241) |
 | `SandboxServer`    | `apps/server/main.cpp`     | 헤드리스 전용 서버                       |
 | `SandboxTests`     | `tests/main.cpp` (doctest) | 단위·속성·시나리오·네트워크              |
 | `sbx_sim_check`    | `tools/sim_check/main.cpp` | 결정론 하네스, 콘텐츠 검증               |

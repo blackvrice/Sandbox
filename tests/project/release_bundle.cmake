@@ -3,7 +3,7 @@
 #   - 푼 SandboxServer 가 그 옆의 content/ 를 쓴다 ("콘텐츠 루트 <푼 폴더>/content") · 시나리오와 샘플 프로젝트를 돌린다
 #   - 푼 sbx doctor samples/rabbit_guard 가 오류 0, 푼 SandboxClient (있으면) --headless 로 샘플을 돌린다
 #   - 푼 SandboxIDE (있으면 — IDE-P15-01) 가 --headless 로 샘플 프로젝트 · 스크립트를 열고 진단 오류 0
-#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DIDE=<exe>] -DVERSION=<x.y.z>
+#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] -DVERSION=<x.y.z>
 #         -P release_bundle.cmake
 foreach(v SOURCE OUT SERVER SBX VERSION)
     if(NOT DEFINED ${v})
@@ -16,7 +16,7 @@ set(name "sandbox-${VERSION}-${platform}")
 
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${SOURCE}" "-DOUT=${OUT}/dist" "-DVERSION=${VERSION}"
                         "-DPLATFORM=${platform}" -DCONFIG=test -DCOMMIT=test -DTOOLCHAIN=test
-                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}" "-DIDE=${IDE}"
+                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}" "-DSTUDIO=${STUDIO}" "-DIDE=${IDE}"
                         -P "${SOURCE}/tools/release/make_release.cmake"
                 RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
 message("make_release → ${rc}\n${o}${e}")
@@ -93,6 +93,13 @@ if(DEFINED IDE AND NOT IDE STREQUAL "")
     file(READ "${root}/BUILD.txt" build)
     if(NOT build MATCHES "SandboxIDE --project")
         message(FATAL_ERROR "BUILD.txt 에 SandboxIDE 안내가 없다")
+    endif()
+endif()
+if(DEFINED STUDIO AND NOT STUDIO STREQUAL "")
+    get_filename_component(studioName "${STUDIO}" NAME)
+    run_in_bundle(out "${root}/${studioName}" --headless --world samples/rabbit_guard --frames 30)
+    if(NOT out MATCHES "SandboxStudio 끝: frames 30")
+        message(FATAL_ERROR "묶음의 SandboxStudio 가 끝까지 돌지 않았다")
     endif()
 endif()
 file(REMOVE_RECURSE "${OUT}")

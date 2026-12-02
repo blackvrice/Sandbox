@@ -17,7 +17,7 @@
 | IDE-P10 | Studio 연동 · IPC | Partial 1 (Studio → IDE 파일 · 줄 열기 — ADR-0235, 실제 두 창 QA 남음) |
 | IDE-P11 | Git · 터미널 | ✅ 1/1 (Git 상태 — ADR-0237 · 스테이지 · 커밋 · 한 줄 터미널 — ADR-0239) |
 | IDE-P12 | 크로스 플랫폼 · 성능 | 시작 전 |
-| IDE-P13 | SandboxStudio 독립 실행 파일 | 시작 전 |
+| IDE-P13 | SandboxStudio 독립 실행 파일 | ✅ 1/1 (SandboxStudio — ADR-0241) |
 | IDE-P14 | SandboxClient 제작 기능 제거 | 시작 전 (기능 동등 검증 뒤) |
 | IDE-P15 | 통합 QA · 배포 | Partial 1 (배포 묶음 — ADR-0240, 통합 QA 남음) |
 
@@ -55,5 +55,6 @@
 21. ✅ IDE-P5-04 (더) — 여러 커서 (ADR-0238). 분할 편집만 남음.
 22. ✅ IDE-P11-01 — Git 쓰기 · 터미널 (ADR-0239). IDE-P11 끝.
 23. ✅ IDE-P15-01 (일부) — 배포 묶음에 SandboxIDE (ADR-0240). 통합 QA 남음.
-24. 다음 후보: IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일.
-25. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+24. ✅ IDE-P13-01 — SandboxStudio 독립 실행 파일 (ADR-0241).
+25. 다음 후보: IDE-P14 SandboxClient 제작 기능 빼기 (기능 동등 — 같은 코드), IDE → Studio 알림.
+26. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).

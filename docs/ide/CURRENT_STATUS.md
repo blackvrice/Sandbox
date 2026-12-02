@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |------|-----|
 | 태스크 | 52 (출처: [TASK_REGISTRY](TASK_REGISTRY.md) — 그 표의 상태를 센 것) |
-| Done | 40 (77 %) |
+| Done | 41 (79 %) |
 | Partial | 7 — IDE-P2-05 (과도기 렌더) · P3-07 (OS 폴더 대화 상자 — 시작 화면은 됨) · P3-11 (DPI) · P5-04 (분할 편집) · P8-02 (IDE 에서 진짜 프로세스 실행 QA) · P10-01 (두 프로그램 실제 창 QA) · P15-01 (통합 QA) |
 | Blocked | 1 — IDE-P3-12 (독립 창 · 다중 모니터 — S-01) |
-| Todo | 4 |
-| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 9/12 (+ Partial 2) · P4 ✅ 9/9 · P5 3/4 (+ Partial 1) · P6 ✅ 1/1 · P7 ✅ 3/3 · P8 1/2 (+ Partial 1) · P9 1/1 · P10 0/1 (+ Partial 1) · P11 ✅ 1/1 · P15 0/1 (+ Partial 1) · 그 밖 시작 전 |
+| Todo | 3 |
+| 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 9/12 (+ Partial 2) · P4 ✅ 9/9 · P5 3/4 (+ Partial 1) · P6 ✅ 1/1 · P7 ✅ 3/3 · P8 1/2 (+ Partial 1) · P9 1/1 · P10 0/1 (+ Partial 1) · P11 ✅ 1/1 · P13 ✅ 1/1 · P15 0/1 (+ Partial 1) · 그 밖 시작 전 |
 
 ## 2. 지금 SandboxIDE 로 할 수 있는 것
 
@@ -45,6 +45,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
   - Git 쓰기 · 터미널 (ADR-0239): 변경 패널 맥락 메뉴 · Git 메뉴로 스테이지 · 스테이지 취소 · 커밋. 터미널 패널 (Ctrl+`) — 프로젝트 폴더에서 한 줄 명령
     (PowerShell / sh, 출력 · 끝 · 중지). 대화형 터미널은 [계획].
   - 배포 묶음 (ADR-0240): sandbox-<버전>-<플랫폼>.zip 에 SandboxIDE 가 들어간다 (BUILD.txt 안내).
+  - SandboxStudio (ADR-0241): 제작 도구를 따로 띄운다 (같은 앱 코드 — SandboxClient 와 동작이 같다). 게임 열기는 SandboxClient.
   - 툴바 (ADR-0229): 메뉴 바 아래 — 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정. 메뉴와 같은 켜짐,
     마우스를 올리면 오른쪽 끝에 이름 · 단축키. 보기 › 툴바 · 설정으로 끈다.
   - 설정 화면 (ADR-0228): 파일 › 설정… · Ctrl+, — 테마 · 시작할 때 마지막 프로젝트 열기 · 작업 복구 켜기 · 테스트 세션 (클라이언트 수 · 지연 ·
@@ -104,6 +105,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 | 2026-12-01 | `unit_ide` 17 케이스 · 744 단언 (끌어다 놓기 · 실행 구성 — ADR-0224 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 19 케이스 · 841 단언 (끝내기 · 복구 — ADR-0225 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 21 케이스 · 895 단언 (검색 · 바꾸기 — ADR-0226 더함) | 통과 |
+| 2026-12-02 | CTest `studio_version` · `studio_rejects_player` · `studio_headless_smoke` · `release_bundle` (SandboxStudio — ADR-0241 더함) | 통과 |
 | 2026-12-02 | CTest `release_bundle` (푼 묶음의 SandboxIDE — 헤드리스 · 진단 오류 0) (배포 묶음 — ADR-0240 더함) | 통과 |
 | 2026-12-02 | `unit_ide` "ide git write" · "ide terminal" 2 케이스 (진짜 PowerShell 포함) (Git 쓰기 · 터미널 — ADR-0239 더함) | 통과 |
 | 2026-12-02 | `unit_client` "code buffer multi-cursor" · "code editor multi-cursor" (여러 커서 — ADR-0238 더함) | 통과 |

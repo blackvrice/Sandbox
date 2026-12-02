@@ -492,8 +492,8 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
     return opts;
 }
 
-std::string clientUsage() {
-    return "사용법: SandboxClient [옵션]\n"
+std::string clientUsage(std::string_view app) {
+    return std::string("사용법: ") + std::string(app) + " [옵션]\n"
            "  -h, --help             이 도움말\n"
            "      --version          버전과 빌드 정보\n"
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"

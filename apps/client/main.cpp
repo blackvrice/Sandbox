@@ -1,4 +1,5 @@
-// SandboxClient 진입점. Phase 6: 빈 창 + 앱 상태기계 (docs/16-ROADMAP.md 6.5). Phase 10B: --world · --connect 월드.
+// SandboxClient · SandboxStudio 진입점 (같은 파일 — SBX_APP_STUDIO, ADR-0241). Phase 6: 빈 창 + 앱 상태기계 (docs/16-ROADMAP.md 6.5).
+// Phase 10B: --world · --connect 월드.
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console,
 // 또는 CLion·리디렉션처럼 출력이 이미 연결된 곳에서 실행한다. WinMain 대신 main (07 6.1).
 #include <algorithm>
@@ -59,6 +60,15 @@ void printText(const std::string& s) {
     std::fflush(stdout);
 }
 
+// 실행 파일 (IDE-P13-01, ADR-0241) — SandboxStudio 는 제작 도구 (같은 앱 코드 — SandboxClientApp), 게임 열기는 SandboxClient
+#if defined(SBX_APP_STUDIO) && SBX_APP_STUDIO
+constexpr bool kStudioApp = true;
+constexpr const char* kAppName = "SandboxStudio";
+#else
+constexpr bool kStudioApp = false;
+constexpr const char* kAppName = "SandboxClient";
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -67,10 +77,16 @@ int main(int argc, char** argv) {
     const std::vector<std::string> argStore = sbx::console::utf8Arguments(argc, argv);
     std::vector<std::string_view> args(argStore.begin() + (argStore.empty() ? 0 : 1), argStore.end());
     auto opts = sbx::client::parseClientOptions(args);
+    if constexpr (kStudioApp) {
+        if (opts && opts->player) {
+            opts = sbx::makeError(sbx::ErrorCode::InvalidArgument,
+                                  "SandboxStudio 는 제작 도구다 — 게임 열기 (--play · --player · .sbpkg) 는 SandboxClient 로");
+        }
+    }
     if (!opts) {
         sbx::platform::attachConsole();
         sbx::log::error("client", "{}", opts.error().message);
-        printText(sbx::client::clientUsage());
+        printText(sbx::client::clientUsage(kAppName));
         return kExitBadArgs;
     }
     if (opts->console || opts->showHelp || opts->showVersion) {
@@ -78,7 +94,7 @@ int main(int argc, char** argv) {
         sbx::console::useUtf8Output();
     }
     if (opts->showHelp) {
-        printText(sbx::client::clientUsage());
+        printText(sbx::client::clientUsage(kAppName));
         return kExitOk;
     }
     if (opts->showVersion) {
@@ -91,7 +107,7 @@ int main(int argc, char** argv) {
                 render += std::format(" (+{})", sbx::rhi::backendName(b));
             }
         }
-        printText(std::format("SandboxClient {} (commit {}, {}, {})\nwindow {}, render {}, audio null\n",
+        printText(std::format("{} {} (commit {}, {}, {})\nwindow {}, render {}, audio null\n", kAppName,
                               sbx::build::kVersionString, sbx::build::kGitCommit, sbx::build::kSystemName,
                               sbx::build::kCompilerId, sbx::platform::windowBackendName(), render));
         return kExitOk;
@@ -102,7 +118,7 @@ int main(int argc, char** argv) {
     // 충돌 보고 (v0.5 M1-T1 — docs/20-CREATOR-ALPHA.md 7.1): 덤프 · 마지막 로그 · 빌드 정보, 소유자 열쇠 · 사용자
     // 폴더는 거른다
     sbx::crash::install({sbx::diag::defaultReportsRoot(),
-                         "SandboxClient",
+                         kAppName,
                          argStore,
                          opts->ownerKey.empty() ? std::vector<std::string>{} : std::vector<std::string>{opts->ownerKey},
                          {{opts->connect ? "connect" : "world", opts->connect.value_or(opts->world.value_or(""))}}});
@@ -188,7 +204,7 @@ int main(int argc, char** argv) {
     sbx::platform::WindowDesc desc;
     desc.width = opts->width;
     desc.height = opts->height;
-    desc.title = "Sandbox";
+    desc.title = kStudioApp ? "SandboxStudio" : "Sandbox";
     desc.system = opts->platform;
     std::unique_ptr<sbx::platform::IWindow> window;
     if (opts->headless) {
@@ -427,11 +443,14 @@ int main(int argc, char** argv) {
     cfg.replayName = opts->replayName; // 리플레이 뷰어 (v0.8 M5-T1) — 헤드리스면 끝에 끝낸다
     cfg.replayQuitAtEnd = opts->headless;
     cfg.replaySeek = opts->replaySeek;
+    cfg.appName = kAppName;
     cfg.studioTitle = !opts->console; // --console (진단) 이면 진단 줄 제목 그대로
     {
         sbx::editor::services::TestPlan& tp = cfg.testPlan;
-        tp.clientExe = sbx::io::executablePath();
-        tp.serverExe = tp.clientExe.parent_path() / ("SandboxServer" + tp.clientExe.extension().string());
+        // 테스트 세션의 클라이언트 — SandboxStudio 면 옆의 SandboxClient (ADR-0241), 아니면 자기
+        const std::filesystem::path self = sbx::io::executablePath();
+        tp.clientExe = kStudioApp ? self.parent_path() / ("SandboxClient" + self.extension().string()) : self;
+        tp.serverExe = self.parent_path() / ("SandboxServer" + self.extension().string());
         std::error_code ec;
         tp.logDir = std::filesystem::temp_directory_path(ec) / std::format("sbx-test-{}", opts->testPort);
         tp.clients = opts->testClients;
@@ -585,7 +604,7 @@ int main(int argc, char** argv) {
     world.reset();            // 로컬 서버가 멈추며 기록 중인 리플레이를 쓴다 (--record)
     if (opts->reportOnExit) { // 보고 묶음 (v0.8 M5-T3) — 로그 + 기록한 리플레이
         sbx::diag::ReportInfo info;
-        info.app = "SandboxClient";
+        info.app = kAppName;
         info.reason = "사용자 보고 (--report-on-exit)";
         info.args = argStore;
         if (opts->world) {
@@ -635,7 +654,7 @@ int main(int argc, char** argv) {
     renderer.reset(); // 창보다 먼저 (스왑체인이 HWND 를 쓴다)
     ui.reset();
     audio->shutdown();
-    printText(std::format("SandboxClient 끝: frames {} state {}\n", app.frameCount(),
+    printText(std::format("{} 끝: frames {} state {}\n", kAppName, app.frameCount(),
                           sbx::client::appStateName(app.state())));
     return scriptFailed && code == 0 ? 1 : code;
 }

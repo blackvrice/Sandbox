@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-02 — IDE-P13-01: SandboxStudio 독립 실행 파일 (ADR-0241)
+
+**무엇을**
+- apps/client — main.cpp 밖 전부를 정적 라이브러리 SandboxClientApp 로, 실행 파일 SandboxClient · SandboxStudio (같은 main.cpp — SBX_APP_STUDIO).
+  Studio: 이름 (판 · 사용법 · 끝 줄 · 충돌 보고 · 보고 묶음 · 창 제목), 게임 열기 (--play · --player · .sbpkg) 거절, 테스트 세션의 클라이언트는 옆의
+  SandboxClient. `AppConfig::appName`, `clientUsage(app)`.
+- 배포 묶음 · CTest (studio_version · studio_rejects_player · studio_headless_smoke · release_bundle).
+
+**왜**
+- IDE-P13-01 (Todo). 같은 코드로 실행 파일을 나눠 기능 동등을 지키고, IDE-P14 (SandboxClient 에서 제작 빼기) 로 가는 길.
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest client_* · studio_* · release_bundle 15 개 통과 (묶음 161 초). 전체 빌드 (Debug · ci-werror /WX) · CTest — 결과는 커밋 보고에.
+
+**남은 일**
+- IDE-P14 (SandboxClient 에서 제작 빼기), Studio 아이콘 · 파일 연결 · 바로 가기.
+
 ## 2026-12-02 — IDE-P15-01 (일부): 배포 묶음에 SandboxIDE (ADR-0240)
 
 **무엇을**

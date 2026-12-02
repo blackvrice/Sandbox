@@ -97,6 +97,7 @@ struct OpenedWorld {
 };
 
 struct AppConfig {
+    std::string appName = "SandboxClient"; // 실행 파일 이름 — 보고 묶음 (SandboxStudio — ADR-0241)
     u64 maxFrames = 0; // 0 = 창을 닫을 때까지
     bool logInput = false;
     f64 fps = 60;                       // 오디오 update 의 명목 dt 에만 쓴다 (페이싱은 run 에 넘기는 FramePacer)

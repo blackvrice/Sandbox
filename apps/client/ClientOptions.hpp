@@ -115,7 +115,7 @@ struct ClientOptions {
 
 [[nodiscard]] Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> args);
 
-[[nodiscard]] std::string clientUsage();
+[[nodiscard]] std::string clientUsage(std::string_view app = "SandboxClient"); // app = 실행 파일 이름 (SandboxStudio — ADR-0241)
 
 // 싱글플레이(--world)의 세이브 폴더 · Ctrl+S 기본 이름 (v0.2 M1-T5, ADR-0044). --saves 가 있으면 그것, 게임 프로젝트면
 // <프로젝트>/worlds 와 시작 월드 이름(entryWorld 가 worlds/<이름> 일 때), 아니면 saves · quicksave
