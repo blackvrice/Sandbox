@@ -2,14 +2,14 @@
 # 모아 zip 둘 (실행 · 기호) 과 SHA256SUMS.txt 를 만든다. 실행 파일은 옆의 content/ · assets/ 를 먼저 찾는다 (io::dataDir).
 #
 #   sandbox-<버전>-<플랫폼>/                 (zip 안의 폴더 — 풀면 바로 실행)
-#     SandboxClient(.exe) SandboxServer(.exe) sbx(.exe)
+#     SandboxClient(.exe) SandboxIDE(.exe) SandboxServer(.exe) sbx(.exe)   (IDE 는 IDE-P15-01 — 있으면)
 #     content/ assets/ samples/ sdk/ docs/ README.md
 #     BUILD.txt                              버전 · 커밋 · 툴체인 · 구성
 #   sandbox-<버전>-<플랫폼>-symbols.zip      PDB (Windows — 충돌 보고 콜스택의 기호 · 덤프 열기, M1-T2)
 #   SHA256SUMS.txt                           "<sha256>  <파일>" (sha256sum -c 형식)
 #
 #   cmake -DSOURCE=<저장소> -DOUT=<폴더> -DVERSION=<x.y.z> -DPLATFORM=<windows-x64 …> -DCONFIG=<구성>
-#         -DCOMMIT=<커밋> -DTOOLCHAIN=<…> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] -P make_release.cmake
+#         -DCOMMIT=<커밋> -DTOOLCHAIN=<…> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DIDE=<exe>] -P make_release.cmake
 # 빌드에서는 타깃 sbx_release (tools/release/CMakeLists.txt) 가 부른다.
 foreach(v SOURCE OUT VERSION PLATFORM SERVER SBX)
     if(NOT DEFINED ${v} OR "${${v}}" STREQUAL "")
@@ -25,6 +25,9 @@ file(MAKE_DIRECTORY "${stage}" "${symbols}")
 
 # 실행 파일 (+ 옆의 PDB 는 기호 묶음으로)
 set(exes "${SERVER}" "${SBX}")
+if(DEFINED IDE AND NOT IDE STREQUAL "")
+    list(PREPEND exes "${IDE}") # SandboxIDE (IDE-P15-01, ADR-0240) — 스크립트 · 데이터 편집기
+endif()
 if(DEFINED CLIENT AND NOT CLIENT STREQUAL "")
     list(PREPEND exes "${CLIENT}")
 endif()
@@ -65,6 +68,7 @@ file(WRITE "${stage}/BUILD.txt"
     "built     ${built}\n"
     "\n"
     "실행: SandboxClient --world samples/rabbit_guard  ·  SandboxServer --world samples/rabbit_guard\n"
+    "편집: SandboxIDE --project samples/rabbit_guard (스크립트 · 데이터 — 게임 월드 없이)\n"
     "진단: sbx doctor samples/rabbit_guard  ·  충돌 보고: sbx report\n"
     "기호: ${name}-symbols.zip 의 .pdb 를 실행 파일 옆에 두면 충돌 보고의 콜스택에 함수 이름 · 줄이 나온다\n"
     "지원: Windows 10 · 11 x64 (D3D12) — 그 밖은 검증 안 됨 (docs/20-CREATOR-ALPHA.md 7.8)\n")

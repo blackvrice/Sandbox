@@ -793,10 +793,14 @@ if(TARGET sbx)
         if(TARGET SandboxClient)
             set(_sbx_release_client_arg "-DCLIENT=$<TARGET_FILE:SandboxClient>")
         endif()
+        set(_sbx_release_ide_arg "")
+        if(TARGET SandboxIDE) # 묶음의 SandboxIDE (IDE-P15-01)
+            set(_sbx_release_ide_arg "-DIDE=$<TARGET_FILE:SandboxIDE>")
+        endif()
         add_test(NAME release_bundle
             COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_bundle"
                     "-DVERSION=${PROJECT_VERSION}" -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx>
-                    ${_sbx_release_client_arg}
+                    ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_bundle.cmake")
         set_tests_properties(release_bundle PROPERTIES LABELS "content" TIMEOUT 600)
         # Technical Alpha A → B (v0.5 M7-T6) — A 의 프로젝트 (스크립트 + 의존 패키지) 에서 .sbpkg 하나만 B 에게, B 는 배포 묶음 엔진 ·

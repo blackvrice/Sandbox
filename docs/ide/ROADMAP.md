@@ -19,7 +19,7 @@
 | IDE-P12 | 크로스 플랫폼 · 성능 | 시작 전 |
 | IDE-P13 | SandboxStudio 독립 실행 파일 | 시작 전 |
 | IDE-P14 | SandboxClient 제작 기능 제거 | 시작 전 (기능 동등 검증 뒤) |
-| IDE-P15 | 통합 QA · 배포 | 시작 전 |
+| IDE-P15 | 통합 QA · 배포 | Partial 1 (배포 묶음 — ADR-0240, 통합 QA 남음) |
 
 ## GraphicsUI 리팩토링과 같이 가는 법
 
@@ -54,5 +54,6 @@
 20. ✅ IDE-P11-01 (일부) — Git 상태 읽기: 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237). 터미널 · stage · commit 은 남음.
 21. ✅ IDE-P5-04 (더) — 여러 커서 (ADR-0238). 분할 편집만 남음.
 22. ✅ IDE-P11-01 — Git 쓰기 · 터미널 (ADR-0239). IDE-P11 끝.
-23. 다음 후보: IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일, IDE-P15 배포 묶음.
-24. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).
+23. ✅ IDE-P15-01 (일부) — 배포 묶음에 SandboxIDE (ADR-0240). 통합 QA 남음.
+24. 다음 후보: IDE → Studio (콘텐츠 다시 읽기 · 실행) 알림, IDE-P13 SandboxStudio 독립 실행 파일.
+25. [계획] Studio 콘텐츠 패널이 ScriptCodeAssist 를 쓰게 · Studio GraphicsUI 작업 공간의 명령 팔레트 (ADR-0227 결정 4) · 설정 화면 (ADR-0228 결정 5) (ADR-0219 결정 3 — 같은 동작을 한 벌로).

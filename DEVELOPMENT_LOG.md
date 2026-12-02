@@ -7,6 +7,22 @@
 
 ---
 
+## 2026-12-02 — IDE-P15-01 (일부): 배포 묶음에 SandboxIDE (ADR-0240)
+
+**무엇을**
+- `tools/release/make_release.cmake` -DIDE, `sbx_release` 가 SandboxIDE 를 넘기고 의존, BUILD.txt 안내. CTest `release_bundle` 이 푼 묶음의 SandboxIDE 를
+  헤드리스로 (샘플 스크립트 · 진단 오류 0).
+- 앞 커밋의 QA_CHECKLIST · TEST_PLAN 에 두 번 들어간 줄 (Git 쓰기 · 터미널) 을 하나로.
+
+**왜**
+- 묶음을 받은 사람이 스크립트 · 데이터 편집기를 쓰게.
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest `release_bundle` (89 초 — zip · 풀기 · 서버 · sbx · 클라이언트 · SandboxIDE) · `ide_*` 11 개 통과.
+
+**남은 일**
+- 실제 창 통합 QA (QA_CHECKLIST), 설치 프로그램, Linux · macOS 묶음 (IDE-P12).
+
 ## 2026-12-02 — IDE-P11-01: SandboxIDE Git 쓰기 · 터미널 (ADR-0239)
 
 **무엇을**

@@ -92,4 +92,4 @@ UI-R 열은 GraphicsUI 통합 리팩토링 ([graphics-ui-refactor/TASK_REGISTRY]
 | IDE-P12-01 | Linux · macOS 빌드 · 실행 | Todo | 사용자 지시 — 리팩토링 뒤 한꺼번에 | R8 |
 | IDE-P13-01 | SandboxStudio 독립 실행 파일 | Todo | ADR-0089 결정 1 을 Studio 에 대해 바꾸는 새 ADR | — |
 | IDE-P14-01 | SandboxClient 의 제작 기능 제거 (기능 동등 검증 뒤) | Todo | ADR-0217 결정 5 | R10 |
-| IDE-P15-01 | 통합 QA · 배포 묶음에 SandboxIDE | Todo | | R10 |
+| IDE-P15-01 | 통합 QA · 배포 묶음에 SandboxIDE | Partial | 배포 묶음 ✅ (ADR-0240 — CTest release_bundle 이 푼 묶음의 SandboxIDE 를 헤드리스로). 실제 창 통합 QA 는 [QA_CHECKLIST](QA_CHECKLIST.md) | R10 |

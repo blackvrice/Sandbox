@@ -28,7 +28,7 @@
 | 단위 (헤드리스) · GUI · 통합 | Git 상태 — porcelain v2 읽기 · 변경 패널 · 탐색기 글자 · 상태 표시줄 · 다른 스레드 · 진짜 git 임시 저장소 · 하위 폴더 프로젝트 | `tests/unit/ide/test_ide.cpp` ("ide git") | ✅ |
 | 단위 (헤드리스) · GUI | 여러 커서 — 더하기 · 합치기 · 커서마다 편집 (한 되돌리기 단계 · 커서도 되돌림) · 옮기기 · Ctrl+D · Ctrl+Shift+L · 붙여넣기 나누기 · 키 · Alt+누르기 · 복사 · Esc | `tests/unit/client/test_gui_code_editor.cpp` ("multi-cursor") | ✅ |
 | 단위 (헤드리스 GUI) · 통합 | Git 쓰기 (인자 · 다른 스레드 · 다시 읽기 · 메뉴) · 터미널 (가짜 런처 · 진짜 PowerShell / sh — 작업 폴더 · 한글 출력 · 종료 코드) | `tests/unit/ide/test_ide.cpp` ("ide git write" · "ide terminal") | ✅ |
-| 단위 (헤드리스 GUI) · 통합 | Git 쓰기 (인자 · 다른 스레드 · 다시 읽기 · 메뉴) · 터미널 (가짜 런처 · 진짜 PowerShell / sh — 작업 폴더 · 한글 출력 · 종료 코드) | `tests/unit/ide/test_ide.cpp` ("ide git write" · "ide terminal") | ✅ |
+| CTest (통합) | 배포 묶음의 SandboxIDE — 푼 폴더에서 헤드리스로 샘플 스크립트 · 진단 오류 0 · BUILD.txt 안내 | `tests/project/release_bundle.cmake` | ✅ |
 | 단위 (헤드리스 GUI) | 툴바 — 단추 차례 · 메뉴와 같은 켜짐 · hover 안내 · 저장 · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복 | 같은 파일 ("ide toolbar") · `unit_client` "workspace toolbar" | ✅ |
 | 단위 (헤드리스 GUI) | 설정 화면 — 거르기 · 고르기 띠 · 켜짐 · 글 칸 검사 (수 · 범위) · 확인 거절 · 확인 · 취소 · 실행 구성… · 저장 왕복 · 마지막 프로젝트 · 최근 비우기 · 작업 복구 끔 | 같은 파일 ("ide settings screen") | ✅ |
 | 단위 (헤드리스 GUI) | 명령 팔레트 — 메뉴를 펼친 명령 · 거르기 · 실행 · 꺼진 명령 · Esc · 밖 누르기 · 줄 누르기 · 글자 가로채기 | 같은 파일 ("ide palette") | ✅ |
