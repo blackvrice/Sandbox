@@ -53,6 +53,10 @@ struct ServerOptions {
     // --record <이름>: 첫 틱부터 세이브 폴더 (--saves · 프로젝트 worlds/) 의 <이름> 에 기록 — 끝나면 replay.sbxr (v0.8
     // M5-T3 — 자동 플레이 --script 와 함께 쓰면 그 판의 리플레이)
     std::string record;
+    // 분리 실행 제어 (APP-E-03 — sandbox server start · stop, ADR-0245). --ready-file: 듣기 시작하면 {"port", "world"} 를 원자적으로 쓴다
+    // (--port 0 의 실제 포트도). --stop-file: 그 파일이 생기면 Ctrl+C 처럼 깨끗이 멈추고 지운다 (창 없는 프로세스엔 신호를 보낼 수 없다 — Windows)
+    std::string readyFile;
+    std::string stopFile;
 };
 
 [[nodiscard]] Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> args);

@@ -9,7 +9,7 @@
 | Hub 없이 Studio 실행 | ✅ W | studio_headless_smoke · studio_* (ADR-0241) | 실제 창 |
 | Hub 없이 IDE 실행 | ✅ W | ide_headless_* (11) | 실제 창 |
 | GPU 없는 환경에서 Server | ✅ W | 헤드리스 서버 CTest (net_* · server_*) · 링크 금지 규칙 · 서버 전용 구성 (GUI 스택 없음 — arch_headless_configure, ADR-0244) 빌드 · 실행 | CI server-only 잡 (Linux — 리팩토링 뒤) · 물리 GPU 없는 기계 |
-| GUI 없이 CLI | ✅ W | project_* · sbx 시험 (헤드리스) | — |
+| GUI 없이 CLI | ✅ W | project_* · sbx 시험 (헤드리스) · sandbox_cli (create · validate · package · publish 서비스 없음 · 분리 서버 start / list / stop) · 서버 전용 구성에도 sandbox (ADR-0244 · 0245) | open · run 의 실제 창 (--dry-run 만 자동) |
 | Hub 에서 각 프로그램 실행 · Hub 종료 후 정상 | ❌ | Hub 없음 | APP-E-01 · G-01 |
 | Studio → IDE 파일 · 위치 | ◐ W | unit_editor "ide link" · unit_ide "ide link" (우편함) | 두 프로그램 실제 창 (IDE-P10-01) |
 | Studio · IDE 동시 프로젝트 접근 | ◐ | IDE 바깥 변경 (ADR-0232) · DocumentService 해시 | Studio 쪽 살피기 (APP-D-04) |

@@ -60,15 +60,17 @@
 | Dedicated · 로컬 시험 서버 · 권위 시뮬레이션 · ECS · 서버 스크립트 · 틱 · 세션 · 동기화 · 로그 · 성능 · 정상 종료 · 관리자 명령 · 잘못된 패킷 · 자원 제한 | ✅ (08 · 03 · 24 — 서버 명령 · 속도 제한 · 예산 · CTest net_*) |
 | 접속 · 인증 검증 | ◐ 역할 · 소유자 열쇠 (LAN). 계정 인증 · 보안 전송 [계획] (PS-12-2 · PS-14-1) |
 | 게임방 · 세션 관리 | ◐ 한 프로세스 = 한 월드. 방 · 디렉터리 [계획] (PS-14-2) |
-| **구조**: 헤드리스 · GraphicsUI · GraphicsSDK · GPU · 오디오 · 입력 · Client UI · Studio · IDE 를 링크하지 않음 | ✅ 링크 금지 규칙 (루트 CMake `sbx_forbid_link(SandboxServer …)`). **GUI · 클라이언트를 끈 빌드의 검증은 없다** (APP-C-03) |
+| **구조**: 헤드리스 · GraphicsUI · GraphicsSDK · GPU · 오디오 · 입력 · Client UI · Studio · IDE 를 링크하지 않음 | ✅ 링크 금지 규칙 (루트 CMake `sbx_forbid_link(SandboxServer …)`) · 서버 · 도구 전용 구성이 GUI 스택 없이 구성 · 빌드 (APP-C-03, ADR-0244) |
 | GPU 없는 Linux · Windows | ◐ Windows · CI Linux 헤드리스 ✅, 물리 서버 실기는 미검증 |
 | 서버 패키지 (서버 코드 · 데이터만) · 클라이언트 패키지에 비밀 없음 | ❌ 지금 .sbpkg 하나에 다 (APP-C-04) |
 
-## 6. Sandbox CLI — ◐ (`sbx`)
+## 6. Sandbox CLI — ✅ (`sandbox` · `sbx` — APP-E-03, ADR-0245)
 
-| 요청 명령 | 지금 `sbx` | 계획 |
-|-----------|------------|------|
-| create · validate · build · package · test · install · update · doctor · version | new · check · build (.sbpkg) · test · install · update · doctor · --version | 이름 호환 — `sandbox` 실행 파일 · 별명 (APP-E-03) |
-| open · run · server start · server stop | ❌ | open = Studio / IDE 띄우기, run = Client 띄우기, server start / stop = SandboxServer 분리 실행 · pid 파일 (APP-E-03) |
-| publish | ❌ | 서비스 [계획] (PS-13-1) — 명령은 "서비스 없음" 을 알리고 실패 (가짜 성공 금지) |
-| CI · 헤드리스 · 외부 IDE | ✅ | 네트워크 · 창 · 렌더를 링크하지 않는다 (`sbx_forbid_link(sbx …)`) |
+| 요청 명령 | 지금 | 비고 |
+|-----------|------|------|
+| create · validate · build · package · test · install · update · doctor | ✅ `sandbox create · validate · package` = sbx new · check · build, 그 밖 (test · install · update · doctor · ui …) 은 sbx 이름 그대로 | 같은 구현 — 정적 라이브러리 SandboxCliCore (sbx 실행 파일도 이것) |
+| version | ✅ `sandbox version` — 이 판 + 옆 프로그램마다 `--version` 첫 줄 (각자 알린 판) | 기계가 읽는 매니페스트는 APP-F-02 |
+| open · run | ✅ `open <폴더> [--ide]` → SandboxStudio --world · SandboxIDE --project, `run` → SandboxClient --world — 따로 띄운다 (sandbox 가 끝나도 돈다), `--dry-run` | 창 QA 는 수동 |
+| server start · stop · list | ✅ 분리된 SandboxServer — `--ready-file` (실제 포트 · 월드) 을 기다려 기록 `<사용자 설정>/servers/<이름>.json`, stop = `--stop-file` → 서버가 깨끗이 멈춘다 (접속자 알림) · pid 로 확인 | CTest sandbox_cli. 같은 이름 두 번 시작 거절 |
+| publish | ✅ "플랫폼 서비스 없음" · 종료 코드 3 (가짜 성공 금지) | 서비스는 PS-13-1 |
+| CI · 헤드리스 · 외부 IDE | ✅ | 네트워크 · 창 · 렌더 · GUI 를 링크하지 않는다 (`sbx_forbid_link(sandbox · SandboxCliCore · sbx …)`) — 서버 전용 구성에도 있다 |

@@ -53,7 +53,7 @@
 |----|-------------|------|-----------|------|----|------|
 | APP-E-01 | SandboxHub — 프로그램 찾기 · 판 · 분리 실행, 프로젝트 목록 (Studio · IDE 최근 읽기) · 만들기, 게임 라이브러리 (player.json), 설정. 계정 · 스토어는 "서비스 없음" | A-03 | 실행 파일 · 링크 금지 (Core 시뮬레이션 · Network · Render · Editor · StudioGui · IdeGui) · 헤드리스 시험 · Hub 가 끝나도 띄운 프로그램이 돈다 | Planned | — | — |
 | APP-E-02 | Hub 계정 · 스토어 · 다운로드 · 업데이트 | E-01 · PS-12-2 · PS-13-2 | 서비스와 함께 | Blocked | — | 플랫폼 서비스 없음 |
-| APP-E-03 | `sandbox` CLI — sbx 호환 + create · validate · package · open · run · server start / stop · version (publish 는 "서비스 없음") | — | 실행 파일 · CTest | Planned | — | — |
+| APP-E-03 | `sandbox` CLI — sbx 호환 + create · validate · package · open · run · server start / stop · version (publish 는 "서비스 없음") | — | 실행 파일 · CTest | Done | W | ADR-0245 — SandboxCliCore (sbx 와 같은 구현) · 서버 --ready-file · --stop-file · 배포 묶음에 · CTest sandbox_cli · release_bundle |
 | APP-E-04 | 공통 Toolchain (빌드 · 패키징 한 곳) | — | Studio · IDE · sbx · Hub 가 BuildService 를 쓴다 | Partial | W | Studio · IDE · sbx ✅ |
 
 ## F — 패키징 · 플랫폼 서비스 기반

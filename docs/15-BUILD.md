@@ -165,7 +165,9 @@ SandboxTests              EXE        Foundation Script Core Network Platform Ren
                                      ClientOptions · DefaultInput 직접 컴파일), sbx_doctest
 sbx_sim_check             EXE        Core   (SBX_BUILD_TOOLS=ON)
 sbx_net_probe             EXE        Network Core   (SBX_BUILD_TOOLS=ON, Phase 9 — 서버 접속 확인)
-sbx                       EXE        Core   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043). 정의 SBX_DEFAULT_CONTENT_DIR
+SandboxCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · sandbox 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
+sbx                       EXE        CliCore   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043)
+sandbox                   EXE        CliCore Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
 sbx_bench                 EXE        Core Network Render   (SBX_BUILD_BENCH=ON 일 때만 — 기본 OFF. Network 은 net.* 벤치, Phase 11)
 sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와 (WIN32 · SBX_ENABLE_VULKAN · SBX_ENABLE_METAL) (tests/render).
                                      CTest render_tests_warp (Windows, --rhi dx12) · render_tests_lavapipe (Linux, --rhi vulkan — 13A) ·
@@ -351,8 +353,13 @@ sbx new --pack <폴더> --id <팩 id> [--license <SPDX>]   (v0.4 M4-T2, ADR-0076
 sbx test <프로젝트>   (v0.4 M4-T2, ADR-0076 — 13 5.1)
   검사 → playthrough.json · tests/*.json 을 같은 프로세스에서 끝까지 · expect. "통과 | 실패 <파일> — <결과>" · "시험: 통과 n ·
   실패 m". 검사 오류 · 실패가 하나라도 있으면 종료 1
+sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
+  create · validate · package = sbx new · check · build. open <폴더> [--ide] (SandboxStudio --world · SandboxIDE --project) · run <폴더 | .sbpkg>
+  (SandboxClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → SandboxServer --ready-file ·
+  --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
+  version = 이 판 + 옆 프로그램마다 --version 첫 줄. publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
 cmake --build --preset <구성> --target sbx_release   (v0.5 M1-T4 — 배포 묶음, 20 7.7)
-  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — SandboxClient · SandboxStudio (ADR-0241) · SandboxIDE (ADR-0240) · SandboxServer · sbx · content · assets ·
+  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — SandboxClient · SandboxStudio (ADR-0241) · SandboxIDE (ADR-0240) · SandboxServer · sbx · sandbox (ADR-0245) · content · assets ·
   samples · sdk · docs · BUILD.txt) ·
   -symbols.zip (PDB) · SHA256SUMS.txt (sha256sum -c 형식). 실행 파일은 옆의 content/ · assets/ 를 먼저 찾고, 없으면 빌드한
   저장소의 것 (개발 빌드). 서버 로그 "콘텐츠 루트 <폴더>" 가 고른 곳. CI windows 잡이 RelWithDebInfo 로 만들어 아티팩트로 올린다

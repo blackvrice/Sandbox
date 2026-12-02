@@ -71,12 +71,17 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.logLevel = level;
         } else if (a == "--scenario" || a == "--world" || a == "--content-root" || a == "--bind" ||
                    a == "--default-role" || a == "--owner-key" || a == "--saves" || a == "--script" ||
-                   a == "--net-sim" || a == "--record") {
+                   a == "--net-sim" || a == "--record" || a == "--ready-file" || a == "--stop-file") {
             const auto v = value();
             if (!v) {
                 return std::unexpected(v.error());
             }
-            if (a == "--record") {
+            if (a == "--ready-file" || a == "--stop-file") {
+                if (v->empty()) {
+                    return makeError(ErrorCode::InvalidArgument, std::format("{} 에 빈 값", a));
+                }
+                (a == "--ready-file" ? opts.readyFile : opts.stopFile) = std::string(*v);
+            } else if (a == "--record") {
                 if (!net::isValidSaveName(*v)) {
                     return makeError(ErrorCode::InvalidArgument,
                                      std::format("--record '{}' — 세이브 이름 규칙 (영숫자 · - · _ , 48 바이트)", *v));
@@ -191,6 +196,9 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
         if (opts.script) {
             return makeError(ErrorCode::InvalidArgument, "--script 는 --world 와 함께 씁니다");
         }
+        if (!opts.readyFile.empty() || !opts.stopFile.empty()) {
+            return makeError(ErrorCode::InvalidArgument, "--ready-file · --stop-file 은 --world 와 함께 씁니다");
+        }
     }
     return opts;
 }
@@ -217,6 +225,8 @@ std::string serverUsage() {
            "      --snapshot-kbps <n>  클라이언트당 복제 예산 KB/s (기본 256, 0 = 제한 없음)\n"
            "      --record <이름>    첫 틱부터 세이브 폴더의 <이름> 에 기록 (끝나면 replay.sbxr — v0.8)\n"
            "      --net-sim <글>     보내는 쪽 지연 · 손실 흉내 — latency=80,jitter=10,loss=0.05,kbps=512 (v0.8)\n"
+           "      --ready-file <파일>  듣기 시작하면 {\"port\", \"world\"} 를 쓴다 (sandbox server start — 실제 포트)\n"
+           "      --stop-file <파일>   그 파일이 생기면 깨끗이 멈추고 지운다 (sandbox server stop)\n"
            "      --ticks <n> --exit   그 틱에 도달하면 (또는 게임이 끝나면 — 자동 재시작 모드 말고) 접속자를 끊고\n"
            "                           끝낸다 (CI)\n"
            "      --script <파일>      자동 플레이 스크립트 (v0.2 M6-T1) — 정한 단계에 명령을 넣고, 게임이 끝나거나\n"

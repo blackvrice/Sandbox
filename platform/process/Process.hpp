@@ -64,4 +64,10 @@ private:
 // POSIX 는 새 세션 (POSIX_SPAWN_SETSID 가 있으면). 돌려주는 것은 pid. [계획] POSIX 는 끝난 자식을 거두지 않는다 (부모가 끝날 때까지 좀비)
 [[nodiscard]] Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd = {});
 
+// pid 의 프로세스가 아직 도는가 (APP-E-03 — sandbox server stop · list, ADR-0245). Windows OpenProcess + GetExitCodeProcess
+// (STILL_ACTIVE · 열 권한이 없으면 돈다고 본다), POSIX: 이 프로세스의 자식이면 waitpid(WNOHANG) 로 거두고 (좀비를 끝난 것으로),
+// 아니면 kill(pid, 0). pid 는 끝난 뒤 다시 쓰일 수 있다 — 짧은 기다림 (멈춤 확인) 에만 쓴다. pid 0 은 늘 false
+[[nodiscard]] bool processAlive(u64 pid);
+[[nodiscard]] u64 currentProcessId();
+
 } // namespace sbx::proc

@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-12-02 — APP-E-03: 플랫폼 명령줄 `sandbox` (ADR-0245)
+
+**무엇을**
+- `tools/sbx/main.cpp` 의 명령 구현을 `SbxCli.cpp` (`runSbxCli`) 로 옮기고 정적 라이브러리 SandboxCliCore 로 — sbx 실행 파일은 인자만.
+- 새 실행 파일 `sandbox` (tools/sandbox): create · validate · package (= new · check · build), 그 밖의 sbx 명령 그대로, open (Studio · `--ide` 면 IDE) ·
+  run (Client) — `proc::spawnDetached`, `--dry-run`, server start · stop · list, version (옆 프로그램마다 `--version` 첫 줄), publish (서비스 없음 — 종료 3).
+- SandboxServer `--ready-file` (듣기 시작 — 실제 포트 · 월드, 원자적) · `--stop-file` (생기면 깨끗이 멈추고 지운다). 기록 `<사용자 설정>/servers/<이름>.json`.
+- SandboxProcess: `processAlive(pid)` · `currentProcessId()`, `spawnDetached` 에 CREATE_NO_WINDOW (콘솔 프로그램이 부모 터미널에 붙지 않게).
+- 배포 묶음에 sandbox (make_release `-DCLI`), 링크 금지 규칙 (SandboxCliCore · sandbox — Network · Platform · Render · Editor · GUI).
+
+**왜**
+- 플랫폼 분리 요청의 SandboxCLI — 명령 이름 · 서버 시작 / 중지 · 프로그램 실행. sbx 를 복제하지 않고 같은 구현을 공유해야 한다 (중복 금지).
+  창 없는 서버 프로세스에는 Windows 에서 Ctrl+C 를 보낼 수 없어 멈춤 파일로 정리 경로 (접속자 알림 · 기록 마무리) 를 탄다.
+
+**어떻게 검증했나**
+- CTest sandbox_cli (version → create · validate · package → 모르는 명령 → publish 3 → run · open --dry-run → server start (포트 0 — 준비 파일의 실제 포트) ·
+  list · 두 번째 start 거절 · stop · 빈 목록 → 프로젝트 아닌 폴더 start 실패), unit_tools (옵션 · 기록 · processAlive), unit_server (--ready-file · --stop-file),
+  release_bundle (푼 sandbox version 이 옆의 서버 · sbx 를 찾는다). 손으로: 실제 사용자 흐름 (SBX_CONFIG_DIR 임시) 같은 결과.
+- 빌드 Debug · ci-werror, 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- open · run 의 실제 창 QA (자동 시험은 --dry-run). 기계가 읽는 판 매니페스트 (APP-F-02). Hub 가 같은 서버 기록을 읽기 (APP-E-01).
+- POSIX 의 분리된 자식은 sandbox 가 끝나면 init 이 거둔다 — Linux · macOS 실행 확인은 리팩토링 뒤 (IDE-P12-01).
+
 ## 2026-12-02 — APP-C-03: 서버 · 도구 전용 구성 — GUI 스택 없이 구성 · 빌드 (ADR-0244)
 
 **무엇을**

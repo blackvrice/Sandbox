@@ -96,6 +96,7 @@ if(SBX_BUILD_TOOLS)
     add_subdirectory(tools/sim_check)
     add_subdirectory(tools/net_probe)
     add_subdirectory(tools/sbx)
+    add_subdirectory(tools/sandbox) # 플랫폼 명령줄 (APP-E-03, ADR-0245) — sbx 명령 + 프로그램 실행 · 서버 시작 / 멈춤
     # 배포 묶음 타깃 sbx_release (v0.5 M1-T4) — 서버 · sbx (+ 클라이언트) 가 있어야 한다
     if(SBX_BUILD_SERVER)
         add_subdirectory(tools/release)
@@ -131,7 +132,7 @@ sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor im
                                   SandboxGuiKit SandboxAppShell SandboxIdeServices SandboxIdeGui)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (SandboxUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender
-                   SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx)
+                   SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx SandboxCliCore sandbox)
     sbx_forbid_link(${_sbx_lower} SandboxUiHost GraphicsUICore)
 endforeach()
 sbx_forbid_link(SandboxUiHost     SandboxCore SandboxNetwork SandboxRender SandboxEditor SandboxEditorServices imgui sbx_imgui)
@@ -146,6 +147,11 @@ sbx_forbid_link(SandboxIdeServices SandboxNetwork SandboxPlatform SandboxRender 
 sbx_forbid_link(SandboxIdeGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
+# 플랫폼 명령줄 (APP-E-03, ADR-0245) — 다른 프로그램은 따로 띄운다 (링크하지 않는다). 그래픽 · 창 · 네트워크 · GUI 없음
+sbx_forbid_link(SandboxCliCore    SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
+                                  SandboxIdeGui SandboxAppShell imgui sbx_imgui)
+sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
+                                  SandboxIdeGui SandboxAppShell SandboxClientApp imgui sbx_imgui)
 
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다

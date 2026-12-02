@@ -29,6 +29,10 @@ if(TARGET SandboxStudio) # IDE-P13-01 (ADR-0241)
     list(APPEND _sbx_release_ide "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
     list(APPEND _sbx_release_deps SandboxStudio)
 endif()
+if(TARGET sandbox) # 플랫폼 명령줄 (APP-E-03, ADR-0245)
+    list(APPEND _sbx_release_ide "-DCLI=$<TARGET_FILE:sandbox>")
+    list(APPEND _sbx_release_deps sandbox)
+endif()
 
 add_custom_target(sbx_release
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_BINARY_DIR}/release/$<CONFIG>"

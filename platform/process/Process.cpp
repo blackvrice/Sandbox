@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <format>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -289,8 +290,10 @@ Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesy
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     const std::wstring dir = cwd.empty() ? std::wstring() : cwd.wstring();
-    // 부모가 KILL_ON_JOB_CLOSE Job 안이면 (IDE 가 띄운 Studio 테스트 세션 등) 자식도 같이 죽는다 — 밖으로 나가 보고, 막혀 있으면 그 안에서
-    DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB;
+    // 부모가 KILL_ON_JOB_CLOSE Job 안이면 (IDE 가 띄운 Studio 테스트 세션 등) 자식도 같이 죽는다 — 밖으로 나가 보고, 막혀 있으면 그 안에서.
+    // CREATE_NO_WINDOW: 콘솔 프로그램 (SandboxServer — sandbox server start) 이 부모의 콘솔에 붙지 않는다 — 출력이 사용자의 터미널에 섞이거나
+    // 터미널을 닫을 때 같이 끝나지 않게 (창 프로그램에는 효과 없음)
+    DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW;
     BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);
     if (!ok && GetLastError() == ERROR_ACCESS_DENIED) {
         flags &= ~static_cast<DWORD>(CREATE_BREAKAWAY_FROM_JOB);
@@ -307,6 +310,24 @@ Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesy
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return pid;
+}
+
+bool processAlive(u64 pid) {
+    if (pid == 0 || pid > 0xFFFFFFFFull) {
+        return false;
+    }
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (h == nullptr) {
+        return GetLastError() == ERROR_ACCESS_DENIED; // 있지만 열 수 없다 (다른 사용자 · 보호된 프로세스)
+    }
+    DWORD code = 0;
+    const BOOL ok = GetExitCodeProcess(h, &code);
+    CloseHandle(h);
+    return ok != FALSE && code == STILL_ACTIVE;
+}
+
+u64 currentProcessId() {
+    return GetCurrentProcessId();
 }
 #else
 struct ChildProcess::Impl {
@@ -421,6 +442,26 @@ Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesy
         return makeError(ErrorCode::IoError, std::format("'{}' 를 띄울 수 없다: {}", argv[0], std::strerror(rc)));
     }
     return static_cast<u64>(pid);
+}
+
+bool processAlive(u64 pid) {
+    if (pid == 0 || pid > static_cast<u64>(std::numeric_limits<pid_t>::max())) {
+        return false;
+    }
+    const auto p = static_cast<pid_t>(pid);
+    int status = 0;
+    const pid_t reaped = waitpid(p, &status, WNOHANG); // 이 프로세스의 자식이면 거둔다 — 좀비는 kill(0) 에 산 것으로 보인다
+    if (reaped == p) {
+        return false;
+    }
+    if (reaped == 0) {
+        return true; // 자식이고 아직 돈다
+    }
+    return kill(p, 0) == 0 || errno == EPERM; // 자식이 아니다 (ECHILD) — 있는지만
+}
+
+u64 currentProcessId() {
+    return static_cast<u64>(getpid());
 }
 #endif
 

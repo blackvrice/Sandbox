@@ -131,6 +131,7 @@ add_executable(SandboxTests
     unit/server/test_server_options.cpp
     unit/tools/test_sim_check_options.cpp
     unit/tools/test_sbx_options.cpp
+    unit/tools/test_sandbox_cli.cpp
     unit/tools/test_net_probe_options.cpp
     unit/platform/test_input.cpp
     unit/platform/test_gamepad.cpp
@@ -188,6 +189,8 @@ add_executable(SandboxTests
     "${PROJECT_SOURCE_DIR}/tools/sim_check/SimCheckOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/SbxOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/Process.cpp"
+    "${PROJECT_SOURCE_DIR}/tools/sandbox/SandboxCliOptions.cpp" # APP-E-03 (ADR-0245)
+    "${PROJECT_SOURCE_DIR}/tools/sandbox/ServerRegistry.cpp"
     "${PROJECT_SOURCE_DIR}/tools/net_probe/NetProbeOptions.cpp"
 )
 if(SBX_BUILD_CLIENT)
@@ -678,6 +681,13 @@ if(TARGET sbx)
         COMMAND "${CMAKE_COMMAND}" -DSBX=$<TARGET_FILE:sbx> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/project_new_empty"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/project/project_new.cmake")
     set_tests_properties(project_new_empty PROPERTIES LABELS "content" TIMEOUT 120)
+    # 플랫폼 명령줄 sandbox (APP-E-03, ADR-0245) — sbx 명령 · publish 서비스 없음 · run / open 명령줄 · 분리된 서버 start · list · stop
+    if(TARGET sandbox)
+        add_test(NAME sandbox_cli
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sandbox_cli"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sandbox_cli.cmake")
+        set_tests_properties(sandbox_cli PROPERTIES LABELS "content;server" TIMEOUT 300)
+    endif()
     # Studio 홈의 새 프로젝트 (v0.8 M6-T1 — 28 3장 G1): 헤드리스 클라이언트의 명령 studio.new-project → InWorld → sbx check 0 · 0
     if(TARGET SandboxClient)
         add_test(NAME studio_new_project
@@ -816,6 +826,9 @@ if(TARGET sbx)
         endif()
         if(TARGET SandboxStudio) # 묶음의 SandboxStudio (IDE-P13-01)
             list(APPEND _sbx_release_ide_arg "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
+        endif()
+        if(TARGET sandbox) # 묶음의 sandbox (APP-E-03)
+            list(APPEND _sbx_release_ide_arg "-DCLI=$<TARGET_FILE:sandbox>")
         endif()
         add_test(NAME release_bundle
             COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_bundle"

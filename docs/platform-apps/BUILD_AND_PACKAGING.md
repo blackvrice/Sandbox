@@ -10,7 +10,7 @@
 | Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT | apps/client (공통 SandboxClientApp — ADR-0241) |
 | IDE | SandboxIDE | SBX_BUILD_IDE | apps/ide · ide/ |
 | Server | SandboxServer | SBX_BUILD_SERVER | apps/server |
-| CLI | sbx (+ [계획] `sandbox` — APP-E-03) | SBX_BUILD_TOOLS 와 상관없이 tools/sbx | tools/sbx |
+| CLI | sandbox (플랫폼 명령줄 — APP-E-03) · sbx (프로젝트 도구 — 같은 구현 SandboxCliCore) | SBX_BUILD_TOOLS | tools/sandbox · tools/sbx |
 
 목표: **한 프로그램만 빌드할 때 관계없는 것을 빌드하지 않는다.**
 
@@ -18,7 +18,7 @@
 
 ```text
 cmake -S . -B build/server-only -G "Ninja Multi-Config" -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF
-cmake --build build/server-only --config Debug        → SandboxServer · sbx · sbx_sim_check · sbx_net_probe
+cmake --build build/server-only --config Debug        → SandboxServer · sbx · sandbox · sbx_sim_check · sbx_net_probe
 ```
 
 - 내부 값 `SBX_BUILD_GUI` (cmake/SbxOptions.cmake) 가 OFF — Client · IDE · 시험 · 벤치가 모두 꺼졌다. 그때 구성은 Platform 창 라이브러리 · Render ·
@@ -35,7 +35,7 @@ cmake --build build/server-only --config Debug        → SandboxServer · sbx �
 
 | 유형 | 지금 | 계획 |
 |------|------|------|
-| 플랫폼 전체 · 개발자 전체 | ✅ `sbx_release` → sandbox-<버전>-<플랫폼>.zip (Client · Studio · IDE · Server · sbx · 데이터 · 문서) + 기호 zip + SHA256SUMS | — |
+| 플랫폼 전체 · 개발자 전체 | ✅ `sbx_release` → sandbox-<버전>-<플랫폼>.zip (Client · Studio · IDE · Server · sbx · sandbox · 데이터 · 문서) + 기호 zip + SHA256SUMS | — |
 | Hub · Client · Studio · IDE · Server · SDK + CLI 단독 | ❌ | APP-F-01 — 같은 make_release 에 구성 (`--component`) 을 더해 묶음마다 필요한 실행 파일 · 데이터만 |
 | 설치 프로그램 · 업데이트 · 롤백 | ❌ | APP-F-03 (PS-20-1) |
 | 컨테이너 · 헤드리스 서버 | ◐ 서버는 헤드리스 실행 파일 | Dockerfile [계획] (APP-F-01 의 서버 묶음 뒤) |
