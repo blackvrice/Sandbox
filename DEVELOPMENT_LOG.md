@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-03 — CTest 밖이던 시험 묶음 등록 (unit_client_dock · unit_game), 콘텐츠 패널 서명 안내 고침
+
+**무엇을**
+- `tests/CMakeLists.txt` — `_sbx_suites` 에 `game` (samples/omok 자동 플레이 — ADR-0166), 클라이언트 빌드에 `unit_client_dock`
+  (`--test-suite=graphics ui dock workspace` — 이름에 빈칸이 있어 따로). 둘 다 같은 "케이스 0 개면 실패" 검사.
+- `editor/gui/ContentPanel.cpp` `scriptHoverDue` — 서명 안내 (`ctx.read(` 를 치면 read 의 설명) 의 물음 글에 `)` 를 넣을 때, 편집기가 자동으로 닫은
+  `)` (ADR-0233) 가 캐럿 뒤에 이미 있으면 넣지 않는다. 그동안은 `ctx.read())` 로 물어 분석이 실패해 서명이 뜨지 않았다. IDE 의
+  `ScriptCodeAssist` 는 ADR-0233 때 고쳤고 Studio 콘텐츠 패널만 빠졌다.
+
+**왜**
+- 조각 5 검증 중 발견: 두 스위트가 CTest 에 등록되지 않아 (unit_client 는 "client" 스위트만 고른다) 콘텐츠 패널 시험 실패가 드러나지 않았다.
+
+**어떻게 검증했나**
+- "graphics ui dock workspace" 44/44 (5735 단언 — 고치기 전 43/44, `REQUIRE(ed.tip())` 서명 단계), "game" 2/2. 진단: hover 의 요청 · 답 ·
+  팁은 정상, 서명 물음 글에서 `script::hover` 가 nullopt. 전체 CTest (project_doctor 제외 — 새 두 줄 포함), Debug · ci-werror.
+
+**남은 일**
+- 없음 (APP-B-02 는 계속).
+
+---
+
 ## 2026-12-03 — APP-B-02 조각 5: 월드 진행 · 세션 흐름을 게임 런타임으로, 스크립트 오버레이를 게임 층으로 (ADR-0257)
 
 **무엇을**

@@ -269,7 +269,7 @@ if(TARGET SandboxServer)
 endif()
 
 # 스위트별로 등록해 라벨로 고를 수 있게 한다
-set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide hub)
+set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide hub game)
 if(SBX_BUILD_CLIENT)
     list(APPEND _sbx_suites client)
 endif()
@@ -327,6 +327,11 @@ endforeach()
 # 패키지 빌드의 임시 폴더 (.sbx-build-*) 를 세는 시험 (unit_project — 빌드 스냅숏) 과 패키지를 빌드하는 IDE 시험 (unit_ide "ide build" — ADR-0222)
 # 이 함께 돌면 셈이 어긋난다 — 같이 돌리지 않는다 (-j 에서도)
 set_tests_properties(unit_project unit_ide PROPERTIES RESOURCE_LOCK sbx_package_staging)
+# GraphicsUI Dock 작업 공간 (ADR-0177 ~) — 스위트 이름에 빈칸이 있어 따로 등록한다 (unit_client 는 "client" 만 고른다)
+if(SBX_BUILD_CLIENT)
+    add_test(NAME unit_client_dock COMMAND SandboxTests "--test-suite=graphics ui dock workspace" --no-intro --no-version)
+    set_tests_properties(unit_client_dock PROPERTIES LABELS "unit" FAIL_REGULAR_EXPRESSION "test cases: +0 \\|")
+endif()
 
 # 복제 수렴 (08 12장 L3′): 서버 + 클라이언트, Loopback 과 Simulated(100 ms ± 20, 5 % 손실, 예산) — 수 초
 add_test(NAME net_convergence COMMAND SandboxTests --test-suite=net --no-intro --no-version)

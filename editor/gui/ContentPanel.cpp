@@ -975,9 +975,12 @@ std::optional<ScriptHoverRequest> ContentPanel::scriptHoverDue() {
         return std::nullopt;
     }
     if (m_hoverForSignature && m_signatureParen) {
-        // 치는 중인 호출은 아직 닫히지 않았다 — 캐럿에 ')' 를 넣은 글로 묻는다 (편집기 글은 그대로, 물은 자리는 '(' 앞이라 같다)
+        // 치는 중인 호출은 아직 닫히지 않았다 — 캐럿에 ')' 를 넣은 글로 묻는다 (편집기 글은 그대로, 물은 자리는 '(' 앞이라 같다).
+        // 자동으로 닫은 ')' 가 이미 캐럿 뒤에 있으면 (ADR-0233) 넣지 않는다 — IDE 의 ScriptCodeAssist 와 같다
         std::string text = m_text;
-        text.insert(std::min(caretOffset(), text.size()), ")");
+        if (const usize c = std::min(caretOffset(), text.size()); c >= text.size() || text[c] != ')') {
+            text.insert(c, ")");
+        }
         return ScriptHoverRequest{m_selected, std::move(text), *m_hoverWanted};
     }
     return ScriptHoverRequest{m_selected, m_text, *m_hoverWanted};
