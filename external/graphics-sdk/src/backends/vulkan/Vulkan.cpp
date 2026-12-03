@@ -319,17 +319,17 @@ Result<std::vector<Candidate>> candidates(const std::shared_ptr<Instance>& insta
 #define DEVICE_FUNCTIONS(X) \
     X(DestroyDevice) X(GetDeviceQueue) X(DeviceWaitIdle) X(QueueWaitIdle) X(QueueSubmit) \
     X(CreateBuffer) X(DestroyBuffer) X(GetBufferMemoryRequirements) X(AllocateMemory) X(FreeMemory) X(BindBufferMemory) \
-    X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageSparseMemoryRequirements) X(BindImageMemory) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdResolveImage) \
+    X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageSparseMemoryRequirements) X(BindImageMemory) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdCopyImage) X(CmdResolveImage) \
     X(CreateImageView) X(DestroyImageView) X(CreateRenderPass) X(DestroyRenderPass) X(CreateFramebuffer) X(DestroyFramebuffer) X(CmdBeginRenderPass) X(CmdEndRenderPass) \
     X(CreateShaderModule) X(DestroyShaderModule) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateGraphicsPipelines) X(CreateComputePipelines) X(DestroyPipeline) \
     X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(MergePipelineCaches) \
     X(CreateSampler) X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) \
     X(CreateDescriptorPool) X(DestroyDescriptorPool) X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CmdBindDescriptorSets) \
     X(CreateQueryPool) X(DestroyQueryPool) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(GetQueryPoolResults) \
-    X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdDraw) X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdDrawIndexed) X(CmdDrawIndirect) X(CmdDrawIndexedIndirect) X(CmdDispatch) X(CmdDispatchIndirect) \
+    X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdSetStencilReference) X(CmdPushConstants) X(CmdDraw) X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdDrawIndexed) X(CmdDrawIndirect) X(CmdDrawIndexedIndirect) X(CmdDispatch) X(CmdDispatchIndirect) \
     X(MapMemory) X(UnmapMemory) X(FlushMappedMemoryRanges) X(InvalidateMappedMemoryRanges) \
     X(CreateCommandPool) X(DestroyCommandPool) X(ResetCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) \
-    X(CmdCopyBuffer) X(CmdPipelineBarrier) X(CreateFence) X(DestroyFence) X(GetFenceStatus) X(WaitForFences) X(CreateSemaphore) X(DestroySemaphore)
+    X(CmdCopyBuffer) X(CmdPipelineBarrier) X(CreateFence) X(DestroyFence) X(ResetFences) X(GetFenceStatus) X(WaitForFences) X(CreateSemaphore) X(DestroySemaphore)
 struct NativeDevice {
     std::shared_ptr<Instance> instance;
     VkDevice handle{};
@@ -342,6 +342,11 @@ struct NativeDevice {
     bool incrementalPresent{};
     bool timelineSemaphores{};
     bool memoryBudget{};
+    bool fillModeNonSolid{};
+    bool independentBlend{};
+    bool depthClamp{};
+    bool samplerAnisotropy{};
+    bool drawIndirectCount{};
     bool externalMemoryWin32{};
     bool externalSemaphoreWin32{};
     PFN_vkCmdInsertDebugUtilsLabelEXT CmdInsertDebugUtilsLabelEXT{};
@@ -363,6 +368,8 @@ struct NativeDevice {
 #define DECLARE(name) PFN_vk##name name{};
     DEVICE_FUNCTIONS(DECLARE)
 #undef DECLARE
+    PFN_vkCmdDrawIndirectCountKHR CmdDrawIndirectCountKHR{};
+    PFN_vkCmdDrawIndexedIndirectCountKHR CmdDrawIndexedIndirectCountKHR{};
     void release() {
         if (handle) {
             if (pipelineCache && DestroyPipelineCache) {
@@ -501,13 +508,15 @@ bool currentBackbuffer(const Allocation& a) {
         !s.surface->lost && surfaceWindowReady(*s.surface);
 }
 struct Use { std::shared_ptr<Allocation> allocation; std::uint64_t version; ResourceState shadow; bool imageInitialized, contentsInitialized, mutated{}, aliasedPending{}; };
+struct State;
 struct NativePass {
     std::shared_ptr<NativeDevice> native;
     VkRenderPass pass{};
     VkFramebuffer framebuffer{};
+    bool ownsPass{true};
     ~NativePass() {
         if (framebuffer) native->DestroyFramebuffer(native->handle, framebuffer, nullptr);
-        if (pass) native->DestroyRenderPass(native->handle, pass, nullptr);
+        if (ownsPass && pass) native->DestroyRenderPass(native->handle, pass, nullptr);
     }
 };
 struct NativePipeline {
@@ -519,6 +528,7 @@ struct NativePipeline {
     std::optional<Format> depth;
     std::uint32_t sampleCount{1};
     DepthState depthState;
+    PushConstantRange pushConstants{};
     struct Input { std::uint32_t slot{}, stride{}, extent{}, alignment{1}; VertexInputRate rate{}; };
     std::vector<Input> inputs;
     BindingLayout bindings;
@@ -552,11 +562,18 @@ struct NativeTextureView {
     ~NativeTextureView() { release(); }
 };
 struct NativeBindings {
+    struct DynamicSlot {
+        std::uint64_t baseOffset{};
+        std::uint64_t boundSize{};
+        std::uint64_t bufferSize{};
+        bool isStorage{};
+    };
     std::shared_ptr<NativeDevice> native;
     std::shared_ptr<NativePipeline> pipeline;
     std::vector<std::shared_ptr<Allocation>> resources;
     std::vector<ResourceState> expectedStates;
     std::vector<std::shared_ptr<NativeTextureView>> textureViews;
+    std::vector<DynamicSlot> dynamicSlots;
     VkDescriptorPool pool{};
     VkDescriptorSet set{};
     ~NativeBindings() { if (pool) native->DestroyDescriptorPool(native->handle, pool, nullptr); }
@@ -604,6 +621,7 @@ struct NativeCommandPool {
 };
 struct Recording {
     std::shared_ptr<NativeDevice> native;
+    std::weak_ptr<State> ownerState;
     std::shared_ptr<NativeCommandPool> sharedPool;
     std::shared_ptr<NativeQueryPool> sharedQueries;
     QueueType qType{QueueType::Graphics};
@@ -644,14 +662,7 @@ struct Recording {
     bool scopesResolved{};
     std::optional<std::vector<TimestampScopeResult>> cachedScopeResults;
     VkQueryPool queryHandle() const { return sharedQueries ? sharedQueries->handle : queries; }
-    void release() {
-        if (pool) native->DestroyCommandPool(native->handle, pool, nullptr);
-        if (queries) native->DestroyQueryPool(native->handle, queries, nullptr);
-        queries = {}; timestampWritten = {}; timestampsResolved = timestampStartFirst = false; timestampResult.reset();
-        scopes.clear(); openScopeStack.clear(); nextScopeSlot = 0; scopesResolved = false; cachedScopeResults.reset();
-        pool = {}; command = {}; sharedQueries.reset(); sharedPool.reset();
-        selectedBindings = {}; selectedComputeBindings = {}; snapshots.clear(); descriptors = 0; selectedPipeline.reset(); selectedComputePipeline.reset(); pipelines.clear(); vertices = {}; indices = {}; passColors.clear(); passes.clear(); textureViews.clear(); uses.clear(); open = ended = inPass = false;
-    }
+    void release();
     ~Recording() { release(); }
 };
 struct Pending {
@@ -668,6 +679,8 @@ struct QueueSlot {
     std::uint64_t last{};
     std::atomic<std::uint64_t> completed{0};
     std::list<Pending> pending;
+    std::vector<std::pair<VkCommandPool, VkCommandBuffer>> freeCommandPools;
+    std::vector<VkQueryPool> freeQueryPools;
 };
 struct State {
     std::shared_ptr<NativeDevice> native;
@@ -696,7 +709,12 @@ struct State {
     std::uint64_t id{detail::allocateDeviceGeneration()};
     std::shared_ptr<detail::ProfilingTracker> profiler;
     std::atomic<bool> retired{false}, lost{false};
+    bool allowConcurrentResourceCreation{false};
     std::mutex recordingsMutex;
+    std::mutex resourceMutex;
+    std::mutex poolMutex;
+    std::vector<VkFence> freeFences;
+    std::unordered_map<std::string, VkRenderPass> renderPassCache;
     std::vector<std::weak_ptr<Allocation>> allocations;
     std::vector<std::weak_ptr<NativeMemoryHeap>> memoryHeaps;
     std::vector<std::weak_ptr<NativeTextureView>> imageViews;
@@ -716,10 +734,134 @@ struct State {
         if (std::this_thread::get_id() != thread) return fail(ErrorCode::InvalidState, "Vulkan operations require the creating thread");
         return checkAliveForWorker();
     }
+    Result<void> checkResourceCreation() const {
+        return allowConcurrentResourceCreation ? checkAliveForWorker() : check();
+    }
     Result<void> accept(VkResult r, const char* operation) {
         if (r == VK_ERROR_DEVICE_LOST) lost.store(true, std::memory_order_release);
         if (r != VK_SUCCESS) return nativeError(r, operation);
         return {};
+    }
+    VkResult acquireFence(VkFence& out) {
+        {
+            std::scoped_lock lock(poolMutex);
+            if (!freeFences.empty()) {
+                out = freeFences.back();
+                freeFences.pop_back();
+                return native->ResetFences(native->handle, 1, &out);
+            }
+        }
+        VkFenceCreateInfo info{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        return vulkan::acquireOutput(out, native->CreateFence, native->handle, &info, nullptr);
+    }
+    void recycleFence(VkFence fence) {
+        if (!fence) return;
+        std::scoped_lock lock(poolMutex);
+        if (!retired.load(std::memory_order_acquire) && !lost.load(std::memory_order_acquire) && freeFences.size() < 32u) {
+            freeFences.push_back(fence);
+            return;
+        }
+        native->DestroyFence(native->handle, fence, nullptr);
+    }
+    Result<std::pair<VkCommandPool, VkCommandBuffer>> acquireCommandPool(QueueType qType) {
+        auto& qSlot = queues[queueIndex(qType)];
+        {
+            std::scoped_lock lock(poolMutex);
+            if (!qSlot.freeCommandPools.empty()) {
+                auto entry = qSlot.freeCommandPools.back();
+                qSlot.freeCommandPools.pop_back();
+                if (auto ok = accept(native->ResetCommandPool(native->handle, entry.first, 0), "vkResetCommandPool"); !ok) {
+                    native->DestroyCommandPool(native->handle, entry.first, nullptr);
+                    return std::unexpected(ok.error());
+                }
+                return entry;
+            }
+        }
+        VkCommandPool pool{};
+        VkCommandBuffer cmd{};
+        VkCommandPoolCreateInfo info{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        info.queueFamilyIndex = qSlot.family;
+        info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        if (auto ok = accept(vulkan::acquireOutput(pool, native->CreateCommandPool, native->handle, &info, nullptr), "vkCreateCommandPool"); !ok)
+            return std::unexpected(ok.error());
+        VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        allocate.commandPool = pool;
+        allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocate.commandBufferCount = 1;
+        if (auto ok = accept(vulkan::acquireOutput(cmd, native->AllocateCommandBuffers, native->handle, &allocate), "vkAllocateCommandBuffers"); !ok) {
+            native->DestroyCommandPool(native->handle, pool, nullptr);
+            return std::unexpected(ok.error());
+        }
+        return std::make_pair(pool, cmd);
+    }
+    void recycleCommandPool(QueueType qType, VkCommandPool pool, VkCommandBuffer cmd) {
+        if (!pool) return;
+        std::scoped_lock lock(poolMutex);
+        auto& qSlot = queues[queueIndex(qType)];
+        if (!retired.load(std::memory_order_acquire) && !lost.load(std::memory_order_acquire) && qSlot.freeCommandPools.size() < 16u) {
+            qSlot.freeCommandPools.emplace_back(pool, cmd);
+            return;
+        }
+        native->DestroyCommandPool(native->handle, pool, nullptr);
+    }
+    Result<VkQueryPool> acquireQueryPool(QueueType qType, std::uint32_t queryCount) {
+        auto& qSlot = queues[queueIndex(qType)];
+        {
+            std::scoped_lock lock(poolMutex);
+            if (!qSlot.freeQueryPools.empty()) {
+                VkQueryPool qp = qSlot.freeQueryPools.back();
+                qSlot.freeQueryPools.pop_back();
+                return qp;
+            }
+        }
+        VkQueryPool qp{};
+        VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        info.queryCount = queryCount;
+        if (auto ok = accept(vulkan::acquireOutput(qp, native->CreateQueryPool, native->handle, &info, nullptr), "vkCreateQueryPool"); !ok)
+            return std::unexpected(ok.error());
+        return qp;
+    }
+    void recycleQueryPool(QueueType qType, VkQueryPool qp) {
+        if (!qp) return;
+        std::scoped_lock lock(poolMutex);
+        auto& qSlot = queues[queueIndex(qType)];
+        if (!retired.load(std::memory_order_acquire) && !lost.load(std::memory_order_acquire) && qSlot.freeQueryPools.size() < 16u) {
+            qSlot.freeQueryPools.push_back(qp);
+            return;
+        }
+        native->DestroyQueryPool(native->handle, qp, nullptr);
+    }
+    Result<std::pair<VkRenderPass, bool>> getOrCreateRenderPass(
+        const std::vector<VkAttachmentDescription>& attachments, bool hasDepth,
+        const VkRenderPassCreateInfo& info) {
+        std::string key;
+        key.resize(1 + attachments.size() * sizeof(VkAttachmentDescription));
+        key[0] = hasDepth ? '\1' : '\0';
+        if (!attachments.empty()) {
+            std::memcpy(key.data() + 1, attachments.data(), attachments.size() * sizeof(VkAttachmentDescription));
+        }
+        {
+            std::scoped_lock lock(poolMutex);
+            if (const auto it = renderPassCache.find(key); it != renderPassCache.end()) {
+                return std::make_pair(it->second, false);
+            }
+        }
+        VkRenderPass created{};
+        if (auto ok = accept(vulkan::acquireOutput(created, native->CreateRenderPass, native->handle, &info, nullptr), "vkCreateRenderPass"); !ok)
+            return std::unexpected(ok.error());
+        {
+            std::scoped_lock lock(poolMutex);
+            if (!retired.load(std::memory_order_acquire) && renderPassCache.size() < 64u) {
+                auto [it, inserted] = renderPassCache.emplace(std::move(key), created);
+                if (!inserted) {
+                    native->DestroyRenderPass(native->handle, created, nullptr);
+                    return std::make_pair(it->second, false);
+                }
+                return std::make_pair(created, false);
+            }
+        }
+        return std::make_pair(created, true);
     }
     Result<void> pollQueue(QueueType qType) {
         if (auto ok = check(); !ok) return ok;
@@ -730,7 +872,7 @@ struct State {
             if (r == VK_NOT_READY) break;
             if (auto ok = accept(r, "vkGetFenceStatus"); !ok) return ok;
             q.completed.store(first.serial, std::memory_order_release);
-            native->DestroyFence(native->handle, first.fence, nullptr); q.pending.pop_front();
+            recycleFence(first.fence); q.pending.pop_front();
         }
         return {};
     }
@@ -743,6 +885,7 @@ struct State {
     void retire() {
         if (retired.load(std::memory_order_acquire) || !native) return;
         // The device is the lifetime boundary; public children remain inert descriptions.
+        retired.store(true, std::memory_order_release);
         native->DeviceWaitIdle(native->handle);
         for (auto& q : queues) {
             for (auto& p : q.pending) native->DestroyFence(native->handle, p.fence, nullptr);
@@ -753,21 +896,53 @@ struct State {
             for (auto& weak : recordings) if (auto value = weak.lock()) value->release();
             recordings.clear();
         }
-        for (auto& weak : commandPools) if (auto value = weak.lock()) value->release();
-        for (auto& weak : queryPools) if (auto value = weak.lock()) value->release();
-        for (auto& weak : pipelines) if (auto value = weak.lock()) value->release();
-        for (auto& weak : imageViews) if (auto value = weak.lock()) value->release();
-        for (auto& weak : allocations) if (auto value = weak.lock()) value->release();
-        for (auto& weak : memoryHeaps) if (auto value = weak.lock()) value->release();
-        for (auto& weak : swapchains) if (auto value = weak.lock()) value->release();
-        for (auto& weak : timelineSemaphores) if (auto value = weak.lock()) value->release();
-        swapchains.clear();
-        timelineSemaphores.clear();
-        commandPools.clear(); queryPools.clear(); pipelines.clear(); imageViews.clear(); allocations.clear(); memoryHeaps.clear(); objects.clear();
-        native->release(); retired.store(true, std::memory_order_release);
+        {
+            // VVL 계약: 모든 Recording의 Framebuffer를 먼저 파괴한 뒤 캐시된 RenderPass와 풀 자원을 정리한다.
+            std::scoped_lock lock(poolMutex);
+            for (auto& [k, rp] : renderPassCache) native->DestroyRenderPass(native->handle, rp, nullptr);
+            renderPassCache.clear();
+            for (VkFence f : freeFences) native->DestroyFence(native->handle, f, nullptr);
+            freeFences.clear();
+            for (auto& q : queues) {
+                for (auto& [cp, cb] : q.freeCommandPools) native->DestroyCommandPool(native->handle, cp, nullptr);
+                q.freeCommandPools.clear();
+                for (VkQueryPool qp : q.freeQueryPools) native->DestroyQueryPool(native->handle, qp, nullptr);
+                q.freeQueryPools.clear();
+            }
+        }
+        {
+            std::scoped_lock lock(resourceMutex);
+            for (auto& weak : commandPools) if (auto value = weak.lock()) value->release();
+            for (auto& weak : queryPools) if (auto value = weak.lock()) value->release();
+            for (auto& weak : pipelines) if (auto value = weak.lock()) value->release();
+            for (auto& weak : imageViews) if (auto value = weak.lock()) value->release();
+            for (auto& weak : allocations) if (auto value = weak.lock()) value->release();
+            for (auto& weak : memoryHeaps) if (auto value = weak.lock()) value->release();
+            for (auto& weak : swapchains) if (auto value = weak.lock()) value->release();
+            for (auto& weak : timelineSemaphores) if (auto value = weak.lock()) value->release();
+            swapchains.clear();
+            timelineSemaphores.clear();
+            commandPools.clear(); queryPools.clear(); pipelines.clear(); imageViews.clear(); allocations.clear(); memoryHeaps.clear(); objects.clear();
+        }
+        native->release();
     }
     ~State() { retire(); }
 };
+inline void Recording::release() {
+    auto owner = ownerState.lock();
+    if (pool) {
+        if (owner) owner->recycleCommandPool(qType, pool, command);
+        else native->DestroyCommandPool(native->handle, pool, nullptr);
+    }
+    if (queries) {
+        if (owner) owner->recycleQueryPool(qType, queries);
+        else native->DestroyQueryPool(native->handle, queries, nullptr);
+    }
+    queries = {}; timestampWritten = {}; timestampsResolved = timestampStartFirst = false; timestampResult.reset();
+    scopes.clear(); openScopeStack.clear(); nextScopeSlot = 0; scopesResolved = false; cachedScopeResults.reset();
+    pool = {}; command = {}; sharedQueries.reset(); sharedPool.reset();
+    selectedBindings = {}; selectedComputeBindings = {}; snapshots.clear(); descriptors = 0; selectedPipeline.reset(); selectedComputePipeline.reset(); pipelines.clear(); vertices = {}; indices = {}; passColors.clear(); passes.clear(); textureViews.clear(); uses.clear(); open = ended = inPass = false;
+}
 struct VulkanTimelineFence final : TimelineFence {
     std::shared_ptr<State> owner;
     std::shared_ptr<NativeTimelineSemaphore> sem;
@@ -899,6 +1074,25 @@ struct VulkanBuffer final : Buffer {
         }
         return result;
     }
+    Result<void> readInto(std::uint64_t offset, std::span<std::byte> destination) override {
+        if (auto ok = owner->poll(); !ok) return ok;
+        auto& a = *allocation;
+        const std::uint64_t bytes = destination.size();
+        if (a.desc.memory != Memory::Readback || offset > a.desc.size || bytes > a.desc.size - offset)
+            return fail(ErrorCode::InvalidArgument, "Readback read memory or range invalid");
+        for (std::size_t qi = 0; qi < 3; ++qi) {
+            if (a.lastUse[qi] > owner->queues[qi].completed.load(std::memory_order_acquire))
+                return fail(ErrorCode::InvalidState, "Readback buffer busy");
+        }
+        if (bytes == 0) return {};
+        void* mapped{};
+        if (auto ok = owner->accept(owner->native->MapMemory(owner->native->handle, a.memory, 0, VK_WHOLE_SIZE, 0, &mapped), "vkMapMemory readback"); !ok) return ok;
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE}; range.memory = a.memory; range.size = VK_WHOLE_SIZE;
+        auto r = a.coherent ? VK_SUCCESS : owner->native->InvalidateMappedMemoryRanges(owner->native->handle, 1, &range);
+        if (r == VK_SUCCESS) std::memcpy(destination.data(), static_cast<std::byte*>(mapped) + offset, static_cast<std::size_t>(bytes));
+        owner->native->UnmapMemory(owner->native->handle, a.memory);
+        return owner->accept(r, "vkInvalidateMappedMemoryRanges");
+    }
 };
 struct VulkanTexture final : Texture {
     std::shared_ptr<State> owner;
@@ -984,8 +1178,108 @@ VkFormat textureFormat(Format f) {
     case Format::RG16UNorm: return VK_FORMAT_R16G16_UNORM;
     case Format::NV12: return VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
     case Format::P010: return VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16;
+    case Format::D24UNormS8UInt: return VK_FORMAT_D24_UNORM_S8_UINT;
+    case Format::D32FloatS8UInt: return VK_FORMAT_D32_SFLOAT_S8_UINT;
+    case Format::D16UNorm: return VK_FORMAT_D16_UNORM;
+    case Format::R16Float: return VK_FORMAT_R16_SFLOAT;
+    case Format::RG16Float: return VK_FORMAT_R16G16_SFLOAT;
+    case Format::R32Float: return VK_FORMAT_R32_SFLOAT;
+    case Format::RG32Float: return VK_FORMAT_R32G32_SFLOAT;
+    case Format::RGBA32Float: return VK_FORMAT_R32G32B32A32_SFLOAT;
+    case Format::R11G11B10Float: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    case Format::R32UInt: return VK_FORMAT_R32_UINT;
     }
     return VK_FORMAT_UNDEFINED;
+}
+VkSamplerAddressMode vkAddressMode(SamplerAddress a) {
+    switch (a) {
+    case SamplerAddress::Clamp: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    case SamplerAddress::Repeat: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    case SamplerAddress::Mirror: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case SamplerAddress::Border: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    }
+    return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+}
+VkBorderColor vkBorderColor(SamplerBorderColor c) {
+    switch (c) {
+    case SamplerBorderColor::TransparentBlack: return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    case SamplerBorderColor::OpaqueBlack: return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+    case SamplerBorderColor::OpaqueWhite: return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    }
+    return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+}
+VkSamplerCreateInfo makeVkSamplerInfo(const StaticSampler& s) {
+    VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    info.magFilter = info.minFilter = s.filter == SamplerFilter::Point ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    info.mipmapMode = s.mipFilter == SamplerMipFilter::Linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    info.addressModeU = info.addressModeV = info.addressModeW = vkAddressMode(s.address);
+    info.mipLodBias = s.mipLodBias;
+    info.anisotropyEnable = s.maxAnisotropy > 1u ? VK_TRUE : VK_FALSE;
+    info.maxAnisotropy = static_cast<float>(s.maxAnisotropy);
+    info.compareEnable = s.compareOp != SamplerCompareOp::None ? VK_TRUE : VK_FALSE;
+    info.compareOp = s.compareOp != SamplerCompareOp::None
+        ? static_cast<VkCompareOp>(static_cast<int>(s.compareOp) - 1)
+        : VK_COMPARE_OP_ALWAYS;
+    info.minLod = s.minLod;
+    info.maxLod = s.maxLod;
+    info.borderColor = vkBorderColor(s.borderColor);
+    return info;
+}
+VkAttachmentLoadOp vkLoadOp(LoadOp op) {
+    if (op == LoadOp::Clear) return VK_ATTACHMENT_LOAD_OP_CLEAR;
+    if (op == LoadOp::Load) return VK_ATTACHMENT_LOAD_OP_LOAD;
+    return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+}
+VkAttachmentStoreOp vkStoreOp(StoreOp op) {
+    return op == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+}
+VkBlendFactor vkBlendFactor(BlendFactor f) {
+    switch (f) {
+    case BlendFactor::Zero: return VK_BLEND_FACTOR_ZERO;
+    case BlendFactor::One: return VK_BLEND_FACTOR_ONE;
+    case BlendFactor::SrcColor: return VK_BLEND_FACTOR_SRC_COLOR;
+    case BlendFactor::InvSrcColor: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case BlendFactor::SrcAlpha: return VK_BLEND_FACTOR_SRC_ALPHA;
+    case BlendFactor::InvSrcAlpha: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case BlendFactor::DstAlpha: return VK_BLEND_FACTOR_DST_ALPHA;
+    case BlendFactor::InvDstAlpha: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    case BlendFactor::DstColor: return VK_BLEND_FACTOR_DST_COLOR;
+    case BlendFactor::InvDstColor: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+    }
+    return VK_BLEND_FACTOR_ONE;
+}
+VkBlendOp vkBlendOp(BlendOp op) {
+    switch (op) {
+    case BlendOp::Add: return VK_BLEND_OP_ADD;
+    case BlendOp::Subtract: return VK_BLEND_OP_SUBTRACT;
+    case BlendOp::ReverseSubtract: return VK_BLEND_OP_REVERSE_SUBTRACT;
+    case BlendOp::Min: return VK_BLEND_OP_MIN;
+    case BlendOp::Max: return VK_BLEND_OP_MAX;
+    }
+    return VK_BLEND_OP_ADD;
+}
+VkStencilOp vkStencilOp(StencilOp op) {
+    switch (op) {
+    case StencilOp::Keep: return VK_STENCIL_OP_KEEP;
+    case StencilOp::Zero: return VK_STENCIL_OP_ZERO;
+    case StencilOp::Replace: return VK_STENCIL_OP_REPLACE;
+    case StencilOp::IncrementClamp: return VK_STENCIL_OP_INCREMENT_AND_CLAMP;
+    case StencilOp::DecrementClamp: return VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+    case StencilOp::Invert: return VK_STENCIL_OP_INVERT;
+    case StencilOp::IncrementWrap: return VK_STENCIL_OP_INCREMENT_AND_WRAP;
+    case StencilOp::DecrementWrap: return VK_STENCIL_OP_DECREMENT_AND_WRAP;
+    }
+    return VK_STENCIL_OP_KEEP;
+}
+VkPrimitiveTopology vkTopology(PrimitiveTopology t) {
+    switch (t) {
+    case PrimitiveTopology::TriangleList: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    case PrimitiveTopology::TriangleStrip: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    case PrimitiveTopology::LineList: return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+    case PrimitiveTopology::LineStrip: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
+    case PrimitiveTopology::PointList: return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+    }
+    return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 }
 VkFormat multiPlanarPlaneVkFormat(Format parentFormat, std::uint32_t planeSlice) {
     if (parentFormat == Format::NV12) {
@@ -999,7 +1293,12 @@ VkFormat multiPlanarPlaneVkFormat(Format parentFormat, std::uint32_t planeSlice)
     return VK_FORMAT_UNDEFINED;
 }
 unsigned texelBytes(Format f) { return f == Format::RGBA16Float ? 8u : 4u; }
-VkImageAspectFlags imageAspect(const Allocation& a) { return a.textureDesc.depthStencil ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT; }
+VkImageAspectFlags imageAspect(const Allocation& a) {
+    if (!a.textureDesc.depthStencil) return VK_IMAGE_ASPECT_COLOR_BIT;
+    return hasStencilFormat(a.textureDesc.format)
+        ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+        : VK_IMAGE_ASPECT_DEPTH_BIT;
+}
 std::array<VkSubpassDependency, 2> passDependencies() {
     // ALL_COMMANDS in a subpass dependency covers graphics, so include TRANSFER explicitly.
     constexpr auto attachmentStages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
@@ -1018,11 +1317,31 @@ VkFormat vertexFormat(VertexFormat format) {
     case VertexFormat::Float3: return VK_FORMAT_R32G32B32_SFLOAT;
     case VertexFormat::Float4: return VK_FORMAT_R32G32B32A32_SFLOAT;
     case VertexFormat::UNorm8x4: return VK_FORMAT_R8G8B8A8_UNORM;
+    case VertexFormat::Float16x2: return VK_FORMAT_R16G16_SFLOAT;
+    case VertexFormat::Float16x4: return VK_FORMAT_R16G16B16A16_SFLOAT;
+    case VertexFormat::SInt: return VK_FORMAT_R32_SINT;
+    case VertexFormat::UInt: return VK_FORMAT_R32_UINT;
+    case VertexFormat::SNorm8x4: return VK_FORMAT_R8G8B8A8_SNORM;
+    case VertexFormat::UNorm16x2: return VK_FORMAT_R16G16_UNORM;
+    case VertexFormat::UNorm16x4: return VK_FORMAT_R16G16B16A16_UNORM;
     }
     return VK_FORMAT_UNDEFINED;
 }
 std::uint32_t vertexBytes(VertexFormat format) {
-    switch (format) { case VertexFormat::Float2: return 8; case VertexFormat::Float3: return 12; case VertexFormat::Float4: return 16; default: return 4; }
+    switch (format) {
+    case VertexFormat::Float2: case VertexFormat::Float16x4: case VertexFormat::UNorm16x4: return 8;
+    case VertexFormat::Float3: return 12;
+    case VertexFormat::Float4: return 16;
+    default: return 4;
+    }
+}
+std::uint32_t vertexAlign(VertexFormat format) {
+    switch (format) {
+    case VertexFormat::UNorm8x4: case VertexFormat::SNorm8x4: return 1;
+    case VertexFormat::Float16x2: case VertexFormat::Float16x4:
+    case VertexFormat::UNorm16x2: case VertexFormat::UNorm16x4: return 2;
+    default: return 4;
+    }
 }
 struct VulkanCommands final : CommandList {
     std::shared_ptr<State> owner;
@@ -1138,18 +1457,17 @@ struct VulkanCommands final : CommandList {
         }
         if (auto ok = owner->pollQueue(qType); !ok) return ok;
         if (record && (record->open || record->submitted > qSlot.completed.load(std::memory_order_acquire))) return fail(ErrorCode::InvalidState, "Command list open or in flight");
-        auto next = std::make_shared<Recording>(); next->native = owner->native; next->qType = qType;
-        VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; pool.queueFamilyIndex = qSlot.family;
-        if (auto ok = owner->accept(vulkan::acquireOutput(next->pool, owner->native->CreateCommandPool, owner->native->handle, &pool, nullptr), "vkCreateCommandPool"); !ok) return ok;
-        VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-        allocate.commandPool = next->pool; allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; allocate.commandBufferCount = 1;
-        if (auto ok = owner->accept(vulkan::acquireOutput(next->command, owner->native->AllocateCommandBuffers, owner->native->handle, &allocate), "vkAllocateCommandBuffers"); !ok) return ok;
+        auto next = std::make_shared<Recording>(); next->native = owner->native; next->ownerState = owner; next->qType = qType;
+        auto pooled = owner->acquireCommandPool(qType);
+        if (!pooled) return std::unexpected(pooled.error());
+        next->pool = pooled->first; next->command = pooled->second;
         VkCommandBufferBeginInfo start{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; start.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         if (auto ok = owner->accept(owner->native->BeginCommandBuffer(next->command, &start), "vkBeginCommandBuffer"); !ok) return ok;
         if (qType != QueueType::Copy && vulkan::timestampSupported(qSlot.timestampBits, owner->limits.timestampPeriod)) {
             constexpr std::uint32_t kTotalQueries = 2u + kMaxTimestampScopesPerCommandList * 2u;
-            VkQueryPoolCreateInfo queries{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO}; queries.queryType = VK_QUERY_TYPE_TIMESTAMP; queries.queryCount = kTotalQueries;
-            if (auto ok = owner->accept(vulkan::acquireOutput(next->queries, owner->native->CreateQueryPool, owner->native->handle, &queries, nullptr), "vkCreateQueryPool"); !ok) return ok;
+            auto qp = owner->acquireQueryPool(qType, kTotalQueries);
+            if (!qp) return std::unexpected(qp.error());
+            next->queries = *qp;
             owner->native->CmdResetQueryPool(next->command, next->queries, 0, kTotalQueries);
         }
         next->open = true;
@@ -1513,6 +1831,46 @@ struct VulkanCommands final : CommandList {
         auto dst = buffer(destination); if (!dst) return std::unexpected(dst.error());
         return copyTextureRegion(*src, *dst, region, false);
     }
+    Result<void> copyTextureToTexture(const TexturePtr& srcPtr, const TexturePtr& dstPtr, const TextureToTextureCopyRegion& region) override {
+        if (auto ok = outsidePass(); !ok) return ok;
+        auto src = texture(srcPtr); if (!src) return std::unexpected(src.error());
+        auto dst = texture(dstPtr); if (!dst) return std::unexpected(dst.error());
+        if ((*src)->textureDesc.format != (*dst)->textureDesc.format || (*src)->textureDesc.sampleCount != (*dst)->textureDesc.sampleCount)
+            return fail(ErrorCode::InvalidArgument, "copyTextureToTexture requires matching format and sampleCount");
+        if (isMultiPlanarFormat((*src)->textureDesc.format))
+            return fail(ErrorCode::Unsupported, "copyTextureToTexture does not support multi-planar formats");
+        if (!region.width || !region.height || !region.depth)
+            return fail(ErrorCode::InvalidArgument, "copyTextureToTexture requires non-empty extent");
+        if (region.srcMipLevel >= (*src)->textureDesc.mipLevels || region.srcArrayLayer >= (*src)->textureDesc.arrayLayers ||
+            region.dstMipLevel >= (*dst)->textureDesc.mipLevels || region.dstArrayLayer >= (*dst)->textureDesc.arrayLayers)
+            return fail(ErrorCode::InvalidArgument, "copyTextureToTexture subresource out of range");
+        const std::uint32_t sw = std::max(1u, (*src)->textureDesc.width >> region.srcMipLevel);
+        const std::uint32_t sh = std::max(1u, (*src)->textureDesc.height >> region.srcMipLevel);
+        const std::uint32_t sd = std::max(1u, (*src)->textureDesc.depth >> region.srcMipLevel);
+        const std::uint32_t dw = std::max(1u, (*dst)->textureDesc.width >> region.dstMipLevel);
+        const std::uint32_t dh = std::max(1u, (*dst)->textureDesc.height >> region.dstMipLevel);
+        const std::uint32_t dd = std::max(1u, (*dst)->textureDesc.depth >> region.dstMipLevel);
+        if (region.srcX > sw || region.width > sw - region.srcX || region.srcY > sh || region.height > sh - region.srcY ||
+            region.srcZ > sd || region.depth > sd - region.srcZ ||
+            region.dstX > dw || region.width > dw - region.dstX || region.dstY > dh || region.height > dh - region.dstY ||
+            region.dstZ > dd || region.depth > dd - region.dstZ)
+            return fail(ErrorCode::InvalidArgument, "copyTextureToTexture region out of bounds");
+        if (shadow(*src) != ResourceState::CopySource || shadow(*dst) != ResourceState::CopyDestination)
+            return fail(ErrorCode::InvalidState, "copyTextureToTexture requires CopySource and CopyDestination states");
+        record->uses.reserve(record->uses.size() + 2);
+        retain(*src, false);
+        retain(*dst, true).contentsInitialized = true;
+        VkImageCopy copy{};
+        const VkImageAspectFlags aspect = imageAspect(**src);
+        copy.srcSubresource = {aspect, region.srcMipLevel, region.srcArrayLayer, 1u};
+        copy.srcOffset = {static_cast<std::int32_t>(region.srcX), static_cast<std::int32_t>(region.srcY), static_cast<std::int32_t>(region.srcZ)};
+        copy.dstSubresource = {aspect, region.dstMipLevel, region.dstArrayLayer, 1u};
+        copy.dstOffset = {static_cast<std::int32_t>(region.dstX), static_cast<std::int32_t>(region.dstY), static_cast<std::int32_t>(region.dstZ)};
+        copy.extent = {region.width, region.height, region.depth};
+        owner->native->CmdCopyImage(record->command, (*src)->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            (*dst)->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        return {};
+    }
     Result<void> resolveTexture(const TexturePtr& source, const TexturePtr& destination) override {
         if (auto ok = outsidePass(); !ok) return ok;
         if (qType != QueueType::Graphics) return fail(ErrorCode::InvalidArgument, "resolveTexture requires a Graphics command list");
@@ -1606,8 +1964,8 @@ struct VulkanCommands final : CommandList {
             VkAttachmentDescription attachment{};
             attachment.format = textureFormat(a->textureDesc.format);
             attachment.samples = vulkanSampleCount(a->textureDesc.sampleCount);
-            attachment.loadOp = color.load == LoadOp::Clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-            attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            attachment.loadOp = vkLoadOp(color.load);
+            attachment.storeOp = vkStoreOp(color.store);
             attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
             attachment.initialLayout = attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             references.push_back({static_cast<std::uint32_t>(attachments.size()), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL});
@@ -1636,12 +1994,15 @@ struct VulkanCommands final : CommandList {
             const auto use = find(a);
             if (depth.load == LoadOp::Load && !(use ? use->contentsInitialized : a->contentsInitialized)) return fail(ErrorCode::InvalidState, "Depth Load requires initialized contents");
             colors.push_back(a); views.push_back(nativeView);
-            VkAttachmentDescription attachment{}; attachment.format = VK_FORMAT_D32_SFLOAT; attachment.samples = vulkanSampleCount(a->textureDesc.sampleCount);
-            attachment.loadOp = depth.load == LoadOp::Clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-            attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE; attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            VkAttachmentDescription attachment{}; attachment.format = textureFormat(a->textureDesc.format); attachment.samples = vulkanSampleCount(a->textureDesc.sampleCount);
+            attachment.loadOp = vkLoadOp(depth.load);
+            attachment.storeOp = vkStoreOp(depth.store);
+            const bool withStencil = hasStencilFormat(a->textureDesc.format);
+            attachment.stencilLoadOp = withStencil ? vkLoadOp(depth.stencilLoad) : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            attachment.stencilStoreOp = withStencil ? vkStoreOp(depth.stencilStore) : VK_ATTACHMENT_STORE_OP_DONT_CARE;
             attachment.initialLayout = attachment.finalLayout = imageLayout(shadow(a));
             depthReference = {static_cast<unsigned>(attachments.size()), attachment.initialLayout}; attachments.push_back(attachment);
-            VkClearValue clear{}; clear.depthStencil = {depth.clear, 0}; clears.push_back(clear);
+            VkClearValue clear{}; clear.depthStencil = {depth.clear, depth.clearStencil}; clears.push_back(clear);
         }
         // Complete validation and reserve every retention slot before changing recording state.
         record->uses.reserve(record->uses.size() + colors.size()); record->passes.reserve(record->passes.size() + 1);
@@ -1654,7 +2015,10 @@ struct VulkanCommands final : CommandList {
         VkRenderPassCreateInfo info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
         info.attachmentCount = static_cast<std::uint32_t>(attachments.size()); info.pAttachments = attachments.data();
         info.subpassCount = 1; info.pSubpasses = &subpass; info.dependencyCount = 2; info.pDependencies = dependencies.data();
-        if (auto ok = owner->accept(vulkan::acquireOutput(pass->pass, owner->native->CreateRenderPass, owner->native->handle, &info, nullptr), "vkCreateRenderPass"); !ok) return ok;
+        auto cachedPass = owner->getOrCreateRenderPass(attachments, hasDepth, info);
+        if (!cachedPass) return std::unexpected(cachedPass.error());
+        pass->pass = cachedPass->first;
+        pass->ownsPass = cachedPass->second;
         const auto desc = colors.front()->textureDesc;
         const std::uint32_t firstMip = !description.colors.empty()
             ? (description.colors.front().view ? description.colors.front().view->description().baseMipLevel : 0u)
@@ -1680,6 +2044,7 @@ struct VulkanCommands final : CommandList {
         const VkViewport viewport{0, float(passH), float(passW), -float(passH), 0, 1};
         const VkRect2D scissor{{0, 0}, {passW, passH}};
         owner->native->CmdSetViewport(record->command, 0, 1, &viewport); owner->native->CmdSetScissor(record->command, 0, 1, &scissor);
+        owner->native->CmdSetStencilReference(record->command, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
         record->inPass = true;
         if (owner->profiler) owner->profiler->recordRenderPass();
         return {};
@@ -1703,6 +2068,49 @@ struct VulkanCommands final : CommandList {
         record->selectedPipeline = value->native;
         record->selectedBindings = {};
         owner->native->CmdBindPipeline(record->command, VK_PIPELINE_BIND_POINT_GRAPHICS, value->native->pipeline); return {};
+    }
+    Result<void> setPushConstants(std::uint32_t offsetBytes, std::span<const std::byte> data) override {
+        if (auto ok = ready(); !ok) return ok;
+        const auto active = record->inPass ? record->selectedPipeline : record->selectedComputePipeline;
+        if (!active) return fail(ErrorCode::InvalidState, "setPushConstants requires an active pipeline");
+        const auto& pc = active->pushConstants;
+        if (pc.size == 0u) return fail(ErrorCode::InvalidState, "Active pipeline declares no pushConstants");
+        if (data.empty() || (offsetBytes % 4u) != 0u || (data.size() % 4u) != 0u ||
+            offsetBytes > pc.size || data.size() > pc.size - offsetBytes)
+            return fail(ErrorCode::InvalidArgument, "Push constant offset/size must be 4-byte aligned and within PushConstantRange");
+        const VkShaderStageFlags stageFlags = active->isCompute ? VK_SHADER_STAGE_COMPUTE_BIT :
+            (pc.visibility == ShaderVisibility::Vertex ? VK_SHADER_STAGE_VERTEX_BIT :
+             pc.visibility == ShaderVisibility::Fragment ? VK_SHADER_STAGE_FRAGMENT_BIT :
+             (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT));
+        owner->native->CmdPushConstants(record->command, active->layout, stageFlags,
+            offsetBytes, static_cast<std::uint32_t>(data.size()), data.data());
+        return {};
+    }
+    Result<void> setDynamicOffsets(std::span<const std::uint32_t> offsets) override {
+        if (auto ok = ready(); !ok) return ok;
+        const auto active = record->inPass ? record->selectedPipeline : record->selectedComputePipeline;
+        auto* snap = record->inPass ? record->selectedBindings : record->selectedComputeBindings;
+        if (!active) return fail(ErrorCode::InvalidState, "setDynamicOffsets requires an active pipeline");
+        if (!snap || !snap->set) return fail(ErrorCode::InvalidState, "setDynamicOffsets requires a prior bindResources/bindComputeResources call");
+        if (snap->dynamicSlots.empty()) return fail(ErrorCode::InvalidState, "Active pipeline declares no dynamicOffset entries");
+        if (offsets.size() != snap->dynamicSlots.size())
+            return fail(ErrorCode::InvalidArgument, "setDynamicOffsets count must match pipeline dynamicOffset entries");
+        for (std::size_t k = 0; k < snap->dynamicSlots.size(); ++k) {
+            const auto& ds = snap->dynamicSlots[k];
+            const std::uint64_t dynOff = offsets[k];
+            const std::uint64_t hwAlign = ds.isStorage
+                ? std::max<std::uint64_t>(256u, owner->limits.minStorageBufferOffsetAlignment)
+                : std::max<std::uint64_t>(256u, owner->limits.minUniformBufferOffsetAlignment);
+            if ((dynOff % 256u) != 0u || (dynOff % hwAlign) != 0u ||
+                ds.baseOffset + ds.boundSize > ds.bufferSize ||
+                dynOff > ds.bufferSize - (ds.baseOffset + ds.boundSize)) {
+                return fail(ErrorCode::InvalidArgument, "Dynamic buffer offset must be aligned and within bound buffer size");
+            }
+        }
+        const VkPipelineBindPoint bp = record->inPass ? VK_PIPELINE_BIND_POINT_GRAPHICS : VK_PIPELINE_BIND_POINT_COMPUTE;
+        owner->native->CmdBindDescriptorSets(record->command, bp, active->layout, 0, 1, &snap->set,
+            static_cast<std::uint32_t>(offsets.size()), offsets.data());
+        return {};
     }
     Result<void> bindTexture(const TexturePtr& texture) override {
         if (auto ok = ready(); !ok) return ok;
@@ -1777,25 +2185,41 @@ struct VulkanCommands final : CommandList {
             if (shadow(*a) != ResourceState::ConstantBuffer) return fail(ErrorCode::InvalidState, "Constant binding requires ConstantBuffer state");
             snapshot->resources[*at] = *a; buffers[*at] = {(*a)->buffer, b.offset, b.size};
             VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstBinding = b.binding; w.dstArrayElement = b.element; w.descriptorCount = 1;
-            w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w.pBufferInfo = &buffers[*at]; writes.push_back(w);
+            w.descriptorType = p->bindings.entries[b.binding].dynamicOffset ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            w.pBufferInfo = &buffers[*at]; writes.push_back(w);
         }
         for (const auto& a : snapshot->resources) if (!a) return fail(ErrorCode::InvalidArgument, "Missing resource element");
+        {
+            unsigned idx = 0;
+            for (const auto& e : p->bindings.entries) {
+                if (e.dynamicOffset) {
+                    const auto& bi = buffers[idx];
+                    snapshot->dynamicSlots.push_back({bi.offset, bi.range, snapshot->resources[idx]->desc.size, false});
+                }
+                idx += e.count;
+            }
+        }
         // No recording references/versions or descriptor budget are consumed by validation failures.
         record->uses.reserve(record->uses.size() + p->descriptorSize); record->snapshots.reserve(record->snapshots.size() + 1);
         if (p->setLayout) {
-            std::array<unsigned, 3> counts{};
-            for (const auto& e : p->bindings.entries) counts[isSampledTextureBinding(e.type) ? 0 : 1] += e.count;
-            counts[2] = static_cast<unsigned>(p->samplers.size());
+            std::array<unsigned, 4> counts{};
+            for (const auto& e : p->bindings.entries) {
+                const unsigned ci = isSampledTextureBinding(e.type) ? 0 : (e.dynamicOffset ? 2 : 1);
+                counts[ci] += e.count;
+            }
+            counts[3] = static_cast<unsigned>(p->samplers.size());
             std::vector<VkDescriptorPoolSize> sizes;
-            const VkDescriptorType types[]{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_SAMPLER};
-            for (unsigned i = 0; i < 3; ++i) if (counts[i]) sizes.push_back({types[i], counts[i]});
+            const VkDescriptorType types[]{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, VK_DESCRIPTOR_TYPE_SAMPLER};
+            for (unsigned i = 0; i < 4; ++i) if (counts[i]) sizes.push_back({types[i], counts[i]});
             VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; pool.maxSets = 1; pool.poolSizeCount = static_cast<unsigned>(sizes.size()); pool.pPoolSizes = sizes.data();
             if (auto ok = owner->accept(vulkan::acquireOutput(snapshot->pool, owner->native->CreateDescriptorPool, owner->native->handle, &pool, nullptr), "vkCreateDescriptorPool"); !ok) return ok;
             VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO}; allocate.descriptorPool = snapshot->pool; allocate.descriptorSetCount = 1; allocate.pSetLayouts = &p->setLayout;
             if (auto ok = owner->accept(vulkan::acquireOutput(snapshot->set, owner->native->AllocateDescriptorSets, owner->native->handle, &allocate), "vkAllocateDescriptorSets"); !ok) return ok;
             for (auto& w : writes) w.dstSet = snapshot->set;
             owner->native->UpdateDescriptorSets(owner->native->handle, static_cast<unsigned>(writes.size()), writes.data(), 0, nullptr);
-            owner->native->CmdBindDescriptorSets(record->command, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, 1, &snapshot->set, 0, nullptr);
+            std::vector<std::uint32_t> initDynOffsets(snapshot->dynamicSlots.size(), 0u);
+            owner->native->CmdBindDescriptorSets(record->command, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, 1, &snapshot->set,
+                static_cast<std::uint32_t>(initDynOffsets.size()), initDynOffsets.empty() ? nullptr : initDynOffsets.data());
         }
         for (const auto& a : snapshot->resources) retain(a);
         record->descriptors += p->descriptorSize; record->selectedBindings = snapshot.get(); record->snapshots.push_back(std::move(snapshot)); return {};
@@ -1869,6 +2293,13 @@ struct VulkanCommands final : CommandList {
             return fail(ErrorCode::InvalidArgument, "Scissor extent outside active attachment");
         const VkRect2D scissor{{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}, {width, height}};
         owner->native->CmdSetScissor(record->command, 0, 1, &scissor); return {};
+    }
+    Result<void> setStencilReference(std::uint32_t reference) override {
+        if (auto ok = ready(); !ok) return ok;
+        if (qType != QueueType::Graphics) return fail(ErrorCode::InvalidArgument, "setStencilReference requires a Graphics command list");
+        if (!record->inPass) return fail(ErrorCode::InvalidState, "setStencilReference requires an active render pass");
+        owner->native->CmdSetStencilReference(record->command, VK_STENCIL_FACE_FRONT_AND_BACK, reference);
+        return {};
     }
     Result<void> draw(std::uint32_t vertices, std::uint32_t instances, std::uint32_t firstVertex, std::uint32_t firstInstance) override {
         if (auto ok = ready(); !ok) return ok;
@@ -1959,6 +2390,75 @@ struct VulkanCommands final : CommandList {
         retain(*argBuf);
         owner->native->CmdDrawIndexedIndirect(record->command, (*argBuf)->buffer, argsOffset, drawCount, stride);
         if (owner->profiler) owner->profiler->recordDraw(true, drawCount);
+        return {};
+    }
+    Result<void> drawIndirectCount(
+        const BufferPtr& argsBuffer, std::uint64_t argsOffset,
+        const BufferPtr& countBuffer, std::uint64_t countOffset,
+        std::uint32_t maxDrawCount, std::uint32_t stride) override {
+        if (auto ok = ready(); !ok) return ok;
+        if (qType != QueueType::Graphics) return fail(ErrorCode::InvalidArgument, "drawIndirectCount requires a Graphics command list");
+        if (!record->inPass || !record->selectedPipeline) return fail(ErrorCode::InvalidState, "drawIndirectCount requires active pass and pipeline");
+        if (!owner->native->drawIndirectCount || !owner->native->CmdDrawIndirectCountKHR)
+            return fail(ErrorCode::Unsupported, "VK_KHR_draw_indirect_count is unsupported on this adapter");
+        if (!maxDrawCount || maxDrawCount > owner->maxDrawIndirectCount)
+            return fail(ErrorCode::InvalidArgument, "drawIndirectCount maxDrawCount out of supported range");
+        if (stride < sizeof(DrawIndirectCommand) || (stride % 4u) != 0u || (argsOffset % 4u) != 0u || (countOffset % 4u) != 0u)
+            return fail(ErrorCode::InvalidArgument, "drawIndirectCount offsets and stride must be 4-byte aligned");
+        auto argBuf = buffer(argsBuffer); if (!argBuf) return std::unexpected(argBuf.error());
+        auto cntBuf = buffer(countBuffer); if (!cntBuf) return std::unexpected(cntBuf.error());
+        if ((*argBuf)->desc.memory == Memory::Readback || (*cntBuf)->desc.memory == Memory::Readback)
+            return fail(ErrorCode::InvalidArgument, "Readback buffer cannot be used for indirect count draw");
+        if (shadow(*argBuf) != ResourceState::IndirectArgument || shadow(*cntBuf) != ResourceState::IndirectArgument)
+            return fail(ErrorCode::InvalidState, "drawIndirectCount requires ResourceState::IndirectArgument on both args and count buffers");
+        const std::uint64_t spanBytes = static_cast<std::uint64_t>(maxDrawCount - 1u) * stride + sizeof(DrawIndirectCommand);
+        if (argsOffset > (*argBuf)->desc.size || spanBytes > (*argBuf)->desc.size - argsOffset ||
+            countOffset > (*cntBuf)->desc.size || 4u > (*cntBuf)->desc.size - countOffset)
+            return fail(ErrorCode::InvalidArgument, "drawIndirectCount buffer range exceeded");
+        if (auto ok = indirectInputReady(); !ok) return ok;
+        if (auto ok = bindingsReady(); !ok) return ok;
+        record->uses.reserve(record->uses.size() + 2);
+        retain(*argBuf);
+        retain(*cntBuf);
+        owner->native->CmdDrawIndirectCountKHR(record->command, (*argBuf)->buffer, argsOffset,
+            (*cntBuf)->buffer, countOffset, maxDrawCount, stride);
+        if (owner->profiler) owner->profiler->recordDraw(false, maxDrawCount);
+        return {};
+    }
+    Result<void> drawIndexedIndirectCount(
+        const BufferPtr& argsBuffer, std::uint64_t argsOffset,
+        const BufferPtr& countBuffer, std::uint64_t countOffset,
+        std::uint32_t maxDrawCount, std::uint32_t stride) override {
+        if (auto ok = ready(); !ok) return ok;
+        if (qType != QueueType::Graphics) return fail(ErrorCode::InvalidArgument, "drawIndexedIndirectCount requires a Graphics command list");
+        if (!record->inPass || !record->selectedPipeline) return fail(ErrorCode::InvalidState, "drawIndexedIndirectCount requires active pass and pipeline");
+        if (!owner->native->drawIndirectCount || !owner->native->CmdDrawIndexedIndirectCountKHR)
+            return fail(ErrorCode::Unsupported, "VK_KHR_draw_indirect_count is unsupported on this adapter");
+        if (!maxDrawCount || maxDrawCount > owner->maxDrawIndirectCount)
+            return fail(ErrorCode::InvalidArgument, "drawIndexedIndirectCount maxDrawCount out of supported range");
+        if (stride < sizeof(DrawIndexedIndirectCommand) || (stride % 4u) != 0u || (argsOffset % 4u) != 0u || (countOffset % 4u) != 0u)
+            return fail(ErrorCode::InvalidArgument, "drawIndexedIndirectCount offsets and stride must be 4-byte aligned");
+        const auto& view = record->indices;
+        if (!view.allocation || !indexState(shadow(view.allocation)))
+            return fail(ErrorCode::InvalidState, "Missing/stale index binding");
+        auto argBuf = buffer(argsBuffer); if (!argBuf) return std::unexpected(argBuf.error());
+        auto cntBuf = buffer(countBuffer); if (!cntBuf) return std::unexpected(cntBuf.error());
+        if ((*argBuf)->desc.memory == Memory::Readback || (*cntBuf)->desc.memory == Memory::Readback)
+            return fail(ErrorCode::InvalidArgument, "Readback buffer cannot be used for indirect count draw");
+        if (shadow(*argBuf) != ResourceState::IndirectArgument || shadow(*cntBuf) != ResourceState::IndirectArgument)
+            return fail(ErrorCode::InvalidState, "drawIndexedIndirectCount requires ResourceState::IndirectArgument on both args and count buffers");
+        const std::uint64_t spanBytes = static_cast<std::uint64_t>(maxDrawCount - 1u) * stride + sizeof(DrawIndexedIndirectCommand);
+        if (argsOffset > (*argBuf)->desc.size || spanBytes > (*argBuf)->desc.size - argsOffset ||
+            countOffset > (*cntBuf)->desc.size || 4u > (*cntBuf)->desc.size - countOffset)
+            return fail(ErrorCode::InvalidArgument, "drawIndexedIndirectCount buffer range exceeded");
+        if (auto ok = indirectInputReady(); !ok) return ok;
+        if (auto ok = bindingsReady(); !ok) return ok;
+        record->uses.reserve(record->uses.size() + 2);
+        retain(*argBuf);
+        retain(*cntBuf);
+        owner->native->CmdDrawIndexedIndirectCountKHR(record->command, (*argBuf)->buffer, argsOffset,
+            (*cntBuf)->buffer, countOffset, maxDrawCount, stride);
+        if (owner->profiler) owner->profiler->recordDraw(true, maxDrawCount);
         return {};
     }
     Result<void> setComputePipeline(const PipelinePtr& pipeline) override {
@@ -2053,7 +2553,8 @@ struct VulkanCommands final : CommandList {
             buffers[*at] = {(*a)->buffer, b.offset, b.size};
             VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             w.dstBinding = b.binding; w.dstArrayElement = b.element; w.descriptorCount = 1;
-            w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w.pBufferInfo = &buffers[*at];
+            w.descriptorType = p->bindings.entries[b.binding].dynamicOffset ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            w.pBufferInfo = &buffers[*at];
             writes.push_back(w);
         }
         for (const auto& b : bindings.storageBuffers) {
@@ -2081,7 +2582,8 @@ struct VulkanCommands final : CommandList {
             buffers[*at] = {(*a)->buffer, b.offset, size};
             VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             w.dstBinding = b.binding; w.dstArrayElement = b.element; w.descriptorCount = 1;
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &buffers[*at];
+            w.descriptorType = p->bindings.entries[b.binding].dynamicOffset ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w.pBufferInfo = &buffers[*at];
             writes.push_back(w);
         }
         for (const auto& b : bindings.storageTextures) {
@@ -2117,24 +2619,37 @@ struct VulkanCommands final : CommandList {
 
         record->uses.reserve(record->uses.size() + p->descriptorSize);
         record->snapshots.reserve(record->snapshots.size() + 1);
+        {
+            unsigned idx = 0;
+            for (const auto& e : p->bindings.entries) {
+                if (e.dynamicOffset) {
+                    const auto& bi = buffers[idx];
+                    snapshot->dynamicSlots.push_back({bi.offset, bi.range, snapshot->resources[idx]->desc.size,
+                        e.type == BindingType::StorageBuffer});
+                }
+                idx += e.count;
+            }
+        }
         if (p->setLayout) {
-            std::array<unsigned, 5> counts{};
+            std::array<unsigned, 7> counts{};
             for (const auto& e : p->bindings.entries) {
                 const unsigned idx = isSampledTextureBinding(e.type) ? 0 :
-                                     e.type == BindingType::ConstantBuffer ? 1 :
-                                     e.type == BindingType::StorageBuffer ? 2 : 3;
+                                     e.type == BindingType::ConstantBuffer ? (e.dynamicOffset ? 4 : 1) :
+                                     e.type == BindingType::StorageBuffer ? (e.dynamicOffset ? 5 : 2) : 3;
                 counts[idx] += e.count;
             }
-            counts[4] = static_cast<unsigned>(p->samplers.size());
+            counts[6] = static_cast<unsigned>(p->samplers.size());
             std::vector<VkDescriptorPoolSize> sizes;
             const VkDescriptorType types[]{
                 VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
                 VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
                 VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                 VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC,
                 VK_DESCRIPTOR_TYPE_SAMPLER
             };
-            for (unsigned i = 0; i < 5; ++i) if (counts[i]) sizes.push_back({types[i], counts[i]});
+            for (unsigned i = 0; i < 7; ++i) if (counts[i]) sizes.push_back({types[i], counts[i]});
             VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
             pool.maxSets = 1;
             pool.poolSizeCount = static_cast<unsigned>(sizes.size());
@@ -2147,7 +2662,9 @@ struct VulkanCommands final : CommandList {
             if (auto ok = owner->accept(vulkan::acquireOutput(snapshot->set, owner->native->AllocateDescriptorSets, owner->native->handle, &allocate), "vkAllocateDescriptorSets"); !ok) return ok;
             for (auto& w : writes) w.dstSet = snapshot->set;
             owner->native->UpdateDescriptorSets(owner->native->handle, static_cast<unsigned>(writes.size()), writes.data(), 0, nullptr);
-            owner->native->CmdBindDescriptorSets(record->command, VK_PIPELINE_BIND_POINT_COMPUTE, p->layout, 0, 1, &snapshot->set, 0, nullptr);
+            std::vector<std::uint32_t> initDynOffsets(snapshot->dynamicSlots.size(), 0u);
+            owner->native->CmdBindDescriptorSets(record->command, VK_PIPELINE_BIND_POINT_COMPUTE, p->layout, 0, 1, &snapshot->set,
+                static_cast<std::uint32_t>(initDynOffsets.size()), initDynOffsets.empty() ? nullptr : initDynOffsets.data());
         }
         for (std::size_t i = 0; i < snapshot->resources.size(); ++i) {
             retain(snapshot->resources[i], snapshot->expectedStates[i] == ResourceState::UnorderedAccess);
@@ -2582,8 +3099,7 @@ struct VulkanQueue final : CommandQueue {
         // Allocate the retention node before native submission; no throwing work follows success.
         auto& pending = qSlot.pending.emplace_back(Pending{
             {}, qSlot.last + 1, std::move(records), std::move(retainedTimelines), signaledTimelines});
-        VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        auto r = vulkan::acquireOutput(pending.fence, owner->native->CreateFence, owner->native->handle, &fence, nullptr);
+        auto r = owner->acquireFence(pending.fence);
         if (r != VK_SUCCESS) {
             qSlot.pending.pop_back();
             auto status = owner->accept(r, "vkCreateFence");
@@ -2688,6 +3204,9 @@ struct VulkanDevice final : Device {
     const DeviceCaps& caps() const override { return capabilities; }
     Result<FormatSupport> queryFormatSupport(Format format) override {
         if (auto ok = owner->check(); !ok) return std::unexpected(ok.error());
+        return queryFormatSupportUnchecked(format);
+    }
+    Result<FormatSupport> queryFormatSupportUnchecked(Format format) const {
         const auto blockInfo = queryFormatBlockInfo(format);
         const VkFormat vkFormat = textureFormat(format);
         if (!blockInfo || vkFormat == VK_FORMAT_UNDEFINED) {
@@ -2702,7 +3221,7 @@ struct VulkanDevice final : Device {
         VkFormatProperties props{};
         owner->native->instance->GetPhysicalDeviceFormatProperties(owner->physical, vkFormat, &props);
         const auto features = props.optimalTilingFeatures;
-        const bool isDepth = format == Format::D32Float;
+        const bool isDepth = isDepthStencilFormat(format);
         const bool isCompressed = blockInfo->compressed;
         const bool isPlanar = isMultiPlanarFormat(format);
         result.copySource = (features & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) != 0;
@@ -2740,17 +3259,20 @@ struct VulkanDevice final : Device {
     Result<ResourceStatistics> resourceStatistics() override {
         if (auto ok = owner->poll(); !ok) return std::unexpected(ok.error());
         ResourceStatistics result;
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->memoryHeaps, [](auto& w) { return w.expired(); });
         {
-            std::scoped_lock recLock(owner->recordingsMutex);
-            std::erase_if(owner->recordings, [](auto& w) { return w.expired(); });
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->memoryHeaps, [](auto& w) { return w.expired(); });
+            {
+                std::scoped_lock recLock(owner->recordingsMutex);
+                std::erase_if(owner->recordings, [](auto& w) { return w.expired(); });
+            }
+            std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
+            result.trackedObjects = owner->objects.size();
+            for (auto& w : owner->allocations) if (auto a = w.lock(); a && !a->heap) { ++result.uniqueResources; result.resourceAllocationBytes += a->bytes; }
+            for (auto& w : owner->memoryHeaps) if (auto h = w.lock()) { ++result.uniqueResources; result.resourceAllocationBytes += h->desc.size; }
         }
-        std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
-        result.trackedObjects = owner->objects.size();
-        for (auto& w : owner->allocations) if (auto a = w.lock(); a && !a->heap) { ++result.uniqueResources; result.resourceAllocationBytes += a->bytes; }
-        for (auto& w : owner->memoryHeaps) if (auto h = w.lock()) { ++result.uniqueResources; result.resourceAllocationBytes += h->desc.size; }
         for (const auto& q : owner->queues) {
             result.pendingSubmissions += q.pending.size();
             for (const auto& p : q.pending) {
@@ -2824,7 +3346,7 @@ struct VulkanDevice final : Device {
         return {};
     }
     Result<BufferPtr> createBuffer(BufferDesc desc) override {
-        if (auto ok = owner->check(); !ok) return std::unexpected(ok.error());
+        if (auto ok = owner->checkResourceCreation(); !ok) return std::unexpected(ok.error());
         if (!desc.size || desc.size > SIZE_MAX || desc.size > (1ull << 40) || (desc.memory != Memory::Device && desc.memory != Memory::Upload && desc.memory != Memory::Readback) ||
             (desc.storage && desc.memory != Memory::Device))
             return fail(ErrorCode::InvalidArgument, "Invalid Vulkan buffer description");
@@ -2877,12 +3399,16 @@ struct VulkanDevice final : Device {
         if (auto ok = owner->accept(vulkan::acquireOutput(a->memory, owner->native->AllocateMemory, owner->native->handle, &allocate, nullptr), "vkAllocateMemory"); !ok) return std::unexpected(ok.error());
         if (auto ok = owner->accept(owner->native->BindBufferMemory(owner->native->handle, a->buffer, a->memory, 0), "vkBindBufferMemory"); !ok) return std::unexpected(ok.error());
         auto value = std::make_shared<VulkanBuffer>(); value->owner = owner; value->allocation = a; value->token = std::make_shared<int>();
-        std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        owner->allocations.push_back(a); owner->objects.push_back(value->token); return BufferPtr(value);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            owner->allocations.push_back(a); owner->objects.push_back(value->token);
+        }
+        return BufferPtr(value);
     }
     Result<TexturePtr> createTexture(TextureDesc desc) override {
-        if (auto ok = owner->check(); !ok) return std::unexpected(ok.error());
+        if (auto ok = owner->checkResourceCreation(); !ok) return std::unexpected(ok.error());
         if (auto ok = validateTextureDescription(desc); !ok) return std::unexpected(ok.error());
         if (desc.shared && !owner->native->externalMemoryWin32) {
             return fail(ErrorCode::Unsupported, "Vulkan external memory interop extension is unavailable");
@@ -2987,9 +3513,13 @@ struct VulkanDevice final : Device {
             if (auto ok = owner->accept(vulkan::acquireOutput(a->attachmentView, owner->native->CreateImageView, owner->native->handle, &attView, nullptr), "vkCreateImageView attachment"); !ok) return std::unexpected(ok.error());
         }
         auto value = std::make_shared<VulkanTexture>(); value->owner = owner; value->allocation = a; value->token = std::make_shared<int>();
-        std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        owner->allocations.push_back(a); owner->objects.push_back(value->token); return TexturePtr(value);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->allocations, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            owner->allocations.push_back(a); owner->objects.push_back(value->token);
+        }
+        return TexturePtr(value);
     }
     VkBufferCreateInfo buildBufferCreateInfo(const BufferDesc& desc) const {
         VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -3370,7 +3900,7 @@ struct VulkanDevice final : Device {
         return TextureViewPtr(value);
     }
     Result<PipelinePtr> createGraphicsPipeline(const GraphicsPipelineDesc& desc) override {
-        if (auto ok = owner->check(); !ok) return std::unexpected(ok.error());
+        if (auto ok = owner->checkResourceCreation(); !ok) return std::unexpected(ok.error());
         const auto targets = desc.renderTargets.value_or(RenderTargetLayout{{desc.colorFormat}, {}});
         const bool hasFragment = !desc.fragment.bytes.empty();
         if (desc.vertex.format != ShaderFormat::SPIRV || (hasFragment && desc.fragment.format != ShaderFormat::SPIRV))
@@ -3378,13 +3908,13 @@ struct VulkanDevice final : Device {
         if (auto ok = validateRenderTargets(targets, desc.depthState); !ok) return std::unexpected(ok.error());
         if (targets.sampleCount > 1u) {
             for (const auto colorFormat : targets.colors) {
-                auto support = queryFormatSupport(colorFormat);
+                auto support = queryFormatSupportUnchecked(colorFormat);
                 if (!support) return std::unexpected(support.error());
                 if ((support->sampleCounts & targets.sampleCount) == 0u)
                     return fail(ErrorCode::Unsupported, "Adapter does not support pipeline color MSAA sample count");
             }
             if (targets.depth) {
-                auto support = queryFormatSupport(*targets.depth);
+                auto support = queryFormatSupportUnchecked(*targets.depth);
                 if (!support) return std::unexpected(support.error());
                 if ((support->sampleCounts & targets.sampleCount) == 0u)
                     return fail(ErrorCode::Unsupported, "Adapter does not support pipeline depth MSAA sample count");
@@ -3446,18 +3976,20 @@ struct VulkanDevice final : Device {
             return fail(ErrorCode::Unsupported, "Stage descriptor count exceeds adapter limits"); }
         p->samplers.reserve(resourceLayout.samplers.size());
         for (const auto& s : resourceLayout.samplers) {
-            VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-            info.magFilter = info.minFilter = s.filter == SamplerFilter::Point ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-            info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-            info.addressModeU = info.addressModeV = info.addressModeW = s.address == SamplerAddress::Clamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
-            info.maxLod = VK_LOD_CLAMP_NONE;
+            if (s.maxAnisotropy > 1u && !owner->native->samplerAnisotropy)
+                return fail(ErrorCode::Unsupported, "Adapter does not support samplerAnisotropy");
+            VkSamplerCreateInfo info = makeVkSamplerInfo(s);
             VkSampler sampler{};
             if (auto ok = owner->accept(vulkan::acquireOutput(sampler, owner->native->CreateSampler, owner->native->handle, &info, nullptr), "vkCreateSampler"); !ok) return std::unexpected(ok.error());
             p->samplers.push_back(sampler); p->linear |= s.filter == SamplerFilter::Linear;
         }
         std::vector<VkDescriptorSetLayoutBinding> resources;
         for (unsigned i = 0; i < resourceLayout.entries.size(); ++i) {
-            const auto& e = resourceLayout.entries[i]; resources.push_back({i, isSampledTextureBinding(e.type) ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, e.count, stages(e.visibility), nullptr});
+            const auto& e = resourceLayout.entries[i];
+            const VkDescriptorType dt = isSampledTextureBinding(e.type)
+                ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                : (e.dynamicOffset ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
+            resources.push_back({i, dt, e.count, stages(e.visibility), nullptr});
         }
         for (unsigned i = 0; i < p->samplers.size(); ++i) resources.push_back({32 + i, VK_DESCRIPTOR_TYPE_SAMPLER, 1, stages(resourceLayout.samplers[i].visibility), &p->samplers[i]});
         if (!resources.empty()) {
@@ -3472,7 +4004,7 @@ struct VulkanDevice final : Device {
             NativePipeline::Input input{binding.slot, binding.stride, 0, 1, binding.rate};
             for (const auto& attribute : desc.vertexLayout.attributes) if (attribute.slot == binding.slot) {
                 input.extent = std::max(input.extent, attribute.offset + vertexBytes(attribute.format));
-                input.alignment = std::max(input.alignment, attribute.format == VertexFormat::UNorm8x4 ? 1u : 4u);
+                input.alignment = std::max(input.alignment, vertexAlign(attribute.format));
             }
             p->inputs.push_back(input);
         }
@@ -3495,6 +4027,17 @@ struct VulkanDevice final : Device {
         if (auto ok = hasFragment ? module(*fragment, modules.fragment) : Result<void>{}; !ok) return std::unexpected(ok.error());
         VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         if (p->setLayout) { layout.setLayoutCount = 1; layout.pSetLayouts = &p->setLayout; }
+        VkPushConstantRange pcRange{};
+        if (resourceLayout.pushConstants.size > 0u) {
+            if (resourceLayout.pushConstants.size > owner->limits.maxPushConstantsSize)
+                return fail(ErrorCode::Unsupported, "PushConstantRange exceeds adapter maxPushConstantsSize");
+            p->pushConstants = resourceLayout.pushConstants;
+            pcRange.stageFlags = stages(resourceLayout.pushConstants.visibility);
+            pcRange.offset = 0;
+            pcRange.size = resourceLayout.pushConstants.size;
+            layout.pushConstantRangeCount = 1;
+            layout.pPushConstantRanges = &pcRange;
+        }
         if (auto ok = owner->accept(vulkan::acquireOutput(p->layout, owner->native->CreatePipelineLayout, owner->native->handle, &layout, nullptr), "vkCreatePipelineLayout"); !ok) return std::unexpected(ok.error());
         const VkSampleCountFlagBits sampleBit = vulkanSampleCount(targets.sampleCount);
         std::vector<VkAttachmentDescription> attachments;
@@ -3507,9 +4050,11 @@ struct VulkanDevice final : Device {
         }
         VkAttachmentReference depthReference{};
         if (targets.depth) {
-            VkAttachmentDescription a{}; a.format = VK_FORMAT_D32_SFLOAT; a.samples = sampleBit;
+            VkAttachmentDescription a{}; a.format = textureFormat(*targets.depth); a.samples = sampleBit;
             a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            const bool withStencil = hasStencilFormat(*targets.depth);
+            a.stencilLoadOp = withStencil ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            a.stencilStoreOp = withStencil ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
             a.initialLayout = a.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             depthReference = {static_cast<unsigned>(attachments.size()), a.initialLayout}; attachments.push_back(a);
         }
@@ -3525,23 +4070,69 @@ struct VulkanDevice final : Device {
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         input.vertexBindingDescriptionCount = static_cast<std::uint32_t>(bindings.size()); input.pVertexBindingDescriptions = bindings.data();
         input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size()); input.pVertexAttributeDescriptions = attributes.data();
-        VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO}; assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        if (auto rOk = validateRasterizerState(desc.rasterizer); !rOk) return std::unexpected(rOk.error());
+        if (auto bOk = validateBlendState(desc.blendState, targets.colors.size()); !bOk) return std::unexpected(bOk.error());
+        if (auto tOk = validatePrimitiveTopology(desc.topology); !tOk) return std::unexpected(tOk.error());
+        if (desc.rasterizer.fillMode == FillMode::Wireframe && !owner->native->fillModeNonSolid)
+            return fail(ErrorCode::Unsupported, "Adapter does not support FillMode::Wireframe (fillModeNonSolid)");
+        if (desc.blendState.independentBlend && !owner->native->independentBlend)
+            return fail(ErrorCode::Unsupported, "Adapter does not support independentBlend");
+        if (!desc.rasterizer.depthClipEnabled && !owner->native->depthClamp)
+            return fail(ErrorCode::Unsupported, "Adapter does not support depthClipEnabled=false (depthClamp)");
+        VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO}; assembly.topology = vkTopology(desc.topology);
         VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO}; viewport.viewportCount = viewport.scissorCount = 1;
-        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO}; raster.polygonMode = VK_POLYGON_MODE_FILL; raster.cullMode = VK_CULL_MODE_NONE; raster.frontFace = VK_FRONT_FACE_CLOCKWISE; raster.lineWidth = 1;
+        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        raster.depthClampEnable = desc.rasterizer.depthClipEnabled ? VK_FALSE : VK_TRUE;
+        raster.polygonMode = desc.rasterizer.fillMode == FillMode::Wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+        raster.cullMode = desc.rasterizer.cullMode == CullMode::Back ? VK_CULL_MODE_BACK_BIT :
+            (desc.rasterizer.cullMode == CullMode::Front ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
+        // Negative viewport height aligns Vulkan's NDC Y-up with D3D12/Metal screen-space winding directly.
+        raster.frontFace = desc.rasterizer.frontFace == FrontFace::CounterClockwise ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
+        raster.depthBiasEnable = (desc.rasterizer.depthBias != 0.0f || desc.rasterizer.slopeScaledDepthBias != 0.0f) ? VK_TRUE : VK_FALSE;
+        raster.depthBiasConstantFactor = desc.rasterizer.depthBias;
+        raster.depthBiasSlopeFactor = desc.rasterizer.slopeScaledDepthBias;
+        raster.lineWidth = 1;
         VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO}; samples.rasterizationSamples = sampleBit;
         std::vector<VkPipelineColorBlendAttachmentState> blending(targets.colors.size());
-        for (auto& b : blending) {
-            b.blendEnable = desc.alphaBlend; b.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; b.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; b.colorBlendOp = VK_BLEND_OP_ADD;
-            b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; b.alphaBlendOp = VK_BLEND_OP_ADD; b.colorWriteMask = 15;
+        if (desc.blendState.attachments.empty()) {
+            for (auto& b : blending) {
+                b.blendEnable = desc.alphaBlend; b.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; b.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; b.colorBlendOp = VK_BLEND_OP_ADD;
+                b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; b.alphaBlendOp = VK_BLEND_OP_ADD; b.colorWriteMask = 15;
+            }
+        } else {
+            for (std::size_t i = 0; i < blending.size(); ++i) {
+                const auto& src = desc.blendState.independentBlend ? desc.blendState.attachments[i] : desc.blendState.attachments[0];
+                auto& b = blending[i];
+                b.blendEnable = src.enabled ? VK_TRUE : VK_FALSE;
+                b.srcColorBlendFactor = vkBlendFactor(src.srcColor);
+                b.dstColorBlendFactor = vkBlendFactor(src.dstColor);
+                b.colorBlendOp = vkBlendOp(src.colorOp);
+                b.srcAlphaBlendFactor = vkBlendFactor(src.srcAlpha);
+                b.dstAlphaBlendFactor = vkBlendFactor(src.dstAlpha);
+                b.alphaBlendOp = vkBlendOp(src.alphaOp);
+                b.colorWriteMask = src.writeMask;
+            }
         }
         VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO}; blend.attachmentCount = static_cast<std::uint32_t>(blending.size()); blend.pAttachments = blending.data();
-        const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO}; dynamic.dynamicStateCount = 2; dynamic.pDynamicStates = dynamicStates;
+        const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+        VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO}; dynamic.dynamicStateCount = 3; dynamic.pDynamicStates = dynamicStates;
         VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO}; info.stageCount = hasFragment ? 2 : 1; info.pStages = shaderStages; info.pVertexInputState = &input; info.pInputAssemblyState = &assembly;
         info.pViewportState = &viewport; info.pRasterizationState = &raster; info.pMultisampleState = &samples; info.pColorBlendState = &blend; info.pDynamicState = &dynamic;
         VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         depth.depthTestEnable = desc.depthState.testEnabled; depth.depthWriteEnable = desc.depthState.writeEnabled;
         depth.depthCompareOp = static_cast<VkCompareOp>(desc.depthState.compare); // Both enumerations use Never..Always order.
+        depth.stencilTestEnable = desc.depthState.stencil.enabled ? VK_TRUE : VK_FALSE;
+        auto fillVkStencilFace = [&](VkStencilOpState& dst, const StencilFaceState& src) {
+            dst.failOp = vkStencilOp(src.failOp);
+            dst.depthFailOp = vkStencilOp(src.depthFailOp);
+            dst.passOp = vkStencilOp(src.passOp);
+            dst.compareOp = static_cast<VkCompareOp>(src.compare);
+            dst.compareMask = desc.depthState.stencil.readMask;
+            dst.writeMask = desc.depthState.stencil.writeMask;
+            dst.reference = 0;
+        };
+        fillVkStencilFace(depth.front, desc.depthState.stencil.front);
+        fillVkStencilFace(depth.back, desc.depthState.stencil.back);
         if (targets.depth) info.pDepthStencilState = &depth;
         info.layout = p->layout; info.renderPass = p->pass;
         // Pipeline arrays have defined null/partial-success outputs. Keep every
@@ -3553,11 +4144,15 @@ struct VulkanDevice final : Device {
         }
         if (auto ok = owner->accept(owner->native->CreateGraphicsPipelines(owner->native->handle, owner->native->pipelineCache, 1, &info, nullptr, &p->pipeline), "vkCreateGraphicsPipelines"); !ok) return std::unexpected(ok.error());
         auto value = std::make_shared<VulkanPipeline>(); value->owner = owner; value->native = p; value->token = std::make_shared<int>();
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); }); std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
-        owner->pipelines.push_back(p); owner->objects.push_back(value->token); return PipelinePtr(value);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); }); std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
+            owner->pipelines.push_back(p); owner->objects.push_back(value->token);
+        }
+        return PipelinePtr(value);
     }
     Result<PipelinePtr> createComputePipeline(const ComputePipelineDesc& desc) override {
-        if (auto ok = owner->check(); !ok) return std::unexpected(ok.error());
+        if (auto ok = owner->checkResourceCreation(); !ok) return std::unexpected(ok.error());
         if (desc.compute.format != ShaderFormat::SPIRV) return fail(ErrorCode::Unsupported, "Vulkan requires explicit SPIRV shader format");
         if (desc.compute.stage != ShaderStage::Compute || desc.compute.bytes.empty() ||
             !desc.threadgroupSizeX || !desc.threadgroupSizeY || !desc.threadgroupSizeZ) {
@@ -3603,11 +4198,9 @@ struct VulkanDevice final : Device {
         }
         p->samplers.reserve(desc.bindingLayout.samplers.size());
         for (const auto& s : desc.bindingLayout.samplers) {
-            VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-            info.magFilter = info.minFilter = s.filter == SamplerFilter::Point ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-            info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-            info.addressModeU = info.addressModeV = info.addressModeW = s.address == SamplerAddress::Clamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
-            info.maxLod = VK_LOD_CLAMP_NONE;
+            if (s.maxAnisotropy > 1u && !owner->native->samplerAnisotropy)
+                return fail(ErrorCode::Unsupported, "Adapter does not support samplerAnisotropy");
+            VkSamplerCreateInfo info = makeVkSamplerInfo(s);
             VkSampler sampler{};
             if (auto ok = owner->accept(vulkan::acquireOutput(sampler, owner->native->CreateSampler, owner->native->handle, &info, nullptr), "vkCreateSampler"); !ok) return std::unexpected(ok.error());
             p->samplers.push_back(sampler);
@@ -3618,8 +4211,8 @@ struct VulkanDevice final : Device {
             const auto& e = desc.bindingLayout.entries[i];
             const VkDescriptorType dtype =
                 isSampledTextureBinding(e.type) ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE :
-                e.type == BindingType::ConstantBuffer ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER :
-                e.type == BindingType::StorageBuffer ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER :
+                e.type == BindingType::ConstantBuffer ? (e.dynamicOffset ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) :
+                e.type == BindingType::StorageBuffer ? (e.dynamicOffset ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) :
                 VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
             resources.push_back({i, dtype, e.count, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
         }
@@ -3636,6 +4229,17 @@ struct VulkanDevice final : Device {
         if (p->setLayout) {
             layoutInfo.setLayoutCount = 1;
             layoutInfo.pSetLayouts = &p->setLayout;
+        }
+        VkPushConstantRange pcRange{};
+        if (desc.bindingLayout.pushConstants.size > 0u) {
+            if (desc.bindingLayout.pushConstants.size > owner->limits.maxPushConstantsSize)
+                return fail(ErrorCode::Unsupported, "PushConstantRange exceeds adapter maxPushConstantsSize");
+            p->pushConstants = desc.bindingLayout.pushConstants;
+            pcRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+            pcRange.offset = 0;
+            pcRange.size = desc.bindingLayout.pushConstants.size;
+            layoutInfo.pushConstantRangeCount = 1;
+            layoutInfo.pPushConstantRanges = &pcRange;
         }
         if (auto ok = owner->accept(vulkan::acquireOutput(p->layout, owner->native->CreatePipelineLayout, owner->native->handle, &layoutInfo, nullptr), "vkCreatePipelineLayout"); !ok) return std::unexpected(ok.error());
 
@@ -3666,10 +4270,13 @@ struct VulkanDevice final : Device {
         value->owner = owner;
         value->native = p;
         value->token = std::make_shared<int>();
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
-        owner->pipelines.push_back(p);
-        owner->objects.push_back(value->token);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->pipelines, [](auto& w) { return w.expired(); });
+            owner->pipelines.push_back(p);
+            owner->objects.push_back(value->token);
+        }
         return PipelinePtr(value);
     }
     Result<PipelinePtr> createMeshPipeline(const MeshPipelineDesc& desc) override {
@@ -3701,8 +4308,11 @@ struct VulkanDevice final : Device {
         value->owner = owner;
         value->qType = type;
         value->token = std::make_shared<int>();
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        owner->objects.push_back(value->token);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            owner->objects.push_back(value->token);
+        }
         return std::unique_ptr<CommandList>(std::move(value));
     }
     Result<std::unique_ptr<CommandPool>> createCommandPool() override {
@@ -3724,10 +4334,13 @@ struct VulkanDevice final : Device {
         value->owner = owner;
         value->pool = poolState;
         value->token = std::make_shared<int>();
-        std::erase_if(owner->commandPools, [](auto& w) { return w.expired(); });
-        std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
-        owner->commandPools.push_back(poolState);
-        owner->objects.push_back(value->token);
+        {
+            std::scoped_lock resLock(owner->resourceMutex);
+            std::erase_if(owner->commandPools, [](auto& w) { return w.expired(); });
+            std::erase_if(owner->objects, [](auto& w) { return w.expired(); });
+            owner->commandPools.push_back(poolState);
+            owner->objects.push_back(value->token);
+        }
         return std::unique_ptr<CommandPool>(std::move(value));
     }
     Result<TimelineFencePtr> createTimelineFence(std::uint64_t initialValue) override {
@@ -4311,6 +4924,10 @@ Result<std::unique_ptr<Device>> createVulkanDevice(DeviceDesc desc) {
         enabledDeviceExtensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME);
     }
 #endif
+    if (hasExtension(VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME)) {
+        native->drawIndirectCount = true;
+        enabledDeviceExtensions.push_back(VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME);
+    }
     info.enabledExtensionCount = static_cast<std::uint32_t>(enabledDeviceExtensions.size());
     info.ppEnabledExtensionNames = enabledDeviceExtensions.empty() ? nullptr : enabledDeviceExtensions.data();
     info.pNext = featureChain;
@@ -4322,6 +4939,14 @@ Result<std::unique_ptr<Device>> createVulkanDevice(DeviceDesc desc) {
     enabled.textureCompressionASTC_LDR = selected->features.textureCompressionASTC_LDR;
     enabled.sparseBinding = selected->features.sparseBinding;
     enabled.sparseResidencyImage2D = selected->features.sparseBinding ? selected->features.sparseResidencyImage2D : VK_FALSE;
+    enabled.fillModeNonSolid = selected->features.fillModeNonSolid;
+    enabled.independentBlend = selected->features.independentBlend;
+    enabled.depthClamp = selected->features.depthClamp;
+    enabled.samplerAnisotropy = selected->features.samplerAnisotropy;
+    native->fillModeNonSolid = enabled.fillModeNonSolid == VK_TRUE;
+    native->independentBlend = enabled.independentBlend == VK_TRUE;
+    native->depthClamp = enabled.depthClamp == VK_TRUE;
+    native->samplerAnisotropy = enabled.samplerAnisotropy == VK_TRUE;
     if (desc.gpuAssistedValidation) {
         enabled.fragmentStoresAndAtomics = selected->features.fragmentStoresAndAtomics;
         enabled.vertexPipelineStoresAndAtomics = selected->features.vertexPipelineStoresAndAtomics;
@@ -4335,6 +4960,11 @@ Result<std::unique_ptr<Device>> createVulkanDevice(DeviceDesc desc) {
 #undef LOAD
     if ((*instance)->debugUtils)
         native->CmdInsertDebugUtilsLabelEXT = reinterpret_cast<PFN_vkCmdInsertDebugUtilsLabelEXT>((*instance)->GetDeviceProcAddr(native->handle, "vkCmdInsertDebugUtilsLabelEXT"));
+    if (native->drawIndirectCount) {
+        native->CmdDrawIndirectCountKHR = reinterpret_cast<PFN_vkCmdDrawIndirectCountKHR>((*instance)->GetDeviceProcAddr(native->handle, "vkCmdDrawIndirectCountKHR"));
+        native->CmdDrawIndexedIndirectCountKHR = reinterpret_cast<PFN_vkCmdDrawIndexedIndirectCountKHR>((*instance)->GetDeviceProcAddr(native->handle, "vkCmdDrawIndexedIndirectCountKHR"));
+        if (!native->CmdDrawIndirectCountKHR || !native->CmdDrawIndexedIndirectCountKHR) native->drawIndirectCount = false;
+    }
     if (native->presentation) {
 #define LOAD_WSI(name) native->name = reinterpret_cast<PFN_vk##name>((*instance)->GetDeviceProcAddr(native->handle, "vk" #name)); if (!native->name) return fail(ErrorCode::Unsupported, "Vulkan swapchain entry point missing: vk" #name);
         LOAD_WSI(CreateSwapchainKHR) LOAD_WSI(DestroySwapchainKHR) LOAD_WSI(GetSwapchainImagesKHR) LOAD_WSI(AcquireNextImageKHR) LOAD_WSI(QueuePresentKHR)
@@ -4376,6 +5006,7 @@ Result<std::unique_ptr<Device>> createVulkanDevice(DeviceDesc desc) {
     if (!owner->id) return fail(ErrorCode::InvalidState, "Device generation sequence exhausted");
     owner->memory = selected->memory;
     owner->family = selected->family;
+    owner->allowConcurrentResourceCreation = desc.allowConcurrentResourceCreation;
     owner->uniqueFamilies = std::move(uniqueFamilies);
     owner->timestampBits = selected->timestampBits[0];
     for (std::size_t i = 0; i < 3; ++i) {

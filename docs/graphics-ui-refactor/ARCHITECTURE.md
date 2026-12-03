@@ -19,7 +19,7 @@
    editor/gui (SandboxStudioGui —      ├─ UiHost (응용 호스트)            ├─ rhi · renderer · imgui
      GraphicsUI 화면: StudioHomeScreen) │
    editor/services (UI 무관)           │
-                                       ├─ InputRouting                  └─ graphics_sdk ─► GraphicsSDK::Core (95967d2e)
+                                       ├─ InputRouting                  └─ graphics_sdk ─► GraphicsSDK::Core (681f0b33)
                                        └─ ITextMeasure                                       (프로세스에 하나)
                                               │
                                               ▼
@@ -99,7 +99,7 @@ Application::frame
 | # | 위험 | 영향 | 대응 |
 |---|---|---|---|
 | W1 | GraphicsUI 가 안정 API 가 아니다 (0.0.1, P10 진행 중 — 작업 중에도 fa1e371 이 들어왔다) | API 변경이 Sandbox 전체로 번진다 | 공개 헤더만 · uihost 에서 흡수 · 갱신은 단독 커밋 (DEPENDENCY_CONTRACT 3장) |
-| W2 | GraphicsSDK 고정 충돌 (9ae01bb7 vs 95967d2e) | GPU 렌더러를 못 쓴다 | 과도기 경로 · GUI-UP-01 |
+| W2 | GraphicsSDK 고정 충돌 (9ae01bb7 vs 95967d2e) — **풀림** (2026-12-03, 둘 다 681f0b33 — ADR-0254) | SdkRenderer 를 가져오는 일만 남음 | 과도기 경로 · UI-R1-10 |
 | W3 | P9-06 물리 GPU surface resize 메모리 증가 | 분리 창 · 반복 resize · Viewport | 고정 Viewport 시험으로 대신하지 않는다, UI-R4-05 · R8-05 를 GUI-UP-10 뒤로 |
 | W4 | P9-07 게임 런타임 UI 미진행 | 게임 UI 전환 불가 | UI-R7 Blocked, ui/ 유지 |
 | W5 | 코드 편집기 · 메뉴 · DnD · 이미지 명령 없음 | Studio 의 절반 이상이 막힌다 | GUI-UP-02 ~ 05, 그동안 ImGui 유지 (선택 실행) |

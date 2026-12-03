@@ -27,7 +27,7 @@ Sandbox 의 Dear ImGui 기반 Studio UI 와 자체 게임 UI 표현 계층을, �
 ```text
 GraphicsUI Core (external/graphics-ui · 고정 4d54489)  ─►  uihost/ (SandboxUiHost — 응용 호스트 · 입력 변환)
         ─►  apps/client (GuiStudioHome — --ui graphicsui)  ─►  DisplayList → ImDrawList (과도기)  ─►  기존 ImGui 렌더러 (GraphicsSDK)
-GraphicsUI 의 GPU 렌더러는 GraphicsSDK 고정 커밋이 달라 (9ae01bb7 ≠ 95967d2e) 아직 쓰지 않는다 — GUI-UP-01
+GraphicsUI 의 GPU 렌더러는 아직 쓰지 않는다 — SDK 고정은 같아졌고 (둘 다 681f0b33, ADR-0254) 가져오는 일이 남았다 (UI-R1-10 · GUI-UP-01)
 ```
 
 다른 에이전트가 이어받을 때: CURRENT_STATUS 4장 (다음 작업) → TASK_REGISTRY 의 그 행 → 해당 phases 문서 → MIGRATION_GUIDE.

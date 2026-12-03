@@ -71,8 +71,123 @@ DXGI_FORMAT native(Format format) {
     case Format::RG16UNorm: return DXGI_FORMAT_R16G16_UNORM;
     case Format::NV12: return DXGI_FORMAT_NV12;
     case Format::P010: return DXGI_FORMAT_P010;
+    case Format::D24UNormS8UInt: return DXGI_FORMAT_D24_UNORM_S8_UINT;
+    case Format::D32FloatS8UInt: return DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+    case Format::D16UNorm: return DXGI_FORMAT_D16_UNORM;
+    case Format::R16Float: return DXGI_FORMAT_R16_FLOAT;
+    case Format::RG16Float: return DXGI_FORMAT_R16G16_FLOAT;
+    case Format::R32Float: return DXGI_FORMAT_R32_FLOAT;
+    case Format::RG32Float: return DXGI_FORMAT_R32G32_FLOAT;
+    case Format::RGBA32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
+    case Format::R11G11B10Float: return DXGI_FORMAT_R11G11B10_FLOAT;
+    case Format::R32UInt: return DXGI_FORMAT_R32_UINT;
     default: return DXGI_FORMAT_UNKNOWN;
     }
+}
+D3D12_TEXTURE_ADDRESS_MODE toD3D12Address(SamplerAddress a) {
+    switch (a) {
+    case SamplerAddress::Clamp: return D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    case SamplerAddress::Repeat: return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    case SamplerAddress::Mirror: return D3D12_TEXTURE_ADDRESS_MODE_MIRROR;
+    case SamplerAddress::Border: return D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+    }
+    return D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+}
+D3D12_STATIC_BORDER_COLOR toD3D12Border(SamplerBorderColor c) {
+    switch (c) {
+    case SamplerBorderColor::TransparentBlack: return D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+    case SamplerBorderColor::OpaqueBlack: return D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
+    case SamplerBorderColor::OpaqueWhite: return D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE;
+    }
+    return D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
+}
+D3D12_STATIC_SAMPLER_DESC makeD3D12StaticSampler(const StaticSampler& entry, D3D12_SHADER_VISIBILITY vis) {
+    D3D12_STATIC_SAMPLER_DESC sampler{};
+    const bool isCmp = entry.compareOp != SamplerCompareOp::None;
+    if (entry.maxAnisotropy > 1u) {
+        sampler.Filter = isCmp ? D3D12_FILTER_COMPARISON_ANISOTROPIC : D3D12_FILTER_ANISOTROPIC;
+    } else if (entry.filter == SamplerFilter::Point) {
+        if (entry.mipFilter == SamplerMipFilter::Nearest)
+            sampler.Filter = isCmp ? D3D12_FILTER_COMPARISON_MIN_MAG_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_POINT;
+        else
+            sampler.Filter = isCmp ? D3D12_FILTER_COMPARISON_MIN_MAG_POINT_MIP_LINEAR : D3D12_FILTER_MIN_MAG_POINT_MIP_LINEAR;
+    } else {
+        if (entry.mipFilter == SamplerMipFilter::Nearest)
+            sampler.Filter = isCmp ? D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT : D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        else
+            sampler.Filter = isCmp ? D3D12_FILTER_COMPARISON_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    }
+    sampler.AddressU = sampler.AddressV = sampler.AddressW = toD3D12Address(entry.address);
+    sampler.MipLODBias = entry.mipLodBias;
+    sampler.MaxAnisotropy = entry.maxAnisotropy;
+    sampler.ComparisonFunc = isCmp
+        ? static_cast<D3D12_COMPARISON_FUNC>(static_cast<UINT>(entry.compareOp))
+        : D3D12_COMPARISON_FUNC_ALWAYS;
+    sampler.BorderColor = toD3D12Border(entry.borderColor);
+    sampler.MinLOD = entry.minLod;
+    sampler.MaxLOD = entry.maxLod;
+    sampler.ShaderRegister = entry.slot;
+    sampler.RegisterSpace = entry.space;
+    sampler.ShaderVisibility = vis;
+    return sampler;
+}
+D3D12_BLEND toD3D12Blend(BlendFactor f) {
+    switch (f) {
+    case BlendFactor::Zero: return D3D12_BLEND_ZERO;
+    case BlendFactor::One: return D3D12_BLEND_ONE;
+    case BlendFactor::SrcColor: return D3D12_BLEND_SRC_COLOR;
+    case BlendFactor::InvSrcColor: return D3D12_BLEND_INV_SRC_COLOR;
+    case BlendFactor::SrcAlpha: return D3D12_BLEND_SRC_ALPHA;
+    case BlendFactor::InvSrcAlpha: return D3D12_BLEND_INV_SRC_ALPHA;
+    case BlendFactor::DstAlpha: return D3D12_BLEND_DEST_ALPHA;
+    case BlendFactor::InvDstAlpha: return D3D12_BLEND_INV_DEST_ALPHA;
+    case BlendFactor::DstColor: return D3D12_BLEND_DEST_COLOR;
+    case BlendFactor::InvDstColor: return D3D12_BLEND_INV_DEST_COLOR;
+    }
+    return D3D12_BLEND_ONE;
+}
+D3D12_BLEND_OP toD3D12BlendOp(BlendOp op) {
+    switch (op) {
+    case BlendOp::Add: return D3D12_BLEND_OP_ADD;
+    case BlendOp::Subtract: return D3D12_BLEND_OP_SUBTRACT;
+    case BlendOp::ReverseSubtract: return D3D12_BLEND_OP_REV_SUBTRACT;
+    case BlendOp::Min: return D3D12_BLEND_OP_MIN;
+    case BlendOp::Max: return D3D12_BLEND_OP_MAX;
+    }
+    return D3D12_BLEND_OP_ADD;
+}
+D3D12_STENCIL_OP toD3D12StencilOp(StencilOp op) {
+    switch (op) {
+    case StencilOp::Keep: return D3D12_STENCIL_OP_KEEP;
+    case StencilOp::Zero: return D3D12_STENCIL_OP_ZERO;
+    case StencilOp::Replace: return D3D12_STENCIL_OP_REPLACE;
+    case StencilOp::IncrementClamp: return D3D12_STENCIL_OP_INCR_SAT;
+    case StencilOp::DecrementClamp: return D3D12_STENCIL_OP_DECR_SAT;
+    case StencilOp::Invert: return D3D12_STENCIL_OP_INVERT;
+    case StencilOp::IncrementWrap: return D3D12_STENCIL_OP_INCR;
+    case StencilOp::DecrementWrap: return D3D12_STENCIL_OP_DECR;
+    }
+    return D3D12_STENCIL_OP_KEEP;
+}
+D3D12_PRIMITIVE_TOPOLOGY_TYPE toD3D12TopologyType(PrimitiveTopology t) {
+    switch (t) {
+    case PrimitiveTopology::TriangleList:
+    case PrimitiveTopology::TriangleStrip: return D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    case PrimitiveTopology::LineList:
+    case PrimitiveTopology::LineStrip: return D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE;
+    case PrimitiveTopology::PointList: return D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT;
+    }
+    return D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+}
+D3D_PRIMITIVE_TOPOLOGY toD3D12Topology(PrimitiveTopology t) {
+    switch (t) {
+    case PrimitiveTopology::TriangleList: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+    case PrimitiveTopology::TriangleStrip: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;
+    case PrimitiveTopology::LineList: return D3D_PRIMITIVE_TOPOLOGY_LINELIST;
+    case PrimitiveTopology::LineStrip: return D3D_PRIMITIVE_TOPOLOGY_LINESTRIP;
+    case PrimitiveTopology::PointList: return D3D_PRIMITIVE_TOPOLOGY_POINTLIST;
+    }
+    return D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 }
 DXGI_FORMAT dxgiSwapChainStorageFormat(Format format) {
     switch (format) {
@@ -173,6 +288,13 @@ DXGI_FORMAT native(VertexFormat format) {
     case VertexFormat::Float3:return DXGI_FORMAT_R32G32B32_FLOAT;
     case VertexFormat::Float4:return DXGI_FORMAT_R32G32B32A32_FLOAT;
     case VertexFormat::UNorm8x4:return DXGI_FORMAT_R8G8B8A8_UNORM;
+    case VertexFormat::Float16x2:return DXGI_FORMAT_R16G16_FLOAT;
+    case VertexFormat::Float16x4:return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    case VertexFormat::SInt:return DXGI_FORMAT_R32_SINT;
+    case VertexFormat::UInt:return DXGI_FORMAT_R32_UINT;
+    case VertexFormat::SNorm8x4:return DXGI_FORMAT_R8G8B8A8_SNORM;
+    case VertexFormat::UNorm16x2:return DXGI_FORMAT_R16G16_UNORM;
+    case VertexFormat::UNorm16x4:return DXGI_FORMAT_R16G16B16A16_UNORM;
     }
     return DXGI_FORMAT_UNKNOWN;
 }
@@ -332,8 +454,10 @@ struct State {
     std::atomic<HRESULT> lostReason{S_OK};
     std::atomic<bool> retired{false};
     bool recoverySucceeded{};
+    std::mutex childrenMutex;
     std::vector<std::weak_ptr<Retirable>> children;
     unsigned registrations{};
+    std::mutex psoBlobMutex;
     std::mutex indirectSigMutex;
     std::unordered_map<std::uint64_t, ComPtr<ID3D12CommandSignature>> indirectSignatures;
     Result<ComPtr<ID3D12CommandSignature>> indirectSignature(std::uint32_t kind, UINT stride) {
@@ -370,6 +494,7 @@ struct State {
         return failed(code,std::move(operation));
     }
     void track(const std::shared_ptr<Retirable>& object) {
+        std::scoped_lock lock(childrenMutex);
         if(++registrations%256==0)std::erase_if(children,[](const auto& child){return child.expired();});
         children.push_back(object);
     }
@@ -377,13 +502,17 @@ struct State {
         // Lock the entire snapshot before releasing native references. Releasing one child can
         // otherwise destroy another wrapper. Weak registration does not create a State cycle.
         std::vector<std::shared_ptr<Retirable>> live;
-        for(auto& child:children)if(auto object=child.lock())live.push_back(std::move(object));
+        {
+            std::scoped_lock lock(childrenMutex);
+            for(auto& child:children)if(auto object=child.lock())live.push_back(std::move(object));
+            children.clear();
+        }
         retired.store(true, std::memory_order_release);
         detachMessages();
         for(auto& child:live)child->releaseNative();
         { std::scoped_lock lock(indirectSigMutex); indirectSignatures.clear(); }
         for(auto& q:queues){q.pending.clear();q.queue.Reset();q.fence.Reset();q.waiter.reset();}
-        children.clear();info.Reset();device.Reset();factory.Reset();
+        info.Reset();device.Reset();factory.Reset();
     }
     Result<void> check() {
         if (thread != std::this_thread::get_id()) return invalid("Device operations must run on the creating thread");
@@ -392,13 +521,20 @@ struct State {
         if (FAILED(status)) {lostReason.store(status, std::memory_order_release);return loss();}
         return {};
     }
+    Result<void> checkForResourceCreation() {
+        if (!description.allowConcurrentResourceCreation) return check();
+        if (auto ok = checkAliveForWorker(); !ok) return ok;
+        HRESULT status = device->GetDeviceRemovedReason();
+        if (FAILED(status)) { lostReason.store(status, std::memory_order_release); return loss(); }
+        return {};
+    }
     Result<std::uint64_t> completed(QueueType qType = QueueType::Graphics) {
         auto status = check(); if (!status) return std::unexpected(status.error());
         auto& q = queues[queueIndex(qType)];
         auto value = q.fence->GetCompletedValue();
         if (value == UINT64_MAX) {auto reason=device->GetDeviceRemovedReason();lostReason.store(FAILED(reason)?reason:DXGI_ERROR_DEVICE_REMOVED, std::memory_order_release);return loss();}
         while (!q.pending.empty() && q.pending.front().fence <= value) q.pending.pop_front();
-        std::erase_if(children,[](const auto& child){return child.expired();});
+        { std::scoped_lock lock(childrenMutex); std::erase_if(children,[](const auto& child){return child.expired();}); }
         return value;
     }
     Result<std::array<std::uint64_t, 3>> completedAll() {
@@ -412,7 +548,7 @@ struct State {
             while (!q.pending.empty() && q.pending.front().fence <= value) q.pending.pop_front();
             out[i] = value;
         }
-        std::erase_if(children,[](const auto& child){return child.expired();});
+        { std::scoped_lock lock(childrenMutex); std::erase_if(children,[](const auto& child){return child.expired();}); }
         return out;
     }
     Result<void> wait(QueueType qType, std::uint64_t value, std::chrono::milliseconds timeout) {
@@ -589,6 +725,20 @@ struct DXBuffer final : Buffer, Retirable {
         D3D12_RANGE written{0, 0}; resource->Unmap(0, &written);
         return output;
     }
+    Result<void> readInto(std::uint64_t offset, std::span<std::byte> destination) override {
+        auto status = owner->completedAll(); if (!status) return std::unexpected(status.error());
+        const std::uint64_t size = destination.size();
+        if (desc.memory != Memory::Readback || offset > desc.size || size > desc.size - offset)
+            return invalid("Invalid readback buffer range", ErrorCode::InvalidArgument);
+        for (std::size_t q = 0; q < 3; ++q) if ((*status)[q] < tracker->lastUse[q]) return invalid("Readback fence has not completed");
+        if (size == 0) return {};
+        D3D12_RANGE range{static_cast<SIZE_T>(offset), static_cast<SIZE_T>(offset + size)}; void* data{};
+        HRESULT result = resource->Map(0, &range, &data);
+        if (FAILED(result)) return owner->failure(result, "Readback Map failed");
+        std::memcpy(destination.data(), static_cast<std::byte*>(data) + offset, static_cast<size_t>(size));
+        D3D12_RANGE written{0, 0}; resource->Unmap(0, &written);
+        return {};
+    }
 };
 struct DXTexture final : Texture, Retirable {
     std::shared_ptr<State> owner;
@@ -636,10 +786,11 @@ struct DXTexture final : Texture, Retirable {
             if(FAILED(result))return owner->failure(result,"Create DSV heap failed");
             auto handle=dsv->GetCPUDescriptorHandleForHeapStart();
             D3D12_DEPTH_STENCIL_VIEW_DESC view{};
-            view.Format=DXGI_FORMAT_D32_FLOAT;
+            view.Format=native(desc.format);
             view.ViewDimension=desc.sampleCount>1u?D3D12_DSV_DIMENSION_TEXTURE2DMS:D3D12_DSV_DIMENSION_TEXTURE2D;
             owner->device->CreateDepthStencilView(resource.Get(),&view,handle);
-            handle.ptr+=owner->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);view.Flags=D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+            handle.ptr+=owner->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+            view.Flags=hasStencilFormat(desc.format)?(D3D12_DSV_FLAG_READ_ONLY_DEPTH|D3D12_DSV_FLAG_READ_ONLY_STENCIL):D3D12_DSV_FLAG_READ_ONLY_DEPTH;
             owner->device->CreateDepthStencilView(resource.Get(),&view,handle);
         }
         return {};
@@ -670,6 +821,7 @@ struct DXPipeline final : Pipeline, Retirable {
     ComPtr<ID3D12RootSignature> root;
     RenderTargetLayout renderTargets;
     DepthState depthState;
+    PrimitiveTopology topology{PrimitiveTopology::TriangleList};
     bool sampled{};
     bool isCompute{};
     BindingLayout bindings;
@@ -1251,6 +1403,44 @@ struct DXCommands final : CommandList {
         if (owner->profiler) owner->profiler->recordCopy();
         return {};
     }
+    Result<void> copyTextureToTexture(const TexturePtr& srcPtr, const TexturePtr& dstPtr, const TextureToTextureCopyRegion& region) override {
+        auto status = ready(true); if (!status) return status;
+        auto src = owned<DXTexture>(srcPtr); if (!src) return std::unexpected(src.error());
+        auto dst = owned<DXTexture>(dstPtr); if (!dst) return std::unexpected(dst.error());
+        if ((*src)->desc.format != (*dst)->desc.format || (*src)->desc.sampleCount != (*dst)->desc.sampleCount)
+            return invalid("copyTextureToTexture requires matching format and sampleCount", ErrorCode::InvalidArgument);
+        if (isMultiPlanarFormat((*src)->desc.format))
+            return invalid("copyTextureToTexture does not support multi-planar formats", ErrorCode::Unsupported);
+        if (!region.width || !region.height || !region.depth)
+            return invalid("copyTextureToTexture requires non-empty extent", ErrorCode::InvalidArgument);
+        if (region.srcMipLevel >= (*src)->desc.mipLevels || region.srcArrayLayer >= (*src)->desc.arrayLayers ||
+            region.dstMipLevel >= (*dst)->desc.mipLevels || region.dstArrayLayer >= (*dst)->desc.arrayLayers)
+            return invalid("copyTextureToTexture subresource out of range", ErrorCode::InvalidArgument);
+        const UINT sw = std::max(1u, (*src)->desc.width >> region.srcMipLevel);
+        const UINT sh = std::max(1u, (*src)->desc.height >> region.srcMipLevel);
+        const UINT sd = std::max(1u, (*src)->desc.depth >> region.srcMipLevel);
+        const UINT dw = std::max(1u, (*dst)->desc.width >> region.dstMipLevel);
+        const UINT dh = std::max(1u, (*dst)->desc.height >> region.dstMipLevel);
+        const UINT dd = std::max(1u, (*dst)->desc.depth >> region.dstMipLevel);
+        if (region.srcX > sw || region.width > sw - region.srcX || region.srcY > sh || region.height > sh - region.srcY ||
+            region.srcZ > sd || region.depth > sd - region.srcZ ||
+            region.dstX > dw || region.width > dw - region.dstX || region.dstY > dh || region.height > dh - region.dstY ||
+            region.dstZ > dd || region.depth > dd - region.dstZ)
+            return invalid("copyTextureToTexture region out of bounds", ErrorCode::InvalidArgument);
+        if (current(**src) != ResourceState::CopySource || current(**dst) != ResourceState::CopyDestination)
+            return invalid("copyTextureToTexture requires CopySource and CopyDestination states");
+        const UINT srcSub = region.srcMipLevel + region.srcArrayLayer * (*src)->desc.mipLevels;
+        const UINT dstSub = region.dstMipLevel + region.dstArrayLayer * (*dst)->desc.mipLevels;
+        D3D12_TEXTURE_COPY_LOCATION srcLoc{(*src)->resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+        srcLoc.SubresourceIndex = srcSub;
+        D3D12_TEXTURE_COPY_LOCATION dstLoc{(*dst)->resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+        dstLoc.SubresourceIndex = dstSub;
+        D3D12_BOX box{region.srcX, region.srcY, region.srcZ, region.srcX + region.width, region.srcY + region.height, region.srcZ + region.depth};
+        use((*src)->tracker, (*src)->resource, Memory::Device, false);
+        use((*dst)->tracker, (*dst)->resource, Memory::Device, true);
+        list->CopyTextureRegion(&dstLoc, region.dstX, region.dstY, region.dstZ, &srcLoc, &box);
+        return {};
+    }
     Result<void> beginRenderPass(const TexturePtr& ptr, Color clear) override {
         auto status = ready(true); if (!status) return status;
         if (qType != QueueType::Graphics) return invalid("beginRenderPass requires a Graphics command list", ErrorCode::InvalidArgument);
@@ -1312,9 +1502,13 @@ struct DXCommands final : CommandList {
         if(depth) {
             use(depth->tracker,depth->resource,Memory::Device,!pass.depth.readOnly);retain(depthHeap);depthHandle=depthHeap->GetCPUDescriptorHandleForHeapStart();
             if(pass.depth.readOnly)depthHandle.ptr+=owner->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-            if(pass.depth.load==LoadOp::Clear)list->ClearDepthStencilView(depthHandle,D3D12_CLEAR_FLAG_DEPTH,pass.depth.clear,0,0,nullptr);
+            D3D12_CLEAR_FLAGS clearFlags = static_cast<D3D12_CLEAR_FLAGS>(0);
+            if(pass.depth.load==LoadOp::Clear)clearFlags |= D3D12_CLEAR_FLAG_DEPTH;
+            if(hasStencilFormat(depth->desc.format) && pass.depth.stencilLoad==LoadOp::Clear)clearFlags |= D3D12_CLEAR_FLAG_STENCIL;
+            if(clearFlags != 0)list->ClearDepthStencilView(depthHandle,clearFlags,pass.depth.clear,pass.depth.clearStencil,0,nullptr);
         }
         list->OMSetRenderTargets(static_cast<UINT>(colors.size()),colors.empty()?nullptr:handles.data(),FALSE,depth?&depthHandle:nullptr);
+        list->OMSetStencilRef(0);
         colorTargets=std::move(colors);depthTarget=std::move(depth);depthReadOnly=pass.depth.readOnly;renderPass=true;
         D3D12_VIEWPORT viewport{0,0,static_cast<float>(passWidth),static_cast<float>(passHeight),0,1};
         D3D12_RECT scissor{0,0,static_cast<LONG>(passWidth),static_cast<LONG>(passHeight)};
@@ -1335,7 +1529,69 @@ struct DXCommands final : CommandList {
         pipeline = object; retain(object->root); retain(object->pso); textureBound = false;
         boundResources.clear();
         list->SetPipelineState(object->pso.Get()); list->SetGraphicsRootSignature(object->root.Get());
-        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST); return {};
+        list->IASetPrimitiveTopology(toD3D12Topology(object->topology)); return {};
+    }
+    Result<void> setPushConstants(std::uint32_t offsetBytes, std::span<const std::byte> data) override {
+        auto status = ready(!renderPass); if (!status) return status;
+        const auto& active = renderPass ? pipeline : computePipeline;
+        if (!active) return invalid("setPushConstants requires an active pipeline");
+        const auto& pc = active->bindings.pushConstants;
+        if (pc.size == 0u) return invalid("Active pipeline declares no pushConstants");
+        if (data.empty() || (offsetBytes % 4u) != 0u || (data.size() % 4u) != 0u ||
+            offsetBytes > pc.size || data.size() > pc.size - offsetBytes)
+            return invalid("Push constant offset/size must be 4-byte aligned and within PushConstantRange", ErrorCode::InvalidArgument);
+        const UINT rootParamIdx = static_cast<UINT>(active->bindings.entries.size());
+        const UINT numWords = static_cast<UINT>(data.size() / 4u);
+        if (renderPass) {
+            list->SetGraphicsRoot32BitConstants(rootParamIdx, numWords, data.data(), offsetBytes / 4u);
+        } else {
+            list->SetComputeRoot32BitConstants(rootParamIdx, numWords, data.data(), offsetBytes / 4u);
+        }
+        return {};
+    }
+    Result<void> setDynamicOffsets(std::span<const std::uint32_t> offsets) override {
+        auto status = ready(!renderPass); if (!status) return status;
+        const auto& active = renderPass ? pipeline : computePipeline;
+        if (!active) return invalid("setDynamicOffsets requires an active pipeline");
+        const bool isBound = renderPass ? textureBound : computeBound;
+        const auto& bound = renderPass ? boundResources : boundComputeResources;
+        if (!isBound) return invalid("setDynamicOffsets requires a prior bindResources/bindComputeResources call");
+
+        struct TargetSlot { UINT rootParam; std::size_t snapIdx; bool isStorage; };
+        std::vector<TargetSlot> targets;
+        std::size_t snapIdx = 0;
+        for (UINT i = 0; i < active->bindings.entries.size(); ++i) {
+            const auto& e = active->bindings.entries[i];
+            if (e.dynamicOffset) {
+                targets.push_back({i, snapIdx, e.type == BindingType::StorageBuffer});
+            }
+            snapIdx += e.count;
+        }
+        if (targets.empty()) return invalid("Active pipeline declares no dynamicOffset entries");
+        if (offsets.size() != targets.size())
+            return invalid("setDynamicOffsets count must match pipeline dynamicOffset entries", ErrorCode::InvalidArgument);
+
+        for (std::size_t k = 0; k < targets.size(); ++k) {
+            const auto& res = bound[targets[k].snapIdx];
+            const std::uint64_t dynOff = offsets[k];
+            if (!res.buffer || (dynOff % 256u) != 0u ||
+                res.offset + res.size > res.buffer->desc.size ||
+                dynOff > res.buffer->desc.size - (res.offset + res.size)) {
+                return invalid("Dynamic buffer offset must be 256-byte aligned and within bound buffer size", ErrorCode::InvalidArgument);
+            }
+        }
+        for (std::size_t k = 0; k < targets.size(); ++k) {
+            const auto& res = bound[targets[k].snapIdx];
+            const D3D12_GPU_VIRTUAL_ADDRESS va = res.buffer->resource->GetGPUVirtualAddress() + res.offset + offsets[k];
+            if (renderPass) {
+                list->SetGraphicsRootConstantBufferView(targets[k].rootParam, va);
+            } else if (targets[k].isStorage) {
+                list->SetComputeRootUnorderedAccessView(targets[k].rootParam, va);
+            } else {
+                list->SetComputeRootConstantBufferView(targets[k].rootParam, va);
+            }
+        }
+        return {};
     }
     Result<void> bindTexture(const TexturePtr& ptr) override {
         auto status = ready(); if (!status) return status;
@@ -1413,6 +1669,11 @@ struct DXCommands final : CommandList {
         if(!snapshot.empty()) {ID3D12DescriptorHeap* heaps[]{descriptors.Get()};list->SetDescriptorHeaps(1,heaps);}
         UINT at=0;
         for(UINT i=0;i<pipeline->bindings.entries.size();++i) {
+            if (pipeline->bindings.entries[i].dynamicOffset) {
+                const auto& resource = snapshot[at++];
+                list->SetGraphicsRootConstantBufferView(i, resource.buffer->resource->GetGPUVirtualAddress() + resource.offset);
+                continue;
+            }
             list->SetGraphicsRootDescriptorTable(i,gpu);
             for(UINT element=0;element<pipeline->bindings.entries[i].count;++element) {
                 const auto& resource=snapshot[at++];
@@ -1448,6 +1709,13 @@ struct DXCommands final : CommandList {
             return invalid("Scissor outside target", ErrorCode::InvalidArgument);
         D3D12_RECT rect{static_cast<LONG>(x), static_cast<LONG>(y), static_cast<LONG>(x+width), static_cast<LONG>(y+height)};
         list->RSSetScissorRects(1, &rect); return {};
+    }
+    Result<void> setStencilReference(std::uint32_t reference) override {
+        auto status = ready(); if (!status) return status;
+        if (qType != QueueType::Graphics) return invalid("setStencilReference requires a Graphics command list", ErrorCode::InvalidArgument);
+        if (!renderPass) return invalid("setStencilReference requires an active render pass", ErrorCode::InvalidState);
+        list->OMSetStencilRef(reference);
+        return {};
     }
     Result<void> bindVertexBuffer(UINT slot,const BufferPtr& ptr,UINT stride,std::uint64_t offset,std::uint64_t size) override {
         auto status=ready();if(!status)return status;
@@ -1587,6 +1855,64 @@ struct DXCommands final : CommandList {
         if (owner->profiler) owner->profiler->recordDraw(true, drawCount);
         return {};
     }
+    Result<void> drawIndirectCount(
+        const BufferPtr& argsBuffer, std::uint64_t argsOffset,
+        const BufferPtr& countBuffer, std::uint64_t countOffset,
+        UINT maxDrawCount, UINT stride) override {
+        auto status = drawReady(); if (!status) return status;
+        if (!maxDrawCount || maxDrawCount > owner->caps.maxDrawIndirectCount)
+            return invalid("drawIndirectCount maxDrawCount out of supported range", ErrorCode::InvalidArgument);
+        if (stride < sizeof(DrawIndirectCommand) || (stride % 4u) != 0u || (argsOffset % 4u) != 0u || (countOffset % 4u) != 0u)
+            return invalid("drawIndirectCount offsets and stride must be 4-byte aligned", ErrorCode::InvalidArgument);
+        auto argBuf = owned<DXBuffer>(argsBuffer); if (!argBuf) return std::unexpected(argBuf.error());
+        auto cntBuf = owned<DXBuffer>(countBuffer); if (!cntBuf) return std::unexpected(cntBuf.error());
+        if ((*argBuf)->desc.memory == Memory::Readback || (*cntBuf)->desc.memory == Memory::Readback)
+            return invalid("Readback buffer cannot be used for indirect count draw", ErrorCode::InvalidArgument);
+        if (current(**argBuf) != ResourceState::IndirectArgument || current(**cntBuf) != ResourceState::IndirectArgument)
+            return invalid("drawIndirectCount requires ResourceState::IndirectArgument on both args and count buffers");
+        const std::uint64_t spanBytes = static_cast<std::uint64_t>(maxDrawCount - 1u) * stride + sizeof(DrawIndirectCommand);
+        if (argsOffset > (*argBuf)->desc.size || spanBytes > (*argBuf)->desc.size - argsOffset ||
+            countOffset > (*cntBuf)->desc.size || 4u > (*cntBuf)->desc.size - countOffset)
+            return invalid("drawIndirectCount buffer range exceeded", ErrorCode::InvalidArgument);
+        status = indirectInputReady(); if (!status) return status;
+        auto sig = owner->indirectSignature(0u, stride); if (!sig) return std::unexpected(sig.error());
+        use((*argBuf)->tracker, (*argBuf)->resource, (*argBuf)->desc.memory);
+        use((*cntBuf)->tracker, (*cntBuf)->resource, (*cntBuf)->desc.memory);
+        retain(*sig);
+        list->ExecuteIndirect(sig->Get(), maxDrawCount, (*argBuf)->resource.Get(), argsOffset, (*cntBuf)->resource.Get(), countOffset);
+        if (owner->profiler) owner->profiler->recordDraw(false, maxDrawCount);
+        return {};
+    }
+    Result<void> drawIndexedIndirectCount(
+        const BufferPtr& argsBuffer, std::uint64_t argsOffset,
+        const BufferPtr& countBuffer, std::uint64_t countOffset,
+        UINT maxDrawCount, UINT stride) override {
+        auto status = drawReady(); if (!status) return status;
+        if (!maxDrawCount || maxDrawCount > owner->caps.maxDrawIndirectCount)
+            return invalid("drawIndexedIndirectCount maxDrawCount out of supported range", ErrorCode::InvalidArgument);
+        if (stride < sizeof(DrawIndexedIndirectCommand) || (stride % 4u) != 0u || (argsOffset % 4u) != 0u || (countOffset % 4u) != 0u)
+            return invalid("drawIndexedIndirectCount offsets and stride must be 4-byte aligned", ErrorCode::InvalidArgument);
+        if (!indexBuffer || !indexState(current(*indexBuffer)))
+            return invalid("Missing or stale index buffer binding");
+        auto argBuf = owned<DXBuffer>(argsBuffer); if (!argBuf) return std::unexpected(argBuf.error());
+        auto cntBuf = owned<DXBuffer>(countBuffer); if (!cntBuf) return std::unexpected(cntBuf.error());
+        if ((*argBuf)->desc.memory == Memory::Readback || (*cntBuf)->desc.memory == Memory::Readback)
+            return invalid("Readback buffer cannot be used for indirect count draw", ErrorCode::InvalidArgument);
+        if (current(**argBuf) != ResourceState::IndirectArgument || current(**cntBuf) != ResourceState::IndirectArgument)
+            return invalid("drawIndexedIndirectCount requires ResourceState::IndirectArgument on both args and count buffers");
+        const std::uint64_t spanBytes = static_cast<std::uint64_t>(maxDrawCount - 1u) * stride + sizeof(DrawIndexedIndirectCommand);
+        if (argsOffset > (*argBuf)->desc.size || spanBytes > (*argBuf)->desc.size - argsOffset ||
+            countOffset > (*cntBuf)->desc.size || 4u > (*cntBuf)->desc.size - countOffset)
+            return invalid("drawIndexedIndirectCount buffer range exceeded", ErrorCode::InvalidArgument);
+        status = indirectInputReady(); if (!status) return status;
+        auto sig = owner->indirectSignature(1u, stride); if (!sig) return std::unexpected(sig.error());
+        use((*argBuf)->tracker, (*argBuf)->resource, (*argBuf)->desc.memory);
+        use((*cntBuf)->tracker, (*cntBuf)->resource, (*cntBuf)->desc.memory);
+        retain(*sig);
+        list->ExecuteIndirect(sig->Get(), maxDrawCount, (*argBuf)->resource.Get(), argsOffset, (*cntBuf)->resource.Get(), countOffset);
+        if (owner->profiler) owner->profiler->recordDraw(true, maxDrawCount);
+        return {};
+    }
     Result<void> setComputePipeline(const PipelinePtr& ptr) override {
         auto status = ready(true); if (!status) return status;
         if (qType == QueueType::Copy) return invalid("Compute operations are not supported on a Copy command list", ErrorCode::InvalidArgument);
@@ -1708,6 +2034,13 @@ struct DXCommands final : CommandList {
         }
         UINT at = 0;
         for (UINT i = 0; i < computePipeline->bindings.entries.size(); ++i) {
+            if (computePipeline->bindings.entries[i].dynamicOffset) {
+                const auto& resource = snapshot[at++];
+                const auto va = resource.buffer->resource->GetGPUVirtualAddress() + resource.offset;
+                if (resource.isStorage) list->SetComputeRootUnorderedAccessView(i, va);
+                else list->SetComputeRootConstantBufferView(i, va);
+                continue;
+            }
             list->SetComputeRootDescriptorTable(i, gpu);
             for (UINT element = 0; element < computePipeline->bindings.entries[i].count; ++element) {
                 const auto& resource = snapshot[at++];
@@ -2413,6 +2746,9 @@ public:
     Result<FormatSupport> queryFormatSupport(Format format) override {
         auto status = state->check();
         if (!status) return std::unexpected(status.error());
+        return queryFormatSupportUnchecked(format);
+    }
+    Result<FormatSupport> queryFormatSupportUnchecked(Format format) {
         const auto blockInfo = queryFormatBlockInfo(format);
         if (!blockInfo) {
             return invalid("Unknown texture format", ErrorCode::InvalidArgument);
@@ -2436,7 +2772,7 @@ public:
         }
         if (FAILED(hr)) return state->failure(hr, "Query D3D12 format support failed");
         const auto s1 = nativeSupport.Support1;
-        const bool isDepth = format == Format::D32Float;
+        const bool isDepth = isDepthStencilFormat(format);
         const bool isCompressed = blockInfo->compressed;
         const bool isPlanar = isMultiPlanarFormat(format);
         result.texture2D = (s1 & D3D12_FORMAT_SUPPORT1_TEXTURE2D) != 0;
@@ -2491,8 +2827,11 @@ public:
         ResourceStatistics result;
         std::vector<ComPtr<ID3D12Resource>> resources;
         std::vector<ComPtr<ID3D12Heap>> heaps;
-        for (const auto& child : state->children) if (auto live = child.lock()) {
-            ++result.trackedObjects; live->appendResources(resources); live->appendHeaps(heaps);
+        {
+            std::scoped_lock lock(state->childrenMutex);
+            for (const auto& child : state->children) if (auto live = child.lock()) {
+                ++result.trackedObjects; live->appendResources(resources); live->appendHeaps(heaps);
+            }
         }
         std::unordered_set<ID3D12Resource*> placedSet;
         for (const auto& q : state->queues) {
@@ -2558,7 +2897,7 @@ public:
         return &queueViews[queueIndex(type)];
     }
     Result<BufferPtr> createBuffer(BufferDesc desc) override {
-        auto status = state->check(); if (!status) return std::unexpected(status.error());
+        auto status = state->checkForResourceCreation(); if (!status) return std::unexpected(status.error());
         if (!desc.size || desc.size > SIZE_MAX || desc.size > (1ull << 40) || (desc.memory != Memory::Device && desc.memory != Memory::Upload && desc.memory != Memory::Readback) ||
             (desc.storage && desc.memory != Memory::Device)) return invalid("Invalid buffer description", ErrorCode::InvalidArgument);
         if (desc.shared && desc.memory != Memory::Device) return invalid("Shared interop buffers require Device memory", ErrorCode::Unsupported);
@@ -2578,14 +2917,14 @@ public:
         }
         const auto blockInfo = queryFormatBlockInfo(desc.format);
         if ((blockInfo && blockInfo->compressed) || isMultiPlanarFormat(desc.format)) {
-            auto support = queryFormatSupport(desc.format);
+            auto support = queryFormatSupportUnchecked(desc.format);
             if (!support) return std::unexpected(support.error());
             if (!support->texture2D || !support->sampled) {
                 return invalid("D3D12 adapter does not support requested texture format", ErrorCode::Unsupported);
             }
         }
         if (desc.sampleCount > 1u) {
-            auto support = queryFormatSupport(desc.format);
+            auto support = queryFormatSupportUnchecked(desc.format);
             if (!support) return std::unexpected(support.error());
             if ((support->sampleCounts & desc.sampleCount) == 0u) {
                 return invalid("Adapter does not support requested MSAA sample count for this format", ErrorCode::Unsupported);
@@ -2603,7 +2942,7 @@ public:
         return {};
     }
     Result<TexturePtr> createTexture(TextureDesc desc) override {
-        auto status = state->check(); if (!status) return std::unexpected(status.error());
+        auto status = state->checkForResourceCreation(); if (!status) return std::unexpected(status.error());
         status = validateTextureForDevice(desc); if (!status) return std::unexpected(status.error());
         auto texture = std::make_shared<DXTexture>(); texture->owner = state; texture->desc = desc;
         auto nativeDesc = textureNativeDesc(desc);
@@ -2852,7 +3191,9 @@ public:
             }
             state->device->CreateDepthStencilView(parent->resource.Get(), &dsvDesc, handle);
             handle.ptr += state->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-            dsvDesc.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+            dsvDesc.Flags = hasStencilFormat(parent->desc.format)
+                ? (D3D12_DSV_FLAG_READ_ONLY_DEPTH | D3D12_DSV_FLAG_READ_ONLY_STENCIL)
+                : D3D12_DSV_FLAG_READ_ONLY_DEPTH;
             state->device->CreateDepthStencilView(parent->resource.Get(), &dsvDesc, handle);
         } else if (resolved->usage == TextureViewUsage::Storage) {
             view->uavDesc.Format = viewFormat;
@@ -2871,19 +3212,19 @@ public:
         return TextureViewPtr(view);
     }
     Result<PipelinePtr> createGraphicsPipeline(const GraphicsPipelineDesc& desc) override {
-        auto status = state->check(); if (!status) return std::unexpected(status.error());
+        auto status = state->checkForResourceCreation(); if (!status) return std::unexpected(status.error());
         const auto targets=desc.renderTargets.value_or(RenderTargetLayout{{desc.colorFormat},{}});
         status=validateRenderTargets(targets,desc.depthState);if(!status)return std::unexpected(status.error());
         if (targets.sampleCount > 1u) {
             for (const auto colorFormat : targets.colors) {
-                auto support = queryFormatSupport(colorFormat);
+                auto support = queryFormatSupportUnchecked(colorFormat);
                 if (!support) return std::unexpected(support.error());
                 if ((support->sampleCounts & targets.sampleCount) == 0u) {
                     return invalid("Adapter does not support pipeline color MSAA sample count", ErrorCode::Unsupported);
                 }
             }
             if (targets.depth) {
-                auto support = queryFormatSupport(*targets.depth);
+                auto support = queryFormatSupportUnchecked(*targets.depth);
                 if (!support) return std::unexpected(support.error());
                 if ((support->sampleCounts & targets.sampleCount) == 0u) {
                     return invalid("Adapter does not support pipeline depth MSAA sample count", ErrorCode::Unsupported);
@@ -2930,6 +3271,13 @@ public:
                            resource.slot==sampler.slot && resource.count==1)found=true;
                 } else {
                     const auto type = bindingTypeForResource(resource.type);
+                    const auto& pc = pipeline->bindings.pushConstants;
+                    if (type == BindingType::ConstantBuffer && pc.size > 0u &&
+                        pc.space == resource.space && pc.slot == resource.slot && resource.count == 1 &&
+                        (pc.visibility == visibility || pc.visibility == ShaderVisibility::All) &&
+                        resource.minimumBytes <= pc.size) {
+                        found = true;
+                    }
                     for(UINT i=0;i<pipeline->bindings.entries.size();++i) {
                         const auto& entry=pipeline->bindings.entries[i];
                         if(entry.type==type && entry.space==resource.space && (entry.visibility==visibility || entry.visibility==ShaderVisibility::All) &&
@@ -2952,7 +3300,9 @@ public:
             UINT mask=0;
             for(UINT i=0;i<fragment->description.OutputParameters;++i){D3D12_SIGNATURE_PARAMETER_DESC output{};const HRESULT hr=fragment->native->GetOutputParameterDesc(i,&output);if(FAILED(hr))return state->failure(hr,"Pixel output parameter failed");
                 if(output.SystemValueType!=D3D_NAME_TARGET)return invalid("Only floating-point SV_Target color outputs are supported",ErrorCode::Unsupported);
-                if(output.SemanticIndex>=targets.colors.size() || output.ComponentType!=D3D_REGISTER_COMPONENT_FLOAT32)return invalid("Pixel output does not match color attachments",ErrorCode::InvalidArgument);
+                const auto expectedComp = targets.colors[output.SemanticIndex] == Format::R32UInt
+                    ? D3D_REGISTER_COMPONENT_UINT32 : D3D_REGISTER_COMPONENT_FLOAT32;
+                if(output.SemanticIndex>=targets.colors.size() || output.ComponentType!=expectedComp)return invalid("Pixel output does not match color attachments",ErrorCode::InvalidArgument);
                 mask|=1u<<output.SemanticIndex;
             }
             if(mask!=(1u<<targets.colors.size())-1)return invalid("Pixel shader must write every color attachment",ErrorCode::InvalidArgument);
@@ -2961,9 +3311,18 @@ public:
         for(const auto& binding:desc.vertexLayout.buffers) {
             VertexRequirement requirement{binding.slot,binding.stride,0,1,binding.rate};
             for(const auto& attribute:desc.vertexLayout.attributes)if(attribute.slot==binding.slot) {
-                UINT bytes=attribute.format==VertexFormat::Float?4:attribute.format==VertexFormat::Float2?8:attribute.format==VertexFormat::Float3?12:attribute.format==VertexFormat::Float4?16:4;
+                UINT bytes=4, align=4;
+                switch(attribute.format) {
+                case VertexFormat::Float: case VertexFormat::SInt: case VertexFormat::UInt: bytes=4; align=4; break;
+                case VertexFormat::Float2: bytes=8; align=4; break;
+                case VertexFormat::Float3: bytes=12; align=4; break;
+                case VertexFormat::Float4: bytes=16; align=4; break;
+                case VertexFormat::UNorm8x4: case VertexFormat::SNorm8x4: bytes=4; align=1; break;
+                case VertexFormat::Float16x2: case VertexFormat::UNorm16x2: bytes=4; align=2; break;
+                case VertexFormat::Float16x4: case VertexFormat::UNorm16x4: bytes=8; align=2; break;
+                }
                 requirement.extent=std::max(requirement.extent,attribute.offset+bytes);
-                if(attribute.format!=VertexFormat::UNorm8x4)requirement.alignment=4;
+                requirement.alignment=std::max(requirement.alignment,align);
                 inputs.push_back({attribute.semantic.c_str(),attribute.semanticIndex,native(attribute.format),binding.slot,attribute.offset,
                     binding.rate==VertexInputRate::Vertex?D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA:D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,binding.rate==VertexInputRate::Vertex?0u:1u});
             }
@@ -2974,15 +3333,26 @@ public:
         for(UINT i=0;i<ranges.size();++i) {
             const auto& entry=pipeline->bindings.entries[i];
             ranges[i]={isSampledTextureBinding(entry.type)?D3D12_DESCRIPTOR_RANGE_TYPE_SRV:D3D12_DESCRIPTOR_RANGE_TYPE_CBV,entry.count,entry.slot,entry.space,0};
-            parameters[i].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;parameters[i].DescriptorTable={1,&ranges[i]};parameters[i].ShaderVisibility=native(entry.visibility);
+            if (entry.dynamicOffset) {
+                parameters[i].ParameterType = entry.type == BindingType::ConstantBuffer ? D3D12_ROOT_PARAMETER_TYPE_CBV : D3D12_ROOT_PARAMETER_TYPE_UAV;
+                parameters[i].Descriptor = {entry.slot, entry.space};
+                parameters[i].ShaderVisibility = native(entry.visibility);
+            } else {
+                parameters[i].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;parameters[i].DescriptorTable={1,&ranges[i]};parameters[i].ShaderVisibility=native(entry.visibility);
+            }
+        }
+        if (pipeline->bindings.pushConstants.size > 0u) {
+            D3D12_ROOT_PARAMETER pcParam{};
+            pcParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+            pcParam.Constants.ShaderRegister = pipeline->bindings.pushConstants.slot;
+            pcParam.Constants.RegisterSpace = pipeline->bindings.pushConstants.space;
+            pcParam.Constants.Num32BitValues = pipeline->bindings.pushConstants.size / 4u;
+            pcParam.ShaderVisibility = native(pipeline->bindings.pushConstants.visibility);
+            parameters.push_back(pcParam);
         }
         std::vector<D3D12_STATIC_SAMPLER_DESC> samplers;
         for(const auto& entry:pipeline->bindings.samplers) {
-            D3D12_STATIC_SAMPLER_DESC sampler{};
-            sampler.Filter=entry.filter==SamplerFilter::Point?D3D12_FILTER_MIN_MAG_MIP_POINT:D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-            sampler.AddressU=sampler.AddressV=sampler.AddressW=entry.address==SamplerAddress::Clamp?D3D12_TEXTURE_ADDRESS_MODE_CLAMP:D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-            sampler.ComparisonFunc=D3D12_COMPARISON_FUNC_ALWAYS;sampler.MaxLOD=D3D12_FLOAT32_MAX;sampler.MaxAnisotropy=1;
-            sampler.ShaderRegister=entry.slot;sampler.RegisterSpace=entry.space;sampler.ShaderVisibility=native(entry.visibility);samplers.push_back(sampler);
+            samplers.push_back(makeD3D12StaticSampler(entry, native(entry.visibility)));
         }
         D3D12_ROOT_SIGNATURE_DESC root{};
         root.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
@@ -2993,20 +3363,59 @@ public:
         if (FAILED(result)) return state->failure(result, "Root signature serialization failed");
         result = state->device->CreateRootSignature(0, binary->GetBufferPointer(), binary->GetBufferSize(), IID_PPV_ARGS(&pipeline->root));
         if (FAILED(result)) return state->failure(result, "Root signature creation failed");
+        if (auto rOk = validateRasterizerState(desc.rasterizer); !rOk) return std::unexpected(rOk.error());
+        if (auto bOk = validateBlendState(desc.blendState, targets.colors.size()); !bOk) return std::unexpected(bOk.error());
+        if (auto tOk = validatePrimitiveTopology(desc.topology); !tOk) return std::unexpected(tOk.error());
+        pipeline->topology = desc.topology;
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso{};
         pso.pRootSignature = pipeline->root.Get(); pso.VS = {desc.vertex.bytes.data(), desc.vertex.bytes.size()}; pso.PS = {desc.fragment.bytes.data(), desc.fragment.bytes.size()};
         pso.InputLayout={inputs.data(),static_cast<UINT>(inputs.size())};
-        pso.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID; pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE; pso.RasterizerState.DepthClipEnable = TRUE;
+        pso.RasterizerState.FillMode = desc.rasterizer.fillMode == FillMode::Wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
+        pso.RasterizerState.CullMode = desc.rasterizer.cullMode == CullMode::Back ? D3D12_CULL_MODE_BACK :
+            (desc.rasterizer.cullMode == CullMode::Front ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_NONE);
+        pso.RasterizerState.FrontCounterClockwise = desc.rasterizer.frontFace == FrontFace::CounterClockwise ? TRUE : FALSE;
+        pso.RasterizerState.DepthBias = static_cast<INT>(desc.rasterizer.depthBias);
+        pso.RasterizerState.SlopeScaledDepthBias = desc.rasterizer.slopeScaledDepthBias;
+        pso.RasterizerState.DepthClipEnable = desc.rasterizer.depthClipEnabled ? TRUE : FALSE;
         pso.RasterizerState.MultisampleEnable = targets.sampleCount > 1u ? TRUE : FALSE;
-        auto& blend = pso.BlendState.RenderTarget[0]; blend.BlendEnable = desc.alphaBlend;
-        blend.SrcBlend = D3D12_BLEND_SRC_ALPHA; blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA; blend.BlendOp = D3D12_BLEND_OP_ADD;
-        blend.SrcBlendAlpha = D3D12_BLEND_ONE; blend.DestBlendAlpha = D3D12_BLEND_ZERO; blend.BlendOpAlpha = D3D12_BLEND_OP_ADD; blend.LogicOp = D3D12_LOGIC_OP_NOOP;
-        blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        pso.BlendState.IndependentBlendEnable = desc.blendState.independentBlend ? TRUE : FALSE;
+        if (desc.blendState.attachments.empty()) {
+            auto& blend = pso.BlendState.RenderTarget[0]; blend.BlendEnable = desc.alphaBlend;
+            blend.SrcBlend = D3D12_BLEND_SRC_ALPHA; blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA; blend.BlendOp = D3D12_BLEND_OP_ADD;
+            blend.SrcBlendAlpha = D3D12_BLEND_ONE; blend.DestBlendAlpha = D3D12_BLEND_ZERO; blend.BlendOpAlpha = D3D12_BLEND_OP_ADD; blend.LogicOp = D3D12_LOGIC_OP_NOOP;
+            blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        } else {
+            const UINT blendCount = desc.blendState.independentBlend ? static_cast<UINT>(desc.blendState.attachments.size()) : 1u;
+            for (UINT i = 0; i < blendCount; ++i) {
+                const auto& src = desc.blendState.attachments[i];
+                auto& dst = pso.BlendState.RenderTarget[i];
+                dst.BlendEnable = src.enabled ? TRUE : FALSE;
+                dst.SrcBlend = toD3D12Blend(src.srcColor);
+                dst.DestBlend = toD3D12Blend(src.dstColor);
+                dst.BlendOp = toD3D12BlendOp(src.colorOp);
+                dst.SrcBlendAlpha = toD3D12Blend(src.srcAlpha);
+                dst.DestBlendAlpha = toD3D12Blend(src.dstAlpha);
+                dst.BlendOpAlpha = toD3D12BlendOp(src.alphaOp);
+                dst.LogicOp = D3D12_LOGIC_OP_NOOP;
+                dst.RenderTargetWriteMask = src.writeMask;
+            }
+        }
         pso.DepthStencilState.DepthEnable=desc.depthState.testEnabled;
         pso.DepthStencilState.DepthWriteMask=desc.depthState.writeEnabled?D3D12_DEPTH_WRITE_MASK_ALL:D3D12_DEPTH_WRITE_MASK_ZERO;
         pso.DepthStencilState.DepthFunc=static_cast<D3D12_COMPARISON_FUNC>(static_cast<UINT>(desc.depthState.compare)+1);
+        pso.DepthStencilState.StencilEnable = desc.depthState.stencil.enabled ? TRUE : FALSE;
+        pso.DepthStencilState.StencilReadMask = desc.depthState.stencil.readMask;
+        pso.DepthStencilState.StencilWriteMask = desc.depthState.stencil.writeMask;
+        auto fillStencilFace = [](D3D12_DEPTH_STENCILOP_DESC& dst, const StencilFaceState& src) {
+            dst.StencilFailOp = toD3D12StencilOp(src.failOp);
+            dst.StencilDepthFailOp = toD3D12StencilOp(src.depthFailOp);
+            dst.StencilPassOp = toD3D12StencilOp(src.passOp);
+            dst.StencilFunc = static_cast<D3D12_COMPARISON_FUNC>(static_cast<UINT>(src.compare) + 1);
+        };
+        fillStencilFace(pso.DepthStencilState.FrontFace, desc.depthState.stencil.front);
+        fillStencilFace(pso.DepthStencilState.BackFace, desc.depthState.stencil.back);
         pso.DSVFormat=targets.depth?native(*targets.depth):DXGI_FORMAT_UNKNOWN;
-        pso.SampleMask = UINT_MAX; pso.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        pso.SampleMask = UINT_MAX; pso.PrimitiveTopologyType = toD3D12TopologyType(desc.topology);
         pso.NumRenderTargets=static_cast<UINT>(targets.colors.size());for(UINT i=0;i<pso.NumRenderTargets;++i)pso.RTVFormats[i]=native(targets.colors[i]);
         pso.SampleDesc.Count=targets.sampleCount;pso.SampleDesc.Quality=0;
         std::uint64_t psoKey = 14695981039346656037ull;
@@ -3037,12 +3446,25 @@ public:
         }
         mixKey(&desc.alphaBlend, sizeof(desc.alphaBlend));
         mixKey(&desc.depthState, sizeof(desc.depthState));
+        mixKey(&desc.rasterizer, sizeof(desc.rasterizer));
+        mixKey(&desc.topology, sizeof(desc.topology));
+        mixKey(&desc.blendState.independentBlend, sizeof(desc.blendState.independentBlend));
+        const auto baCount = desc.blendState.attachments.size();
+        mixKey(&baCount, sizeof(baCount));
+        if (baCount > 0) mixKey(desc.blendState.attachments.data(), sizeof(ColorBlendAttachment) * baCount);
         mixKey(&targets.sampleCount, sizeof(targets.sampleCount));
         mixKey(&pso.NumRenderTargets, sizeof(pso.NumRenderTargets));
         mixKey(pso.RTVFormats, sizeof(DXGI_FORMAT) * pso.NumRenderTargets);
         mixKey(&pso.DSVFormat, sizeof(pso.DSVFormat));
-        if (auto it = state->cachedPsoBlobs.find(psoKey); it != state->cachedPsoBlobs.end() && !it->second.empty()) {
-            pso.CachedPSO = {it->second.data(), it->second.size()};
+        std::vector<std::byte> cachedCopy;
+        {
+            std::scoped_lock lock(state->psoBlobMutex);
+            if (auto it = state->cachedPsoBlobs.find(psoKey); it != state->cachedPsoBlobs.end() && !it->second.empty()) {
+                cachedCopy = it->second;
+            }
+        }
+        if (!cachedCopy.empty()) {
+            pso.CachedPSO = {cachedCopy.data(), cachedCopy.size()};
             result = state->device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline->pso));
             if (FAILED(result)) {
                 pso.CachedPSO = {};
@@ -3055,13 +3477,14 @@ public:
         ComPtr<ID3DBlob> cachedBlob;
         if (SUCCEEDED(pipeline->pso->GetCachedBlob(&cachedBlob)) && cachedBlob && cachedBlob->GetBufferSize() > 0) {
             const auto* bp = static_cast<const std::byte*>(cachedBlob->GetBufferPointer());
+            std::scoped_lock lock(state->psoBlobMutex);
             state->cachedPsoBlobs[psoKey].assign(bp, bp + cachedBlob->GetBufferSize());
         }
         state->track(pipeline);
         return pipeline;
     }
     Result<PipelinePtr> createComputePipeline(const ComputePipelineDesc& desc) override {
-        auto status = state->check(); if (!status) return std::unexpected(status.error());
+        auto status = state->checkForResourceCreation(); if (!status) return std::unexpected(status.error());
         if (desc.compute.stage != ShaderStage::Compute || desc.compute.bytes.empty() ||
             !desc.threadgroupSizeX || !desc.threadgroupSizeY || !desc.threadgroupSizeZ) {
             return invalid("Invalid compute pipeline shader or threadgroup dimensions", ErrorCode::InvalidArgument);
@@ -3107,6 +3530,13 @@ public:
                 }
             } else {
                 const auto expectedType = bindingTypeForResource(resource.type);
+                const auto& pc = pipeline->bindings.pushConstants;
+                if (expectedType == BindingType::ConstantBuffer && pc.size > 0u &&
+                    pc.space == resource.space && pc.slot == resource.slot && resource.count == 1 &&
+                    (pc.visibility == ShaderVisibility::Compute || pc.visibility == ShaderVisibility::All) &&
+                    resource.minimumBytes <= pc.size) {
+                    found = true;
+                }
                 for (UINT i = 0; i < pipeline->bindings.entries.size(); ++i) {
                     const auto& entry = pipeline->bindings.entries[i];
                     if (entry.type == expectedType && entry.space == resource.space &&
@@ -3131,22 +3561,28 @@ public:
                 entry.type == BindingType::ConstantBuffer ? D3D12_DESCRIPTOR_RANGE_TYPE_CBV :
                 D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
             ranges[i] = {rangeType, entry.count, entry.slot, entry.space, 0};
-            parameters[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            parameters[i].DescriptorTable = {1, &ranges[i]};
-            parameters[i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            if (entry.dynamicOffset) {
+                parameters[i].ParameterType = entry.type == BindingType::ConstantBuffer ? D3D12_ROOT_PARAMETER_TYPE_CBV : D3D12_ROOT_PARAMETER_TYPE_UAV;
+                parameters[i].Descriptor = {entry.slot, entry.space};
+                parameters[i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            } else {
+                parameters[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                parameters[i].DescriptorTable = {1, &ranges[i]};
+                parameters[i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            }
+        }
+        if (pipeline->bindings.pushConstants.size > 0u) {
+            D3D12_ROOT_PARAMETER pcParam{};
+            pcParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+            pcParam.Constants.ShaderRegister = pipeline->bindings.pushConstants.slot;
+            pcParam.Constants.RegisterSpace = pipeline->bindings.pushConstants.space;
+            pcParam.Constants.Num32BitValues = pipeline->bindings.pushConstants.size / 4u;
+            pcParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            parameters.push_back(pcParam);
         }
         std::vector<D3D12_STATIC_SAMPLER_DESC> samplers;
         for (const auto& entry : pipeline->bindings.samplers) {
-            D3D12_STATIC_SAMPLER_DESC sampler{};
-            sampler.Filter = entry.filter == SamplerFilter::Point ? D3D12_FILTER_MIN_MAG_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-            sampler.AddressU = sampler.AddressV = sampler.AddressW = entry.address == SamplerAddress::Clamp ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-            sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-            sampler.MaxLOD = D3D12_FLOAT32_MAX;
-            sampler.MaxAnisotropy = 1;
-            sampler.ShaderRegister = entry.slot;
-            sampler.RegisterSpace = entry.space;
-            sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-            samplers.push_back(sampler);
+            samplers.push_back(makeD3D12StaticSampler(entry, D3D12_SHADER_VISIBILITY_ALL));
         }
         D3D12_ROOT_SIGNATURE_DESC root{};
         root.NumParameters = static_cast<UINT>(parameters.size());
@@ -3169,8 +3605,15 @@ public:
         };
         mixKey(desc.compute.bytes.data(), desc.compute.bytes.size());
         mixKey(binary->GetBufferPointer(), binary->GetBufferSize());
-        if (auto it = state->cachedPsoBlobs.find(psoKey); it != state->cachedPsoBlobs.end() && !it->second.empty()) {
-            pso.CachedPSO = {it->second.data(), it->second.size()};
+        std::vector<std::byte> cachedCopy;
+        {
+            std::scoped_lock lock(state->psoBlobMutex);
+            if (auto it = state->cachedPsoBlobs.find(psoKey); it != state->cachedPsoBlobs.end() && !it->second.empty()) {
+                cachedCopy = it->second;
+            }
+        }
+        if (!cachedCopy.empty()) {
+            pso.CachedPSO = {cachedCopy.data(), cachedCopy.size()};
             result = state->device->CreateComputePipelineState(&pso, IID_PPV_ARGS(&pipeline->pso));
             if (FAILED(result)) {
                 pso.CachedPSO = {};
@@ -3183,6 +3626,7 @@ public:
         ComPtr<ID3DBlob> cachedBlob;
         if (SUCCEEDED(pipeline->pso->GetCachedBlob(&cachedBlob)) && cachedBlob && cachedBlob->GetBufferSize() > 0) {
             const auto* bp = static_cast<const std::byte*>(cachedBlob->GetBufferPointer());
+            std::scoped_lock lock(state->psoBlobMutex);
             state->cachedPsoBlobs[psoKey].assign(bp, bp + cachedBlob->GetBufferSize());
         }
         state->track(pipeline);

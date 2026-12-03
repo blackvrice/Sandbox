@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-03 — GraphicsSDK 0.5.0 (681f0b33) 다시 가져오기 (ADR-0254)
+
+**무엇을**
+- `python tools/vendor_graphics_sdk.py --sdk D:/source/GraphicsSDK --commit 681f0b33a5c4ae866ccc5bf7a89e77639ddccb5d` — 95967d2e → 0.5.0, 코어만 · 수정 없음
+  (36 파일). 공개 헤더는 더하기 (LoadOp::DontCare · StoreOp · 스텐실 · 형식 10 개 · push constant · 동적 버퍼 오프셋 · copyTextureToTexture ·
+  GFX_VERSION_* 0.5.0), 구조체 필드는 끝에 기본값과 함께 — Sandbox render/graphics_sdk 는 그대로.
+- 고정 커밋 문서: external/README · ADR-0169 · DEPENDENCY_CONTRACT · graphics-ui-refactor ARCHITECTURE · CURRENT_STATUS · README · FEATURE_MATRIX ·
+  ide/CURRENT_STATUS, 과도기 브리지 (apps/shell/GraphicsUiImGuiBridge.hpp) 의 주석 — "SDK 고정 충돌" 이 풀렸다.
+
+**왜**
+- GraphicsUI 1.0.0 (ADR-0253) 이 0.5.0 에 맞춰져 있다. 사용자가 SDK 도 Windows 에 맞춰 0.5.0 으로 올렸다며 요청. 같은 SDK 라야 SdkRenderer 를 한
+  프로세스에 (EXTERNAL 모드) 둘 수 있다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125/125 — project_doctor 제외, studio_gui_smoke 는 실기 전용이라 건너뜀), check_includes · check_docs. SDK 체크아웃의 커밋하지 않은
+  tests/VulkanAllocationBenchmarkTests.cpp 는 건드리지 않았다 (git archive).
+
+**남은 일**
+- 물리 GPU 창 실행 · sbx_bench render 비교 (이 커밋은 헤드리스 · WARP 시험만). SdkRenderer 가져오기 (UI-R1-10 · GUI-UP-01).
+
 ## 2026-12-03 — GraphicsUI Core 1.0.0 (4d54489) 다시 가져오기 (ADR-0253)
 
 **무엇을**

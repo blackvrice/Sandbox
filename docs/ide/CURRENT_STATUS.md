@@ -86,7 +86,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 
 | 무엇 | 왜 | 풀리는 조건 |
 |------|-----|-------------|
-| ImGui 를 링크한다 (과도기 렌더) | GraphicsUI SDK 렌더러가 다른 GraphicsSDK 커밋에 묶여 있다 (9ae01bb7 vs 95967d2e) | GUI-UP-01 · UI-R1-10 |
+| ImGui 를 링크한다 (과도기 렌더) | GraphicsUI SDK 렌더러를 아직 가져오지 않았다 (SDK 고정은 같아졌다 — 681f0b33, ADR-0254) | GUI-UP-01 · UI-R1-10 |
 | 독립 창 · 다중 모니터 | 다중 OS 창이 없다 | S-01 · GraphicsUI ApplicationHost 의 창 여럿 |
 | 실제 창 실행 확인 | 이 작업은 사용자 화면에 창을 띄우지 않았다 | [QA_CHECKLIST](QA_CHECKLIST.md) 1 |
 
