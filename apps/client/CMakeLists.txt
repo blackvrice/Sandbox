@@ -11,6 +11,8 @@
 #   Studio 쪽 (studio/EditChannel — ADR-0247). ImGui 헤더도 쓰지 않는다 (check_includes) — 게임 UI 를 ImGui 로 그리는 것 (ui/GameUiImGui) 은
 #   아직 앱 쪽.
 add_library(SandboxClientRuntime STATIC
+    AppStates.hpp # 상태 기계 · 구간 시간 (APP-B-02 조각 3, ADR-0251)
+    AppStates.cpp
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp
@@ -45,7 +47,7 @@ target_link_libraries(SandboxClientRuntime PUBLIC SandboxNetwork SandboxRender S
 # APP-B-02 (ADR-0250): 게임 앱 층 — 정적 라이브러리 SandboxClientGame. 런타임 위의 게임 화면: 프레임 렌더러 (월드 + ImGui) · Player 화면
 #   (게임 열기 · 최근 게임 · 오류) · 게임 UI 의 ImGui 그리기 · 키 다시 묶기 창. 앱 셸 (창 입력 · 글꼴) · ImGui 테마 · 위젯 · ImGui 는 되고,
 #   제작 코드 (Editor · Studio 서비스 · 화면) · IDE · 클라이언트 앱은 링크하지 않는다 (루트의 sbx_forbid_link). Application 의 게임 프레임이
-#   여기로 온다 (B-02 다음 조각).
+#   여기로 온다 — 조각 3 (ADR-0251): 게임 UI 한 프레임 (GameUiFrame) · 키 다시 묶기 진행 (KeyRebinder).
 add_library(SandboxClientGame STATIC
     FrameRenderer.hpp
     ClientRenderer.cpp
@@ -55,7 +57,9 @@ add_library(SandboxClientGame STATIC
     ui/GameUiImGui.cpp
     ui/FontFallback.hpp # → apps/shell (이름만 넘기는 헤더 — ADR-0217)
     ui/KeysPanel.hpp
-    ui/KeysPanel.cpp
+    ui/KeysPanel.cpp # + KeyRebinder (다시 묶기 진행 — ADR-0251)
+    ui/GameUiFrame.hpp # 게임 UI 한 프레임 (ADR-0251)
+    ui/GameUiFrame.cpp
 )
 target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
                                                SandboxPlatform sbx_imgui

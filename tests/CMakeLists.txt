@@ -218,6 +218,7 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_user_settings.cpp
         unit/client/test_font_fallback.cpp
         unit/client/test_key_bindings.cpp
+        unit/client/test_app_states.cpp
         unit/client/test_gui_studio_home.cpp
         unit/client/test_gui_dock_workspace.cpp
         unit/client/test_gui_code_editor.cpp

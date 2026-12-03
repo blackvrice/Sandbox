@@ -90,85 +90,6 @@ void addSimAction(editor::gui::SimAction a, PanelActions& act) {
 
 } // namespace
 
-std::string_view appStateName(AppState s) noexcept {
-    switch (s) {
-    case AppState::Boot:
-        return "Boot";
-    case AppState::MainMenu:
-        return "MainMenu";
-    case AppState::Connecting:
-        return "Connecting";
-    case AppState::InWorld:
-        return "InWorld";
-    case AppState::Shutdown:
-        return "Shutdown";
-    }
-    return "?";
-}
-
-bool transitionAllowed(AppState from, AppState to) noexcept {
-    if (from == to || from == AppState::Shutdown) {
-        return false;
-    }
-    if (to == AppState::Shutdown) {
-        return true;
-    }
-    switch (from) {
-    case AppState::Boot:
-        return to == AppState::MainMenu;
-    case AppState::MainMenu:
-        return to == AppState::Connecting;
-    case AppState::Connecting:
-        return to == AppState::InWorld || to == AppState::MainMenu;
-    case AppState::InWorld:
-        return to == AppState::MainMenu;
-    case AppState::Shutdown:
-        return false;
-    }
-    return false;
-}
-
-std::string describeEvent(const PlatformEvent& event) {
-    return std::visit(
-        [](const auto& e) -> std::string {
-            using E = std::decay_t<decltype(e)>;
-            if constexpr (std::is_same_v<E, KeyDown>) {
-                return std::format("KeyDown {} (scancode 0x{:x}, mods 0x{:x}){}", keyName(e.key), e.scancode,
-                                   e.mods.bits, e.repeat ? " repeat" : "");
-            } else if constexpr (std::is_same_v<E, KeyUp>) {
-                return std::format("KeyUp {} (scancode 0x{:x})", keyName(e.key), e.scancode);
-            } else if constexpr (std::is_same_v<E, TextInput>) {
-                std::string s;
-                utf8::append(s, e.codepoint);
-                return std::format("TextInput U+{:04X} '{}'", static_cast<u32>(e.codepoint), s);
-            } else if constexpr (std::is_same_v<E, MouseMove>) {
-                return std::format("MouseMove ({:.1f}, {:.1f}) Δ({:.1f}, {:.1f})", e.position.x, e.position.y,
-                                   e.delta.x, e.delta.y);
-            } else if constexpr (std::is_same_v<E, MouseButtonDown>) {
-                return std::format("MouseButtonDown {} ×{} ({:.1f}, {:.1f})", mouseButtonName(e.button), e.clicks,
-                                   e.position.x, e.position.y);
-            } else if constexpr (std::is_same_v<E, MouseButtonUp>) {
-                return std::format("MouseButtonUp {} ({:.1f}, {:.1f})", mouseButtonName(e.button), e.position.x,
-                                   e.position.y);
-            } else if constexpr (std::is_same_v<E, MouseWheel>) {
-                return std::format("MouseWheel ({:+.2f}, {:+.2f})", e.delta.x, e.delta.y);
-            } else if constexpr (std::is_same_v<E, FocusGained>) {
-                return "FocusGained";
-            } else if constexpr (std::is_same_v<E, FocusLost>) {
-                return "FocusLost";
-            } else if constexpr (std::is_same_v<E, Resized>) {
-                return std::format("Resized {}×{} px / {}×{}", e.framebuffer.width, e.framebuffer.height,
-                                   e.window.width, e.window.height);
-            } else if constexpr (std::is_same_v<E, ContentScaleChanged>) {
-                return std::format("ContentScaleChanged {:.2f}", e.scale);
-            } else {
-                static_assert(std::is_same_v<E, CloseRequested>);
-                return "CloseRequested";
-            }
-        },
-        event);
-}
-
 Application::Application(IWindow& window, ActionMap actions, IAudioBackend& audio, AppConfig config)
     : m_window(window), m_actionMap(std::move(actions)), m_audio(audio), m_config(config) {
     m_editor.attachUndo(&m_undoLine); // Ctrl+Z · 패널의 되돌리기는 하나의 줄로 (v0.8 ST-06-1 (3))
@@ -224,16 +145,17 @@ Application::Application(IWindow& window, ActionMap actions, IAudioBackend& audi
     if (!m_config.saveName.empty()) {
         m_worldPanel.name = m_config.saveName;
     }
-    m_gameUi.setLocale(m_config.locale);
-    m_keys = KeyBindingEditor(m_config.defaultActions ? *m_config.defaultActions : m_actionMap, m_actionMap);
+    m_gameUi.layer().setLocale(m_config.locale);
+    m_rebinder = KeyRebinder(m_config.defaultActions ? *m_config.defaultActions : m_actionMap, m_actionMap,
+                             m_config.userInputFile);
     // 게임 UI 입력 컨트롤이 바꾼 값 → 세션의 var 표 (v0.7 NG-06 (1))
-    m_gameUi.setVarWriter([this](std::string_view key, const ui::UiScalar& v) {
+    m_gameUi.layer().setVarWriter([this](std::string_view key, const ui::UiScalar& v) {
         if (m_config.world != nullptr) {
             m_config.world->setUiVar(std::string(key), v);
         }
     });
     lookupActionIds();
-    m_pending = AppState::MainMenu; // 부팅은 첫 프레임 하나 — 이후 Phase 8 의 에셋 로드가 여기 들어간다
+    (void)m_states.request(AppState::MainMenu); // 부팅은 첫 프레임 하나 — 이후 Phase 8 의 에셋 로드가 여기 들어간다
 }
 
 void Application::lookupActionIds() {
@@ -263,28 +185,6 @@ void Application::lookupActionIds() {
     m_ids.step = m_actionMap.find("sim.step");
     m_ids.faster = m_actionMap.find("sim.speed_up");
     m_ids.slower = m_actionMap.find("sim.speed_down");
-}
-
-Expected<void> Application::request(AppState next) {
-    if (!transitionAllowed(m_state, next)) {
-        return makeError(ErrorCode::InvalidArgument,
-                         std::format("허용되지 않은 앱 상태 전이 {} → {}", appStateName(m_state), appStateName(next)));
-    }
-    if (m_pending == AppState::Shutdown && next != AppState::Shutdown) {
-        return makeError(ErrorCode::InvalidArgument, "이미 종료 중입니다");
-    }
-    m_pending = next;
-    return {};
-}
-
-Expected<void> Application::setWorldMode(WorldMode mode) {
-    if (m_state != AppState::InWorld) {
-        return makeError(ErrorCode::InvalidArgument,
-                         std::format("Play/Edit 전환은 InWorld 에서만 (지금 {})", appStateName(m_state)));
-    }
-    m_mode = mode;
-    m_titleDirty = true;
-    return {};
 }
 
 bool Application::pressed(const std::optional<ActionId>& id) const noexcept {
@@ -509,75 +409,15 @@ void Application::handleWorldInput(f64 dt) {
     }
 }
 
-// 키 다시 묶기 (v0.7 M4-T3): 이 프레임에 새로 누른 키 하나 (수정자는 함께) — Esc 만이면 취소. 마우스 버튼은 ImGui 가
-// 마우스를 원하지 않을 때만 (패널의 단추를 누른 것을 바인딩으로 잡지 않게)
-void Application::handleKeyCapture() {
-    const InputState& raw = m_input.raw();
-    std::optional<platform::Binding> b = platform::captureBinding(raw);
-    if (!b) {
-        return;
-    }
-    if (b->kind == platform::Binding::Kind::Mouse && m_config.ui != nullptr && m_config.ui->wantMouse()) {
-        return;
-    }
-    // GraphicsUI 작업 공간 (ADR-0194) — 패널 · 탭 위를 누른 것도 바인딩이 아니다 (장면 칸 = 통과 위만)
-    if (b->kind == platform::Binding::Kind::Mouse && m_guiWorkspace && (m_guiWorkspaceOpen || guiWorldActive()) &&
-        m_guiWorkspace->dock().wantsPointer({raw.mousePosition.x, raw.mousePosition.y})) {
-        return;
-    }
-    if (b->kind == platform::Binding::Kind::Key && b->key == platform::Key::Escape && b->mods.none()) {
-        m_keysPanel.status = std::format("{} — 바꾸지 않았다", m_keysPanel.capturing);
-        m_keysPanel.capturing.clear();
-        return;
-    }
-    m_keys.rebind(m_keysPanel.capturing, *b);
-    m_keysPanel.status = std::format("{} = {}", m_keysPanel.capturing, platform::bindingName(*b));
-    m_keysPanel.capturing.clear();
-    applyKeyBindings();
-}
-
 void Application::applyKeysRequest(const KeysPanelRequest& r) {
-    using Kind = KeysPanelRequest::Kind;
-    switch (r.kind) {
-    case Kind::Capture:
-        m_keysPanel.capturing = r.action; // 다음 프레임부터 잡는다 (단추를 누른 이 프레임의 입력은 아니다)
-        return;
-    case Kind::Cancel:
-        m_keysPanel.capturing.clear();
-        return;
-    case Kind::Reset:
-        m_keys.reset(r.action);
-        m_keysPanel.status = std::format("{} — 기본값", r.action);
-        break;
-    case Kind::ResetAll:
-        m_keys.resetAll();
-        m_keysPanel.status = "모두 기본값 (저장하면 input.json 의 덮어쓰기가 빈다)";
-        break;
-    case Kind::Save: {
-        if (m_config.userInputFile.empty()) {
-            m_keysPanel.status = "안전 모드 — 저장하지 않는다";
-            return;
-        }
-        std::error_code ec;
-        std::filesystem::create_directories(m_config.userInputFile.parent_path(), ec);
-        if (auto w = io::writeFileAtomic(m_config.userInputFile, m_keys.overrides().toJson()); !w) {
-            m_keysPanel.status = std::format("저장 실패 — {}", w.error().describe());
-            log::warn("client", "키 설정 저장 실패: {}", w.error().describe());
-            return;
-        }
-        m_keys.markSaved();
-        m_keysPanel.status = std::format("저장했다 — {}", m_config.userInputFile.generic_string());
-        log::info("client", "키 설정 저장: {} (기본과 다른 액션 {} 개)", m_config.userInputFile.generic_string(),
-                  m_keys.overrides().size());
-        return;
+    if (m_rebinder.apply(r)) {
+        applyKeyBindings();
     }
-    }
-    applyKeyBindings();
 }
 
 void Application::applyKeyBindings() {
     // ActionId 는 이름 순 번호 — 액션이 늘거나 줄면 바뀌므로 다시 찾고, 켜짐 상태를 버린다
-    m_actionMap = m_keys.current();
+    m_actionMap = m_rebinder.editor().current();
     lookupActionIds();
     m_actionState.reset();
     m_playSignature.clear(); // 게임 키 (팩 기본 + play.* 덮어쓰기) 를 다음 프레임에 다시
@@ -585,166 +425,6 @@ void Application::applyKeyBindings() {
         log::warn("client", "키 바인딩 겹침: {} 이(가) {} 와 {} 에 있습니다", platform::bindingName(c.binding), c.first,
                   c.second);
     }
-}
-
-// 콘텐츠 표시 이름의 "@<키>" (v0.7 M4-T1 — 20 5장): 게임 모드 · 결과 팀 · 점수 줄 · 행동
-void Application::localizeNames(GameInfo& game) const {
-    game.modeName = m_gameUi.displayName(game.modeName);
-    game.team = m_gameUi.displayName(game.team);
-    for (ScoreRow& r : game.scores) {
-        r.name = m_gameUi.displayName(r.name);
-    }
-}
-
-void Application::localizeNames(ActionsInfo& actions) const {
-    for (ActionRow& a : actions.actions) {
-        a.name = m_gameUi.displayName(a.name);
-    }
-}
-
-// 게임 UI (v0.7 M3-T3, ADR-0079): 원문이 바뀌면 다시 읽고, 창 크기 (논리 단위 — ImGui 와 같다) 로 배치, 포인터를 modal
-// → menu → 도구 패널 → hud 차례로. 버튼 이벤트: signal = PlayerSignal 명령, action = PlayerAction (자리 = 선택한 개체 →
-// 내 개체 → 화면 가운데 — v0.7 M3-T5), ui = 층 안에서 보이기 · 숨기기
-// 게임패드 → 게임 UI 키 (v0.7 NG-06 (4) — ADR-0107): 십자 · 왼 스틱 (0.5 를 넘을 때 한 번 — 0.3 아래로 돌아오면 다시) =
-// 방향, South (A) = 누르기, East (B) = 놓기, LB · RB = 포커스 앞 · 뒤. 포커스가 없으면 방향 · 누르기는 첫 컨트롤에
-// 포커스를 준다 (놓기는 아무것도 아니다). 패드는 아직 게임 키 (ActionMap) 에 없다 — 게임 UI 만 쓴다
-void Application::routeGamepads(std::vector<ui::UiAction>& events) {
-    using platform::GamepadAxis;
-    using platform::GamepadButton;
-    const InputState& raw = m_input.raw();
-    for (usize p = 0; p < platform::kMaxGamepads; ++p) {
-        const platform::GamepadState& g = raw.gamepads[p];
-        if (!g.connected) {
-            m_padStick[p] = 0;
-            continue;
-        }
-        std::vector<ui::UiKey> keys;
-        static constexpr std::pair<GamepadButton, ui::UiKey> kButtons[] = {
-            {GamepadButton::DpadUp, ui::UiKey::Up},
-            {GamepadButton::DpadDown, ui::UiKey::Down},
-            {GamepadButton::DpadLeft, ui::UiKey::Left},
-            {GamepadButton::DpadRight, ui::UiKey::Right},
-            {GamepadButton::South, ui::UiKey::Activate},
-            {GamepadButton::East, ui::UiKey::Release},
-            {GamepadButton::LeftShoulder, ui::UiKey::Previous},
-            {GamepadButton::RightShoulder, ui::UiKey::Next}};
-        for (const auto& [b, k] : kButtons) {
-            if (g.wasPressed(b)) {
-                keys.push_back(k);
-            }
-        }
-        // 왼 스틱 — 큰 축의 방향, 넘을 때 한 번 (히스테리시스 0.5 / 0.3)
-        const f32 x = g.axis(GamepadAxis::LeftX);
-        const f32 y = g.axis(GamepadAxis::LeftY);
-        const f32 ax = x < 0 ? -x : x;
-        const f32 ay = y < 0 ? -y : y;
-        u8 dir = m_padStick[p];
-        if (std::max(ax, ay) > 0.5f) {
-            dir = ay >= ax ? (y > 0 ? 1 : 2) : (x < 0 ? 3 : 4);
-        } else if (std::max(ax, ay) < 0.3f) {
-            dir = 0;
-        }
-        if (dir != 0 && dir != m_padStick[p]) {
-            static constexpr ui::UiKey kDirs[] = {ui::UiKey::Up, ui::UiKey::Down, ui::UiKey::Left, ui::UiKey::Right};
-            keys.push_back(kDirs[dir - 1]);
-        }
-        m_padStick[p] = dir;
-        for (const ui::UiKey k : keys) {
-            if (!m_gameUi.hasFocus()) {
-                if (k != ui::UiKey::Release && k != ui::UiKey::Previous) {
-                    (void)m_gameUi.key(ui::UiKey::Next, events); // 첫 포커스
-                } else if (k == ui::UiKey::Previous) {
-                    (void)m_gameUi.key(k, events);
-                }
-                continue;
-            }
-            (void)m_gameUi.key(k, events);
-        }
-    }
-}
-
-bool Application::routeGameUi() {
-    m_gameUi.setSources(m_config.world->gameUi());
-    m_gameUi.setData(m_config.world->uiData());
-    m_config.world->setUiStrings(&m_gameUi.strings());           // client.uiText · uiFormat (v0.7 M4-T1)
-    for (auto& [doc, visible] : m_config.world->takeUiShows()) { // client.showUi (v0.7 M3-T4)
-        m_gameUi.apply(ui::UiAction{ui::UiAction::Kind::Ui, std::move(doc), std::nullopt, visible ? "show" : "hide"});
-    }
-    for (const std::string& w : m_gameUi.takeWarnings()) {
-        log::warn("client", "{}", w);
-    }
-    if (m_gameUi.documentCount() == 0) {
-        return false;
-    }
-    const platform::Extent2D logical = m_window.windowSize();
-    if (!m_glyphs) {
-        // 폰트 사슬의 글자 표 (v0.7 M4-T2 (2)) — ImGui 글꼴이 준비된 뒤 한 번. ImWchar 는 16 비트 (U+FFFF 너머는 없음)
-        ImFont* font = ImGui::GetFont();
-        const auto inFont = [font](char32_t c) { return c <= 0xFFFF && font->IsGlyphInFont(static_cast<ImWchar>(c)); };
-        m_glyphs.emplace(inFont, inFont(kMissingGlyph) ? kMissingGlyph : U'?');
-    }
-    m_gameUi.layout(static_cast<i32>(logical.width), static_cast<i32>(logical.height), m_config.gameUiScale,
-                    ImGuiTextMeasure{&*m_glyphs});
-    for (const char32_t cp : m_glyphs->takeMissing()) {
-        log::warn("client", "게임 UI 글자 {} 가 어느 폰트에도 없다 — {} 로 그린다 (client.json fonts 에 폰트를 더한다)",
-                  describeCodepoint(cp), describeCodepoint(m_glyphs->replacement()));
-    }
-    const InputState& raw = m_input.raw();
-    std::vector<ui::UiAction> events;
-    const ui::UiPointerRoute route = m_gameUi.route(
-        static_cast<i32>(raw.mousePosition.x), static_cast<i32>(raw.mousePosition.y), m_config.ui->wantMouse(),
-        raw.pressed(platform::MouseButton::Left), raw.down(platform::MouseButton::Left), events);
-    // 키보드 포커스 (v0.7 NG-06 (1) — ADR-0103 4 · 5): 도구 패널이 키보드를 원하지 않을 때 Tab 이 포커스를 주고,
-    // 포커스가 있으면 방향 · Enter · Space · Esc 를 게임 UI 가 쓴다 (앱은 그 프레임 키보드를 게임에서 뺀다 — frame).
-    // 글자 칸 (NG-06 (2) — ADR-0104): 확정된 글자를 먼저 넣고 (그 프레임의 Enter 보다 앞), Space 는 글자라 누르기가
-    // 아니다. Backspace · Delete · Home · End 는 편집
-    if (!m_config.ui->wantKeyboard()) {
-        const auto keyPress = [&](platform::Key k) { return raw.pressed(k) || raw.repeated(k); };
-        (void)m_gameUi.text(raw.text);
-        if (keyPress(platform::Key::Tab)) {
-            (void)m_gameUi.key(raw.modifiers().shift() ? ui::UiKey::Previous : ui::UiKey::Next, events);
-        }
-        if (m_gameUi.hasFocus()) {
-            const bool editing = m_gameUi.editingText();
-            const std::pair<platform::Key, ui::UiKey> keys[] = {{platform::Key::Up, ui::UiKey::Up},
-                                                                {platform::Key::Down, ui::UiKey::Down},
-                                                                {platform::Key::Left, ui::UiKey::Left},
-                                                                {platform::Key::Right, ui::UiKey::Right},
-                                                                {platform::Key::Enter, ui::UiKey::Activate},
-                                                                {platform::Key::KpEnter, ui::UiKey::Activate},
-                                                                {platform::Key::Space, ui::UiKey::Activate},
-                                                                {platform::Key::Escape, ui::UiKey::Release},
-                                                                {platform::Key::Backspace, ui::UiKey::Backspace},
-                                                                {platform::Key::Delete, ui::UiKey::Delete},
-                                                                {platform::Key::Home, ui::UiKey::Home},
-                                                                {platform::Key::End, ui::UiKey::End}};
-            for (const auto& [k, u] : keys) {
-                if (keyPress(k) && !(editing && k == platform::Key::Space)) {
-                    (void)m_gameUi.key(u, events);
-                }
-            }
-        }
-        routeGamepads(events);
-    }
-    for (const ui::UiAction& e : events) {
-        if (e.kind == ui::UiAction::Kind::Signal) {
-            m_config.world->playerSignal(e.target, e.value.value_or(0));
-        } else if (e.kind == ui::UiAction::Kind::Action) {
-            // 위치 없는 버튼 행동 (v0.7 M3-T5): 선택한 개체 → 내 개체 → 화면 가운데
-            m_config.world->playerAction(e.target,
-                                         m_config.world->uiActionPoint().value_or(m_renderWorld.camera.center));
-        } else if (e.kind == ui::UiAction::Kind::Game) {
-            // 게임 진행 버튼 (v0.12 — "다시 하기"): 게임 패널의 시작 · 중단 · 재시작과 같은 명령 (권한은 서버)
-            m_config.world->gameCommand(e.op == "start"   ? GameCommand::Start
-                                        : e.op == "abort" ? GameCommand::Abort
-                                                          : GameCommand::Restart);
-        }
-    }
-    // 휠 (v0.7 NG-06 (3b)): 포인터 아래 scroll 이 쓰면 게임 (카메라 확대) 에 주지 않는다
-    const bool wheelUsed =
-        !m_config.ui->wantMouse() &&
-        m_gameUi.wheel(static_cast<i32>(raw.mousePosition.x), static_cast<i32>(raw.mousePosition.y), raw.wheel.y);
-    return route.captured || wheelUsed;
 }
 
 // 게임 키 (v0.2 M3-T3, ADR-0049): 팩 바인딩이 바뀌면 다시 만들고, play.action.<id> 를 누르면 커서 자리에 그 행동
@@ -785,7 +465,7 @@ void Application::handlePlayKeys(const render::Camera2D& cam, Vec2 mousePx) {
     m_playState.update(m_playKeys.map, m_input.downstream());
     // 입력 Context (v0.10 RT-06-8 조각 2): 메뉴 · 모달이 보이면 "game" 키를 먹는다 — 스크립트 키 · onAction · 행동 키
     // 모두
-    m_playGate.update(m_playKeys, m_playState, m_gameUi.menuOpen(), m_inputClock); // 트리거 시계 (v0.12 RT-06-13)
+    m_playGate.update(m_playKeys, m_playState, m_gameUi.layer().menuOpen(), m_inputClock); // 트리거 시계 (v0.12 RT-06-13)
     // client 스크립트의 입력 (v0.5 M2-T6) — 게임 키 ("play.<이름>" 의 <이름> — ActionId 가 이름 순이라 정렬 그대로) ·
     // 커서
     script::ClientScriptInput scriptInput;
@@ -811,13 +491,11 @@ void Application::handlePlayKeys(const render::Camera2D& cam, Vec2 mousePx) {
 }
 
 void Application::applyPendingTransition() {
-    if (!m_pending) {
+    const std::optional<AppState> applied = m_states.applyPending();
+    if (!applied) {
         return;
     }
-    const AppState next = *m_pending;
-    m_pending.reset();
-    log::info("client", "앱 상태 {} → {}", appStateName(m_state), appStateName(next));
-    m_state = next;
+    const AppState next = *applied;
     m_titleDirty = true;
     if (next == AppState::Shutdown && m_config.autosave != nullptr) {
         m_config.autosave->finishClean(); // 깨끗이 끝남 — 다음 시작에 복구를 제안하지 않는다 (v0.8 M6-T7)
@@ -833,7 +511,7 @@ void Application::applyPendingTransition() {
 }
 
 bool Application::frame() {
-    if (m_state == AppState::Shutdown) {
+    if (m_states.state() == AppState::Shutdown) {
         return false;
     }
     ++m_frame;
@@ -864,7 +542,10 @@ bool Application::frame() {
         }
         m_config.ui->beginFrame(m_config.fixedDt > 0 ? m_config.fixedDt : realDt);
         // 게임 UI (v0.7 M3-T3): modal · menu · hud 버튼 위면 게임 (카메라 · 선택 · 행동) 에 마우스를 주지 않는다
-        const bool gameUiMouse = m_state == AppState::InWorld && m_config.world != nullptr && routeGameUi();
+        const bool gameUiMouse = m_states.state() == AppState::InWorld && m_config.world != nullptr &&
+            m_gameUi.route(*m_config.world, m_input.raw(),
+                           GameUiFrameInput{m_window.windowSize(), m_config.gameUiScale, m_config.ui->wantMouse(),
+                                            m_config.ui->wantKeyboard(), m_renderWorld.camera.center});
         // 게임 UI 에 키보드 포커스가 있으면 키는 게임 · 엔진 키에 가지 않는다 (v0.7 NG-06 (1) — Esc 가 놓는다)
         // GraphicsUI 작업 공간 (ADR-0179): 장면 칸 밖의 작업 공간 위 · 끄는 중이면 마우스, 장면이 아닌 패널에 포커스면 키 (지난 frame 배치)
         const bool guiWorld = guiWorldActive() && m_guiWorkspace;
@@ -872,10 +553,10 @@ bool Application::frame() {
                                               {m_input.raw().mousePosition.x, m_input.raw().mousePosition.y});
         const bool guiKeys = guiWorld && m_guiWorkspace->dock().wantsKeyboard();
         m_input.setCapture(m_config.ui->wantMouse() || gameUiMouse || guiMouse,
-                           m_config.ui->wantKeyboard() || m_gameUi.hasFocus() || guiKeys);
+                           m_config.ui->wantKeyboard() || m_gameUi.layer().hasFocus() || guiKeys);
         // 게임 UI 글자 칸을 편집하는 동안 창의 글자 입력 (IME) 을 켜고, 끝나면 우리가 켠 것만 끈다 (v0.7 NG-06 (2) —
         // ImGui 의 글자 칸 · F2 시험 상태와 같은 규칙: 남이 켠 것은 끄지 않는다)
-        const bool editing = m_state == AppState::InWorld && m_config.world != nullptr && m_gameUi.editingText();
+        const bool editing = m_states.state() == AppState::InWorld && m_config.world != nullptr && m_gameUi.layer().editingText();
         if (editing && !m_window.textInputActive()) {
             m_window.setTextInputActive(true);
             m_gameUiTextInput = true;
@@ -887,9 +568,17 @@ bool Application::frame() {
         m_input.setCapture(false, false);
     }
     // 키 다시 묶기 (v0.7 M4-T3): 바꾸는 중이면 누른 키는 바인딩이 된다 — 엔진 · 게임 키에는 주지 않는다
-    const bool capturingKey = !m_keysPanel.capturing.empty();
+    const bool capturingKey = m_rebinder.capturing();
     if (capturingKey) {
-        handleKeyCapture();
+        // 마우스 버튼은 ImGui 창 · GraphicsUI 작업 공간 (ADR-0194 — 패널 · 탭 위, 장면 칸 = 통과 위만) 위가 아닐 때만 바인딩
+        const InputState& raw = m_input.raw();
+        const bool pointerBlocked =
+            (m_config.ui != nullptr && m_config.ui->wantMouse()) ||
+            (m_guiWorkspace && (m_guiWorkspaceOpen || guiWorldActive()) &&
+             m_guiWorkspace->dock().wantsPointer({raw.mousePosition.x, raw.mousePosition.y}));
+        if (m_rebinder.capture(raw, pointerBlocked)) {
+            applyKeyBindings();
+        }
     }
     m_actionState.update(m_actionMap, capturingKey ? InputState{} : m_input.downstream());
 
@@ -900,13 +589,13 @@ bool Application::frame() {
     m_audio.update(static_cast<f32>(dt));
 
     // 월드 진행 · 그릴 거리 (InWorld)
-    const bool inWorld = m_state == AppState::InWorld && m_config.world != nullptr;
+    const bool inWorld = m_states.state() == AppState::InWorld && m_config.world != nullptr;
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point a, Clock::time_point b) {
         return std::chrono::duration<f64>(b - a).count();
     };
     auto t0 = Clock::now(), t1 = t0, t2 = t0;
-    if (m_state == AppState::Connecting && m_config.world != nullptr) {
+    if (m_states.state() == AppState::Connecting && m_config.world != nullptr) {
         m_config.world->update(m_config.fixedDt > 0 ? m_config.fixedDt : realDt); // 접속 진행 (10B)
     }
     if (inWorld) {
@@ -950,7 +639,7 @@ bool Application::frame() {
         PanelInputs pin;
         pin.world = inWorld ? &winfo : nullptr;
         pin.selection = inWorld ? m_config.world->selectionStatus() : std::string();
-        pin.timings = &m_timings;
+        pin.timings = &m_frameStats.recent();
         pin.renderer = m_config.renderer != nullptr ? &rinfo : nullptr;
         pin.grid = m_renderWorld.overlay.grid;
         pin.details = m_detailOverlay;
@@ -1022,10 +711,10 @@ bool Application::frame() {
         }
         m_guiHomeDrawn = false;
         // Studio 홈 (v0.8 M6-T1) — 월드가 없을 때 (MainMenu)
-        if (m_state == AppState::MainMenu && m_config.world == nullptr && m_config.playerMode) {
+        if (m_states.state() == AppState::MainMenu && m_config.world == nullptr && m_config.playerMode) {
             playerFrame(); // v0.8 NG-03
         }
-        if (m_state == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
+        if (m_states.state() == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
             StudioHomeView hv;
             hv.projects = m_config.projects;
             hv.autosave = m_config.autosave;
@@ -1081,9 +770,9 @@ bool Application::frame() {
             m_guiTextInput = false;
         }
         if (shellVisible && m_shell.developerPanels) { // v0.7 M4-T3 "키" — 개발자 창 (v0.8 UI-1)
-            KeysView view = buildKeysView(m_keys, m_playKeys.map);
-            view.canSave = !m_config.userInputFile.empty();
-            if (const auto r = drawKeysPanel(view, m_keysPanel)) {
+            KeysView view = buildKeysView(m_rebinder.editor(), m_playKeys.map);
+            view.canSave = m_rebinder.canSave();
+            if (const auto r = drawKeysPanel(view, m_rebinder.panel())) {
                 applyKeysRequest(*r);
             }
         }
@@ -1197,22 +886,18 @@ bool Application::frame() {
                 }
             }
             if (auto game = m_config.world->game(); game && shellVisible && m_shell.view.game) {
-                localizeNames(*game);
+                m_gameUi.localize(*game);
                 if (const auto c = drawGamePanel(*game, &m_shell.view.game)) { // v0.2 M2-T3 "게임"
                     m_config.world->gameCommand(*c);
                 }
             }
             if (auto acts = m_config.world->playerActions(); acts && shellVisible && m_shell.view.game) {
-                localizeNames(*acts);
+                m_gameUi.localize(*acts);
                 drawActionPanel(*acts, m_actionPanel, &m_shell.view.game); // v0.2 M3-T1 "행동"
             } else if (!acts) {
                 m_actionPanel.armed.clear();
             }
-            if (m_gameUi.documentCount() > 0) { // v0.7 M3-T3 — 배경 목록: 게임 화면 위 · 도구 패널 아래
-                ImGuiUiRenderer renderer(ImGui::GetBackgroundDrawList(), m_glyphs ? &*m_glyphs : nullptr);
-                const ImGuiTextMeasure measure(m_glyphs ? &*m_glyphs : nullptr); // 글자 칸 캐럿 (v0.7 NG-06 (2))
-                m_gameUi.draw(renderer, &measure);
-            }
+            m_gameUi.draw(); // v0.7 M3-T3 — 배경 목록: 게임 화면 위 · 도구 패널 아래
             if (const auto so = m_config.world->scriptOverlay()) {
                 drawScriptOverlay(*so, m_renderWorld.camera); // v0.3 M5-T3 — 게임 화면이라 늘
             }
@@ -1234,10 +919,10 @@ bool Application::frame() {
         t4 = Clock::now();
     }
     if (inWorld) {
-        accumulateTimings(realDt, seconds(t0, t1), seconds(t1, t2), seconds(t3, t4));
+        m_frameStats.add(realDt, seconds(t0, t1), seconds(t1, t2), seconds(t3, t4));
     }
 
-    if (m_state == AppState::MainMenu && m_config.world == nullptr) {
+    if (m_states.state() == AppState::MainMenu && m_config.world == nullptr) {
         studioHome(); // --new-project (v0.8 M6-T1)
     }
     studioBuildFrame(); // 빌드 보고 · --run-command (v0.8 M6-T3)
@@ -1246,17 +931,17 @@ bool Application::frame() {
     replayFrame();      // --replay (v0.8 M5-T1)
     // 월드 세션이 있으면 메뉴를 거치지 않고 바로 들어간다 (없으면 Studio 홈 — v0.8 M6-T1). Connecting 은 세션이 준비될
     // 때까지 (접속 · 첫 스냅숏 — 10B). 접속 실패 · 끊김이면 끝낸다
-    if (m_config.world != nullptr && !m_pending) {
-        if (m_state == AppState::Connecting || m_state == AppState::InWorld) {
+    if (m_config.world != nullptr && !m_states.pending()) {
+        if (m_states.state() == AppState::Connecting || m_states.state() == AppState::InWorld) {
             if (const auto failure = m_config.world->failure()) {
                 log::error("client", "{}", *failure);
                 m_exitCode = 1;
                 (void)request(AppState::Shutdown);
             }
         }
-        if (!m_pending && m_state == AppState::MainMenu) {
+        if (!m_states.pending() && m_states.state() == AppState::MainMenu) {
             (void)request(AppState::Connecting);
-        } else if (!m_pending && m_state == AppState::Connecting && m_config.world->ready()) {
+        } else if (!m_states.pending() && m_states.state() == AppState::Connecting && m_config.world->ready()) {
             (void)request(AppState::InWorld);
         }
     }
@@ -1277,7 +962,7 @@ bool Application::frame() {
         m_titleDirty = false;
     }
 
-    return m_state != AppState::Shutdown;
+    return m_states.state() != AppState::Shutdown;
 }
 
 void Application::requestWorldOp(WorldOp op, std::string name, u64 target) {
@@ -1313,52 +998,6 @@ void Application::applyPanelActions(const PanelActions& act) {
     }
 }
 
-void Application::accumulateTimings(f64 frameS, f64 worldS, f64 extractS, f64 renderS) {
-    const auto add = [&](FrameTimings& t) {
-        t.frameMs += frameS * 1000.0;
-        t.worldMs += worldS * 1000.0;
-        t.extractMs += extractS * 1000.0;
-        t.renderMs += renderS * 1000.0;
-        ++t.frames;
-    };
-    add(m_windowSum);
-    add(m_total);
-    constexpr usize kMaxFrameSamples = 60000;
-    if (m_frameSamplesMs.size() < kMaxFrameSamples && frameS > 0.0) {
-        m_frameSamplesMs.push_back(frameS * 1000.0);
-    }
-    m_windowSeconds += frameS;
-    if (m_windowSeconds >= 0.5) {
-        const f64 n = static_cast<f64>(m_windowSum.frames);
-        m_timings = {m_windowSum.frameMs / n, m_windowSum.worldMs / n, m_windowSum.extractMs / n,
-                     m_windowSum.renderMs / n, m_windowSum.frames};
-        m_windowSum = {};
-        m_windowSeconds = 0;
-    }
-}
-
-FrameTimings Application::totalTimings() const noexcept {
-    if (m_total.frames == 0) {
-        return {};
-    }
-    const f64 n = static_cast<f64>(m_total.frames);
-    f64 p99 = 0.0;
-    f64 p999 = 0.0;
-    if (!m_frameSamplesMs.empty()) {
-        const usize count = m_frameSamplesMs.size();
-        const usize idx99 = std::min(count - 1, static_cast<usize>(static_cast<f64>(count) * 0.99));
-        const usize idx999 = std::min(count - 1, static_cast<usize>(static_cast<f64>(count) * 0.999));
-        std::nth_element(m_frameSamplesMs.begin(), m_frameSamplesMs.begin() + static_cast<std::ptrdiff_t>(idx99),
-                         m_frameSamplesMs.end());
-        p99 = m_frameSamplesMs[idx99];
-        std::nth_element(m_frameSamplesMs.begin() + static_cast<std::ptrdiff_t>(idx99),
-                         m_frameSamplesMs.begin() + static_cast<std::ptrdiff_t>(idx999), m_frameSamplesMs.end());
-        p999 = m_frameSamplesMs[idx999];
-    }
-    return {m_total.frameMs / n, m_total.worldMs / n, m_total.extractMs / n, m_total.renderMs / n, m_total.frames, p99,
-            p999};
-}
-
 int Application::run(FramePacer* pacer) {
     while (frame()) {
         if (m_window.minimized()) {
@@ -1375,11 +1014,11 @@ int Application::run(FramePacer* pacer) {
 
 std::string Application::statusLine() const {
     const InputState& in = m_input.raw();
-    std::string s = std::format("Sandbox — {}", appStateName(m_state));
-    if (m_state == AppState::InWorld) {
-        s += m_mode == WorldMode::Play ? " (Play)" : " (Edit)";
+    std::string s = std::format("Sandbox — {}", appStateName(m_states.state()));
+    if (m_states.state() == AppState::InWorld) {
+        s += m_states.mode() == WorldMode::Play ? " (Play)" : " (Edit)";
     }
-    if (m_state == AppState::InWorld && m_config.world != nullptr) {
+    if (m_states.state() == AppState::InWorld && m_config.world != nullptr) {
         // 월드 보기: 입력 모니터 대신 월드 · 카메라 상태
         s += " | " + m_config.world->status();
         if (const std::string sel = m_config.world->selectionStatus(); !sel.empty()) {
@@ -1389,10 +1028,10 @@ std::string Application::statusLine() const {
             s += " | " + m_editor.status();
         }
         s += std::format(" | 줌 {:.1f} px/칸", m_renderWorld.camera.pixelsPerUnit);
-        if (m_timings.frames > 0) {
+        if (const FrameTimings& t = m_frameStats.recent(); t.frames > 0) {
             // 어디가 느린지 바로 보이게 (MANUAL-QA 8A 에 그대로 적는다)
-            s += std::format(" | {:.0f} fps · 월드 {:.1f} · 추출 {:.1f} · 렌더 {:.1f} ms", 1000.0 / m_timings.frameMs,
-                             m_timings.worldMs, m_timings.extractMs, m_timings.renderMs);
+            s += std::format(" | {:.0f} fps · 월드 {:.1f} · 추출 {:.1f} · 렌더 {:.1f} ms", 1000.0 / t.frameMs, t.worldMs,
+                             t.extractMs, t.renderMs);
         }
         if (m_config.renderer != nullptr) {
             s += " | " + m_config.renderer->status();
@@ -1489,7 +1128,7 @@ void Application::registerStudioCommands() {
          [this] { applyLayoutAction({editor::LayoutPanelAction::Kind::Reset, {}}); }});
     // 셸 일을 명령으로 (v0.8 ST-06-2 — 팔레트 · 단축키 표). 행동 표가 듣는 키는 keyHint (보이기만), 명령 표만의 키는
     // shortcut
-    const auto inWorld = [this] { return m_state == AppState::InWorld && m_config.world != nullptr; };
+    const auto inWorld = [this] { return m_states.state() == AppState::InWorld && m_config.world != nullptr; };
     const auto editing = [this, inWorld] { return inWorld() && editorHost() != nullptr; };
     const auto shell = [this](auto&& f) { return [this, f] { f(m_commandShell); }; };
     add({"studio.palette", "명령 팔레트", "Ctrl+Shift+P", "global", {}, [this] { editor::openPalette(m_palette); }});
@@ -1796,7 +1435,7 @@ void Application::studioBuildFrame() {
         }
     }
     // --run-command: 들어간 첫 프레임에 차례로 (빌드는 일꾼에서 — 끝나면 위에서 받는다)
-    if (!m_commandsRun && m_state == AppState::InWorld && !m_config.runCommands.empty()) {
+    if (!m_commandsRun && m_states.state() == AppState::InWorld && !m_config.runCommands.empty()) {
         m_commandsRun = true;
         for (const std::string& id : m_config.runCommands) {
             const editor::services::RunResult r = m_commands.run(id);
@@ -1808,7 +1447,7 @@ void Application::studioBuildFrame() {
             }
         }
     }
-    if (m_commandsRun && m_config.quitAfterCommands && !m_pending &&
+    if (m_commandsRun && m_config.quitAfterCommands && !m_states.pending() &&
         (m_config.builds == nullptr || !m_config.builds->running()) &&
         (m_config.tests == nullptr || !m_config.tests->running())) {
         m_exitCode = m_commandFailed ? 1 : m_exitCode;
@@ -1841,7 +1480,7 @@ void Application::restoreRecovery() {
 
 void Application::autosaveFrame() {
     editor::services::AutosaveService* a = m_config.autosave;
-    if (a == nullptr || m_projectDir.empty() || m_config.world == nullptr || m_state != AppState::InWorld) {
+    if (a == nullptr || m_projectDir.empty() || m_config.world == nullptr || m_states.state() != AppState::InWorld) {
         return;
     }
     const f64 now = appSeconds();
@@ -2087,10 +1726,10 @@ void Application::replayFrame() {
             }
         }
     }
-    if (m_config.replayName.empty() || m_pending) {
+    if (m_config.replayName.empty() || m_states.pending()) {
         return;
     }
-    if (m_replayStage == 0 && m_state == AppState::InWorld) {
+    if (m_replayStage == 0 && m_states.state() == AppState::InWorld) {
         m_config.world->worldOp(WorldOp::Play, m_config.replayName);
         m_replayStage = 1;
         log::info("client", "리플레이 '{}' 를 재생한다", m_config.replayName);
@@ -2312,7 +1951,7 @@ void Application::saveOpenWindows() {
 
 std::string Application::studioTitle() const {
     const char* app = m_config.playerMode ? "Sandbox Player" : "Sandbox Studio";
-    if (m_state != AppState::InWorld || m_config.world == nullptr) {
+    if (m_states.state() != AppState::InWorld || m_config.world == nullptr) {
         return app;
     }
     if (m_config.playerMode) { // 게임 이름 (패키지의 이름 — 프로젝트 폴더가 아니다)
@@ -2545,7 +2184,7 @@ std::optional<StudioHomeAction> Application::guiSettingsFrame(f32 scale) {
 }
 
 bool Application::guiWorldActive() const noexcept {
-    return m_guiWorldWorkspace && m_panels.visible && m_state == AppState::InWorld && m_config.world != nullptr &&
+    return m_guiWorldWorkspace && m_panels.visible && m_states.state() == AppState::InWorld && m_config.world != nullptr &&
            m_config.ui != nullptr && !m_config.playerMode;
 }
 
@@ -2590,7 +2229,7 @@ void Application::guiWorldFrame() {
 
 std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     StudioWorkspace& ws = *m_guiWorkspace;
-    const bool inWorld = m_state == AppState::InWorld && m_config.world != nullptr;
+    const bool inWorld = m_states.state() == AppState::InWorld && m_config.world != nullptr;
     ws.setInWorld(inWorld); // 장면 패널 = 통과 (먼저 그린 월드가 보인다 — ADR-0179)
     ws.setTheme(m_shell.theme);
     ws.setCompact(m_shell.density == editor::theme::Density::Compact);
@@ -2609,7 +2248,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     if (shown(StudioWorkspace::kBuild)) {
         // 빌드 창 — ImGui "빌드" 창과 같은 원천 (BuildService · export 프로필 · 마지막 보고 m_buildPanel)
         editor::gui::BuildPanelModel bm;
-        bm.available = m_state == AppState::InWorld && m_config.builds != nullptr && !m_projectDir.empty();
+        bm.available = m_states.state() == AppState::InWorld && m_config.builds != nullptr && !m_projectDir.empty();
         const std::u8string dir = m_projectDir.generic_u8string();
         bm.project = std::string(dir.begin(), dir.end());
         bm.profiles = m_profiles;
@@ -2621,7 +2260,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     if (shown(StudioWorkspace::kTest)) {
         // 테스트 창 — ImGui "테스트" 창과 같은 원천 (TestService · m_testPanel)
         editor::gui::TestPanelModel tm;
-        tm.available = m_state == AppState::InWorld && m_config.tests != nullptr && !m_projectDir.empty();
+        tm.available = m_states.state() == AppState::InWorld && m_config.tests != nullptr && !m_projectDir.empty();
         tm.running = m_config.tests != nullptr && m_config.tests->running();
         tm.plan = {m_testPanel.clients, static_cast<f64>(m_testPanel.latencyMs), static_cast<f64>(m_testPanel.jitterMs),
                    static_cast<f64>(m_testPanel.lossPercent)};
@@ -2651,11 +2290,11 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         // 게임 (ADR-0186) — 숨어 있어도 만든다: 쥔 행동 맞추기 (syncArmedAction) 는 장면 클릭이 쓰는 앱 상태 — "게임" · "행동" 창과 같은 원천 (표시 이름 바꾸기 · 쥔 행동 맞추기도 같다)
         std::optional<GameInfo> game = inWorld ? m_config.world->game() : std::nullopt;
         if (game) {
-            localizeNames(*game);
+            m_gameUi.localize(*game);
         }
         std::optional<ActionsInfo> acts = inWorld ? m_config.world->playerActions() : std::nullopt;
         if (acts) {
-            localizeNames(*acts);
+            m_gameUi.localize(*acts);
             syncArmedAction(*acts, m_actionPanel);
         } else if (inWorld) {
             m_actionPanel.armed.clear();
@@ -2722,9 +2361,9 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     }
     if (shown(StudioWorkspace::kKeys)) {
         // 키 (ADR-0194) — ImGui "키" 창과 같은 보기 · 상태 (KeyBindingEditor · 게임 키 맵 · 바꾸는 중)
-        KeysView kv = buildKeysView(m_keys, m_playKeys.map);
-        kv.canSave = !m_config.userInputFile.empty();
-        ws.keys().setModel(makeGuiKeysModel(kv, m_keysPanel));
+        KeysView kv = buildKeysView(m_rebinder.editor(), m_playKeys.map);
+        kv.canSave = m_rebinder.canSave();
+        ws.keys().setModel(makeGuiKeysModel(kv, m_rebinder.panel()));
     }
     if (shown(StudioWorkspace::kContent)) {
         // 콘텐츠 (ADR-0182) — ImGui "콘텐츠" 창과 같은 원천 (패널이 고른 종류 · 항목으로)
@@ -3140,7 +2779,7 @@ void Application::dispatchShortcuts() {
         return; // GraphicsUI 글자 칸에 쓰는 중 (UI-R1-08 — Ctrl+A · C · V · Z 는 그 칸의 편집)
     }
     const std::string_view context =
-        m_state == AppState::MainMenu ? std::string_view("home") : std::string_view("global");
+        m_states.state() == AppState::MainMenu ? std::string_view("home") : std::string_view("global");
     for (const editor::services::CommandSpec& c : m_commands.commands()) {
         if (c.shortcut.empty()) {
             continue;

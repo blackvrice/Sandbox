@@ -48,7 +48,7 @@ Package · Build · Debug · Profiler · Platform API · Editor Framework · Cli
 | Build · Debug · Profiler | EditorServices (BuildService · ScriptDebugService) · Core (ScriptClock) | 공통 Toolchain 은 BuildService — Studio · IDE · sbx 가 같이 (중복 없음, APP-E-04). 라이브 디버그는 APP-D-06 |
 | Platform API | SandboxPlatform | 그대로 |
 | Editor Framework | EditorServices + GuiKit | 그대로 |
-| **Client Runtime** | ◐ `SandboxClientRuntime` (ADR-0248 — NetworkSession · WorldSession · presentation · 입력 · 설정, 제작 코드 링크 금지). 그 위 게임 화면 층 `SandboxClientGame` (ADR-0250 — Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러). 게임 프레임은 아직 `SandboxClientApp` | 게임 프레임을 게임 층으로 (APP-B-02) |
+| **Client Runtime** | ◐ `SandboxClientRuntime` (ADR-0248 — NetworkSession · WorldSession · presentation · 입력 · 설정, 제작 코드 링크 금지). 그 위 게임 화면 층 `SandboxClientGame` (ADR-0250 — Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러). 게임 프레임 부품 (상태 기계 · 구간 시간 · 키 다시 묶기 · 게임 UI 한 프레임 — ADR-0251) 은 층으로 옮겼고, 프레임 함수는 아직 `SandboxClientApp` | 게임 프레임을 게임 층으로 (APP-B-02) |
 | Server Runtime | apps/server (main + Network 의 ServerHost) | 그대로 — 서버 실행 파일이 이미 헤드리스 라이브러리만 |
 
 ## 3. 원칙 (요청 20 장을 이 저장소에 맞춰)

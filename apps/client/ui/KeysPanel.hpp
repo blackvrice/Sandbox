@@ -8,6 +8,7 @@
 //   "키" 패널          엔진 키 · 게임 키 (팩 play.* — 지금 쓰는 값) 목록, 바꾸기 (다음에 누른 키 — Esc 취소) · 기본 ·
 //                      모두 기본 · 저장, 겹침 (엔진 · 게임 키를 함께 — 노랑). ImGui:: 호출만 (값은 KeysView 로)
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -66,5 +67,28 @@ struct KeysPanelRequest {
 };
 
 [[nodiscard]] std::optional<KeysPanelRequest> drawKeysPanel(const KeysView& view, const KeysPanelState& state);
+
+class KeyRebinder {
+public:
+    KeyRebinder() = default;
+    // saveFile = <설정 폴더>/input.json (비면 저장하지 않는다 — 안전 모드)
+    KeyRebinder(platform::ActionMap defaults, platform::ActionMap current, std::filesystem::path saveFile)
+        : m_keys(std::move(defaults), std::move(current)), m_saveFile(std::move(saveFile)) {}
+
+    [[nodiscard]] const KeyBindingEditor& editor() const noexcept { return m_keys; }
+    [[nodiscard]] KeysPanelState& panel() noexcept { return m_panel; }
+    [[nodiscard]] const KeysPanelState& panel() const noexcept { return m_panel; }
+    [[nodiscard]] bool capturing() const noexcept { return !m_panel.capturing.empty(); }
+    [[nodiscard]] bool canSave() const noexcept { return !m_saveFile.empty(); }
+    // 바꾸는 중이면 이 프레임에 새로 누른 키 하나 (수정자는 함께) — Esc 만이면 취소. pointerBlocked = 포인터가 UI (패널 · 탭)
+    // 위라 마우스 버튼은 바인딩으로 잡지 않는다
+    [[nodiscard]] bool capture(const platform::InputState& raw, bool pointerBlocked);
+    [[nodiscard]] bool apply(const KeysPanelRequest& r);
+
+private:
+    KeyBindingEditor m_keys;
+    KeysPanelState m_panel;
+    std::filesystem::path m_saveFile;
+};
 
 } // namespace sbx::client

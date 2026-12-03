@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 3: Application 의 게임 프레임 부품을 층으로 (ADR-0251)
+
+**무엇을**
+- 런타임 `apps/client/AppStates.{hpp,cpp}` (SandboxClientRuntime): `AppState` · `WorldMode` · 전이 표 · `AppStateMachine` (요청 → 프레임 경계
+  `applyPending`) · `FrameTimings` · `FrameTimingStats` (0.5 초 평균 · 전체 · 상위 %) · `describeEvent`. Application.cpp 에서 그대로 옮김.
+- 게임 층 (SandboxClientGame): `KeyRebinder` (ui/KeysPanel — 잡기 · Esc 취소 · 패널 요청 · input.json 저장, "포인터가 UI 위" 는 앱이 넘김) ·
+  `GameUiFrame` (ui/GameUiFrame — 게임 UI 층 · 글자 덮기 · 패드 스틱, route · draw · localize).
+- Application 은 부품을 멤버로 같은 차례로 부른다 (3,172 → 2,811 줄). 시험 접근자는 그대로. check_includes 의 CLIENT_RUNTIME · CLIENT_GAME 에 새 파일.
+- 단위 시험 `tests/unit/client/test_app_states.cpp` — 상태 기계 · 구간 시간 · KeyRebinder 를 Application 없이.
+
+**왜**
+- 게임 앱 클래스를 Studio 없이 세우려면 Studio 를 모르는 부품이 먼저 층에 있어야 한다. 한 번에 쪼개면 검증할 수 없어 부품부터.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: 프레임 함수를 게임 앱 클래스 (월드 진행 · 카메라 · 입력 · 오디오 · Player 프레임) 와 StudioApplication (셸 · 패널 · 에디터 ·
+  명령 · 빌드 · 테스트 세션) 으로. ScriptPanel 의 개체 위 글자를 프로파일 패널과 나눈다.
+
 ## 2026-12-03 — APP-B-02 조각 2: 게임 앱 층 SandboxClientGame (ADR-0250)
 
 **무엇을**

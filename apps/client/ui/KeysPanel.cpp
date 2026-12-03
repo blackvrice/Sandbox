@@ -6,6 +6,9 @@
 
 #include <imgui.h>
 
+#include "foundation/io/FileIo.hpp"
+#include "foundation/log/Log.hpp"
+
 namespace sbx::client {
 namespace {
 
@@ -141,6 +144,68 @@ std::optional<KeysPanelRequest> drawKeysPanel(const KeysView& view, const KeysPa
     }
     ImGui::End();
     return req;
+}
+
+// 키 다시 묶기 (v0.7 M4-T3): 마우스 버튼은 포인터가 UI 위가 아닐 때만 (패널의 단추를 누른 것을 바인딩으로 잡지 않게)
+bool KeyRebinder::capture(const platform::InputState& raw, bool pointerBlocked) {
+    if (!capturing()) {
+        return false;
+    }
+    std::optional<platform::Binding> b = platform::captureBinding(raw);
+    if (!b) {
+        return false;
+    }
+    if (b->kind == platform::Binding::Kind::Mouse && pointerBlocked) {
+        return false;
+    }
+    if (b->kind == platform::Binding::Kind::Key && b->key == platform::Key::Escape && b->mods.none()) {
+        m_panel.status = std::format("{} — 바꾸지 않았다", m_panel.capturing);
+        m_panel.capturing.clear();
+        return false;
+    }
+    m_keys.rebind(m_panel.capturing, *b);
+    m_panel.status = std::format("{} = {}", m_panel.capturing, platform::bindingName(*b));
+    m_panel.capturing.clear();
+    return true;
+}
+
+bool KeyRebinder::apply(const KeysPanelRequest& r) {
+    using Kind = KeysPanelRequest::Kind;
+    switch (r.kind) {
+    case Kind::Capture:
+        m_panel.capturing = r.action; // 다음 프레임부터 잡는다 (단추를 누른 이 프레임의 입력은 아니다)
+        return false;
+    case Kind::Cancel:
+        m_panel.capturing.clear();
+        return false;
+    case Kind::Reset:
+        m_keys.reset(r.action);
+        m_panel.status = std::format("{} — 기본값", r.action);
+        return true;
+    case Kind::ResetAll:
+        m_keys.resetAll();
+        m_panel.status = "모두 기본값 (저장하면 input.json 의 덮어쓰기가 빈다)";
+        return true;
+    case Kind::Save: {
+        if (m_saveFile.empty()) {
+            m_panel.status = "안전 모드 — 저장하지 않는다";
+            return false;
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(m_saveFile.parent_path(), ec);
+        if (auto w = io::writeFileAtomic(m_saveFile, m_keys.overrides().toJson()); !w) {
+            m_panel.status = std::format("저장 실패 — {}", w.error().describe());
+            log::warn("client", "키 설정 저장 실패: {}", w.error().describe());
+            return false;
+        }
+        m_keys.markSaved();
+        m_panel.status = std::format("저장했다 — {}", m_saveFile.generic_string());
+        log::info("client", "키 설정 저장: {} (기본과 다른 액션 {} 개)", m_saveFile.generic_string(),
+                  m_keys.overrides().size());
+        return false;
+    }
+    }
+    return false;
 }
 
 } // namespace sbx::client
