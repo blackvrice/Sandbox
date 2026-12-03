@@ -8,6 +8,7 @@
 
 #include <graphics/Graphics.hpp>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include "render/rhi/RenderDevice.hpp"
@@ -26,6 +27,13 @@ using NativeUiCallback = std::function<void(gfx::CommandList&, const GraphicsSdk
 
 // device 가 GraphicsSdkDevice 어댑터이면 네이티브 gfx::Device* 를 반환하고, 아니면 nullptr 를 반환한다.
 [[nodiscard]] gfx::Device* queryGraphicsSdkDevice(IRenderDevice& device) noexcept;
+
+// GraphicsUI SDK 렌더러의 EXTERNAL 모드 (ADR-0256) 가 쥘 장치의 강한 참조. GraphicsSDK 어댑터가 아니거나 장치 손실이면 nullptr
+[[nodiscard]] std::shared_ptr<gfx::Device> shareGraphicsSdkDevice(IRenderDevice& device) noexcept;
+
+// RHI 밖에서 GraphicsSDK 를 직접 쓰는 렌더러 (SdkRenderer 의 submitExternalFrame) 가 target 을 state 로 두고 제출했다 — Sandbox 의
+// 상태 추적 (다음 배리어의 before) 을 맞춘다. 어댑터가 아니거나 핸들이 낡았으면 false
+bool noteExternalTextureState(IRenderDevice& device, RhiTexture target, ResourceState state) noexcept;
 
 // RhiTexture 핸들에서 Graphics UI 가 직접 사용할 gfx::TexturePtr · 크기 · 포맷을 조회한다.
 [[nodiscard]] std::optional<GraphicsSdkUiTarget> resolveGraphicsSdkTarget(IRenderDevice& device, RhiTexture target);

@@ -11,7 +11,7 @@
 | 작업 진행 | 81 중 35 Done (43 %) — **작업 수 비율이지 기능 완료가 아니다** |
 | 화면 이전 | Studio 화면 26 중 1 (홈 — ImGui 홈의 행동 전부) + 새 GXML 화면 1 (Studio 설정 — 테마 · 간격 · 개발자 창) + Dock 작업 공간 미리보기 1 (정보 · 단축키 · 콘솔 패널 — 분할 · 탭 · 끌기). 기본 UI 는 여전히 ImGui (`--ui graphicsui` 로 고른다) |
 | GraphicsUI 고정 | Core 만 `4d54489` (GraphicsUI 1.0.0, 2026-12-03 — ADR-0253, 앞은 `1e071e6` · `fa1e371`) — OverlayManager · DragDropManager · CodeEditorModel · 다중 선택 · 속성 표 · 노드 그래프 · DrawImage 를 쓸 수 있다 (SDK 렌더러는 GraphicsSDK 고정이 달라 아직) |
-| GPU 렌더 | 과도기 — DisplayList → ImDrawList → 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드). GraphicsUI 렌더러는 GUI-UP-01 대기 |
+| GPU 렌더 | 과도기 — DisplayList → ImDrawList → 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드). GraphicsUI 렌더러 (SdkRenderer) 는 Sandbox 장치 위에서 텍스처까지 (ADR-0256, Windows · D3D12) — 창 합성 남음 |
 | 실행 | `SandboxClient --ui graphicsui` (헤드리스 검증 ✅ · Linux X11 창은 CI 시험 등록 · Windows · macOS 창은 사람 QA) |
 
 ## 2. 완료한 세부 작업
@@ -29,7 +29,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 
 | 무엇 | 왜 | 푸는 것 |
 |---|---|---|
-| GraphicsUI GPU 렌더러 · 장치 손실 · Viewport · 썸네일 · ImGui 제거 | SDK 고정은 같아졌다 (둘 다 681f0b33 — ADR-0254), SdkRenderer 가져오기 남음 · D3D12 만 (Vulkan · Metal 은 업스트림 v1.1 · 1.2) | GUI-UP-01 (· 02 · 07) |
+| GraphicsUI GPU 렌더러 · 장치 손실 · Viewport · 썸네일 · ImGui 제거 | SDK 고정은 같아졌다 (둘 다 681f0b33 — ADR-0254), SdkRenderer 를 가져와 Sandbox 장치 위에서 텍스처까지 그린다 (ADR-0256) — 창 합성 · 선택 실행 남음 · D3D12 만 (Vulkan · Metal 은 업스트림 v1.1 · 1.2) | GUI-UP-01 (· 02 · 07) |
 | 메뉴 · 툴바 · 맥락 메뉴 · Project Explorer | Core 에 메뉴 · 팝업 없음 | GUI-UP-03 |
 | Script IDE | 여러 줄 코드 편집 컨트롤은 Sandbox Custom Control 로 (ADR-0202), 콘텐츠 패널의 스크립트 · JSON 편집 · 구문 색 (ADR-0203), 실시간 진단 (ADR-0204), 완성 (ADR-0205 — 편집기 안의 떠 있는 목록), hover · 서명 (ADR-0206), 정의 · 참조 · 빠른 수정 (ADR-0207), drafts · F2 (ADR-0208), 찾기 · 바꾸기 (ADR-0209), 접기 (ADR-0210 — R5-01 완료), 디버거 (ADR-0211 · 0212 — R5-03 완료), 여러 파일 찾기 (ADR-0213 — R5-04 완료) — 실기 IME (R5-05) 는 QA | GUI-UP-04 (대신) |
 | 게임 런타임 UI | GraphicsUI P9-07 미진행 | GUI-UP-11 |

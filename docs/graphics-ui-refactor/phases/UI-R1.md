@@ -25,7 +25,7 @@ GraphicsUI Core 를 Sandbox 에 들여와 한 화면을 실제로 돌린다 — 
 
 | 작업 | 상태 | 남은 일 |
 |---|---|---|
-| R1-10 렌더러 공유 | Blocked (GUI-UP-01) | GraphicsUI 렌더러가 Sandbox 의 gfx::Device 로 |
+| R1-10 렌더러 공유 | 🟡 1 단계 (ADR-0256 — SdkRenderer 를 Sandbox 의 D3D12 장치 위에서 텍스처까지, 시험 sbx_render_tests). 남음: 창 합성 · 글꼴 등록 · 선택 실행 · 사람 QA | GraphicsUI 렌더러가 Sandbox 의 gfx::Device 로 |
 | R1-11 장치 손실 | Blocked (R1-10) | 과도기 경로는 ImGui 렌더러의 복구를 따른다 |
 | R1-12 창 실행 | Partial | `client_x11_graphicsui_home` (CI — lavapipe 스왑체인) 등록. Windows · macOS 창은 사람 (QA Q-01) |
 

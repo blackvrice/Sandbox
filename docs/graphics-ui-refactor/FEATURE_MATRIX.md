@@ -69,7 +69,7 @@
 | 글자 입력 · IME · 클립보드 | ImGuiLayer (TextInput · setTextInputActive · 창 클립보드) | TextInput 편집 엔진 · 조합 미리보기 (호스트가 OS 조합을 넘긴다) | 어댑터 | ✅ `UiHost::setTextTarget` · `setClipboard` · 창 글자 입력 · IME 자리 (UI-R1-08). 칸 안 조합 미리보기는 S-04 |
 | 작업자 → UI 스레드 | 각 서비스의 poll (BuildService 등) | StateSender · drain | 즉시 | ✅ (UI-R1-07) |
 | 글자 측정 · 배치 · 그리기 | ImGui 글꼴 아틀라스 (stb_truetype · 한글 대체 글꼴) | DirectWrite (SdkRenderer · Windows 만) | 어댑터 — 과도기: ImGui 글꼴 (ITextMeasure) | ✅ 과도기 (UI-R1-04), 목표는 GUI-UP-07 |
-| GPU 렌더 | render/imgui (GraphicsSDK — D3D12 · Vulkan · Metal) | SdkRenderer (GraphicsSDK 681f0b33 — EXTERNAL 모드, D3D12 만 — 1.0.0) | GUI 개선 (GUI-UP-01) | 과도기 = DisplayList → ImDrawList ✅ |
+| GPU 렌더 | render/imgui (GraphicsSDK — D3D12 · Vulkan · Metal) | SdkRenderer (GraphicsSDK 681f0b33 — EXTERNAL 모드, D3D12 만 — 1.0.0) | GUI 개선 (GUI-UP-01) | 과도기 = DisplayList → ImDrawList ✅ · SdkRenderer 가 Sandbox 장치 위에서 텍스처까지 ✅ (ADR-0256 — 창 합성 남음) |
 | 이미지 · 외부 텍스처 · Viewport 합성 | ImGui 사용자 텍스처 (AssetManager) | SdkRenderer 의 Viewport (Windows · 같은 장치) — DisplayList 에 이미지 명령 없음 | GUI 개선 (GUI-UP-02) | UI-R3-04 · R4-01 |
 | Dock · 분리 창 | ImGui docking (한 OS 창) | DockLayout (분리 창 좌표 · 저장) | 어댑터 + Sandbox 개발 (다중 OS 창 S-01) | UI-R2-05 · 06 |
 | 테마 · 디자인 토큰 | StudioTheme (ImGuiStyle) | StyleEngine (토큰 · 테마) · GCSS | 어댑터 | ✅ 정본 studio_tokens.json → ImGui · C++ 화면 · GCSS 변수 (UI-R2-03, ADR-0176) |
@@ -82,7 +82,7 @@
 
 | 의존 | Sandbox | GraphicsUI | 충돌 · 결정 |
 |---|---|---|---|
-| GraphicsSDK | `681f0b33` 0.5.0 (external/graphics-sdk, ADR-0169 · 0254) | `681f0b33` (1.0.0 — EXTERNAL 모드로 소비자 SDK 허용) | **같다** (2026-12-03) — SdkRenderer 를 가져오는 일이 남음 (UI-R1-10), GUI-UP-01 |
+| GraphicsSDK | `681f0b33` 0.5.0 (external/graphics-sdk, ADR-0169 · 0254) | `681f0b33` (1.0.0 — EXTERNAL 모드로 소비자 SDK 허용) | **같다** (2026-12-03) — SdkRenderer 를 EXTERNAL 로 가져왔다 (ADR-0256), 창 합성 남음 (UI-R1-10) |
 | C++ | C++23 (MSVC 14.4x · GCC 13 · Clang 19 · Apple Clang) | C++23 (MSVC 19.44 · Ubuntu 24.04 · macOS 15 CI) | 같음 |
 | CMake | 3.28 | 3.25 | Sandbox 가 높다 — 문제 없음 |
 | Python | 3.x (도구 · 시험) | 3.11 (GXML 도구 · 스냅숏 검사) | Core 빌드에는 Python 이 필요 없다 (Sandbox 의 SbxGraphicsUi.cmake). GXML AOT 를 쓰면 3.11 (UI-R2-02) |

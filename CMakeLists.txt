@@ -66,6 +66,7 @@ if(SBX_BUILD_GUI)
     # Render: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
     # 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
     add_subdirectory(render)
+    include(SbxGraphicsUiSdk) # GraphicsUI SDK 렌더러 — render/ 의 GraphicsSDK::Core 와 (EXTERNAL, Windows — ADR-0256)
 else()
     add_subdirectory(platform/crash)
     add_subdirectory(platform/process)
@@ -189,7 +190,7 @@ sbx_forbid_link(SandboxClientRuntime SandboxEditor SandboxEditorServices Sandbox
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
 if(NOT SBX_BUILD_GUI)
-    foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore sbx_imgui SandboxAppShell
+    foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore GraphicsUISdkRenderer sbx_imgui SandboxAppShell
                             SandboxGuiKit SandboxStudioGui SandboxEditor SandboxImGuiTheme SandboxIdeGui SandboxClientRuntime SandboxClientGame SandboxClient SandboxStudio SandboxIDE
                             SandboxHubGui SandboxHub)
         if(TARGET ${_sbx_gui_target})

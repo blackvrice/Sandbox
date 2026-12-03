@@ -78,6 +78,8 @@ public:
     // ---- 어댑터 내부 접근자 (CommandList · Queue · SwapChain) ----
     [[nodiscard]] gfx::Device& sdkDevice() noexcept { return *m_device; }
     [[nodiscard]] const gfx::Device& sdkDevice() const noexcept { return *m_device; }
+    // 강한 참조 — GraphicsUI SDK 렌더러의 EXTERNAL 모드가 장치를 쥔다 (ADR-0256, GraphicsSdkUiBridge)
+    [[nodiscard]] std::shared_ptr<gfx::Device> sharedSdkDevice() const noexcept { return m_device; }
     [[nodiscard]] GraphicsSdkCommandQueue& graphicsQueue() noexcept { return m_queue; }
     [[nodiscard]] GraphicsSdkBuffer* buffer(RhiBuffer h) noexcept { return m_buffers.get(h); }
     [[nodiscard]] const GraphicsSdkBuffer* buffer(RhiBuffer h) const noexcept { return m_buffers.get(h); }
@@ -187,7 +189,7 @@ private:
     DeviceCaps m_caps;
     u32 m_framesInFlight = 2;
 
-    std::unique_ptr<gfx::Device> m_device;
+    std::shared_ptr<gfx::Device> m_device; // 공유 — 외부 렌더러 (GraphicsUI SdkRenderer) 가 강한 참조를 쥔다 (ADR-0256)
     GraphicsSdkCommandQueue m_queue{*this, QueueType::Graphics};
     GraphicsSdkCommandQueue m_copyQueue{*this, QueueType::Copy};
     GraphicsSdkCommandQueue m_computeQueue{*this, QueueType::Compute};

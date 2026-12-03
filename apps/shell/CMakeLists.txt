@@ -3,6 +3,8 @@
 #   GraphicsUiImGuiBridge  GraphicsUI DisplayList → ImDrawList — 과도기 렌더 경로 (UI-R1-04, ADR-0174). GraphicsUI 의 GPU 렌더러가
 #                          Sandbox 의 GraphicsSDK 를 쓰게 되면 (GUI-UP-01 · UI-R1-10) 지운다 — 그때 이 라이브러리는 창 · 입력만 남는다
 #   UiRenderer             바탕 지우기 + UI 한 패스 (IDE · Hub — 월드 렌더러 없이, ADR-0246)
+#   GraphicsUiSdkRenderer  GraphicsUI 의 GPU 렌더러 (SdkRenderer — EXTERNAL, Sandbox 의 GraphicsSDK 장치 · 큐) 로 DisplayList → 텍스처
+#                          (GUI-UP-01, ADR-0256 — Windows · D3D12 만, 창 합성은 UI-R1-10 다음 단계)
 # Core (ECS) · Network · Editor · Studio 화면을 모른다 (루트의 sbx_forbid_link).
 add_library(SandboxAppShell STATIC
     ImGuiLayer.hpp
@@ -13,6 +15,12 @@ add_library(SandboxAppShell STATIC
     GraphicsUiImGuiBridge.cpp
     UiRenderer.hpp
     UiRenderer.cpp
+    GraphicsUiSdkRenderer.hpp
+    GraphicsUiSdkRenderer.cpp
 )
 add_library(Sandbox::AppShell ALIAS SandboxAppShell)
 target_link_libraries(SandboxAppShell PUBLIC SandboxPlatform SandboxUiHost GraphicsUI::Core PRIVATE SandboxRender sbx_imgui sbx_warnings) # Render — UiRenderer (바탕 + UI 패스)
+if(TARGET GraphicsUISdkRenderer)
+    # GraphicsSDK::Core — 어댑터가 SDK 장치 · 텍스처 (gfx::) 를 렌더러에 넘긴다 (render/ 의 GraphicsSdkUiBridge 로 얻는다)
+    target_link_libraries(SandboxAppShell PRIVATE GraphicsUI::SdkRenderer GraphicsSDK::Core)
+endif()

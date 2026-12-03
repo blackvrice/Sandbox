@@ -7,6 +7,37 @@
 
 ---
 
+## 2026-12-03 — GUI-UP-01 1 단계: GraphicsUI SDK 렌더러를 Sandbox 의 GraphicsSDK 장치 위에서 (ADR-0256)
+
+**무엇을**
+- `tools/vendor_graphics_ui.py` — 같은 커밋 (4d54489) 에서 SDK 렌더러의 공개 헤더 (include/graphics-ui/sdk) · Windows 구현 4 파일 (src/sdk —
+  renderer · glyph_atlas (DirectWrite) · vulkan_shaders) 도 풀고 `SDK_RENDERER_SOURCES.txt` (그 커밋의 add_library + Windows 글리프) ·
+  `SDK_REQUIRED_VERSION` (gui_sdk_required_version = 0.0.1) 을 적는다. Core 파일은 그대로 (다시 풀어도 diff 없음).
+- `cmake/SbxGraphicsUiSdk.cmake` — Windows · 함께 빌드한 SDK 일 때 `GraphicsUISdkRenderer` (`GraphicsUI::SdkRenderer`, PRIVATE GraphicsSDK::Core ·
+  dwrite). external/graphics-sdk 의 project VERSION ≠ SDK_REQUIRED_VERSION 이면 구성을 멈춘다 (업스트림 EXTERNAL 검사와 같은 판정).
+  서버 · 도구 전용 구성의 GUI 타깃 목록에 더함.
+- render/ — `GraphicsSdkDevice` 의 gfx::Device 를 shared_ptr 로, `GraphicsSdkUiBridge` 에 `shareGraphicsSdkDevice` (강한 참조) ·
+  `noteExternalTextureState` (외부 렌더러가 둔 상태를 Sandbox 추적에). render/ 는 graphics-ui 를 여전히 모른다.
+- `apps/shell/GraphicsUiSdkRenderer` — `Renderer::createExternal` (Sandbox 의 장치 · 그래픽 큐, 렌더러가 제출, 어댑터 종류를 장치에 맞춤 — WARP
+  는 software) · `registerFont` · `render(DisplayList, RGBA8 RhiTexture, clear, scale)` → `submitExternalFrame` (ShaderRead 로). D3D12 밖 ·
+  SDK 렌더러 없는 빌드는 Unsupported.
+- `tests/render/test_graphics_ui_sdk.cpp` (sbx_render_tests — render_tests_warp): UiHost 로 만든 DisplayList (빨간 패널 · 초록 사각형 · "UI"
+  글자) 를 그려 읽기 — 픽셀 색, 글자 칸의 밝은 픽셀, 배율 2, 지우기 색, BGRA 대상 거절.
+
+**왜**
+- 사용자 요청 (GUI-UP-01 · 14). SDK 고정이 같아져 (ADR-0254) 업스트림 EXTERNAL 모드로 한 프로세스 한 SDK 가 된다 — ImGui 제거 (UI-R10) 의
+  선행 조건. 창에 붙이기 전에 장치 공유 · 상태 · 큐 순서를 GPU 시험으로 먼저 증명한다 (창은 사람 QA 가 필요하다).
+
+**어떻게 검증했나**
+- sbx_render_tests --rhi dx12 --warp --debug (새 시험 34 단언 · D3D12 Debug Layer 경고 0 · 오류 0 · 누수 0), 빌드 Debug · ci-werror (/WX),
+  서버 · 도구 전용 구성, 전체 CTest 125/125 (render_tests_warp 39 건), check_includes · check_docs. ci-werror 의 경고 2 는 벤더링 소스
+  (renderer.cpp C4244 — 우리 경고 정책 밖). 첫 시도는 WARP 장치를 하드웨어 어댑터로 요청해 업스트림이 wrong_device 로
+  거절 — 어댑터 종류를 장치 caps 에서 고른다.
+
+**남은 일 (UI-R1-10 · 11)**
+- 창 합성: 그 텍스처를 프레임에 (ImGui 이미지 또는 합성 패스) · Sandbox 글꼴 사슬 ↔ FontId 등록 · `--ui-render sdk` 선택 실행 · 장치 손실
+  (replaceExternalContext) · 사람 QA (Windows 창). Vulkan · Metal 은 업스트림 다음 판 (P11-05 · 06) 까지 ImGui 브리지.
+
 ## 2026-12-03 — GUI-UP-14 적용: GXML 화면 호스트를 DocumentSession 1.0.0 API 로 (ADR-0255)
 
 **무엇을**

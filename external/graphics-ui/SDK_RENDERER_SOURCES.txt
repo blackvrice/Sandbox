@@ -1,0 +1,2 @@
+src/sdk/renderer.cpp
+src/sdk/glyph_atlas.cpp
