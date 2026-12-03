@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "core/script/ClientScriptHost.hpp"
@@ -66,6 +67,7 @@ TEST_SUITE("client") {
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -74,7 +76,7 @@ TEST_SUITE("client") {
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
@@ -83,7 +85,7 @@ TEST_SUITE("client") {
         CHECK_FALSE(ns.scriptOverlay().has_value()); // client 시스템이 없다
         CHECK(ns.clientScripts() == nullptr);
 
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.hud",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.hud",
                                nlohmann::json{{"id", "eco.hud"}, {"source", std::string(kHud)}}));
         for (int i = 0; i < 30 && !ns.scriptOverlay(); ++i) {
             frame();
@@ -118,7 +120,7 @@ TEST_SUITE("client") {
         (void)layer.endFrame(platform::CursorShape::Arrow);
         layer.acknowledgeTextures();
 
-        ed.undo(ns);
+        ed.undo(*host);
         for (int i = 0; i < 30 && ns.scriptOverlay(); ++i) {
             frame();
         }
@@ -136,6 +138,7 @@ TEST_SUITE("client") {
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -144,7 +147,7 @@ TEST_SUITE("client") {
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
@@ -163,12 +166,12 @@ export default defineSystem({
   onTick(ctx) { let n: i32 = 0; for (let i: i32 = 0; i < 100; i = i + 1) { n = n + i } },
 })
 )";
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.ticker",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.ticker",
                                nlohmann::json{{"id", "eco.ticker"}, {"source", std::string(kTicker)}}));
         for (int i = 0; i < 5 && !ed.canUndo(); ++i) {
             frame();
         }
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.hud",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.hud",
                                nlohmann::json{{"id", "eco.hud"}, {"source", std::string(kHud)}}));
         // 서버 통계는 1 초마다 (Inline — dt 시간), client 창도 1 초
         const auto ready = [&] {
@@ -255,6 +258,7 @@ export default defineSystem({
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -263,13 +267,13 @@ export default defineSystem({
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
         }
         REQUIRE(ns.ready());
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.ping",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.ping",
                                nlohmann::json{{"id", "eco.ping"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.ping",
@@ -279,7 +283,7 @@ export default defineSystem({
   },
 })
 )"}}));
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.pong",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.pong",
                                nlohmann::json{{"id", "eco.pong"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.pong",
@@ -328,6 +332,7 @@ export default defineSystem({
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -336,13 +341,13 @@ export default defineSystem({
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
         }
         REQUIRE(ns.ready());
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.ui",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.ui",
                                nlohmann::json{{"id", "eco.ui"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.ui",
@@ -360,7 +365,7 @@ export default defineSystem({
         REQUIRE_MESSAGE(ns.overlayError().empty(), ns.overlayError());
         REQUIRE(ns.clientScripts() != nullptr);
         REQUIRE(
-            ed.editContent(ns, ContentKind::Script, "eco.zz_trap",
+            ed.editContent(*host, ContentKind::Script, "eco.zz_trap",
                            nlohmann::json{{"id", "eco.zz_trap"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.zz_trap",
@@ -406,6 +411,7 @@ export default defineSystem({
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -414,13 +420,13 @@ export default defineSystem({
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
         }
         REQUIRE(ns.ready());
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.words",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.words",
                                nlohmann::json{{"id", "eco.words"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.words",
@@ -471,6 +477,7 @@ export default defineSystem({
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -479,13 +486,13 @@ export default defineSystem({
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
         }
         REQUIRE(ns.ready());
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.echo",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.echo",
                                nlohmann::json{{"id", "eco.echo"}, {"source", R"(import { defineSystem } from "sandbox"
 export default defineSystem({
   id: "eco.echo",
@@ -551,6 +558,7 @@ export default defineSystem({
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -559,7 +567,7 @@ export default defineSystem({
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         const auto waitStarted = [&] {
             for (int i = 0; i < 60 && (ns.clientScripts() == nullptr || !ns.clientScripts()->started()); ++i) {
@@ -604,7 +612,7 @@ export default defineSystem({
         }
 
         // 콘텐츠가 바뀐다 (오버레이로 client 시스템 하나 더) → 옛 실행기의 onStop, 새 실행기의 onStart
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.hud",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.hud",
                                nlohmann::json{{"id", "eco.hud"}, {"source", std::string(kHud)}}));
         for (int i = 0; i < 60 && (ns.clientScripts() == nullptr || ns.clientScripts()->systemCount() < 2); ++i) {
             frame();

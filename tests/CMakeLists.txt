@@ -243,6 +243,7 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiToolModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiContentModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/studio/EditChannel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerScreens.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ActionPanel.cpp"

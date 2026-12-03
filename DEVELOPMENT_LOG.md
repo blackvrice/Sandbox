@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-03 — APP-B-01 조각 1: 편집 통로를 게임 세션 밖으로 (ADR-0247)
+
+**무엇을**
+- 편집 통로의 값 (`CommandOutcome` · `PreviewOffset` · `ComponentState` · `EditPermissions` · `EntityRow`) 을 `core/command/EditChannel.hpp`
+  (`sbx::edit`) 로 — editor/EditorHost.hpp 는 같은 이름의 별칭 (에디터 코드는 그대로).
+- `NetworkSession` 은 `IWorldSession` 만 — `editor::IEditorHost` 상속과 `IWorldSession::editorHost()` 를 지웠다. 편집에 쓰는 기능은 Core 값으로 된
+  공개 함수 그대로 (편집 상태 — 보낸 명령 · 결과 · EditPreview 는 스냅숏 적용 · 그리기와 같은 자리라 세션에 남는다).
+- Studio 의 편집 통로 `apps/client/studio/EditChannel` — `attachEditChannel(IWorldSession&)` 가 NetworkSession 을 감싼 IEditorHost (상태 없는 전달,
+  가짜 세션이면 null). Application 은 `editorHost()` 로 세션마다 붙이고, 세션을 바꾸는 자리 (Studio 홈 · Player 게임 열기) 에서 먼저 뗀다.
+- 시험: 세션을 에디터에 바로 넘기던 곳은 통로를 넘긴다 (editor_session · roles_content · world_panel · client_script_session ·
+  client_event_session · prefab_from_entity · gui_dock_workspace).
+
+**왜**
+- 게임 런타임 라이브러리 (SandboxClientRuntime) 는 Editor 를 링크하지 않아야 하는데, 게임 세션이 에디터 인터페이스를 구현해 에디터 헤더를
+  알았다 (MODULE_DEPENDENCIES D2). 값을 Core 로 옮기면 세션 · 에디터 둘 다 Core 만 알고, 잇는 것은 Studio 의 몫이 된다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes · check_docs.
+- NetworkSession.{hpp,cpp} · WorldSession.hpp 에 editor/ include 없음 (grep).
+- 동작 · 형식 · 시뮬레이션은 같다 — 편집 시험 (배치 · 이동 · 지형 · 되돌리기 · Prefab · 역할 · 월드 바뀜) 이 통로를 거쳐 그대로 통과.
+
+**남은 일**
+- B-01 조각 2: 런타임 파일을 `SandboxClientRuntime` 정적 라이브러리로 + 링크 금지 (Editor · StudioGui · EditorServices · IdeGui). 그 전에
+  NetworkSession 이 쓰는 패널 헤더 (ui/GamePanel · ScriptPanel — ImGui) 의 순수 함수 (scoreRows · scriptProfileRow) 를 런타임 쪽으로,
+  player/PlayerScreens 의 editor/ui/StudioWidgets 의존을 없앤다.
+- B-02 Application 나누기, C-02 Client 가 제작 코드를 링크하지 않음.
+
 ## 2026-12-03 — APP-E-01: SandboxHub — 런처 · 공통 서비스 SandboxAppServices (ADR-0246)
 
 **무엇을**

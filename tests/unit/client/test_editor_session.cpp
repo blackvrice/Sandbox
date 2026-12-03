@@ -11,6 +11,7 @@
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "core/components/core/Movement.hpp"
 #include "core/content/PrefabDiff.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
@@ -41,6 +42,7 @@ std::unique_ptr<NetworkSession> localSession(render::MaterialLibrary& mats) {
 struct EditRig {
     render::MaterialLibrary mats;
     std::unique_ptr<NetworkSession> ns = localSession(mats);
+    std::unique_ptr<editor::IEditorHost> host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
     editor::Editor ed;
     f64 now = 0;
 
@@ -55,7 +57,7 @@ struct EditRig {
         ns->update(kDt);
         render::RenderWorld w;
         ns->extract(w);
-        ed.update(in, *ns);
+        ed.update(in, *host);
     }
     void idle() { frame(input({1e4f, 1e4f})); }
     template <class Pred>
@@ -89,7 +91,7 @@ TEST_SUITE("client") {
         r.until([&] { return r.ns->ready(); });
         r.ns->togglePause(); // 움직이지 않게 (일시정지 편집 — 명령은 그대로 적용된다)
         r.until([&] { return r.ns->paused(); });
-        REQUIRE(r.ns->editorHost() == r.ns.get());
+        REQUIRE(r.host != nullptr); // Studio 의 편집 통로가 세션에 붙는다 (ADR-0247)
         REQUIRE(r.ns->content() != nullptr);
 
         // 배치
@@ -178,14 +180,14 @@ TEST_SUITE("client") {
         r.until([&] { return shownSpeed(id) == doctest::Approx(2.5); });
 
         // Inspector 값 바꾸기 → 서버 값 → 선택 상세로 돌아온다
-        r.ed.setField(*r.ns, movement, "maxSpeed", 5.0);
+        r.ed.setField(*r.host, movement, "maxSpeed", 5.0);
         r.until([&] { return r.ed.idle() && r.ed.undoDepth() == 2; });
         CHECK(serverSpeed(id) == doctest::Approx(5.f));
         r.until([&] { return shownSpeed(id) == doctest::Approx(5.0); });
         CHECK(r.ed.undoLabel() == "core.movement.maxSpeed");
 
         // 되돌리기 → 옛 값
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle() && r.ed.redoDepth() == 1; });
         CHECK(serverSpeed(id) == doctest::Approx(2.5f));
 
@@ -194,7 +196,7 @@ TEST_SUITE("client") {
         in.deleteSelection = true;
         r.frame(in);
         r.until([&] { return r.ed.idle() && !r.drawnAt(id).has_value(); });
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle() && r.ed.remap().resolve(id) != id; });
         const NetEntityId back = r.ed.remap().resolve(id);
         r.until([&] { return r.drawnAt(back).has_value(); });
@@ -240,9 +242,9 @@ TEST_SUITE("client") {
         // 둘째 토끼만 maxSpeed 오버라이드
         r.ns->setSelection({ids[1]});
         r.until([&] { return shownSpeed(ids[1]) == doctest::Approx(2.5); });
-        r.ed.setField(*r.ns, movement, "maxSpeed", 5.0);
+        r.ed.setField(*r.host, movement, "maxSpeed", 5.0);
         r.until([&] { return r.ed.idle() && shownSpeed(ids[1]) == doctest::Approx(5.0); });
-        auto ov = editor::Editor::prefabOverrides(*r.ns, ids[1]);
+        auto ov = editor::Editor::prefabOverrides(*r.host, ids[1]);
         const auto movementOverride = [&] {
             return std::ranges::find(ov, movement, &content::ComponentOverride::stableId);
         };
@@ -253,7 +255,7 @@ TEST_SUITE("client") {
         nlohmann::json rabbit = r.ns->content()->findPrefab("eco.rabbit")->raw;
         rabbit["components"]["core.movement"]["maxSpeed"] = 4.0;
         rabbit["components"]["core.movement"]["accel"] = 12.0;
-        REQUIRE(r.ed.editContent(*r.ns, content::ContentKind::Prefab, "eco.rabbit", rabbit));
+        REQUIRE(r.ed.editContent(*r.host, content::ContentKind::Prefab, "eco.rabbit", rabbit));
         r.until([&] { return r.ed.idle() && serverSpeed(ids[0]) == doctest::Approx(4.f); });
         CHECK(serverSpeed(ids[1]) == doctest::Approx(5.f));
         const sim::SimulationWorld& sw = r.ns->localServer()->host().world();
@@ -261,16 +263,16 @@ TEST_SUITE("client") {
 
         // Inspector "Prefab 값으로" — 새 Prefab 값 (4)
         r.until([&] { return r.ns->content()->findPrefab("eco.rabbit")->raw == rabbit; });
-        r.ed.revertToPrefab(*r.ns, movement);
+        r.ed.revertToPrefab(*r.host, movement);
         r.until([&] { return r.ed.idle() && serverSpeed(ids[1]) == doctest::Approx(4.f); });
         r.until([&] { return shownSpeed(ids[1]) == doctest::Approx(4.0); });
-        ov = editor::Editor::prefabOverrides(*r.ns, ids[1]);
+        ov = editor::Editor::prefabOverrides(*r.host, ids[1]);
         CHECK(movementOverride() == ov.end());
 
         // 되돌리기 두 번 — "Prefab 값으로" 를 되돌리고, Prefab 편집을 되돌리면 (전파) 따라간 값이 돌아온다
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle() && serverSpeed(ids[1]) == doctest::Approx(5.f); });
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle() && serverSpeed(ids[0]) == doctest::Approx(2.5f); });
         CHECK(serverSpeed(ids[1]) == doctest::Approx(5.f));
         CHECK(r.ed.stats().rejected == 0);
@@ -281,7 +283,7 @@ TEST_SUITE("client") {
         r.until([&] { return r.ns->ready(); });
         r.ns->togglePause();
         r.until([&] { return r.ns->paused(); });
-        REQUIRE(r.ed.placePrefab(*r.ns, "eco.rabbit", {2.5f, 2.5f}));
+        REQUIRE(r.ed.placePrefab(*r.host, "eco.rabbit", {2.5f, 2.5f}));
         r.until([&] { return !r.ed.lastCreated().empty(); });
         const NetEntityId id = r.ed.lastCreated().front();
         r.ns->setSelection({id});
@@ -296,12 +298,12 @@ TEST_SUITE("client") {
         r.until([&] { return !valueOf("core.transform", "rotation").is_null(); });
         // 갓 놓은 Prefab 개체는 오버라이드가 없다 — Inspector 에 보이지 않는 컴포넌트 (core.velocity · ai.path) 를
         // "Prefab 에서 뺌" 으로 내지 않는다 (v0.13 ST-08-6 에서 찾음)
-        r.until([&] { return editor::Editor::prefabOverrides(*r.ns, id).empty(); });
+        r.until([&] { return editor::Editor::prefabOverrides(*r.host, id).empty(); });
         // 복제 컴포넌트 (core.transform) 를 두 번 — 시계 틱이 멈춰 있어도 둘 다 온다 (변경 스탬프로 표시)
         const ecs::StableId transform = r.ns->catalog()->find(std::string_view("core.transform"))->stableId;
-        r.ed.setField(*r.ns, transform, "rotation", ecs::Json(0.5));
+        r.ed.setField(*r.host, transform, "rotation", ecs::Json(0.5));
         r.until([&] { return r.ed.idle() && valueOf("core.transform", "rotation") == 0.5; });
-        r.ed.setField(*r.ns, transform, "rotation", ecs::Json(1.0));
+        r.ed.setField(*r.host, transform, "rotation", ecs::Json(1.0));
         r.until([&] { return r.ed.idle() && valueOf("core.transform", "rotation") == 1.0; });
         CHECK(r.ns->paused());
         CHECK(r.ed.stats().rejected == 0);
@@ -320,7 +322,7 @@ TEST_SUITE("client") {
             CHECK(row.saveId == sw.saveIdOfNet(row.id)); // persist.persistence 가 복제된다
         }
         r.ns->setSelection({rows[0].id, rows[1].id});
-        CHECK(r.ed.groupSelection(*r.ns, "herd") == 2);
+        CHECK(r.ed.groupSelection(*r.host, "herd") == 2);
         CHECK(r.ed.groups().find("herd")->members.size() == 2);
         const fs::path dir = fs::temp_directory_path() / "sbx-tests" / "editor-groups";
         std::error_code ec;
@@ -328,7 +330,7 @@ TEST_SUITE("client") {
         fs::create_directories(dir);
         REQUIRE(r.ed.saveGroups(dir).has_value());
         CHECK(fs::exists(dir / "editor.json"));
-        CHECK(r.ed.ungroupSelection(*r.ns) == 2);
+        CHECK(r.ed.ungroupSelection(*r.host) == 2);
         CHECK(r.ed.groups().find("herd")->members.empty());
         REQUIRE(r.ed.loadGroups(dir).has_value());
         CHECK(r.ed.groups().find("herd")->members.size() == 2);

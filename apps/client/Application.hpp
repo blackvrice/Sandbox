@@ -351,6 +351,12 @@ private:
     // Studio 홈에서 들어간 프로젝트의 세션 (v0.8 M6-T1) — m_config.world 가 가리킨다. 게임 UI 층 · 패널보다 오래 산다
     // (먼저 선언)
     std::unique_ptr<IWorldSession> m_ownedWorld;
+    // 지금 세션의 편집 통로 (APP-B-01 · ADR-0247 — 세션은 에디터를 모른다, Studio 가 붙인다). 세션이 바뀌면 다시 붙인다
+    mutable std::unique_ptr<editor::IEditorHost> m_editChannel;
+    mutable const IWorldSession* m_editChannelFor = nullptr;
+    // 편집 통로 (없으면 null — 세션 없음 · 편집 통로가 없는 세션). 프레임 안에서만 쥔다
+    [[nodiscard]] editor::IEditorHost* editorHost() const;
+    void dropEditChannel() const;
     editor::services::CommandService m_commands; // Studio 명령 표 (ADR-0108) — 지금은 홈의 명령
     StudioHomeState m_home;
     bool m_newProjectTried = false;

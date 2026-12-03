@@ -51,7 +51,8 @@ Phase 12A 구현 (ADR-0028) — 위 구조와 다른 점:
 ```text
 editor/EditorHost.hpp   ICommandSink (submit → sequence) · IEditorHost : ICommandSink — 결과(takeOutcomes) · 콘텐츠 · 복제 지형 ·
                         그린 개체 고르기(pickAt · pickBox) · 선택 · EditPreview · 스냅숏 수 · 서버 틱 · 그린 틱.
-                        SandboxClient 의 NetworkSession 이 구현한다 (IWorldSession::editorHost) — 에디터는 Network 를 모른다
+                        Studio 의 편집 통로 (apps/client/studio/EditChannel — attachEditChannel) 가 NetworkSession 을 감싸 구현한다
+                        (ADR-0247 — 세션은 에디터를 모른다. 값은 core/command/EditChannel 의 edit:: — 여기는 별칭). 에디터는 Network 를 모른다
 editor/Editor.{hpp,cpp} 툴 다섯 · 설정(Prefab · 간격 · 격자 맞춤 · 머티리얼 · 브러시) · preview · 결과 처리 · 덧그림(박스 · 브러시 ·
                         배치 자리). EditorContext 는 따로 없다 — Editor + host 가 그 몫 (카메라는 Application 이 커서를 월드로)
 editor/ui/EditorPanel   "편집" 패널 (오른쪽 아래, F1 로 숨김): 툴 · Prefab 목록(거르기) · 끌기 간격 · 머티리얼 · 브러시 반지름 ·
@@ -151,7 +152,7 @@ Move 드래그 중: 대상 엔티티에 클라 전용 editor.preview{offset} 컴
 시뮬레이션 예측이 아니므로 롤백·재시뮬레이션이 없다.
 ```
 
-Phase 12A 구현: preview 는 컴포넌트가 아니라 IEditorHost::setPreview 의 표(netId → offset) — NetworkSession 이 그릴 때 스냅숏
+Phase 12A 구현: preview 는 컴포넌트가 아니라 IEditorHost::setPreview 의 표(netId → offset) — NetworkSession 이 (편집 통로를 거쳐 받아) 그릴 때 스냅숏
 위치에 더한다 (고르기 · 외곽선 · 선택 상세도 옮긴 자리). 끄는 중 + 결과를 기다리는 이동의 합. 걷기: 거절이면 바로 (사유는 패널),
 받아들여지면 그 뒤 처음 적용한 스냅숏의 서버 틱까지 그린 틱이 오면 (일시정지면 바로), 3 초 안에 결과가 없으면 (끊김). 연결이
 바뀌면(다시 접속) 기다리던 결과는 거절로 돌아온다.

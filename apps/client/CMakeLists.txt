@@ -60,6 +60,8 @@ add_library(SandboxClientApp STATIC
     studio/ProcessLauncher.cpp
     studio/StudioShell.hpp
     studio/StudioShell.cpp
+    studio/EditChannel.hpp
+    studio/EditChannel.cpp
     player/PlayerScreens.hpp
     player/PlayerScreens.cpp
     ui/ScriptPanel.hpp

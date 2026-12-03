@@ -22,6 +22,7 @@
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GuiInspectorModel.hpp"
 #include "apps/client/ui/GuiStatsModel.hpp"
@@ -4538,7 +4539,7 @@ TEST_SUITE("graphics ui dock workspace") {
         ecs::Json value = ecs::Json::parse(*text);
         value["priority"] = value.value("priority", 0) + 1;
         const u64 before = ns->contentRevision();
-        REQUIRE(app.editor().editContent(*ns, content::ContentKind::Rule, ruleId, value));
+        REQUIRE(app.editor().editContent(*attachEditChannel(*ns), content::ContentKind::Rule, ruleId, value));
         for (int i = 0; i < 300 && ns->contentRevision() == before; ++i) {
             REQUIRE(app.frame());
         }
@@ -4707,7 +4708,7 @@ TEST_SUITE("graphics ui dock workspace") {
 
         // 목록 (UI-R3-02) — 같은 편집 호스트의 개체 · 누르면 그 개체가 선택된다 (ImGui 창과 같은 setSelection)
         editor::gui::HierarchyPanel& h = ws->hierarchy();
-        REQUIRE(ns->editorHost() != nullptr);
+        REQUIRE(attachEditChannel(*ns) != nullptr); // 편집 통로가 붙는 세션 (ADR-0247)
         REQUIRE(h.shownEntities() > 0);
         CHECK(h.status().find("선택 0") != std::string::npos);
         usize firstEntity = 0;
@@ -4731,11 +4732,12 @@ TEST_SUITE("graphics ui dock workspace") {
         }
         REQUIRE(app.frame());
         REQUIRE(app.frame());
-        REQUIRE(ns->editorHost()->selection().size() == 1);
-        CHECK(ns->editorHost()->selection().front() == h.lines()[firstEntity].id);
+        REQUIRE(ns->selection().size() == 1);
+        CHECK(ns->selection().front() == h.lines()[firstEntity].id);
 
         // 인스펙터 (UI-R3-03) — 토끼 하나를 골라 core.movement.maxSpeed 를 패널로 바꾸고 (Editor::setField → 서버), Ctrl+Z 로 되돌린다
-        editor::IEditorHost& eh = *ns->editorHost();
+        const auto channel = attachEditChannel(*ns);
+        editor::IEditorHost& eh = *channel;
         NetEntityId rabbit = kInvalidNetEntityId;
         for (usize i = 0; i < h.lines().size(); ++i) {
             if (!h.lines()[i].group && h.lineText(i).starts_with("eco.rabbit")) {

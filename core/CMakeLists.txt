@@ -83,6 +83,7 @@ add_library(SandboxCore STATIC
     content/PrefabDiff.cpp
 
     command/SimCommand.hpp
+    command/EditChannel.hpp
     command/CommandQueue.hpp
     command/CommandQueue.cpp
     command/CommandJson.hpp

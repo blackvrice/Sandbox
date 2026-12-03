@@ -18,7 +18,7 @@
 
 | ID | 목적 · 범위 | 선행 | 완료 조건 | 상태 | OS | 비고 |
 |----|-------------|------|-----------|------|----|------|
-| APP-B-01 | 게임 클라이언트 런타임 라이브러리 SandboxClientRuntime (NetworkSession — 편집 통로 빼고 · WorldSession · presentation · 입력 · 오디오 · 설정 · Player) | A-03 | 라이브러리 · 링크 금지 규칙 (Editor · StudioGui · EditorServices · IdeGui) · client_* · studio_* 통과 | Planned | — | D2 |
+| APP-B-01 | 게임 클라이언트 런타임 라이브러리 SandboxClientRuntime (NetworkSession — 편집 통로 빼고 · WorldSession · presentation · 입력 · 오디오 · 설정 · Player) | A-03 | 라이브러리 · 링크 금지 규칙 (Editor · StudioGui · EditorServices · IdeGui) · client_* · studio_* 통과 | Partial | W | D2 — 조각 1 ✅ 편집 통로를 세션 밖으로 (ADR-0247 — 세션은 에디터 헤더 없이). 라이브러리 · 링크 금지 (조각 2) 는 남음 |
 | APP-B-02 | Application 나누기 — 게임 프레임 ↔ Studio 셸 · 패널 · 명령 | B-01 | 게임 앱 클래스 (런타임) · StudioApplication (Studio 라이브러리) · 시험 통과 | Planned | — | D1 |
 | APP-B-03 | Script 경계 — 컴파일러 · 언어 서비스 · 서식 ↔ VM | — | 측정 (서버 · 클라이언트 실행 파일 크기 · 링크) 뒤 ADR | Planned | — | D4 |
 | APP-B-04 | 프로젝트 목록 · 최근 공통화 (Studio · IDE · Player · Hub) | E-01 | 공통 서비스 하나 · 옛 파일 읽기 | Partial | W | D6 — 읽기 코드 공유 ✅ (`readRecentProjects` · `IdeSettings::loadReadOnly` · `readRecentGames` — Hub 와 주인 프로그램이 같은 해석, ADR-0246). 하나의 서비스 · 가져오기는 남음 |

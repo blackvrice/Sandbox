@@ -2,7 +2,8 @@
 // Application ↔ "보고 있는 월드" 경계. Application 은 월드가 어디서 오는지 모른다.
 //   Phase 10B: NetworkSession — 서버(같은 프로세스의 LocalServerHost 또는 원격 SandboxServer)의 스냅숏 → ClientWorld.
 //   (Phase 8A 의 --direct-sim 은 지웠다 — ADR-0026)
-// 단위 테스트는 가짜 세션을 끼운다. 8B: 선택 · 디버그 오버레이 (ADR-0022). 12A: 에디터 호스트 (ADR-0028).
+// 단위 테스트는 가짜 세션을 끼운다. 8B: 선택 · 디버그 오버레이 (ADR-0022). 12A: 에디터 호스트 (ADR-0028) — 세션 밖,
+// Studio 의 편집 통로가 붙인다 (apps/client/studio/EditChannel, APP-B-01 · ADR-0247 — 이 경계는 게임 런타임만).
 // 12C: 접속자 · 역할 ("접속자" 패널 — ADR-0030). 12D: 세이브 · 로드 · 리플레이 ("월드" 패널 — ADR-0031).
 // v0.2 M2-T3: 게임 진행 ("게임" 패널 — ADR-0045). v0.2 M3-T1: 플레이어 행동 ("행동" 패널 — ADR-0047).
 // v0.3 M5-T3: 클라이언트 스크립트의 표시 (개체 위 글자 · "스크립트" 칸 — ADR-0067). v0.3 M5-T4: 스크립트 프로파일
@@ -18,10 +19,6 @@
 
 namespace sbx::script {
 struct ClientScriptInput;
-}
-
-namespace sbx::editor {
-class IEditorHost;
 }
 
 namespace sbx::client {
@@ -263,8 +260,6 @@ public:
     virtual void setDetailOverlay(bool /*on*/) {}
     [[nodiscard]] virtual std::string selectionStatus() const { return {}; } // 비면 선택 없음
     [[nodiscard]] virtual WorldInfo info() const { return {}; }
-    // ---- 12A: 에디터 (없으면 null — Application 은 8B 의 선택만 한다) ----
-    [[nodiscard]] virtual editor::IEditorHost* editorHost() { return nullptr; }
     // 프로젝트 팩의 presentation/materials.json 을 다시 읽는다 (v0.13 ST-08-5 — Studio 가 머티리얼을 더한 뒤). 로컬 프로젝트만
     virtual bool reloadPackMaterials() { return false; }
     // ---- 12C: 접속자 · 역할 (없으면 패널을 그리지 않는다) ----

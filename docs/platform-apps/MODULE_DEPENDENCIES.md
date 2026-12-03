@@ -49,7 +49,7 @@
 | # | 무엇 | 어디 | 태스크 |
 |---|------|------|--------|
 | D1 | 게임 클라이언트와 Studio 가 한 클래스 | `apps/client/Application.{hpp,cpp}` (3,155 줄 — 게임 프레임 · Player 화면 · Studio 셸 · 패널 · 명령 · 테스트 세션 · 빌드) | APP-B-02 |
-| D2 | 게임 세션이 편집 통로를 같이 구현 | `NetworkSession : IWorldSession, editor::IEditorHost` (editor/EditorHost.hpp — 헤더만, core · render 만 앎) | APP-B-01 (편집 통로를 Studio 쪽 꾸미개로) |
+| D2 | 게임 세션이 편집 통로를 같이 구현 | `NetworkSession : IWorldSession, editor::IEditorHost` (editor/EditorHost.hpp — 헤더만, core · render 만 앎) | APP-B-01 ✅ 조각 1 (ADR-0247) — 세션은 IWorldSession 만, 값은 Core `edit::`, Studio 의 `attachEditChannel` 이 IEditorHost 로 잇는다 |
 | D3 | 클라이언트 앱이 Editor · StudioGui · EditorServices 를 링크 | apps/client/CMakeLists | APP-C-02 |
 | D4 | 스크립트 라이브러리가 컴파일러 · VM · 언어 서비스 · 서식을 한 덩어리로 | script/CMakeLists | APP-B-03 (측정 뒤) |
 | D5 | Core 가 GameUI 를 링크 (게임 UI 문서 검사) | core/CMakeLists | 받아들임 — GameUI 는 Foundation 만 (GPU · GraphicsUI 없음), 서버의 프로젝트 검사가 쓴다 |

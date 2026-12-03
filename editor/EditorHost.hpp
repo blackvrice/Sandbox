@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/command/EditChannel.hpp"
 #include "core/command/SimCommand.hpp"
 #include "core/components/core/Identity.hpp"
 #include "core/content/TagSet.hpp"
@@ -47,46 +48,12 @@ public:
     virtual u32 submit(cmd::CommandPayload payload) = 0;
 };
 
-// submit 으로 보낸 명령의 결과 (서버 CommandResult)
-struct CommandOutcome {
-    u32 sequence = 0;
-    bool accepted = false;
-    u64 appliedTick = 0;
-    std::vector<NetEntityId> created; // CreateEntity 가 만든 개체
-    std::string message;              // 거절 사유 (accepted 면 빈 문자열)
-};
-
-// EditPreview (10-EDITOR 6.1): 이 개체를 offset 만큼 옮겨 그린다 (클라이언트 전용 — 복제 · 저장되지 않는다)
-struct PreviewOffset {
-    NetEntityId id = kInvalidNetEntityId;
-    Vec2 offset{};
-};
-
-// 개체 하나의 컴포넌트 값 (Inspector · Undo — 12B)
-struct ComponentState {
-    ecs::StableId stableId = 0;
-    std::string_view name;  // 카탈로그 이름 (정적 수명)
-    ecs::Json value;        // 리플렉션 JSON
-    bool replicated = true; // false = 서버가 선택 상세(Inspect)로 준 값 — 선택한 개체만, 한 스냅숏 늦을 수 있다
-};
-
-// 지금 역할로 할 수 있는 편집 (10-EDITOR 7장 표의 열 — 12C). 서버가 판단하고, 에디터는 툴 · 단추를 숨긴다
-struct EditPermissions {
-    bool entities = true;   // 개체 · 컴포넌트 편집 (이동 · 배치 · 지우기 · Inspector)
-    bool terrain = true;    // 지형 칠하기
-    bool content = true;    // Rule · Behavior · Prefab (월드 오버레이)
-    bool simulation = true; // 일시정지 · 한 틱 · 속도
-    [[nodiscard]] bool anyEdit() const noexcept { return entities || terrain || content; }
-    friend bool operator==(const EditPermissions&, const EditPermissions&) = default;
-};
-
-// Hierarchy 한 줄
-struct EntityRow {
-    NetEntityId id = kInvalidNetEntityId;
-    std::string_view prefab;        // core.prefab (없으면 빈 문자열) — 다음 update 까지 유효
-    SaveId saveId = kInvalidSaveId; // persist.persistence (v0.12 ST-06-6 — 복제), 모르면 무효
-    content::TagSet tags;           // core.tags (검색 tag:)
-};
+// 편집 통로의 값 — Core 의 같은 모양 (런타임 세션도 이것을 쓴다, APP-B-01 · ADR-0247)
+using CommandOutcome = edit::CommandOutcome;   // submit 으로 보낸 명령의 결과 (서버 CommandResult)
+using PreviewOffset = edit::PreviewOffset;     // EditPreview (10-EDITOR 6.1)
+using ComponentState = edit::ComponentState;   // 개체 하나의 컴포넌트 값 (12B)
+using EditPermissions = edit::EditPermissions; // 지금 역할로 할 수 있는 편집 (12C)
+using EntityRow = edit::EntityRow;             // Hierarchy 한 줄
 
 class IEditorHost : public ICommandSink {
 public:

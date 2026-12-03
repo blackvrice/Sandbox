@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentDatabase.hpp"
 #include "editor/Editor.hpp"
@@ -35,6 +36,7 @@ std::unique_ptr<NetworkSession> localSession(render::MaterialLibrary& mats) {
 struct Rig {
     render::MaterialLibrary mats;
     std::unique_ptr<NetworkSession> ns = localSession(mats);
+    std::unique_ptr<editor::IEditorHost> host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
     editor::Editor ed;
     f64 now = 0;
     void idle() {
@@ -44,7 +46,7 @@ struct Rig {
         editor::EditorInput in;
         in.now = (now += kDt);
         in.cursor = {1e4f, 1e4f};
-        ed.update(in, *ns);
+        ed.update(in, *host);
     }
     template <class Pred>
     void until(Pred pred, const char* what, int frames = 150) {
@@ -128,14 +130,14 @@ TEST_SUITE("editor") {
         r.until([&] { return r.ns->paused(); }, "step 3");
         // 토끼 하나를 놓고 값을 바꾼다 (오버라이드)
         r.ed.settings().prefab = "eco.rabbit";
-        REQUIRE(r.ed.placePrefab(*r.ns, "eco.rabbit", {2.5f, 2.5f}));
+        REQUIRE(r.ed.placePrefab(*r.host, "eco.rabbit", {2.5f, 2.5f}));
         r.until([&] { return !r.ed.lastCreated().empty(); }, "step 4");
         const NetEntityId id = r.ed.lastCreated().front();
         r.ns->setSelection({id});
         r.until([&] { return !r.ns->components(id).empty(); }, "step 5");
         const auto* movement = r.ns->catalog()->find("core.movement");
         REQUIRE(movement != nullptr);
-        r.ed.setField(*r.ns, movement->stableId, "maxSpeed", ecs::Json(7.5));
+        r.ed.setField(*r.host, movement->stableId, "maxSpeed", ecs::Json(7.5));
         const auto maxSpeed = [&] {
             for (const editor::ComponentState& c : r.ns->components(id)) {
                 if (c.name == "core.movement" && c.value.contains("maxSpeed")) {
@@ -146,15 +148,15 @@ TEST_SUITE("editor") {
         };
         // 서버 값 (선택 상세 — 한 스냅숏 늦을 수 있다) 이 7.5 가 될 때까지
         r.until([&] { return r.ed.idle() && maxSpeed() == 7.5; }, "step 6");
-        CHECK_FALSE(editor::Editor::prefabOverrides(*r.ns, id).empty());
+        CHECK_FALSE(editor::Editor::prefabOverrides(*r.host, id).empty());
 
         // 만들기 — 거절 (틀린 id · 이미 있는 id) · 성공
-        CHECK_FALSE(r.ed.prefabFromEntity(*r.ns, id, "Bad"));
-        CHECK_FALSE(r.ed.prefabFromEntity(*r.ns, id, "eco.rabbit"));
-        REQUIRE(r.ed.prefabFromEntity(*r.ns, id, "eco.fast_rabbit"));
+        CHECK_FALSE(r.ed.prefabFromEntity(*r.host, id, "Bad"));
+        CHECK_FALSE(r.ed.prefabFromEntity(*r.host, id, "eco.rabbit"));
+        REQUIRE(r.ed.prefabFromEntity(*r.host, id, "eco.fast_rabbit"));
         r.until([&] { return r.ns->content()->findPrefab("eco.fast_rabbit") != nullptr && r.prefabOf(id) == "eco.fast_rabbit"; }, "step 7");
         r.until([&] { return r.ed.idle(); }, "step 8");
-        CHECK(editor::Editor::prefabOverrides(*r.ns, id).empty()); // 같은 값 — 오버라이드 없음
+        CHECK(editor::Editor::prefabOverrides(*r.host, id).empty()); // 같은 값 — 오버라이드 없음
         const content::Prefab* made = r.ns->content()->findPrefab("eco.fast_rabbit");
         REQUIRE(made != nullptr);
         CHECK(made->raw["components"]["core.movement"]["maxSpeed"] == 7.5);
@@ -162,15 +164,15 @@ TEST_SUITE("editor") {
         CHECK(r.ed.stats().rejected == 0);
 
         // 새 Prefab 으로 배치
-        REQUIRE(r.ed.placePrefab(*r.ns, "eco.fast_rabbit", {6.5f, 2.5f}));
+        REQUIRE(r.ed.placePrefab(*r.host, "eco.fast_rabbit", {6.5f, 2.5f}));
         r.until([&] { return !r.ed.lastCreated().empty() && r.ed.lastCreated().front() != id; }, "step 9");
         const NetEntityId placed = r.ed.lastCreated().front();
         r.until([&] { return r.prefabOf(placed) == "eco.fast_rabbit"; }, "step 10");
 
         // 되돌리기: 배치 → 만들기 (Prefab · 잇기 둘 다 한 번에)
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle(); }, "step 11");
-        r.ed.undo(*r.ns);
+        r.ed.undo(*r.host);
         r.until([&] { return r.ed.idle() && r.ns->content()->findPrefab("eco.fast_rabbit") == nullptr; }, "step 12");
         r.until([&] { return r.prefabOf(id) == "eco.rabbit"; }, "step 13");
     }

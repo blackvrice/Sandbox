@@ -15,6 +15,7 @@
 #include "apps/client/ui/PlayersPanel.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -455,7 +456,7 @@ void Application::handleWorldInput(f64 dt) {
     handlePlayKeys(cam, mousePx);
     if (acting) {
         // 클릭은 행동이 가져갔다 — 카메라 · 단축키는 아래에서 그대로
-    } else if (editor::IEditorHost* host = m_config.world->editorHost()) {
+    } else if (editor::IEditorHost* host = editorHost()) {
         handleEditor(*host, cam, mousePx, dt);
         // F · 목록 두 번 클릭: 선택한 개체들의 가운데로 (줌은 그대로)
         if (m_editor.takeFocusRequest()) {
@@ -926,7 +927,7 @@ bool Application::frame() {
         t1 = Clock::now();
         m_renderWorld.reset();
         m_config.world->extract(m_renderWorld);
-        if (m_config.world->editorHost() != nullptr) {
+        if (editorHost() != nullptr) {
             m_editor.drawOverlay(m_renderWorld.selection); // 끌고 있는 박스 · 브러시 · 배치 자리 (12A)
         } else if (m_selecting && m_boxing) {
             // 끌고 있는 박스 (화면 사각형 → 월드)
@@ -1092,7 +1093,7 @@ bool Application::frame() {
                 m_guiSimAction.reset();
             }
             applyPanelActions(act);
-            if (editor::IEditorHost* host = m_config.world->editorHost(); host != nullptr && shellVisible) {
+            if (editor::IEditorHost* host = editorHost(); host != nullptr && shellVisible) {
                 if (m_shell.view.tools) {
                     editor::drawEditorPanel(m_editor, m_editorPanel, *host, &m_shell.view.tools); // 12A "편집"
                 }
@@ -1384,7 +1385,7 @@ std::string Application::statusLine() const {
         if (const std::string sel = m_config.world->selectionStatus(); !sel.empty()) {
             s += " | " + sel;
         }
-        if (m_config.world->editorHost() != nullptr) {
+        if (editorHost() != nullptr) {
             s += " | " + m_editor.status();
         }
         s += std::format(" | 줌 {:.1f} px/칸", m_renderWorld.camera.pixelsPerUnit);
@@ -1489,7 +1490,7 @@ void Application::registerStudioCommands() {
     // 셸 일을 명령으로 (v0.8 ST-06-2 — 팔레트 · 단축키 표). 행동 표가 듣는 키는 keyHint (보이기만), 명령 표만의 키는
     // shortcut
     const auto inWorld = [this] { return m_state == AppState::InWorld && m_config.world != nullptr; };
-    const auto editing = [this, inWorld] { return inWorld() && m_config.world->editorHost() != nullptr; };
+    const auto editing = [this, inWorld] { return inWorld() && editorHost() != nullptr; };
     const auto shell = [this](auto&& f) { return [this, f] { f(m_commandShell); }; };
     add({"studio.palette", "명령 팔레트", "Ctrl+Shift+P", "global", {}, [this] { editor::openPalette(m_palette); }});
     add({"studio.shortcuts", "단축키 표 · 충돌", "", "global", {}, [this] { m_shortcutsOpen = true; }});
@@ -1587,7 +1588,7 @@ void Application::openInIde() {
         }
     }
     if (!id.empty()) {
-        const editor::IEditorHost* host = m_config.world != nullptr ? m_config.world->editorHost() : nullptr;
+        const editor::IEditorHost* host = editorHost();
         const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
         if (auto q = db != nullptr ? editor::ideRequestForScript(*db, id, m_projectDir, line, column) : std::nullopt) {
             request = std::move(*q);
@@ -1725,6 +1726,7 @@ bool Application::enterProject(const std::filesystem::path& dir) {
         log::error("studio", "프로젝트에 들어가지 못했다: {}", m_home.message);
         return false;
     }
+    dropEditChannel();
     m_ownedWorld = std::move(w->session);
     m_config.world = m_ownedWorld.get();
     setProject(dir);
@@ -1925,7 +1927,7 @@ void Application::reloadAssetSprites(const editor::AssetChange& change) {
 }
 
 std::string Application::dropSpriteOnWorld(const std::string& assetId, Vec2 world) {
-    editor::IEditorHost* host = m_config.world != nullptr ? m_config.world->editorHost() : nullptr;
+    editor::IEditorHost* host = editorHost();
     const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
     if (db == nullptr || m_projectDir.empty()) {
         return "프로젝트 월드가 아니라 그림으로 개체를 만들 수 없다";
@@ -1971,7 +1973,7 @@ void Application::applyProjectExplorerAction(const editor::ProjectExplorerAction
         break;
     case Kind::OpenScript:
     case Kind::NewScript: { // v0.13 ST-08-4 — 스크립트 편집기 (콘텐츠 창) 에서
-        editor::IEditorHost* host = m_config.world != nullptr ? m_config.world->editorHost() : nullptr;
+        editor::IEditorHost* host = editorHost();
         const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
         if (db == nullptr) {
             m_projectExplorer.status = "월드가 아직 열리지 않아 스크립트를 열 수 없다";
@@ -2072,7 +2074,7 @@ void Application::replayFrame() {
     // 결과는 늘 꺼낸다 (쌓이지 않게) — 뷰어가 아니면 버린다
     std::vector<WorldOpOutcome> outcomes = m_config.world->takeWorldOpOutcomes();
     // 편집기 그룹 (v0.12 ST-06-6, ADR-0162): 로컬 서버의 저장 · 불러오기가 받아들여지면 세이브 폴더의 editor.json
-    if (editor::IEditorHost* host = m_config.world->editorHost()) {
+    if (editor::IEditorHost* host = editorHost()) {
         for (const WorldOpOutcome& o : outcomes) {
             if (!o.accepted || (o.op != WorldOp::Save && o.op != WorldOp::Load)) {
                 continue;
@@ -2180,7 +2182,7 @@ ShellInputs Application::shellInputs(bool inWorld) const {
         in.canSave = ops->canChange && net::isValidSaveName(m_worldPanel.name) && ops->mode != 2;
         in.canPlay = ops->canChange && (ops->mode == 0);
     }
-    if (editor::IEditorHost* host = m_config.world->editorHost()) {
+    if (editor::IEditorHost* host = editorHost()) {
         in.hasEditor = true;
         in.tool = m_editor.tool();
         const editor::EditPermissions perms = host->permissions();
@@ -2211,7 +2213,7 @@ ShellInputs Application::shellInputs(bool inWorld) const {
 }
 
 void Application::applyShellActions(const ShellActions& a, PanelActions& panel) {
-    editor::IEditorHost* host = m_config.world != nullptr ? m_config.world->editorHost() : nullptr;
+    editor::IEditorHost* host = editorHost();
     if (a.tool && host != nullptr) {
         m_editor.setTool(*a.tool);
     }
@@ -2686,7 +2688,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         editor::gui::HierarchyView hv;
         m_guiEntities.clear();
         m_guiHierarchyRows.clear();
-        if (editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr) {
+        if (editor::IEditorHost* host = inWorld ? editorHost() : nullptr) {
             host->listEntities(m_guiEntities);
             for (const editor::EntityRow& r : m_guiEntities) {
                 m_guiHierarchyRows.push_back({r.id, r.saveId, r.prefab, r.tags});
@@ -2700,7 +2702,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
         }
         ws.hierarchy().setView(std::move(hv));
     }
-    editor::IEditorHost* ihost = inWorld ? m_config.world->editorHost() : nullptr;
+    editor::IEditorHost* ihost = inWorld ? editorHost() : nullptr;
     if (shown(StudioWorkspace::kInspector)) {
         // 인스펙터 (UI-R3-03) — ImGui "인스펙터" 창과 같은 원천 (첫 선택 개체의 컴포넌트 · Prefab 오버라이드 · 역할)
         ws.inspector().setView(ihost != nullptr ? makeGuiInspectorView(*ihost) : editor::gui::InspectorView{});
@@ -2795,7 +2797,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     case K::UngroupSelection:
     case K::ToggleGroup: {
         // 목록 패널 (UI-R3-02) — ImGui "목록" 창과 같은 Editor · IEditorHost 호출
-        editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr;
+        editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr) {
             return std::nullopt;
         }
@@ -2831,7 +2833,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     case K::RemoveComponent:
     case K::RevertToPrefab: {
         // 인스펙터 (UI-R3-03) — ImGui "인스펙터" 창과 같은 Editor 호출 (선택한 개체 중 그 컴포넌트가 있는 것 전부 · 되돌리기 기록)
-        editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr;
+        editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr || !host->permissions().entities) {
             return std::nullopt;
         }
@@ -2854,7 +2856,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     }
     case K::MakePrefab: {
         // Prefab 으로 만들기 (ADR-0201) — ImGui "인스펙터" 창과 같은 Editor::prefabFromEntity (역할 · id 검사 · 한 되돌리기 단위)
-        editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr;
+        editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host != nullptr && intent->entities.size() == 1) {
             (void)m_editor.prefabFromEntity(*host, static_cast<NetEntityId>(intent->entities.front()), intent->command);
         }
@@ -2863,7 +2865,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     case K::SelectTool:
     case K::ToolSettings: {
         // 편집 (툴) 패널 — ImGui 셸의 툴바 · "편집" 창과 같은 Editor 상태 (툴 · 설정은 이 클라이언트의 것 — 월드는 툴이 명령으로)
-        editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr;
+        editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr) {
             return std::nullopt;
         }
@@ -2884,7 +2886,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     case K::ContentRevert:
     case K::ContentNew: {
         // 콘텐츠 패널 — ImGui "콘텐츠" 창과 같은 함수 (checkContentEdit · Editor::editContent · contentTemplate)
-        if (editor::IEditorHost* host = inWorld ? m_config.world->editorHost() : nullptr) {
+        if (editor::IEditorHost* host = inWorld ? editorHost() : nullptr) {
             runGuiContentIntent(*intent, ws.content(), m_editor, *host);
         }
         return std::nullopt;
@@ -3092,6 +3094,7 @@ void Application::playerOpen(const std::filesystem::path& package) {
         m_playerHome.reportPath.clear();
         return;
     }
+    dropEditChannel();
     m_ownedWorld = std::move(w->session);
     m_config.world = m_ownedWorld.get();
     if (m_config.library != nullptr) {
@@ -3150,6 +3153,20 @@ void Application::dispatchShortcuts() {
             return; // 한 프레임에 하나
         }
     }
+}
+
+
+editor::IEditorHost* Application::editorHost() const {
+    if (m_editChannelFor != m_config.world) {
+        m_editChannel = m_config.world != nullptr ? attachEditChannel(*m_config.world) : nullptr;
+        m_editChannelFor = m_config.world;
+    }
+    return m_editChannel.get();
+}
+
+void Application::dropEditChannel() const {
+    m_editChannel.reset();
+    m_editChannelFor = nullptr;
 }
 
 } // namespace sbx::client
