@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 8: Studio 앱 라이브러리 SandboxStudioApp — StudioApplication (ADR-0260, B-02 완료)
+
+**무엇을**
+- `apps/client/Application.{hpp,cpp}` → `apps/client/studio/StudioApplication.{hpp,cpp}` (git mv, 클래스 `StudioApplication`). 옛 이름 헤더
+  `apps/client/Application.hpp` = `using Application = StudioApplication` (main · 시험 그대로).
+- 정적 라이브러리 `SandboxStudioApp` — StudioApplication 과 Studio 쪽 창 · 모델 (StudioHome · StudioShell · EditChannel · ProcessLauncher ·
+  DebugPanels · PlayersPanel · WorldPanel · GamePanel · Gui*Model · ScriptPanel). `SandboxClientApp` 은 명령줄 (ClientOptions) + 별칭만.
+- 링크 금지 — 게임 층 · 런타임 · 테마 · 공통 서비스 · Hub · CLI ↛ SandboxStudioApp, 서버 · 도구 전용 구성의 GUI 타깃 목록에 더함.
+- 시험 실행 파일의 앱 소스 목록: StudioApplication 새 경로, ActionPanel 은 게임 층 라이브러리에서 (두 번 넣지 않는다).
+
+**왜**
+- APP-B-02 받아들이기 조건 (게임 앱 클래스 · StudioApplication 라이브러리 · 시험 통과) — Studio 를 빼고 링크할 단위가 생겨 C-02 는 Client main 을
+  GameApp + Player 호스트로 세우는 일이 된다.
+
+**어떻게 검증했나**
+- 구성 (링크 경계 검사 통과) · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일**
+- C-02: Player 화면 호스트 (Player 홈 · 알림 · "게임" · "행동" 창 · 키 창) 를 게임 층에, SandboxClient main 을 GameApp 위로 — 링크 목록에
+  Editor · StudioGui · EditorServices 없음.
+
+---
+
 ## 2026-12-03 — APP-B-02 조각 7: 게임 앱 GameApp — 프레임 루프는 게임 층, Studio 는 IGameAppHost (ADR-0259)
 
 **무엇을**

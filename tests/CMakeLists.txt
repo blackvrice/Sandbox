@@ -227,7 +227,7 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_gui_dock_workspace.cpp
         unit/client/test_gui_code_editor.cpp
         unit/client/test_gui_debugger.cpp
-        "${PROJECT_SOURCE_DIR}/apps/client/Application.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioApplication.cpp" # Studio 앱 (ADR-0260)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/DebugPanels.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/PlayersPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/WorldPanel.cpp"
@@ -240,7 +240,6 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/EditChannel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ActionPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ClientOptions.cpp")
     target_link_libraries(SandboxTests PRIVATE SandboxClientRuntime) # 게임 런타임 (APP-B-01, ADR-0248) — 앱과 같은 라이브러리
     target_link_libraries(SandboxTests PRIVATE SandboxClientGame) # 게임 앱 층 (APP-B-02, ADR-0250) — Player 화면 · 게임 UI 그리기 · 키 창

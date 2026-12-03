@@ -1,4 +1,4 @@
-#include "apps/client/Application.hpp"
+#include "apps/client/studio/StudioApplication.hpp"
 
 #include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GuiInspectorModel.hpp"
@@ -88,7 +88,7 @@ void addSimAction(editor::gui::SimAction a, PanelActions& act) {
 
 } // namespace
 
-Application::Application(IWindow& window, ActionMap actions, IAudioBackend& audio, AppConfig config)
+StudioApplication::StudioApplication(IWindow& window, ActionMap actions, IAudioBackend& audio, AppConfig config)
     : m_window(window), m_config(std::move(config)), m_app(window, std::move(actions), audio, m_config) {
     m_editor.attachUndo(&m_undoLine); // Ctrl+Z · 패널의 되돌리기는 하나의 줄로 (v0.8 ST-06-1 (3))
     registerStudioCommands();
@@ -146,7 +146,7 @@ Application::Application(IWindow& window, ActionMap actions, IAudioBackend& audi
     lookupActionIds(m_app.actions()); // 게임 키 · 게임 UI · 키 다시 묶기 · 첫 상태 요청은 GameApp 이 (ADR-0259)
 }
 
-void Application::lookupActionIds(const ActionMap& map) {
+void StudioApplication::lookupActionIds(const ActionMap& map) {
     m_ids.context = map.find("editor.context");
     m_ids.deleteSelection = map.find("editor.delete");
     m_ids.undo = map.find("editor.undo");
@@ -159,7 +159,7 @@ void Application::lookupActionIds(const ActionMap& map) {
     m_ids.togglePanels = map.find("view.panels");
 }
 
-void Application::pollLateFeed() {
+void StudioApplication::pollLateFeed() {
     if (!m_config.lateFeed.valid() ||
         m_config.lateFeed.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return;
@@ -174,11 +174,11 @@ void Application::pollLateFeed() {
     }
 }
 
-void Application::afterKeys() {
+void StudioApplication::afterKeys() {
     pollLateFeed();
 }
 
-void Application::handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt) {
+void StudioApplication::handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt) {
     const auto down = [&](const std::optional<ActionId>& id) { return m_app.down(id); };
     const GameKeys& k = game().keys();
     m_editorClock += dt;
@@ -211,14 +211,14 @@ void Application::handleEditor(editor::IEditorHost& host, const render::Camera2D
 
 // ---- IGameAppHost (ADR-0259) — 게임 프레임에 Studio 가 끼어드는 자리 ----
 
-void Application::beforeUiFrame() {
+void StudioApplication::beforeUiFrame() {
     if (m_pendingLayout) { // 레이아웃 바꾸기는 ImGui 프레임 밖에서 (v0.8 M6-T6)
         m_config.ui->applyLayout(*m_pendingLayout);
         m_pendingLayout.reset();
     }
 }
 
-IGameAppHost::Capture Application::uiCapture(const InputState& raw) {
+IGameAppHost::Capture StudioApplication::uiCapture(const InputState& raw) {
     // GraphicsUI 작업 공간 (ADR-0179): 장면 칸 밖의 작업 공간 위 · 끄는 중이면 마우스, 장면이 아닌 패널에 포커스면 키 (지난 frame 배치)
     Capture c;
     if (guiWorldActive() && m_guiWorkspace) {
@@ -228,17 +228,17 @@ IGameAppHost::Capture Application::uiCapture(const InputState& raw) {
     return c;
 }
 
-bool Application::rebindPointerBlocked(const InputState& raw) {
+bool StudioApplication::rebindPointerBlocked(const InputState& raw) {
     // GraphicsUI 작업 공간 (ADR-0194 — 패널 · 탭 위, 장면 칸 = 통과 위만)
     return m_guiWorkspace && (m_guiWorkspaceOpen || guiWorldActive()) &&
            m_guiWorkspace->dock().wantsPointer({raw.mousePosition.x, raw.mousePosition.y});
 }
 
-void Application::keysChanged(const ActionMap& map) {
+void StudioApplication::keysChanged(const ActionMap& map) {
     lookupActionIds(map);
 }
 
-WorldPointerHook Application::worldPointer(f64 dt) {
+WorldPointerHook StudioApplication::worldPointer(f64 dt) {
     // 편집 통로가 있으면 월드 클릭은 Studio 에디터 (툴 · F 초점), 없으면 게임의 박스 선택
     editor::IEditorHost* host = editorHost();
     if (host == nullptr) {
@@ -264,7 +264,7 @@ WorldPointerHook Application::worldPointer(f64 dt) {
     };
 }
 
-void Application::afterWorldInput() {
+void StudioApplication::afterWorldInput() {
     // 빠른 저장 (12D): "월드" 패널의 이름으로 (권한 · 결과는 서버 — 패널의 마지막 줄)
     // 콘텐츠 창 (스크립트 편집기) 에 초점이면 Ctrl+S 는 그 창의 저장 (v0.13 ST-08-4)
     if (pressed(m_ids.save) && m_config.world->worldOps() && !m_contentPanel.focused) {
@@ -272,11 +272,11 @@ void Application::afterWorldInput() {
     }
 }
 
-void Application::drawWorldOverlay(render::RenderWorld& rw) {
+void StudioApplication::drawWorldOverlay(render::RenderWorld& rw) {
     m_editor.drawOverlay(rw.selection); // 끌고 있는 박스 · 브러시 · 배치 자리 (12A)
 }
 
-void Application::stateApplied(AppState next) {
+void StudioApplication::stateApplied(AppState next) {
     if (next == AppState::Shutdown && m_config.autosave != nullptr) {
         m_config.autosave->finishClean(); // 깨끗이 끝남 — 다음 시작에 복구를 제안하지 않는다 (v0.8 M6-T7)
     }
@@ -290,7 +290,7 @@ void Application::stateApplied(AppState next) {
     }
 }
 
-std::optional<std::string> Application::title() {
+std::optional<std::string> StudioApplication::title() {
     // Studio 제목 (v0.8 UI-3): 제작 화면은 프로젝트 이름, 진단 줄은 개발자 창 · 시험에서
     if (m_config.studioTitle && !m_shell.developerPanels) {
         return studioTitle();
@@ -298,11 +298,11 @@ std::optional<std::string> Application::title() {
     return std::nullopt;
 }
 
-std::string Application::worldStatus() const {
+std::string StudioApplication::worldStatus() const {
     return editorHost() != nullptr ? m_editor.status() : std::string();
 }
 
-void Application::afterRender() {
+void StudioApplication::afterRender() {
     if (m_app.state() == AppState::MainMenu && m_config.world == nullptr) {
         studioHome(); // --new-project (v0.8 M6-T1)
     }
@@ -312,7 +312,7 @@ void Application::afterRender() {
     replayFrame();      // --replay (v0.8 M5-T1)
 }
 
-void Application::drawUi(const UiPass& pass) {
+void StudioApplication::drawUi(const UiPass& pass) {
     // UI (8C): 패널 → (GameApp 이 게임 UI · 스크립트 글자 → ImGui::Render). 패널이 고른 일은 단축키와 같은 길로 적용한다
     const bool inWorld = pass.inWorld;
     const f64 realDt = pass.realDt;
@@ -589,14 +589,14 @@ void Application::drawUi(const UiPass& pass) {
     }
 }
 
-void Application::requestWorldOp(WorldOp op, std::string name, u64 target) {
+void StudioApplication::requestWorldOp(WorldOp op, std::string name, u64 target) {
     if (op == WorldOp::TestPlay && m_config.autosave != nullptr) {
         m_config.autosave->requestNow(); // 플레이 시작 전에 편집 월드를 (v0.8 M6-T7)
     }
     m_config.world->worldOp(op, std::move(name), target);
 }
 
-void Application::applyPanelActions(const PanelActions& act) {
+void StudioApplication::applyPanelActions(const PanelActions& act) {
     if (act.togglePause) {
         m_config.world->togglePause();
     }
@@ -623,7 +623,7 @@ void Application::applyPanelActions(const PanelActions& act) {
 
 // ---- Studio 홈 (v0.8 M6-T1 — ADR-0111) ----
 
-void Application::registerStudioCommands() {
+void StudioApplication::registerStudioCommands() {
     const auto home = [this] { return m_config.projects != nullptr && m_config.world == nullptr; };
     // 등록이 실패하는 것은 프로그램 잘못 (고정 id · 단축키) — 로그로 알린다
     const auto add = [this](editor::services::CommandSpec spec) {
@@ -731,7 +731,7 @@ void Application::registerStudioCommands() {
          }});
 }
 
-void Application::openInIde() {
+void StudioApplication::openInIde() {
     namespace svc = editor::services;
     if (m_projectDir.empty()) {
         return;
@@ -809,7 +809,7 @@ void Application::openInIde() {
     }
 }
 
-void Application::studioHome() {
+void StudioApplication::studioHome() {
     if (m_config.projects != nullptr) {
         for (const std::string& w : m_config.projects->takeWarnings()) {
             log::warn("studio", "{}", w);
@@ -833,7 +833,7 @@ void Application::studioHome() {
     }
 }
 
-bool Application::fillHomeNewProject(const editor::services::NewProjectRequest& r) {
+bool StudioApplication::fillHomeNewProject(const editor::services::NewProjectRequest& r) {
     const std::u8string dir = r.dir.generic_u8string();
     fillText(m_home.newDir, std::string(dir.begin(), dir.end()));
     fillText(m_home.newGameId, r.gameId);
@@ -850,7 +850,7 @@ bool Application::fillHomeNewProject(const editor::services::NewProjectRequest& 
     return true;
 }
 
-void Application::studioCreate() {
+void StudioApplication::studioCreate() {
     const editor::services::NewProjectRequest req = newProjectRequest(m_home, *m_config.projects);
     const Expected<editor::services::ProjectSummary> made = m_config.projects->create(req);
     if (!made) {
@@ -867,7 +867,7 @@ void Application::studioCreate() {
     m_home.failed = !enterProject(made->dir);
 }
 
-void Application::studioCopyExample(const std::filesystem::path& example, const std::filesystem::path& dest) {
+void StudioApplication::studioCopyExample(const std::filesystem::path& example, const std::filesystem::path& dest) {
     const Expected<editor::services::ProjectSummary> made = m_config.projects->copyExample(example, dest);
     if (!made) {
         m_home.failed = true;
@@ -879,7 +879,7 @@ void Application::studioCopyExample(const std::filesystem::path& example, const 
     m_home.failed = !enterProject(made->dir);
 }
 
-void Application::studioOpen(const std::filesystem::path& dir) {
+void StudioApplication::studioOpen(const std::filesystem::path& dir) {
     const Expected<editor::services::ProjectSummary> opened = m_config.projects->open(dir);
     if (!opened) {
         m_home.failed = true;
@@ -890,7 +890,7 @@ void Application::studioOpen(const std::filesystem::path& dir) {
     m_home.failed = !enterProject(opened->dir);
 }
 
-bool Application::enterProject(const std::filesystem::path& dir) {
+bool StudioApplication::enterProject(const std::filesystem::path& dir) {
     if (!m_config.openWorld) {
         m_home.message = "이 실행은 프로젝트에 들어갈 수 없다 (세션을 만들 길이 없다)";
         return false;
@@ -914,7 +914,7 @@ bool Application::enterProject(const std::filesystem::path& dir) {
 
 // ---- 빌드 (v0.8 M6-T3 — ADR-0112) ----
 
-void Application::setProject(const std::filesystem::path& dir) {
+void StudioApplication::setProject(const std::filesystem::path& dir) {
     m_projectDir = dir;
     if (m_config.autosave != nullptr) {
         m_config.autosave->begin(dir, appSeconds()); // 앞 실행의 복구본이 있으면 제안 (v0.8 M6-T7)
@@ -931,7 +931,7 @@ void Application::setProject(const std::filesystem::path& dir) {
     std::ranges::sort(m_profiles);
 }
 
-void Application::logBuildReport(const editor::services::BuildReport& r) {
+void StudioApplication::logBuildReport(const editor::services::BuildReport& r) {
     if (r.checkOnly) {
         log::info("studio", "검사: 오류 {} · 경고 {}", r.errors.size(), r.warnings.size());
     } else if (r.ok) {
@@ -951,7 +951,7 @@ void Application::logBuildReport(const editor::services::BuildReport& r) {
     }
 }
 
-void Application::studioBuildFrame() {
+void StudioApplication::studioBuildFrame() {
     if (m_config.tests != nullptr && m_config.tests->started()) { // 테스트 세션 (v0.8 ST-06-9)
         const bool wasRunning = m_config.tests->running();
         for (const std::string& e : m_config.tests->poll()) {
@@ -993,11 +993,11 @@ void Application::studioBuildFrame() {
 
 // ---- 자동 저장 · 크래시 복구 (v0.8 M6-T7 — ADR-0113) ----
 
-f64 Application::appSeconds() const {
+f64 StudioApplication::appSeconds() const {
     return m_app.secondsSinceStart();
 }
 
-void Application::restoreRecovery() {
+void StudioApplication::restoreRecovery() {
     editor::services::AutosaveService& a = *m_config.autosave;
     const editor::services::RecoveryInfo info = *a.pending();
     const Expected<std::string> name = a.restore();
@@ -1014,7 +1014,7 @@ void Application::restoreRecovery() {
     m_config.world->worldOp(WorldOp::Load, *name);
 }
 
-void Application::autosaveFrame() {
+void StudioApplication::autosaveFrame() {
     editor::services::AutosaveService* a = m_config.autosave;
     if (a == nullptr || m_projectDir.empty() || m_config.world == nullptr || m_app.state() != AppState::InWorld) {
         return;
@@ -1057,7 +1057,7 @@ void Application::autosaveFrame() {
 
 // ---- 레이아웃 (v0.8 M6-T6 — ADR-0114) ----
 
-void Application::layoutFrame() {
+void StudioApplication::layoutFrame() {
     if (m_config.ui == nullptr || m_config.layouts == nullptr || !m_config.ui->layoutChanged()) {
         return;
     }
@@ -1065,7 +1065,7 @@ void Application::layoutFrame() {
     m_config.ui->layoutSaved();
 }
 
-bool Application::saveLayout(bool announce) {
+bool StudioApplication::saveLayout(bool announce) {
     if (m_config.ui == nullptr || m_config.layouts == nullptr) {
         return false;
     }
@@ -1086,7 +1086,7 @@ bool Application::saveLayout(bool announce) {
     return true;
 }
 
-void Application::reloadAssetSprites(const editor::AssetChange& change) {
+void StudioApplication::reloadAssetSprites(const editor::AssetChange& change) {
     render::AssetManager* assets = m_config.renderer != nullptr ? m_config.renderer->assets() : nullptr;
     if (assets == nullptr) {
         return; // 그리지 않는다 (--headless)
@@ -1101,7 +1101,7 @@ void Application::reloadAssetSprites(const editor::AssetChange& change) {
     log::info("studio", "에셋 {} — 스프라이트 {} 개를 다시 올린다", change.path, n);
 }
 
-std::string Application::dropSpriteOnWorld(const std::string& assetId, Vec2 world) {
+std::string StudioApplication::dropSpriteOnWorld(const std::string& assetId, Vec2 world) {
     editor::IEditorHost* host = editorHost();
     const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
     if (db == nullptr || m_projectDir.empty()) {
@@ -1137,7 +1137,7 @@ std::string Application::dropSpriteOnWorld(const std::string& assetId, Vec2 worl
     return {};
 }
 
-void Application::applyProjectExplorerAction(const editor::ProjectExplorerAction& a) {
+void StudioApplication::applyProjectExplorerAction(const editor::ProjectExplorerAction& a) {
     using Kind = editor::ProjectExplorerAction::Kind;
     switch (a.kind) {
     case Kind::OpenAsset: // PNG 두 번 클릭 — 에셋 창에서 그 그림 (참조 · 옮기기 · 다시 읽기)
@@ -1184,7 +1184,7 @@ void Application::applyProjectExplorerAction(const editor::ProjectExplorerAction
     }
 }
 
-void Application::applyLayoutAction(const editor::LayoutPanelAction& a) {
+void StudioApplication::applyLayoutAction(const editor::LayoutPanelAction& a) {
     editor::services::LayoutService& l = *m_config.layouts;
     using Kind = editor::LayoutPanelAction::Kind;
     if (a.kind == Kind::Reset) {
@@ -1227,7 +1227,7 @@ void Application::applyLayoutAction(const editor::LayoutPanelAction& a) {
 
 // ---- 테스트 세션 (v0.8 ST-06-9 — ADR-0115) ----
 
-void Application::testStart() {
+void StudioApplication::testStart() {
     editor::services::TestPlan plan = m_config.testPlan;
     plan.project = m_projectDir;
     editor::applyTestPanel(m_testPanel, plan);
@@ -1242,7 +1242,7 @@ void Application::testStart() {
 
 // ---- 리플레이 뷰어 (v0.8 M5-T1 — 20 4장) ----
 
-void Application::replayFrame() {
+void StudioApplication::replayFrame() {
     if (m_config.world == nullptr) {
         return;
     }
@@ -1326,7 +1326,7 @@ void Application::replayFrame() {
 
 // ---- Studio 셸 (v0.8 UI-1 — ADR-0118) ----
 
-void Application::applyTheme() {
+void StudioApplication::applyTheme() {
     if (m_config.ui == nullptr) {
         return;
     }
@@ -1335,7 +1335,7 @@ void Application::applyTheme() {
                                     m_shell.theme);
 }
 
-ShellInputs Application::shellInputs(bool inWorld) const {
+ShellInputs StudioApplication::shellInputs(bool inWorld) const {
     ShellInputs in;
     in.version = m_config.engineVersion;
     if (!inWorld || m_config.world == nullptr) {
@@ -1387,7 +1387,7 @@ ShellInputs Application::shellInputs(bool inWorld) const {
     return in;
 }
 
-void Application::applyShellActions(const ShellActions& a, PanelActions& panel) {
+void StudioApplication::applyShellActions(const ShellActions& a, PanelActions& panel) {
     editor::IEditorHost* host = editorHost();
     if (a.tool && host != nullptr) {
         m_editor.setTool(*a.tool);
@@ -1468,7 +1468,7 @@ void Application::applyShellActions(const ShellActions& a, PanelActions& panel) 
     }
 }
 
-void Application::saveOpenWindows() {
+void StudioApplication::saveOpenWindows() {
     std::vector<std::string> names = openWindowNames(m_shell.view);
     if (names == m_savedWindows) {
         return;
@@ -1485,7 +1485,7 @@ void Application::saveOpenWindows() {
     }
 }
 
-std::string Application::studioTitle() const {
+std::string StudioApplication::studioTitle() const {
     const char* app = m_config.playerMode ? "Sandbox Player" : "Sandbox Studio";
     if (m_app.state() != AppState::InWorld || m_config.world == nullptr) {
         return app;
@@ -1507,7 +1507,7 @@ std::string Application::studioTitle() const {
 
 // ---- GraphicsUI 홈 (UI-R1 — ADR-0174) ----
 
-std::optional<StudioHomeAction> Application::guiHomeFrame() {
+std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     const auto fallBack = [this](const Error& e) -> std::optional<StudioHomeAction> {
         log::error("client", "GraphicsUI 홈을 그리지 못했다 — 기존 UI 로: {}", e.describe());
         m_guiHomeActive = false;
@@ -1654,7 +1654,7 @@ std::optional<StudioHomeAction> Application::guiHomeFrame() {
     return std::nullopt;
 }
 
-void Application::syncGuiTextInput(const uihost::TextInputState& ti) {
+void StudioApplication::syncGuiTextInput(const uihost::TextInputState& ti) {
     if (ti.active && !m_window.textInputActive()) {
         m_window.setTextInputActive(true);
         m_guiTextInput = true;
@@ -1668,7 +1668,7 @@ void Application::syncGuiTextInput(const uihost::TextInputState& ti) {
     }
 }
 
-std::optional<StudioHomeAction> Application::guiSettingsFrame(f32 scale) {
+std::optional<StudioHomeAction> StudioApplication::guiSettingsFrame(f32 scale) {
     if (m_guiSettings->theme() != m_shell.theme) {
         // 테마가 바뀌었다 (이 화면의 단추 · 명령 팔레트) — 그 테마로 컴파일한 문서로 다시 만든다 (UI-R2-03)
         if (auto made = StudioSettingsScreen::create(m_shell.theme)) {
@@ -1723,12 +1723,12 @@ std::optional<StudioHomeAction> Application::guiSettingsFrame(f32 scale) {
     return std::nullopt;
 }
 
-bool Application::guiWorldActive() const noexcept {
+bool StudioApplication::guiWorldActive() const noexcept {
     return m_guiWorldWorkspace && m_panels.visible && m_app.state() == AppState::InWorld && m_config.world != nullptr &&
            m_config.ui != nullptr && !m_config.playerMode;
 }
 
-bool Application::ensureGuiWorkspace() {
+bool StudioApplication::ensureGuiWorkspace() {
     if (!m_guiWorkspace) {
         if (!m_guiText) { // 홈을 거치지 않고 프로젝트로 들어온 실행 (--project) — ImGui 프레임 안이라 ImGui 글꼴로 잰다
             m_guiText = std::make_unique<GuiImGuiTextMeasure>();
@@ -1753,7 +1753,7 @@ bool Application::ensureGuiWorkspace() {
     return true;
 }
 
-void Application::guiWorldFrame() {
+void StudioApplication::guiWorldFrame() {
     if (!ensureGuiWorkspace()) {
         m_guiWorldWorkspace = false; // 기존 UI 로 (로그에 까닭)
         return;
@@ -1767,7 +1767,7 @@ void Application::guiWorldFrame() {
     }
 }
 
-std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
+std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) {
     StudioWorkspace& ws = *m_guiWorkspace;
     const bool inWorld = m_app.state() == AppState::InWorld && m_config.world != nullptr;
     ws.setInWorld(inWorld); // 장면 패널 = 통과 (먼저 그린 월드가 보인다 — ADR-0179)
@@ -2164,7 +2164,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     return std::nullopt;
 }
 
-void Application::loadGuiWorkspaceLayout() {
+void StudioApplication::loadGuiWorkspaceLayout() {
     StudioWorkspace& ws = *m_guiWorkspace;
     editor::services::LayoutService* l = m_config.layouts;
     const std::string name = l != nullptr ? l->active() : std::string(editor::services::LayoutService::kDefault);
@@ -2196,7 +2196,7 @@ void Application::loadGuiWorkspaceLayout() {
     }
 }
 
-void Application::saveGuiWorkspaceLayout() {
+void StudioApplication::saveGuiWorkspaceLayout() {
     if (!m_guiWorkspace || m_config.layouts == nullptr) {
         return;
     }
@@ -2227,7 +2227,7 @@ void Application::saveGuiWorkspaceLayout() {
 
 // ---- Player 모드 (v0.8 NG-03 — ADR-0121) ----
 
-void Application::playerFrame() {
+void StudioApplication::playerFrame() {
     std::optional<PlayerAction> a;
     if (m_config.playError) {
         a = drawPlayError(m_playerHome, *m_config.playError);
@@ -2259,7 +2259,7 @@ void Application::playerFrame() {
     }
 }
 
-void Application::playerOpen(const std::filesystem::path& package) {
+void StudioApplication::playerOpen(const std::filesystem::path& package) {
     if (!m_config.openWorld) {
         m_playerHome.failed = true;
         m_playerHome.message = "이 실행은 게임을 열 수 없다 (세션을 만들 길이 없다)";
@@ -2283,7 +2283,7 @@ void Application::playerOpen(const std::filesystem::path& package) {
     log::info("client", "게임을 연다: {}", package.generic_string());
 }
 
-void Application::playerReport() {
+void StudioApplication::playerReport() {
     diag::ReportInfo info;
     info.app = m_config.appName;
     info.reason =
@@ -2306,7 +2306,7 @@ void Application::playerReport() {
 
 // ---- 단축키 (v0.8 ST-06-2 — 명령 표의 shortcut 만. 행동 표의 키는 행동 표가 듣는다) ----
 
-void Application::dispatchShortcuts() {
+void StudioApplication::dispatchShortcuts() {
     if (m_config.ui == nullptr || ImGui::GetIO().WantTextInput) {
         return; // 글자 칸에 쓰는 중
     }
@@ -2335,7 +2335,7 @@ void Application::dispatchShortcuts() {
 }
 
 
-editor::IEditorHost* Application::editorHost() const {
+editor::IEditorHost* StudioApplication::editorHost() const {
     if (m_editChannelFor != m_config.world) {
         m_editChannel = m_config.world != nullptr ? attachEditChannel(*m_config.world) : nullptr;
         m_editChannelFor = m_config.world;
@@ -2343,7 +2343,7 @@ editor::IEditorHost* Application::editorHost() const {
     return m_editChannel.get();
 }
 
-void Application::dropEditChannel() const {
+void StudioApplication::dropEditChannel() const {
     m_editChannel.reset();
     m_editChannelFor = nullptr;
 }
