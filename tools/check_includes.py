@@ -57,13 +57,14 @@ ALLOWED_MODULES = {
 
 # 게임 런타임 (SandboxClientRuntime — APP-B-01, ADR-0248): SandboxClient · SandboxStudio 가 같이 쓰는 apps/client 의 게임 쪽 파일.
 # 제작 코드 (editor/ · Studio 화면) · 앱의 ImGui 패널 · Studio 쪽 파일을 모른다
-CLIENT_RUNTIME = ("apps/client/AppStates", "apps/client/WorldControls", "apps/client/WorldSession", "apps/client/NetworkSession", "apps/client/SessionFormat", "apps/client/DefaultInput",
+CLIENT_RUNTIME = ("apps/client/AppStates", "apps/client/WorldControls", "apps/client/WorldStep", "apps/client/WorldSession", "apps/client/NetworkSession", "apps/client/SessionFormat", "apps/client/DefaultInput",
                   "apps/client/PlayKeys", "apps/client/UserSettings", "apps/client/ReleaseFeed", "apps/client/presentation/")
 CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", "platform/", "render/") + CLIENT_RUNTIME
 # 게임 앱 층 (SandboxClientGame — APP-B-02, ADR-0250): 런타임 위의 게임 화면. 런타임 · 앱 셸 · 테마 · 공통 서비스는 되고 (ImGui 도),
 # 제작 코드 (editor/ · Studio 화면) · Studio 쪽 파일 · 앱의 다른 패널을 모른다
 CLIENT_GAME = ("apps/client/FrameRenderer", "apps/client/ClientRenderer", "apps/client/player/", "apps/client/ui/GameUiImGui",
-               "apps/client/ui/FontFallback", "apps/client/ui/KeysPanel", "apps/client/ui/GameUiFrame")
+               "apps/client/ui/FontFallback", "apps/client/ui/KeysPanel", "apps/client/ui/GameUiFrame",
+               "apps/client/ui/ScriptOverlay")
 CLIENT_GAME_ALLOWED = CLIENT_RUNTIME_ALLOWED + CLIENT_GAME + ("theme/", "apps/shell/", "appservices/")
 
 # 모듈 안의 하위 경로가 더 좁게 include 할 수 있는 접두사 (가장 긴 접두사가 이긴다). 모듈 방향 검사 뒤에 본다.

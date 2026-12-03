@@ -13,6 +13,7 @@
 #include "apps/client/ui/GameUiImGui.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/PlayersPanel.hpp"
+#include "apps/client/ui/ScriptOverlay.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
 #include "apps/client/studio/EditChannel.hpp"
@@ -469,13 +470,13 @@ bool Application::frame() {
     const f64 dt = m_config.fps > 0 ? 1.0 / m_config.fps : 1.0 / 60.0;
     m_audio.update(static_cast<f32>(dt));
 
-    // 월드 진행 · 그릴 거리 (InWorld)
+    // 월드 진행 · 그릴 거리 (InWorld — 게임 런타임의 stepWorld, APP-B-02 조각 5)
     const bool inWorld = m_states.state() == AppState::InWorld && m_config.world != nullptr;
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point a, Clock::time_point b) {
         return std::chrono::duration<f64>(b - a).count();
     };
-    auto t0 = Clock::now(), t1 = t0, t2 = t0;
+    WorldStepResult step;
     if (m_states.state() == AppState::Connecting && m_config.world != nullptr) {
         m_config.world->update(m_config.fixedDt > 0 ? m_config.fixedDt : realDt); // 접속 진행 (10B)
     }
@@ -485,24 +486,16 @@ bool Application::frame() {
         if (!capturingKey) {
             handleWorldInput(worldDt);
         }
-        m_config.world->setView(m_renderWorld.camera.visibleRect()); // 관심 영역 (Phase 11)
-        m_audio.setListener(m_renderWorld.camera.center);            // 위치 소리의 리스너 = 카메라 (v0.12 RT-06-15)
-        t0 = Clock::now();
-        m_config.world->update(worldDt);
-        // client 스크립트의 소리 이벤트 (v0.5 M2-T6) — v0.5 는 세기만 한다 (실제 출력 · sounds.json 은 v0.6, ADR-0095)
-        for (const std::string& id : m_config.world->takeScriptSounds()) {
-            ++m_scriptSoundEvents;
-            log::debug("client", "스크립트 소리 이벤트 '{}'", id);
-        }
-        t1 = Clock::now();
-        m_renderWorld.reset();
-        m_config.world->extract(m_renderWorld);
+        m_audio.setListener(m_renderWorld.camera.center); // 위치 소리의 리스너 = 카메라 (v0.12 RT-06-15)
+        step = stepWorld(*m_config.world, m_renderWorld, m_renderWorld.camera, worldDt);
+        m_scriptSoundEvents += step.scriptSounds;
+        const auto o0 = Clock::now();
         if (editorHost() != nullptr) {
             m_editor.drawOverlay(m_renderWorld.selection); // 끌고 있는 박스 · 브러시 · 배치 자리 (12A)
         } else {
             m_boxSelect.drawOverlay(m_renderWorld); // 끌고 있는 박스
         }
-        t2 = Clock::now();
+        step.extractS += seconds(o0, Clock::now()); // 오버레이도 추출 구간 (나누기 전과 같은 계측)
     }
 
     // UI (8C): 패널 → ImGui::Render. 패널이 고른 일은 단축키와 같은 길로 적용한다
@@ -797,7 +790,7 @@ bool Application::frame() {
         t4 = Clock::now();
     }
     if (inWorld) {
-        m_frameStats.add(realDt, seconds(t0, t1), seconds(t1, t2), seconds(t3, t4));
+        m_frameStats.add(realDt, step.worldS, step.extractS, seconds(t3, t4));
     }
 
     if (m_states.state() == AppState::MainMenu && m_config.world == nullptr) {
@@ -809,18 +802,10 @@ bool Application::frame() {
     replayFrame();      // --replay (v0.8 M5-T1)
     // 월드 세션이 있으면 메뉴를 거치지 않고 바로 들어간다 (없으면 Studio 홈 — v0.8 M6-T1). Connecting 은 세션이 준비될
     // 때까지 (접속 · 첫 스냅숏 — 10B). 접속 실패 · 끊김이면 끝낸다
-    if (m_config.world != nullptr && !m_states.pending()) {
-        if (m_states.state() == AppState::Connecting || m_states.state() == AppState::InWorld) {
-            if (const auto failure = m_config.world->failure()) {
-                log::error("client", "{}", *failure);
-                m_exitCode = 1;
-                (void)request(AppState::Shutdown);
-            }
-        }
-        if (!m_states.pending() && m_states.state() == AppState::MainMenu) {
-            (void)request(AppState::Connecting);
-        } else if (!m_states.pending() && m_states.state() == AppState::Connecting && m_config.world->ready()) {
-            (void)request(AppState::InWorld);
+    if (m_config.world != nullptr) {
+        if (const auto failure = advanceSession(m_states, *m_config.world)) {
+            log::error("client", "{}", *failure);
+            m_exitCode = 1;
         }
     }
 

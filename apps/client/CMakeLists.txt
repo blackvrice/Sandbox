@@ -15,6 +15,8 @@ add_library(SandboxClientRuntime STATIC
     AppStates.cpp
     WorldControls.hpp # 월드 입력 — 카메라 · 박스 선택 · 게임 키 (APP-B-02 조각 4, ADR-0252)
     WorldControls.cpp
+    WorldStep.hpp # 월드 진행 · 세션 흐름 (APP-B-02 조각 5, ADR-0257)
+    WorldStep.cpp
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp
@@ -62,6 +64,8 @@ add_library(SandboxClientGame STATIC
     ui/KeysPanel.cpp # + KeyRebinder (다시 묶기 진행 — ADR-0251)
     ui/GameUiFrame.hpp # 게임 UI 한 프레임 (ADR-0251)
     ui/GameUiFrame.cpp
+    ui/ScriptOverlay.hpp # client 스크립트의 개체 위 글자 · 줄 (게임 화면 — ADR-0257)
+    ui/ScriptOverlay.cpp
 )
 target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
                                                SandboxPlatform sbx_imgui

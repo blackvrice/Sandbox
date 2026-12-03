@@ -33,6 +33,7 @@
 #include "apps/client/PlayKeys.hpp"
 #include "apps/client/ReleaseFeed.hpp"
 #include "apps/client/WorldControls.hpp"
+#include "apps/client/WorldStep.hpp"
 #include "apps/client/WorldSession.hpp"
 #include "apps/client/player/PlayerScreens.hpp"
 #include "apps/client/presentation/GameUiLayer.hpp"

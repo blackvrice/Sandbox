@@ -7,6 +7,34 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 5: 월드 진행 · 세션 흐름을 게임 런타임으로, 스크립트 오버레이를 게임 층으로 (ADR-0257)
+
+**무엇을**
+- `apps/client/WorldStep` (SandboxClientRuntime) — `stepWorld` (관심 영역 = 카메라가 보는 곳 → update → client 스크립트 소리 이벤트 세기 ·
+  기록 → RenderWorld 비우고 다시 채우기, 월드 · 추출 시간을 돌려줌) · `advanceSession` (세션 실패 → Shutdown + 실패 글자, MainMenu →
+  Connecting, Connecting · 준비됨 → InWorld, 요청이 이미 있으면 그대로). `Application::frame` 은 두 함수를 같은 차례로 부른다 (오디오 듣는
+  자리는 그 앞, 오버레이 시간은 추출에 더함 — FrameTimingStats 의 뜻 그대로).
+- `apps/client/ui/ScriptOverlay` (SandboxClientGame) — `drawScriptOverlay` 를 ScriptPanel 에서 꺼냄. ScriptPanel 은 "스크립트 프로파일"
+  패널만 (SandboxClientApp).
+- check_includes 의 CLIENT_RUNTIME · CLIENT_GAME 에 새 파일. 시험 `tests/unit/client/test_world_step.cpp` (가짜 세션 — setView · update ·
+  extract 차례, 소리 수, 상태 흐름 · 실패 → Shutdown).
+
+**왜**
+- 게임 앱 클래스 (B-02 다음 조각) 가 Studio 없이 게임 프레임을 돌리려면 월드 진행 · 세션 흐름 · 개체 위 글자가 런타임 · 게임 층에 있어야
+  한다 (조각 3 · 4 에 이어).
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (project_doctor 제외), check_includes (위반 0) · check_docs.
+- 덤으로 찾음: `tests/unit/client/test_gui_dock_workspace.cpp` ("graphics ui dock workspace") · `tests/unit/game/` ("game") 시험 묶음은
+  `_sbx_suites` 에 없어 CTest 가 돌리지 않는다. 그 안의 "content panel (ADR-0206): hover — 0.35 초 …" 가 이번 변경 전부터 실패한다
+  (REQUIRE(ed.tip()) — 이 조각과 무관: DockWorkspace · ContentPanel 만 씀). 따로 고친다.
+
+**남은 일**
+- B-02: 게임 앱 클래스 (런타임 · 게임 층 부품으로 게임 프레임) · StudioApplication, 그 뒤 C-02 (Client 가 제작 코드를 링크하지 않음).
+- 위 CTest 밖 시험 묶음 등록 · hover 시험 고치기.
+
+---
+
 ## 2026-12-03 — GUI-UP-01 1 단계: GraphicsUI SDK 렌더러를 Sandbox 의 GraphicsSDK 장치 위에서 (ADR-0256)
 
 **무엇을**

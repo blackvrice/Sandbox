@@ -17,6 +17,7 @@
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/client/ui/ScriptOverlay.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
 #include "core/script/ClientScriptHost.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
