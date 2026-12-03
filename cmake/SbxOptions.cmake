@@ -4,6 +4,7 @@
 option(SBX_BUILD_SERVER         "SandboxServer 빌드"                                   ON)
 option(SBX_BUILD_CLIENT         "SandboxClient 빌드 (Phase 6: 빈 창 + 앱 상태기계)"         ON)
 option(SBX_BUILD_IDE            "SandboxIDE 빌드 (스크립트 · 코드 개발 환경 — ADR-0217)"    ON)
+option(SBX_BUILD_HUB            "SandboxHub 빌드 (플랫폼 런처 — APP-E-01, ADR-0246)"        ON)
 option(SBX_BUILD_TESTS          "SandboxTests 와 CTest 등록"                           ON)
 option(SBX_BUILD_TOOLS          "개발 도구(sbx_sim_check) 빌드"                          ON)
 option(SBX_BUILD_BENCH          "sbx_bench 벤치마크 빌드 (docs/14-PERFORMANCE.md)"         OFF)
@@ -13,9 +14,9 @@ option(SBX_WARNINGS_AS_ERRORS   "경고를 에러로 (CI 에서 ON)"            
 option(SBX_ENABLE_TEST_HOOKS    "시험 훅 (--crash-test · --abort-after-autosaves) — 배포 구성은 OFF" ${SBX_BUILD_TESTS})
 
 # GUI 스택 (APP-C-03, ADR-0244) — 창 · GPU · GraphicsSDK · GraphicsUI · ImGui · 렌더 · 셰이더 · 편집기 / IDE 화면 라이브러리. 옵션이 아니라
-# 위 옵션에서 정한다: 창을 가진 프로그램 (Client · Studio · IDE) · 시험 · 벤치 중 하나라도 켜면 ON. 모두 끄면 (서버 · 도구 전용 구성)
+# 위 옵션에서 정한다: 창을 가진 프로그램 (Client · Studio · IDE · Hub) · 시험 · 벤치 중 하나라도 켜면 ON. 모두 끄면 (서버 · 도구 전용 구성)
 # configure 가 그 타깃을 만들지 않고, 만들어졌으면 실패한다 (루트 CMakeLists 끝). 서버 · sbx · 헤드리스 도구만 남는다.
-if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH)
+if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH)
     set(SBX_BUILD_GUI ON)
 else()
     set(SBX_BUILD_GUI OFF)

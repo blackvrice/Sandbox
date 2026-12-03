@@ -6,7 +6,7 @@
 
 | 실행 파일 | CMake 타깃 | 옵션 | 소스 |
 |-----------|------------|------|------|
-| Hub | SandboxHub | [계획] SBX_BUILD_HUB (APP-E-01) | apps/hub [계획] |
+| Hub | SandboxHub (APP-E-01, ADR-0246) | SBX_BUILD_HUB (기본 ON — GUI 스택) | apps/hub · hub/ (서비스 · 화면) · appservices/ (공통) |
 | Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT | apps/client (공통 SandboxClientApp — ADR-0241) |
 | IDE | SandboxIDE | SBX_BUILD_IDE | apps/ide · ide/ |
 | Server | SandboxServer | SBX_BUILD_SERVER | apps/server |
@@ -17,7 +17,7 @@
 ### 서버 · 도구 전용 구성 (APP-C-03 ✅, ADR-0244)
 
 ```text
-cmake -S . -B build/server-only -G "Ninja Multi-Config" -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF
+cmake -S . -B build/server-only -G "Ninja Multi-Config" -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF
 cmake --build build/server-only --config Debug        → SandboxServer · sbx · sandbox · sbx_sim_check · sbx_net_probe
 ```
 
@@ -35,7 +35,7 @@ cmake --build build/server-only --config Debug        → SandboxServer · sbx �
 
 | 유형 | 지금 | 계획 |
 |------|------|------|
-| 플랫폼 전체 · 개발자 전체 | ✅ `sbx_release` → sandbox-<버전>-<플랫폼>.zip (Client · Studio · IDE · Server · sbx · sandbox · 데이터 · 문서) + 기호 zip + SHA256SUMS | — |
+| 플랫폼 전체 · 개발자 전체 | ✅ `sbx_release` → sandbox-<버전>-<플랫폼>.zip (Hub · Client · Studio · IDE · Server · sbx · sandbox · 데이터 · 문서) + 기호 zip + SHA256SUMS | — |
 | Hub · Client · Studio · IDE · Server · SDK + CLI 단독 | ❌ | APP-F-01 — 같은 make_release 에 구성 (`--component`) 을 더해 묶음마다 필요한 실행 파일 · 데이터만 |
 | 설치 프로그램 · 업데이트 · 롤백 | ❌ | APP-F-03 (PS-20-1) |
 | 컨테이너 · 헤드리스 서버 | ◐ 서버는 헤드리스 실행 파일 | Dockerfile [계획] (APP-F-01 의 서버 묶음 뒤) |

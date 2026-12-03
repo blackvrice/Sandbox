@@ -7,8 +7,6 @@ add_executable(SandboxIDE
     main.cpp
     IdeOptions.hpp
     IdeOptions.cpp
-    IdeRenderer.hpp
-    IdeRenderer.cpp
     IdeProcessLauncher.hpp
     IdeProcessLauncher.cpp
 )

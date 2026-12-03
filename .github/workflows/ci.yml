@@ -100,7 +100,7 @@ jobs:
       - name: Configure
         run: >-
           cmake -S . -B build/server-only -G Ninja -D CMAKE_BUILD_TYPE=RelWithDebInfo -D SBX_WARNINGS_AS_ERRORS=ON
-          -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF
+          -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF
       - name: Build
         run: cmake --build build/server-only -- -k 0
       - name: Run (headless)

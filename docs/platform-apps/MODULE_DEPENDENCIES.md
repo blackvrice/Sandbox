@@ -29,7 +29,8 @@
    StudioGui     IdeGui                SandboxClient     StudioApp ◄── ClientRuntime · Editor · StudioGui · EditorServices   (APP-B-02)
        │            │                   (게임만)              │
        └── StudioApp   SandboxIDE                        SandboxStudio
-   SandboxHub ◄── HubApp ◄── EditorServices(프로젝트 · 최근) · GuiKit · UiHost · AppShell · Process   (APP-E-01 — Core 의 시뮬레이션 · Network · Render 를 쓰지 않는다)
+   SandboxHub ◄── HubGui (GuiKit · UiHost) ◄── HubServices ◄── AppServices · IdeServices · EditorServices (최근 읽기) · Process   + AppShell
+                (APP-E-01 ✅ ADR-0246 — Network · Render · Editor · StudioGui · IdeGui · ClientApp 을 링크하지 않는다)
 ```
 
 규칙 (목표 — 지킨 것은 ✅):
@@ -39,7 +40,7 @@
 | Foundation · Script · Core · Network 는 그래픽 · 창 · ImGui · 오디오를 모른다 | ✅ check_includes · sbx_forbid_link |
 | Server · sbx 는 Platform · Render · Editor · ImGui · UiHost · GraphicsUI · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link |
 | IDE 는 Network · Editor · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link (ADR-0217) |
-| **앱 라이브러리 사이 금지** — IdeGui ↛ ClientApp, ClientRuntime ↛ Editor · StudioGui · EditorServices · IdeGui, Hub ↛ Network · Render · Editor · StudioGui · IdeGui | ◐ IDE 쪽만. ClientRuntime · Hub 는 그 라이브러리를 만들 때 규칙을 같이 (APP-B-01 · E-01) |
+| **앱 라이브러리 사이 금지** — IdeGui ↛ ClientApp, ClientRuntime ↛ Editor · StudioGui · EditorServices · IdeGui, Hub ↛ Network · Render · Editor · StudioGui · IdeGui | ◐ IDE · Hub ✅ (ADR-0217 · 0246). ClientRuntime 은 그 라이브러리를 만들 때 규칙을 같이 (APP-B-01) |
 | SandboxClient 실행 파일 ↛ Editor · StudioGui · EditorServices | ❌ (APP-C-02 — B-01 · B-02 뒤) |
 | GraphicsSDK · GraphicsUI ↛ Sandbox | ✅ (벤더 — 고치지 않는다) |
 
@@ -52,5 +53,5 @@
 | D3 | 클라이언트 앱이 Editor · StudioGui · EditorServices 를 링크 | apps/client/CMakeLists | APP-C-02 |
 | D4 | 스크립트 라이브러리가 컴파일러 · VM · 언어 서비스 · 서식을 한 덩어리로 | script/CMakeLists | APP-B-03 (측정 뒤) |
 | D5 | Core 가 GameUI 를 링크 (게임 UI 문서 검사) | core/CMakeLists | 받아들임 — GameUI 는 Foundation 만 (GPU · GraphicsUI 없음), 서버의 프로젝트 검사가 쓴다 |
-| D6 | 프로젝트 목록 · 최근이 셋 | Studio (ProjectService — studio 설정), IDE (ide.json 최근), Player (player.json) | APP-E-01 (Hub 는 읽기만 — 셋을 하나로 합치는 것은 APP-B-04) |
+| D6 | 프로젝트 목록 · 최근이 셋 | Studio (ProjectService — studio 설정), IDE (ide.json 최근), Player (player.json) | APP-E-01 ✅ — Hub 는 셋을 그 프로그램과 같은 코드로 읽기만 (`readRecentProjects` · `IdeSettings::loadReadOnly` · `readRecentGames`). 하나의 서비스로 합치기는 APP-B-04 |
 | D7 | 과도기 렌더 — GraphicsUI → ImGui | AppShell (IDE · Studio · Client) | GUI-UP-01 (UPSTREAM) |

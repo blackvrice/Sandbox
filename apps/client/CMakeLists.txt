@@ -60,8 +60,6 @@ add_library(SandboxClientApp STATIC
     studio/ProcessLauncher.cpp
     studio/StudioShell.hpp
     studio/StudioShell.cpp
-    player/PlayerLibrary.hpp
-    player/PlayerLibrary.cpp
     player/PlayerScreens.hpp
     player/PlayerScreens.cpp
     ui/ScriptPanel.hpp
@@ -75,7 +73,7 @@ add_library(SandboxClientApp STATIC
     ReleaseFeed.hpp
     ReleaseFeed.cpp
 )
-target_link_libraries(SandboxClientApp PUBLIC SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess sbx_imgui sbx_test_hooks
+target_link_libraries(SandboxClientApp PUBLIC SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
                                                    SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"

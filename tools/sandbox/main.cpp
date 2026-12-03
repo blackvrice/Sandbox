@@ -13,13 +13,14 @@
 #include <thread>
 #include <vector>
 
+#include "appservices/ProgramCatalog.hpp"
+#include "appservices/ServerRegistry.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/AppPaths.hpp"
 #include "foundation/io/Console.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
 #include "tools/sandbox/SandboxCliOptions.hpp"
-#include "tools/sandbox/ServerRegistry.hpp"
 #include "tools/sbx/SbxCli.hpp"
 #include "tools/sbx/SbxOptions.hpp"
 
@@ -27,6 +28,7 @@ namespace {
 
 using namespace sbx;
 using namespace sbx::tool;
+using namespace sbx::apps;
 namespace fs = std::filesystem;
 
 // 서버가 월드를 열고 듣기 시작할 때까지 (콘텐츠 · 스크립트 컴파일 포함) · 멈춤 파일을 보고 끝날 때까지
@@ -53,17 +55,6 @@ fs::path siblingProgram(std::string_view name) {
     return self.parent_path() / (std::string(name) + self.extension().string());
 }
 
-std::string displayCommand(const std::vector<std::string>& argv) {
-    std::string out;
-    for (const std::string& a : argv) {
-        if (!out.empty()) {
-            out += ' ';
-        }
-        out += a.find_first_of(" \t\"") == std::string::npos ? a : std::format("\"{}\"", a);
-    }
-    return out;
-}
-
 // 대상 (프로젝트 폴더 · .sbpkg) — 띄운 프로그램은 다른 작업 폴더에서 돌 수 있으니 절대 경로로 넘긴다
 Expected<fs::path> resolveTarget(const std::string& target) {
     std::error_code ec;
@@ -74,18 +65,18 @@ Expected<fs::path> resolveTarget(const std::string& target) {
     return p;
 }
 
-int launchDetached(const SandboxCliOptions& o, std::string_view program, std::vector<std::string> args) {
-    const fs::path exe = siblingProgram(program);
-    std::vector<std::string> argv{utf8Of(exe)};
-    argv.insert(argv.end(), args.begin(), args.end());
+// 띄우기 명령은 Hub 와 같다 (apps::openInStudio · openInIde · runGame) — 실행 파일은 이 프로그램 옆
+int launchDetached(const SandboxCliOptions& o, const LaunchCommand& command) {
+    const fs::path self = io::executablePath();
+    std::vector<std::string> argv = commandLine(self.parent_path(), utf8Of(self.extension()), command);
     argv.insert(argv.end(), o.extra.begin(), o.extra.end());
     if (o.dryRun) {
         std::printf("명령: %s\n", displayCommand(argv).c_str());
         return kExitOk;
     }
     std::error_code ec;
-    if (!fs::is_regular_file(exe, ec)) {
-        printErr(std::format("{} 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", program, utf8Of(exe)));
+    if (!fs::is_regular_file(pathOfUtf8(argv.front()), ec)) {
+        printErr(std::format("{} 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", command.program, argv.front()));
         return kExitError;
     }
     auto pid = proc::spawnDetached(argv);
@@ -93,8 +84,7 @@ int launchDetached(const SandboxCliOptions& o, std::string_view program, std::ve
         printErr(pid.error().describe());
         return kExitError;
     }
-    std::printf("%.*s 시작 — pid %llu\n", static_cast<int>(program.size()), program.data(),
-                static_cast<unsigned long long>(*pid));
+    std::printf("%s 시작 — pid %llu\n", command.program.c_str(), static_cast<unsigned long long>(*pid));
     return kExitOk;
 }
 
@@ -105,18 +95,18 @@ int runOpen(const SandboxCliOptions& o) {
         return kExitError;
     }
     if (o.ide) {
-        return launchDetached(o, "SandboxIDE", {"--project", utf8Of(*target)});
+        return launchDetached(o, openInIde(*target));
     }
-    return launchDetached(o, "SandboxStudio", {"--world", utf8Of(*target)});
+    return launchDetached(o, openInStudio(*target));
 }
 
-int runGame(const SandboxCliOptions& o) {
+int runGameVerb(const SandboxCliOptions& o) {
     auto target = resolveTarget(o.target);
     if (!target) {
         printErr(target.error().describe());
         return kExitError;
     }
-    return launchDetached(o, "SandboxClient", {"--world", utf8Of(*target)});
+    return launchDetached(o, runGame(*target));
 }
 
 int serverStart(const SandboxCliOptions& o) {
@@ -198,7 +188,7 @@ int serverStop(const SandboxCliOptions& o) {
         std::printf("서버 %s 는 이미 끝났다 — 기록을 지웠다\n", o.name.c_str());
         return kExitOk;
     }
-    if (auto w = io::writeFileAtomic(serverStopPath(dir, o.name), "stop\n"); !w) {
+    if (auto w = requestServerStop(dir, o.name); !w) {
         printErr(w.error().describe());
         return kExitError;
     }
@@ -234,30 +224,17 @@ int serverList() {
     return kExitOk;
 }
 
-// 이 판 + 같은 폴더의 프로그램마다 --version 의 첫 줄 (각 프로그램이 스스로 알린 판 — 시뮬레이션 · 프로토콜 · 바이트코드 판은 그 줄에)
+// 이 판 + 같은 폴더의 프로그램마다 --version 의 첫 줄 (각 프로그램이 스스로 알린 판 — 시뮬레이션 · 프로토콜 · 바이트코드 판은 그 줄에).
+// 찾기 · 묻기는 Hub 와 같은 코드 (apps::ProgramCatalog)
 int runVersion() {
     std::printf("sandbox %.*s (%.*s · %.*s)\n", static_cast<int>(build::kVersionString.size()), build::kVersionString.data(),
                 static_cast<int>(build::kGitCommit.size()), build::kGitCommit.data(),
                 static_cast<int>(build::kToolchainKey.size()), build::kToolchainKey.data());
-    for (const std::string_view program : {"SandboxClient", "SandboxStudio", "SandboxIDE", "SandboxServer", "sbx"}) {
-        const fs::path exe = siblingProgram(program);
-        std::error_code ec;
-        if (!fs::is_regular_file(exe, ec)) {
-            std::printf("  %-14.*s 없음\n", static_cast<int>(program.size()), program.data());
-            continue;
-        }
-        const std::vector<std::string> argv{utf8Of(exe), "--version"};
-        auto r = proc::runProcess(argv, {}, 64u << 10);
-        std::string line;
-        if (!r) {
-            line = std::format("(--version 실패: {})", r.error().describe());
-        } else {
-            line = r->output.substr(0, r->output.find_first_of("\r\n"));
-            if (r->exitCode != 0) {
-                line = std::format("(--version 종료 코드 {}) {}", r->exitCode, line);
-            }
-        }
-        std::printf("  %-14.*s %s\n", static_cast<int>(program.size()), program.data(), line.c_str());
+    std::vector<InstalledProgram> programs = findProgramsNextToSelf();
+    std::erase_if(programs, [](const InstalledProgram& p) { return p.name == "sandbox"; }); // 위 줄이 이것
+    probeVersions(programs);
+    for (const InstalledProgram& p : programs) {
+        std::printf("  %-14s %s\n", p.name.c_str(), p.present ? p.version.c_str() : "없음");
     }
     return kExitOk;
 }
@@ -284,7 +261,7 @@ int main(int argc, char** argv) {
     case SandboxVerb::Open:
         return runOpen(o);
     case SandboxVerb::Run:
-        return runGame(o);
+        return runGameVerb(o);
     case SandboxVerb::ServerStart:
         return serverStart(o);
     case SandboxVerb::ServerStop:

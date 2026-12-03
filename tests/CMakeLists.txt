@@ -132,6 +132,7 @@ add_executable(SandboxTests
     unit/tools/test_sim_check_options.cpp
     unit/tools/test_sbx_options.cpp
     unit/tools/test_sandbox_cli.cpp
+    unit/hub/test_hub.cpp # APP-E-01 (ADR-0246)
     unit/tools/test_net_probe_options.cpp
     unit/platform/test_input.cpp
     unit/platform/test_gamepad.cpp
@@ -190,7 +191,7 @@ add_executable(SandboxTests
     "${PROJECT_SOURCE_DIR}/tools/sbx/SbxOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/Process.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sandbox/SandboxCliOptions.cpp" # APP-E-03 (ADR-0245)
-    "${PROJECT_SOURCE_DIR}/tools/sandbox/ServerRegistry.cpp"
+    "${PROJECT_SOURCE_DIR}/apps/hub/HubOptions.cpp" # APP-E-01 (ADR-0246)
     "${PROJECT_SOURCE_DIR}/tools/net_probe/NetProbeOptions.cpp"
 )
 if(SBX_BUILD_CLIENT)
@@ -242,7 +243,6 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiToolModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiContentModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerLibrary.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerScreens.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ActionPanel.cpp"
@@ -253,8 +253,9 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/DefaultInput.cpp")
     # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
 endif()
-target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
+target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxAppServices SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
 target_link_libraries(SandboxTests PRIVATE SandboxIdeGui) # SandboxIDE 서비스 · 화면 (ADR-0217)
+target_link_libraries(SandboxTests PRIVATE SandboxHubGui) # SandboxHub 서비스 · 화면 (ADR-0246)
 if(TARGET SandboxAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
     target_link_libraries(SandboxTests PRIVATE SandboxAppShell)
 endif()
@@ -277,7 +278,7 @@ if(TARGET SandboxServer)
 endif()
 
 # 스위트별로 등록해 라벨로 고를 수 있게 한다
-set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide)
+set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide hub)
 if(SBX_BUILD_CLIENT)
     list(APPEND _sbx_suites client)
 endif()
@@ -421,6 +422,23 @@ endif()
 # 실제 창(Win32)은 수동 QA (docs/qa/MANUAL-QA.md Phase 6).
 # SandboxIDE (ADR-0217) — 클라이언트 없이 시작 · 프로젝트 · 파일 열기 (헤드리스 — 창 · GPU 없이 같은 frame)
 # ---------------------------------------------------------------------------
+# SandboxHub (APP-E-01, ADR-0246) — 플랫폼 런처. 헤드리스: 읽기 · 판 · 행동 명령 (띄우지 않는다) · 설정 파일 그대로
+if(TARGET SandboxHub)
+    add_test(NAME hub_version COMMAND SandboxHub --version)
+    set_tests_properties(hub_version PROPERTIES LABELS "unit;hub" PASS_REGULAR_EXPRESSION "SandboxHub ${PROJECT_VERSION} ")
+    add_test(NAME hub_rejects_unknown_option COMMAND SandboxHub --no-such-option)
+    set_tests_properties(hub_rejects_unknown_option PROPERTIES LABELS "unit;hub" WILL_FAIL TRUE)
+    add_test(NAME hub_headless COMMAND SandboxHub --headless --frames 30 --no-probe --log-level info)
+    set_tests_properties(hub_headless PROPERTIES LABELS "unit;hub" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxHub 끝: frames 30 · 갈래 프로그램")
+    if(TARGET sbx)
+        add_test(NAME hub_headless_actions
+            COMMAND "${CMAKE_COMMAND}" -DHUB=$<TARGET_FILE:SandboxHub> -DSBX=$<TARGET_FILE:sbx>
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/hub_headless" -P "${CMAKE_CURRENT_SOURCE_DIR}/project/hub_headless.cmake")
+        set_tests_properties(hub_headless_actions PROPERTIES LABELS "unit;hub;content" TIMEOUT 300)
+    endif()
+endif()
+
 if(TARGET SandboxIDE)
     add_test(NAME ide_version COMMAND SandboxIDE --version)
     set_tests_properties(ide_version PROPERTIES LABELS "unit;ide" PASS_REGULAR_EXPRESSION "SandboxIDE ${PROJECT_VERSION} ")
@@ -830,6 +848,9 @@ if(TARGET sbx)
         if(TARGET sandbox) # 묶음의 sandbox (APP-E-03)
             list(APPEND _sbx_release_ide_arg "-DCLI=$<TARGET_FILE:sandbox>")
         endif()
+        if(TARGET SandboxHub) # 묶음의 SandboxHub (APP-E-01)
+            list(APPEND _sbx_release_ide_arg "-DHUB=$<TARGET_FILE:SandboxHub>")
+        endif()
         add_test(NAME release_bundle
             COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_bundle"
                     "-DVERSION=${PROJECT_VERSION}" -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx>
@@ -1044,7 +1065,8 @@ if(SBX_BUILD_SERVER)
         -B "${CMAKE_BINARY_DIR}/headless-configure"
         -G "${CMAKE_GENERATOR}"
         -D CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-        -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF)
+        -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF
+        -D SBX_BUILD_BENCH=OFF)
     if(CMAKE_MAKE_PROGRAM)
         list(APPEND _headless_args -D "CMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
     endif()

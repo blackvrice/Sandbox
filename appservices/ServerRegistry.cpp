@@ -1,4 +1,4 @@
-#include "tools/sandbox/ServerRegistry.hpp"
+#include "appservices/ServerRegistry.hpp"
 
 #include <algorithm>
 #include <format>
@@ -7,7 +7,7 @@
 #include "foundation/io/AppPaths.hpp"
 #include "foundation/io/FileIo.hpp"
 
-namespace sbx::tool {
+namespace sbx::apps {
 
 namespace fs = std::filesystem;
 
@@ -43,6 +43,10 @@ Expected<void> writeServerRecord(const fs::path& dir, const ServerRecord& r) {
     }
     const nlohmann::json j = {{"name", r.name}, {"pid", r.pid}, {"port", r.port}, {"target", r.target}, {"world", r.world}};
     return io::writeFileAtomic(serverRecordPath(dir, r.name), j.dump(2) + "\n");
+}
+
+Expected<void> requestServerStop(const fs::path& dir, const std::string& name) {
+    return io::writeFileAtomic(serverStopPath(dir, name), "stop\n");
 }
 
 Expected<ServerRecord> readServerRecord(const fs::path& dir, const std::string& name) {
@@ -110,4 +114,4 @@ std::optional<ServerReady> readServerReady(const fs::path& file) {
     return r;
 }
 
-} // namespace sbx::tool
+} // namespace sbx::apps

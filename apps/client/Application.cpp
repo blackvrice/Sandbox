@@ -3086,7 +3086,7 @@ void Application::playerOpen(const std::filesystem::path& package) {
     }
     Expected<OpenedWorld> w = m_config.openWorld(package);
     if (!w) {
-        const PlayError e = describePlayError(w.error());
+        const apps::PlayError e = apps::describePlayError(w.error());
         log::error("client", "게임을 열 수 없다: {} — {}", e.title, e.detail);
         m_config.playError = e;
         m_playerHome.reportPath.clear();
@@ -3095,7 +3095,7 @@ void Application::playerOpen(const std::filesystem::path& package) {
     m_ownedWorld = std::move(w->session);
     m_config.world = m_ownedWorld.get();
     if (m_config.library != nullptr) {
-        m_config.library->remember(recentGameOf(package));
+        m_config.library->remember(apps::recentGameOf(package));
     }
     m_playerHome.message.clear();
     log::info("client", "게임을 연다: {}", package.generic_string());

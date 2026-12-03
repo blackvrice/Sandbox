@@ -160,8 +160,8 @@ struct AppConfig {
     // Player 모드 (v0.8 NG-03 — ADR-0121): Studio 창 · 셸 없음, 월드 없으면 최근 게임 화면 (library — Application 보다
     // 오래 산다) 또는 오류 화면 (playError — main 이 --play 를 열지 못했을 때). openWorld 로 게임 파일을 연다
     bool playerMode = false;
-    PlayerLibrary* library = nullptr;
-    std::optional<PlayError> playError;
+    apps::PlayerLibrary* library = nullptr;
+    std::optional<apps::PlayError> playError;
     // 테스트 세션 (v0.8 ST-06-9 — ADR-0115): 서비스 (Application 보다 오래 산다 — 없으면 끔), 계획의 기본 (실행 파일 ·
     // 로그 폴더 · 포트 · 클라이언트 수 · 흉내 · 자동 시험 프레임 — main 이 --test-* 로). 프로젝트는 지금 프로젝트
     editor::services::TestService* tests = nullptr;

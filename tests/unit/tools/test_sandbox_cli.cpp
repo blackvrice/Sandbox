@@ -4,13 +4,14 @@
 #include <filesystem>
 #include <string_view>
 
+#include "appservices/ServerRegistry.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
 #include "tools/sandbox/SandboxCliOptions.hpp"
-#include "tools/sandbox/ServerRegistry.hpp"
 
 using namespace sbx;
 using namespace sbx::tool;
+using namespace sbx::apps;
 namespace fs = std::filesystem;
 
 TEST_SUITE("tools") {

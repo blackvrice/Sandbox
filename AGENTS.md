@@ -54,6 +54,10 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 - ide/services/ (SandboxIdeServices) 는 Foundation · Script · Core · Editor Services 만 — GraphicsUI · platform · render · ImGui 를 모른다.
   ide/gui/ (SandboxIdeGui) 는 그 위 + 공용 컨트롤 (editor/gui — SandboxGuiKit) · uihost 만 — Studio 화면 · ImGui · Render 를 모른다.
   SandboxIDE 는 SandboxNetwork · SandboxEditor · SandboxStudioGui 를 링크하지 않는다. (ADR-0217)
+- appservices/ (SandboxAppServices — 프로그램들이 같이 쓰는 UI 없는 서비스) 는 Foundation · Script · Core · platform/process 만.
+  hub/services/ (SandboxHubServices) 는 그 위 + Editor Services · IDE 서비스 (다른 프로그램의 설정 — 읽기만) 만 — GraphicsUI · 창 · render ·
+  ImGui 를 모른다. hub/gui/ (SandboxHubGui) 는 그 위 + 공용 컨트롤 (editor/gui) · uihost 만. SandboxHub 는 SandboxNetwork · SandboxEditor ·
+  SandboxStudioGui · SandboxIdeGui · SandboxClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다. (ADR-0246)
   (d3d12.h dxgi.h vulkan.h Metal.h Cocoa.h windows.h X11/* imgui.h)  → tools/check_includes.py 가 검사
 - SandboxServer 는 SandboxPlatform / SandboxRender / SandboxEditor 를 링크하지 않는다.  → CMake 가 검사
 - SandboxRender 는 SandboxCore(ECS)를 모른다. ECS → RenderWorld 변환은 SandboxClient/presentation 에.

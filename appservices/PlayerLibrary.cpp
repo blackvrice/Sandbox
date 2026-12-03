@@ -1,4 +1,4 @@
-#include "apps/client/player/PlayerLibrary.hpp"
+#include "appservices/PlayerLibrary.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -10,7 +10,7 @@
 #include "core/package/GamePackage.hpp"
 #include "foundation/io/FileIo.hpp"
 
-namespace sbx::client {
+namespace sbx::apps {
 
 namespace fs = std::filesystem;
 
@@ -41,29 +41,23 @@ PlayerLibrary::PlayerLibrary(fs::path file) : m_file(std::move(file)) {
     load();
 }
 
-void PlayerLibrary::load() {
-    m_recent.clear();
+Expected<std::vector<RecentGame>> readRecentGames(const fs::path& file) {
+    std::vector<RecentGame> out;
     std::error_code ec;
-    if (m_file.empty() || !fs::exists(m_file, ec)) {
-        return;
+    if (file.empty() || !fs::exists(file, ec)) {
+        return out;
     }
-    const Expected<std::string> text = io::readFile(m_file);
+    const Expected<std::string> text = io::readFile(file);
     const nlohmann::json j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
     const auto list = j.is_object() ? j.find("recentGames") : j.end();
     if (!j.is_object() || (list != j.end() && !list->is_array())) {
-        fs::path aside = m_file;
-        aside += ".broken";
-        fs::remove(aside, ec);
-        fs::rename(m_file, aside, ec);
-        m_warnings.push_back(std::format("Player 설정 {} 을 읽지 못했다 — {} 로 옮기고 최근 게임을 비웠다",
-                                         io::displayPath(m_file), io::displayPath(aside)));
-        return;
+        return makeError(ErrorCode::ParseError, "Player 설정을 읽지 못했다", io::displayPath(file));
     }
     if (list == j.end()) {
-        return;
+        return out;
     }
     for (const nlohmann::json& e : *list) {
-        if (m_recent.size() >= kMaxRecent) {
+        if (out.size() >= PlayerLibrary::kMaxRecent) {
             break;
         }
         if (!e.is_object() || !e.contains("path") || !e["path"].is_string()) {
@@ -76,8 +70,26 @@ void PlayerLibrary::load() {
         g.version = e.value("version", std::string());
         g.playedAt = e.value("playedAt", std::string());
         g.missing = !fs::is_regular_file(g.path, ec);
-        m_recent.push_back(std::move(g));
+        out.push_back(std::move(g));
     }
+    return out;
+}
+
+void PlayerLibrary::load() {
+    m_recent.clear();
+    auto read = readRecentGames(m_file);
+    if (read) {
+        m_recent = std::move(*read);
+        return;
+    }
+    // 깨진 파일 — 옆으로 옮기고 빈 목록 (지우지 않는다 — 사람이 볼 수 있게)
+    std::error_code ec;
+    fs::path aside = m_file;
+    aside += ".broken";
+    fs::remove(aside, ec);
+    fs::rename(m_file, aside, ec);
+    m_warnings.push_back(std::format("Player 설정 {} 을 읽지 못했다 — {} 로 옮기고 최근 게임을 비웠다", io::displayPath(m_file),
+                                     io::displayPath(aside)));
 }
 
 void PlayerLibrary::save() {
@@ -174,4 +186,4 @@ RecentGame recentGameOf(const fs::path& package) {
     return g;
 }
 
-} // namespace sbx::client
+} // namespace sbx::apps

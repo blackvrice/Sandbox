@@ -17,7 +17,7 @@
 #include "apps/client/Application.hpp"
 #include "apps/client/ClientOptions.hpp"
 #include "apps/client/DefaultInput.hpp"
-#include "apps/client/player/PlayerLibrary.hpp"
+#include "appservices/PlayerLibrary.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -25,6 +25,7 @@
 
 using namespace sbx;
 using namespace sbx::client;
+using namespace sbx::apps;
 using namespace sbx::platform;
 namespace fs = std::filesystem;
 

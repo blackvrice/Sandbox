@@ -7,6 +7,39 @@
 
 ---
 
+## 2026-12-03 — APP-E-01: SandboxHub — 런처 · 공통 서비스 SandboxAppServices (ADR-0246)
+
+**무엇을**
+- 새 실행 파일 `SandboxHub` (apps/hub): 갈래 탭 — 프로그램 (옆의 실행 파일 · `--version` 판 · 실행) · 프로젝트 (Studio · IDE 최근 목록을 폴더로 합침 ·
+  Studio 로 · IDE 로 열기 · 새 프로젝트 = Studio 홈) · 게임 (player.json · `SandboxClient --play`) · 서버 (sandbox 의 기록 · 살아 있음 · 멈춤 요청) ·
+  계정 · 스토어 (영역마다 "플랫폼 서비스 없음"). 화면 hub/gui (HubScreen — GraphicsUI, SandboxHubGui), 데이터 · 행동 hub/services (HubService — UI 없음).
+  띄우기는 `proc::spawnDetached` (Hub 를 닫아도 돈다) — 헤드리스는 명령만 로그에. 옵션 `SBX_BUILD_HUB` (기본 ON), 배포 묶음에 넣음.
+- 공통 서비스 `SandboxAppServices` (appservices/): PlayerLibrary (apps/client/player 에서) · ServerRegistry (tools/sandbox 에서) 를 옮기고 ProgramCatalog
+  (프로그램 찾기 · 판 · 띄우기 인자 `openInStudio` · `openInIde` · `runGame` · `playPackage`) 를 새로. sandbox 의 open · run · version · server stop 도 이것.
+- 읽기 전용 읽기: `editor::services::readRecentProjects` (ProjectService 도 이것), `IdeSettings::loadReadOnly`, `apps::readRecentGames` (PlayerLibrary 도
+  이것) — 깨진 파일을 옮기지 않고 경고만. `apps::requestServerStop` (sandbox · Hub 같은 멈춤 파일).
+- IDE 렌더러를 `apps/shell/UiRenderer` 로 (IDE · Hub 가 같이). 링크 금지 (SandboxHub · HubServices · HubGui · AppServices) · check_includes 방향
+  (appservices/ · hub/services/ · hub/gui/) · 서버 · 도구 전용 구성의 GUI 타깃 검사에 Hub. AGENTS.md 경계 규칙.
+
+**왜**
+- 플랫폼 분리 요청의 SandboxHub — 프로그램 · 프로젝트 · 게임 라이브러리의 진입점이면서 런타임 · 다른 프로그램을 품지 않아야 한다. 데이터는 이미 다른
+  프로그램에 있으니 같은 파일을 같은 코드로 읽는다 (중복 구현 · 해석 차이 금지). Hub 가 남의 설정을 고치면 (깨진 파일 옮기기 포함) 주인 프로그램의
+  복구 흐름과 겹친다 — 읽기만.
+
+**어떻게 검증했나**
+- 스위트 hub (unit_hub): 목록 합치기 · 설정 셋 · 서버 기록 읽기 (파일 바이트 그대로) · 깨진 설정은 경고만 (주인 프로그램은 옮긴다) · 띄우기 인자 =
+  sandbox 와 같음 · 거절 (그냥 폴더를 Studio 로 · 없는 폴더 · 없는 파일 · 창 없는 프로그램 · 실행 파일 없음 · 끝난 서버) · 멈춤 파일 · 화면 (↑↓ · → 갈래 ·
+  Enter · End · 탭 클릭 · F5) · 명령줄.
+- CTest hub_version · hub_rejects_unknown_option · hub_headless · hub_headless_actions (실제 실행 파일 — sbx new 프로젝트, 읽은 수 · 판, Studio · IDE ·
+  Client · 새 프로젝트 명령, 거절 종료 코드 1, 설정 파일 SHA-256 그대로), release_bundle (푼 Hub 가 옆 프로그램의 판을 찾는다), sandbox_cli (같은 인자).
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성 (Hub 끔 — GUI 타깃 없음), 전체 CTest, check_includes · check_docs.
+- studio_test_session 은 이 기계에서 계속 실패 — 서버보다 먼저 뜬 클라이언트의 UDP (ICMP port-unreachable) 문제로, 고침은 다른 가지 05f831f
+  (병합 결정 대기). 서버를 먼저 띄운 뒤 클라이언트를 띄우면 접속한다 (손으로 확인) — 이 변경과 무관.
+
+**남은 일**
+- 실제 창 QA — Hub 에서 띄운 프로그램이 Hub 를 닫은 뒤에도 도는지 (자동 시험은 헤드리스 — 명령만). Hub 자신의 설정 저장 (테마 · 창 크기).
+- 하나의 프로젝트 목록 서비스 · 가져오기 (APP-B-04). 계정 · 스토어 인터페이스 (APP-F-04) · 서비스 (APP-E-02 — Blocked). Linux · macOS 실행 (IDE-P12-01).
+
 ## 2026-12-02 — APP-E-03: 플랫폼 명령줄 `sandbox` (ADR-0245)
 
 **무엇을**

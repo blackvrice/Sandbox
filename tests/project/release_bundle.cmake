@@ -4,7 +4,8 @@
 #   - 푼 sbx doctor samples/rabbit_guard 가 오류 0, 푼 SandboxClient (있으면) --headless 로 샘플을 돌린다
 #   - 푼 SandboxIDE (있으면 — IDE-P15-01) 가 --headless 로 샘플 프로젝트 · 스크립트를 열고 진단 오류 0
 #   - 푼 sandbox (있으면 — APP-E-03) 의 version 이 옆의 서버 · sbx 를 찾는다
-#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<exe>] -DVERSION=<x.y.z>
+#   - 푼 SandboxHub (있으면 — APP-E-01) 가 --headless 로 옆의 프로그램을 찾는다 (서버 · sbx · sandbox 의 판)
+#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<exe>] [-DHUB=<exe>] -DVERSION=<x.y.z>
 #         -P release_bundle.cmake
 foreach(v SOURCE OUT SERVER SBX VERSION)
     if(NOT DEFINED ${v})
@@ -17,7 +18,7 @@ set(name "sandbox-${VERSION}-${platform}")
 
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${SOURCE}" "-DOUT=${OUT}/dist" "-DVERSION=${VERSION}"
                         "-DPLATFORM=${platform}" -DCONFIG=test -DCOMMIT=test -DTOOLCHAIN=test
-                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}" "-DSTUDIO=${STUDIO}" "-DIDE=${IDE}" "-DCLI=${CLI}"
+                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}" "-DSTUDIO=${STUDIO}" "-DIDE=${IDE}" "-DCLI=${CLI}" "-DHUB=${HUB}"
                         -P "${SOURCE}/tools/release/make_release.cmake"
                 RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
 message("make_release → ${rc}\n${o}${e}")
@@ -79,6 +80,14 @@ if(DEFINED CLI AND NOT CLI STREQUAL "")
     run_in_bundle(out "${root}/${cliName}" version)
     if(NOT out MATCHES "SandboxServer +SandboxServer ${VERSION}" OR NOT out MATCHES "sbx +sbx ${VERSION}")
         message(FATAL_ERROR "묶음의 sandbox version 이 옆의 서버 · sbx 를 찾지 못했다")
+    endif()
+endif()
+if(DEFINED HUB AND NOT HUB STREQUAL "")
+    get_filename_component(hubName "${HUB}" NAME)
+    run_in_bundle(out "${root}/${hubName}" --headless --frames 5 --log-level info)
+    if(NOT out MATCHES "SandboxServer SandboxServer ${VERSION}" OR NOT out MATCHES "sandbox sandbox ${VERSION}"
+       OR NOT out MATCHES "SandboxHub 끝: frames 5")
+        message(FATAL_ERROR "묶음의 SandboxHub 가 옆의 프로그램을 찾지 못했다")
     endif()
 endif()
 if(DEFINED CLIENT AND NOT CLIENT STREQUAL "")

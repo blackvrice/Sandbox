@@ -52,6 +52,8 @@ public:
     explicit IdeSettings(std::filesystem::path file) : m_file(std::move(file)) {}
 
     void load(); // 경고는 takeWarnings
+    // 읽기만 — 깨진 파일을 옆으로 옮기지 않는다 (다른 프로그램 — SandboxHub, APP-E-01 · ADR-0246). 경고는 같다
+    void loadReadOnly();
     Expected<void> save() const;
     [[nodiscard]] const std::filesystem::path& file() const noexcept { return m_file; }
 
@@ -118,6 +120,7 @@ private:
     bool m_autoReload = true;
     bool m_autoClose = true;
     bool m_readOnly = false; // 더 새 판 — 덮어쓰지 않는다
+    bool m_moveBrokenAside = true; // loadReadOnly 가 끈다
     std::vector<std::string> m_warnings;
 };
 

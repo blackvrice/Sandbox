@@ -74,13 +74,17 @@ endif()
 add_subdirectory(editor)
 # IDE 라이브러리 (ADR-0217) — 서비스 · 화면. 시험이 헤드리스로 쓴다 (실행 파일은 SBX_BUILD_IDE). 화면은 GUI 스택이 있을 때만
 add_subdirectory(ide)
+# 프로그램들이 같이 쓰는 UI 없는 서비스 (APP-E-01, ADR-0246) — 게임 라이브러리 · 서버 기록 · 프로그램 찾기 (Client · Hub · sandbox)
+add_subdirectory(appservices)
+# SandboxHub 라이브러리 (APP-E-01, ADR-0246) — 서비스 (UI 없음 — 시험이 쓴다) · 화면 (GUI 스택이 있을 때만)
+add_subdirectory(hub)
 
 if(SBX_BUILD_SERVER)
     add_subdirectory(apps/server)
 endif()
 
-# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · IDE) 이 같이 쓰는 ImGuiLayer · 과도기 렌더 경로
-if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE)
+# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · Studio · IDE · Hub) 이 같이 쓰는 ImGuiLayer · 과도기 렌더 경로
+if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB)
     add_subdirectory(apps/shell)
 endif()
 
@@ -90,6 +94,10 @@ endif()
 
 if(SBX_BUILD_IDE)
     add_subdirectory(apps/ide)
+endif()
+
+if(SBX_BUILD_HUB)
+    add_subdirectory(apps/hub)
 endif()
 
 if(SBX_BUILD_TOOLS)
@@ -132,7 +140,8 @@ sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor im
                                   SandboxGuiKit SandboxAppShell SandboxIdeServices SandboxIdeGui)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (SandboxUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender
-                   SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx SandboxCliCore sandbox)
+                   SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx SandboxCliCore sandbox SandboxAppServices
+                   SandboxHubServices)
     sbx_forbid_link(${_sbx_lower} SandboxUiHost GraphicsUICore)
 endforeach()
 sbx_forbid_link(SandboxUiHost     SandboxCore SandboxNetwork SandboxRender SandboxEditor SandboxEditorServices imgui sbx_imgui)
@@ -148,6 +157,16 @@ sbx_forbid_link(SandboxIdeGui      SandboxNetwork SandboxRender SandboxEditor Sa
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
 # 플랫폼 명령줄 (APP-E-03, ADR-0245) — 다른 프로그램은 따로 띄운다 (링크하지 않는다). 그래픽 · 창 · 네트워크 · GUI 없음
+# 프로그램들이 같이 쓰는 서비스 (APP-E-01, ADR-0246) — UI · 창 · 렌더 · 네트워크 · 다른 앱을 모른다
+sbx_forbid_link(SandboxAppServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices SandboxStudioGui
+                                   SandboxGuiKit SandboxIdeGui SandboxIdeServices SandboxAppShell SandboxClientApp imgui sbx_imgui)
+# SandboxHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · ImGui 패널 · Studio · IDE 화면 ·
+# 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · ImGui · 렌더를 모른다
+sbx_forbid_link(SandboxHub         SandboxNetwork SandboxEditor SandboxStudioGui SandboxIdeGui SandboxClientApp)
+sbx_forbid_link(SandboxHubServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxUiHost GraphicsUICore SandboxGuiKit
+                                   SandboxStudioGui SandboxIdeGui SandboxAppShell SandboxClientApp imgui sbx_imgui)
+sbx_forbid_link(SandboxHubGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxIdeGui SandboxAppShell
+                                   SandboxClientApp imgui sbx_imgui)
 sbx_forbid_link(SandboxCliCore    SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
                                   SandboxIdeGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
@@ -157,7 +176,8 @@ sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender S
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
 if(NOT SBX_BUILD_GUI)
     foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore sbx_imgui SandboxAppShell
-                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxIdeGui SandboxClient SandboxStudio SandboxIDE)
+                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxIdeGui SandboxClient SandboxStudio SandboxIDE
+                            SandboxHubGui SandboxHub)
         if(TARGET ${_sbx_gui_target})
             message(FATAL_ERROR "SBX headless build violation: GUI 타깃 ${_sbx_gui_target} 이 서버 · 도구 전용 구성에 생겼다 (APP-C-03)")
         endif()

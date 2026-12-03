@@ -19,9 +19,9 @@
 
 #include "apps/ide/IdeOptions.hpp"
 #include "apps/ide/IdeProcessLauncher.hpp"
-#include "apps/ide/IdeRenderer.hpp"
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "apps/shell/ImGuiLayer.hpp"
+#include "apps/shell/UiRenderer.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/AppPaths.hpp"
@@ -92,9 +92,9 @@ int main(int argc, char** argv) {
         }
         window = std::move(*w);
     }
-    std::unique_ptr<ide::IdeRenderer> renderer;
+    std::unique_ptr<appshell::UiRenderer> renderer;
     if (!opts->headless) {
-        auto r = ide::createIdeRenderer(*window, true);
+        auto r = appshell::createUiRenderer(*window, true);
         if (!r) {
             log::error("ide", "렌더러를 만들지 못했다: {}", r.error().describe());
             return kExitError;

@@ -2,17 +2,18 @@
 
 > 상태 표기: ✅ 구현 + 자동 시험, ◐ 일부 · 창 QA 남음, ❌ 없음, [계획] 태스크 있음. 근거는 칸의 ADR · 시험 · 파일. 2026-12-02 기준.
 
-## 1. Sandbox Hub — ❌ 없음 (APP-E-01 · E-02)
+## 1. Sandbox Hub — ◐ (`SandboxHub` — APP-E-01, ADR-0246. 계정 · 스토어는 서비스 없음 — E-02)
 
 | 요청 기능 | 상태 | 비고 |
 |-----------|------|------|
-| 계정 로그인 · 관리, 게임 탐색 · 검색, 즐겨찾기 서버 동기, 다운로드 · 업데이트 | ❌ [계획] | 플랫폼 서비스 (계정 PS-12-2 · 카탈로그 PS-12-4 · 배포 PS-13-2) 가 없다 — Hub 는 "서비스 없음 (오프라인)" 으로 보이고 가짜 목록을 만들지 않는다 |
-| 게임 라이브러리 · 최근 플레이 | ◐ | Player 홈의 player.json (PlayerLibrary — 최근 게임) 이 있다 → Hub 가 같은 파일을 읽는다 (APP-E-01) |
-| 프로그램 (Client · Studio · IDE · Server · SDK) 찾기 · 버전 · 실행 | ❌ | 실행 파일 옆 · 설치 폴더에서 찾고 `--version` 으로 판 — 분리 프로세스 (spawnDetached — ADR-0235) |
-| 개발 프로젝트 목록 · 만들기 · 가져오기 · 최근 | ◐ | Studio 홈 (ProjectService — studio 최근 목록) · IDE 시작 화면 (ide.json) · `sbx new` 가 따로 있다 → Hub 는 같은 서비스 · 파일을 쓴다 (중복 구현 금지) |
-| Studio · IDE 실행 · 실행 옵션 | ❌ | 명령줄 인자로 (`SandboxStudio --world <p>` · `SandboxIDE --project <p>`) |
-| 설치 경로 · 저장 공간 · 플랫폼 설정 · 오프라인 모드 · 업데이트 복구 · 롤백 | ❌ [계획] | 설치 · 업데이트는 APP-F-03 (PS-20-1 서명 업데이트) |
-| **구조**: 런타임을 직접 실행하지 않는다 · 다른 프로그램을 품지 않는다 · 별도 프로세스 · Hub 가 끝나도 다른 것은 돈다 · Hub 없이도 각 프로그램 실행 | [계획] | 링크 규칙 (Hub 는 Core · Network · Render · Editor · Studio · IDE 앱을 링크하지 않는다) 을 처음부터 |
+| 계정 로그인 · 관리, 게임 탐색 · 검색, 즐겨찾기 서버 동기, 다운로드 · 업데이트 | ❌ [계획] | 플랫폼 서비스 (계정 PS-12-2 · 카탈로그 PS-12-4 · 배포 PS-13-2) 가 없다 — Hub 의 "계정 · 스토어" 갈래는 영역마다 "플랫폼 서비스 없음" (가짜 목록 · 로그인 없음) |
+| 게임 라이브러리 · 최근 플레이 | ✅ W | player.json 을 클라이언트와 같은 코드로 읽기만 (`apps::readRecentGames` — SandboxAppServices). 플레이 = `SandboxClient --play` 를 따로 · 없는 파일은 거절 (unit_hub · hub_headless_actions) |
+| 프로그램 (Client · Studio · IDE · Server · CLI) 찾기 · 버전 · 실행 | ✅ W | Hub 옆의 실행 파일 (`apps::findPrograms`) · `--version` 첫 줄 · 창이 있는 프로그램만 띄운다 (서버 · 명령줄은 이유) — sandbox version 과 같은 코드 |
+| 개발 프로젝트 목록 · 만들기 · 가져오기 · 최근 | ◐ W | Studio 최근 (`readRecentProjects`) + IDE 최근 (`IdeSettings::loadReadOnly`) 을 폴더로 합친다 — 같은 코드로 읽기만. 만들기 = Studio 홈을 띄운다 (템플릿 · 예제는 Studio 의 것). 가져오기 · 하나의 목록 서비스는 APP-B-04 |
+| Studio · IDE 실행 · 실행 옵션 | ✅ W | `SandboxStudio --world <p>` · `SandboxIDE --project <p>` — sandbox open 과 같은 인자 함수 (`apps::openInStudio` · `openInIde`). 그냥 폴더 (매니페스트 없음) 는 IDE 로만 |
+| 띄운 서버 보기 · 멈추기 | ✅ W | sandbox 의 서버 기록 (`servers/`) · pid 로 살아 있음 · 멈춤 = 멈춤 파일 (sandbox server stop 과 같은 약속) |
+| 설치 경로 · 저장 공간 · 플랫폼 설정 · 오프라인 모드 · 업데이트 복구 · 롤백 | ❌ [계획] | 설치 · 업데이트는 APP-F-03 (PS-20-1 서명 업데이트). Hub 자신의 설정 (테마 저장 · 창 크기) 도 아직 없다 (`--theme` 만) |
+| **구조**: 런타임을 직접 실행하지 않는다 · 다른 프로그램을 품지 않는다 · 별도 프로세스 · Hub 가 끝나도 다른 것은 돈다 · Hub 없이도 각 프로그램 실행 | ✅ W (창 QA 남음) | `sbx_forbid_link(SandboxHub` — Network · Editor · StudioGui · IdeGui · ClientApp), 서비스는 창 · 렌더 · GraphicsUI 금지. 띄우기 = `proc::spawnDetached` (Hub 종료와 무관). 실제 창에서 Hub 를 닫은 뒤 도는지는 수동 QA |
 
 ## 2. Sandbox Client — ◐ (실행 경로 ✅, 소스 · 링크 분리 ❌)
 

@@ -120,6 +120,12 @@ std::optional<std::vector<std::byte>> fromHex(std::string_view hex) {
 
 } // namespace
 
+void IdeSettings::loadReadOnly() {
+    m_moveBrokenAside = false;
+    load();
+    m_moveBrokenAside = true;
+}
+
 void IdeSettings::load() {
     m_recent.clear();
     m_theme.clear();
@@ -143,6 +149,10 @@ void IdeSettings::load() {
     auto text = io::readFile(m_file);
     const nlohmann::json j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
     if (!text || j.is_discarded() || !j.is_object() || j.value("format", std::string()) != kFormat) {
+        if (!m_moveBrokenAside) {
+            m_warnings.push_back(std::format("IDE 설정 {} 를 읽지 못했다", utf8(m_file)));
+            return;
+        }
         // 깨진 파일 — 옆으로 옮기고 기본값 (지우지 않는다 — 사람이 볼 수 있게)
         const fs::path aside = fs::path(m_file).concat(".broken");
         fs::remove(aside, ec);

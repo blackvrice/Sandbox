@@ -10,7 +10,7 @@
 |----|-------------|------|-----------|------|----|-------------|
 | APP-A-01 | 저장소 분석 (타깃 · 진입점 · 의존 · 구현 상태 · 문서 차이) | — | PLATFORM_ARCHITECTURE · APPLICATION_BOUNDARIES · MODULE_DEPENDENCIES | Done | — | 2026-12-02 (3fd2c65) |
 | APP-A-02 | 프로그램별 책임 · 기존 기능 매핑 | A-01 | APPLICATION_BOUNDARIES (요구 항목별 상태) | Done | — | — |
-| APP-A-03 | 목표 의존성 그래프 · 앱 라이브러리 사이 링크 금지 규칙 | A-01 | MODULE_DEPENDENCIES 2 장 · sbx_forbid_link 규칙 (configure 가 막는다) | Partial | W | IDE · Server · sbx 규칙 ✅. ClientRuntime · Hub 규칙은 그 라이브러리와 함께 (B-01 · E-01) |
+| APP-A-03 | 목표 의존성 그래프 · 앱 라이브러리 사이 링크 금지 규칙 | A-01 | MODULE_DEPENDENCIES 2 장 · sbx_forbid_link 규칙 (configure 가 막는다) | Partial | W | IDE · Server · sbx · sandbox · Hub (AppServices · HubServices · HubGui — ADR-0246) 규칙 ✅. ClientRuntime 규칙은 그 라이브러리와 함께 (B-01) |
 | APP-A-04 | 마이그레이션 계획 | A-02 | MIGRATION_PLAN | Done | — | — |
 | APP-A-05 | 시험 기준선 | — | PLATFORM_TEST_MATRIX 기준선 (CTest 118) | Done | W | — |
 
@@ -21,7 +21,7 @@
 | APP-B-01 | 게임 클라이언트 런타임 라이브러리 SandboxClientRuntime (NetworkSession — 편집 통로 빼고 · WorldSession · presentation · 입력 · 오디오 · 설정 · Player) | A-03 | 라이브러리 · 링크 금지 규칙 (Editor · StudioGui · EditorServices · IdeGui) · client_* · studio_* 통과 | Planned | — | D2 |
 | APP-B-02 | Application 나누기 — 게임 프레임 ↔ Studio 셸 · 패널 · 명령 | B-01 | 게임 앱 클래스 (런타임) · StudioApplication (Studio 라이브러리) · 시험 통과 | Planned | — | D1 |
 | APP-B-03 | Script 경계 — 컴파일러 · 언어 서비스 · 서식 ↔ VM | — | 측정 (서버 · 클라이언트 실행 파일 크기 · 링크) 뒤 ADR | Planned | — | D4 |
-| APP-B-04 | 프로젝트 목록 · 최근 공통화 (Studio · IDE · Player · Hub) | E-01 | 공통 서비스 하나 · 옛 파일 읽기 | Planned | — | D6 |
+| APP-B-04 | 프로젝트 목록 · 최근 공통화 (Studio · IDE · Player · Hub) | E-01 | 공통 서비스 하나 · 옛 파일 읽기 | Partial | W | D6 — 읽기 코드 공유 ✅ (`readRecentProjects` · `IdeSettings::loadReadOnly` · `readRecentGames` — Hub 와 주인 프로그램이 같은 해석, ADR-0246). 하나의 서비스 · 가져오기는 남음 |
 
 ## C — Client · Server 독립화
 
@@ -51,7 +51,7 @@
 
 | ID | 목적 · 범위 | 선행 | 완료 조건 | 상태 | OS | 비고 |
 |----|-------------|------|-----------|------|----|------|
-| APP-E-01 | SandboxHub — 프로그램 찾기 · 판 · 분리 실행, 프로젝트 목록 (Studio · IDE 최근 읽기) · 만들기, 게임 라이브러리 (player.json), 설정. 계정 · 스토어는 "서비스 없음" | A-03 | 실행 파일 · 링크 금지 (Core 시뮬레이션 · Network · Render · Editor · StudioGui · IdeGui) · 헤드리스 시험 · Hub 가 끝나도 띄운 프로그램이 돈다 | Planned | — | — |
+| APP-E-01 | SandboxHub — 프로그램 찾기 · 판 · 분리 실행, 프로젝트 목록 (Studio · IDE 최근 읽기) · 만들기, 게임 라이브러리 (player.json), 설정. 계정 · 스토어는 "서비스 없음" | A-03 | 실행 파일 · 링크 금지 (Core 시뮬레이션 · Network · Render · Editor · StudioGui · IdeGui) · 헤드리스 시험 · Hub 가 끝나도 띄운 프로그램이 돈다 | Partial | W | ADR-0246 — SandboxHub · HubServices · HubGui · 공통 AppServices, 링크 금지, unit_hub · hub_* (헤드리스 — 띄우기 명령만), 배포 묶음. 남음: 실제 창 QA (띄운 프로그램이 Hub 종료 뒤 도는지), Hub 자신의 설정 저장 |
 | APP-E-02 | Hub 계정 · 스토어 · 다운로드 · 업데이트 | E-01 · PS-12-2 · PS-13-2 | 서비스와 함께 | Blocked | — | 플랫폼 서비스 없음 |
 | APP-E-03 | `sandbox` CLI — sbx 호환 + create · validate · package · open · run · server start / stop · version (publish 는 "서비스 없음") | — | 실행 파일 · CTest | Done | W | ADR-0245 — SandboxCliCore (sbx 와 같은 구현) · 서버 --ready-file · --stop-file · 배포 묶음에 · CTest sandbox_cli · release_bundle |
 | APP-E-04 | 공통 Toolchain (빌드 · 패키징 한 곳) | — | Studio · IDE · sbx · Hub 가 BuildService 를 쓴다 | Partial | W | Studio · IDE · sbx ✅ |

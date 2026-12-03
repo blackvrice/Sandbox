@@ -92,8 +92,9 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
 | `SBX_BUILD_CLIENT`       | ON          | SandboxClient · SandboxStudio (+ CTest `client_*` · `studio_*`, 스위트 client)     | 구현 (Phase 6)        |
 | `SBX_BUILD_IDE`          | ON          | SandboxIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
+| `SBX_BUILD_HUB`          | ON          | SandboxHub (+ CTest `hub_*`) — 플랫폼 런처 (APP-E-01, ADR-0246). Hub 서비스 (hub/services) 와 스위트 hub 는 언제나, 화면 (hub/gui) 은 GUI 스택과 | 구현 |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
-| `SBX_BUILD_GUI`          | (내부 — 옵션 아님) | CLIENT · IDE · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (서버 · 도구 전용 구성) 면 Platform 창 · Render · GraphicsSDK · GraphicsUI · uihost · ImGui · 셰이더 (DXC 내려받기) · 편집기 / IDE 화면 라이브러리를 만들지 않고, 생기면 구성이 멈춘다 — Platform 은 crash · process 만, editor/ide 는 서비스만. CTest `arch_headless_configure` · CI `server-only` (APP-C-03, ADR-0244) | 구현 |
+| `SBX_BUILD_GUI`          | (내부 — 옵션 아님) | CLIENT · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (서버 · 도구 전용 구성) 면 Platform 창 · Render · GraphicsSDK · GraphicsUI · uihost · ImGui · 셰이더 (DXC 내려받기) · 편집기 / IDE 화면 라이브러리를 만들지 않고, 생기면 구성이 멈춘다 — Platform 은 crash · process 만, editor/ide 는 서비스만. CTest `arch_headless_configure` · CI `server-only` (APP-C-03, ADR-0244) | 구현 |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
 | `SBX_SYSTEM_GRAPHICS_SDK`| OFF         | 설치된 Graphics SDK (CMAKE_PREFIX_PATH · GraphicsSDK_DIR) 를 쓴다. 기본은 external/graphics-sdk 를 함께 빌드 | 구현 (ADR-0169) |
@@ -158,6 +159,8 @@ sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 
 SandboxServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
 SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
                                      않는다). WIN32: GUI 서브시스템 · SandboxIDE.manifest
+SandboxHub                EXE        HubGui HubServices AppShell Platform Process (SBX_BUILD_HUB=ON — 플랫폼 런처, APP-E-01 · ADR-0246. Network · Editor · StudioGui ·
+                                     IdeGui · ClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다). WIN32: GUI 서브시스템 · SandboxHub.manifest
 SandboxClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
                                      /ENTRY:mainCRTStartup (MSVC), SandboxClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·
                                      SBX_DEFAULT_ASSETS_DIR (저장소의 content/ · assets/). Editor 는 Phase 12
@@ -167,7 +170,11 @@ sbx_sim_check             EXE        Core   (SBX_BUILD_TOOLS=ON)
 sbx_net_probe             EXE        Network Core   (SBX_BUILD_TOOLS=ON, Phase 9 — 서버 접속 확인)
 SandboxCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · sandbox 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
 sbx                       EXE        CliCore   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043)
-sandbox                   EXE        CliCore Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
+SandboxAppServices        STATIC     Core Process — 프로그램들이 같이 쓰는 UI 없는 서비스: 게임 라이브러리 (player.json) · 서버 기록 (servers/) · 프로그램 찾기 · 판 ·
+                                     띄우기 인자 (APP-E-01 · ADR-0246). 서버 · 도구 전용 구성에도. UI · 창 · 렌더 · 네트워크 · Editor 링크 금지
+SandboxHubServices        STATIC     AppServices IdeServices EditorServices Process — Hub 의 데이터 · 행동 (UI 없음 — 설정은 읽기만, ADR-0246)
+SandboxHubGui             STATIC     HubServices GuiKit UiHost — Hub 의 GraphicsUI 화면 (SBX_BUILD_GUI 일 때만)
+sandbox                   EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
 sbx_bench                 EXE        Core Network Render   (SBX_BUILD_BENCH=ON 일 때만 — 기본 OFF. Network 은 net.* 벤치, Phase 11)
 sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와 (WIN32 · SBX_ENABLE_VULKAN · SBX_ENABLE_METAL) (tests/render).
                                      CTest render_tests_warp (Windows, --rhi dx12) · render_tests_lavapipe (Linux, --rhi vulkan — 13A) ·

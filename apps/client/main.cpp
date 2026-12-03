@@ -20,7 +20,7 @@
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/ReleaseFeed.hpp"
 #include "apps/client/UserSettings.hpp"
-#include "apps/client/player/PlayerLibrary.hpp"
+#include "appservices/PlayerLibrary.hpp"
 #include "apps/client/studio/ProcessLauncher.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
@@ -341,7 +341,7 @@ int main(int argc, char** argv) {
         nd.workers = o.simThreads.value_or(o.headless ? 0u : std::clamp(hc > 2 ? hc - 2 : 1u, 1u, 4u));
         return sbx::client::NetworkSession::create(nd, materials);
     };
-    std::optional<sbx::client::PlayError> playError; // --play 를 열지 못했다 (v0.8 NG-03)
+    std::optional<sbx::apps::PlayError> playError; // --play 를 열지 못했다 (v0.8 NG-03)
     if (opts->world || opts->connect) {
         if (opts->script) {
             auto loaded = sbx::scenario::loadPlayScript(*opts->script);
@@ -358,7 +358,7 @@ int main(int argc, char** argv) {
                 return kExitBadArgs;
             }
             // Player 모드 (v0.8 NG-03): 열지 못한 이유를 사람의 말로 — 창이면 오류 화면, 헤드리스면 종료 코드 2
-            playError = sbx::client::describePlayError(ns.error());
+            playError = sbx::apps::describePlayError(ns.error());
             sbx::log::error("client", "게임을 열 수 없다: {} — {}", playError->title, playError->detail);
             if (opts->headless) {
                 return kExitBadArgs;
@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
     }
     // Player 모드 (v0.8 NG-03 — ADR-0121): 최근 게임 (설정 폴더 player.json — 안전 모드면 저장하지 않는다), Studio 홈 ·
     // 서비스 없음
-    sbx::client::PlayerLibrary library(opts->safeMode ? std::filesystem::path() : configRoot / "player.json");
+    sbx::apps::PlayerLibrary library(opts->safeMode ? std::filesystem::path() : configRoot / "player.json");
     for (const std::string& w : library.takeWarnings()) {
         sbx::log::warn("client", "{}", w);
         notices.push_back(w); // 아래에서 cfg.notices 로 옮긴다
@@ -493,7 +493,7 @@ int main(int argc, char** argv) {
         cfg.builds = nullptr;
         if (opts->player && world && opts->world) { // --play 로 연 게임을 최근 목록에 (--world · --connect 는 아니다)
             const std::string& p = *opts->world;
-            library.remember(sbx::client::recentGameOf(std::filesystem::path(std::u8string(p.begin(), p.end()))));
+            library.remember(sbx::apps::recentGameOf(std::filesystem::path(std::u8string(p.begin(), p.end()))));
         }
     }
     // Studio 홈 (v0.8 M6-T1): --world · --connect 가 없으면 홈 — 만들거나 연 프로젝트는 --world <프로젝트> 와 같은

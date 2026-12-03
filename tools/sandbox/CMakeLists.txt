@@ -4,7 +4,5 @@ add_executable(sandbox
     main.cpp
     SandboxCliOptions.hpp
     SandboxCliOptions.cpp
-    ServerRegistry.hpp
-    ServerRegistry.cpp
 )
-target_link_libraries(sandbox PRIVATE SandboxCliCore SandboxProcess sbx_warnings)
+target_link_libraries(sandbox PRIVATE SandboxCliCore SandboxAppServices sbx_warnings) # 서버 기록 · 프로그램 목록 (ADR-0246)

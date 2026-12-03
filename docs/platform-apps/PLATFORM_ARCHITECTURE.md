@@ -8,7 +8,7 @@
 
 | 프로그램 (CMake 타깃) | 목표 책임 | 지금 (근거) | 차이 |
 |-----------------------|-----------|-------------|------|
-| **SandboxHub** | 진입점 · 프로그램 설치 · 버전 · 실행 · 프로젝트 목록 · 게임 라이브러리 · (계정 · 스토어) | **없음**. 비슷한 조각: Player 홈의 최근 게임 (`apps/client/player/PlayerLibrary` — player.json), Studio 홈의 최근 프로젝트 (`editor/services/ProjectService`), IDE 시작 화면 | 새 실행 파일 (APP-E-01). 계정 · 스토어 · 다운로드는 플랫폼 서비스가 없어 [계획] (APP-E-02 — PS-12-*) |
+| **SandboxHub** | 진입점 · 프로그램 설치 · 버전 · 실행 · 프로젝트 목록 · 게임 라이브러리 · (계정 · 스토어) | 실행 파일 있음 (APP-E-01, ADR-0246 — `SandboxHubGui` · `SandboxHubServices` · 공통 `SandboxAppServices`). 프로그램 찾기 · 판 · 띄우기 (spawnDetached), Studio · IDE 최근 목록 · 게임 라이브러리 · 띄운 서버 — 다른 프로그램의 파일은 같은 코드로 읽기만 | 계정 · 스토어 · 설치 · 업데이트 (플랫폼 서비스 없음 — E-02 · F-03), 하나의 프로젝트 목록 서비스 (B-04), 실제 창 QA |
 | **SandboxClient** | 게임 실행 (패키지 · 렌더 · 게임 UI · 입력 · 오디오 · 접속 · 예측 · 설정 · 무결성) | 실행 경로는 게임 전용 (ADR-0242 — 늘 Player 모드, 제작 옵션 거절). **그러나 실행 파일은 제작 코드를 링크한다** — 앱 코드가 정적 라이브러리 `SandboxClientApp` 하나 (Application 3,155 줄에 게임 · Studio 가 섞임, `SandboxEditor` · `SandboxStudioGui` · `SandboxEditorServices` 링크) | 게임 런타임과 Studio 앱을 소스 · 링크에서 나눈다 (APP-B-01 · B-02 · C-02) |
 | **SandboxStudio** | 비주얼 제작 (월드 · 엔티티 · 컴포넌트 · Prefab · 에셋 · UI 디자이너 · 테스트 · 빌드 · 게시 요청) | 실행 파일 있음 (ADR-0241 — 같은 `SandboxClientApp` + `SBX_APP_STUDIO`). 스크립트는 콘텐츠 패널의 편집 · 진단 · 완성 · 디버거 + "IDE 에서 열기" (ADR-0235) | 게임 런타임 공통 라이브러리 위의 Studio 앱으로 (APP-B-02). 게시는 [계획] (PS-13-1) |
 | **SandboxIDE** | 스크립트 개발 (편집 · 언어 서비스 · 서식 · Git · 터미널 · 디버그 · 빌드) | 독립 실행 파일 (ADR-0217 — `SandboxIdeGui` · `SandboxIdeServices`, 네트워크 · ImGui 패널 · Studio 화면 링크 금지). IDE 태스크 52 중 42 Done ([ide/CURRENT_STATUS](../ide/CURRENT_STATUS.md)) | 라이브 디버그 프로토콜 (지금은 기록 재생 디버거 — APP-D-06), 렌더 과도기 경로 (GUI-UP-01) |

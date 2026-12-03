@@ -1,4 +1,4 @@
-#include "apps/ide/IdeRenderer.hpp"
+#include "apps/shell/UiRenderer.hpp"
 
 #include <format>
 #include <utility>
@@ -7,18 +7,18 @@
 #include "render/imgui/ImGuiRenderer.hpp"
 #include "render/rhi/RenderDevice.hpp"
 
-namespace sbx::ide {
+namespace sbx::appshell {
 namespace {
 
 // 바탕 — 클라이언트의 메뉴 바탕과 같은 색 (RGB 32,34,38 — ADR-0216). 작업 공간이 그 위를 덮는다
 constexpr rhi::ClearColor kClear{32.f / 255.f, 34.f / 255.f, 38.f / 255.f, 1.f};
 
-class RhiIdeRenderer final : public IdeRenderer {
+class RhiUiRenderer final : public UiRenderer {
 public:
-    RhiIdeRenderer(std::unique_ptr<rhi::IRenderDevice> dev, std::unique_ptr<rhi::ISwapChain> sc, std::unique_ptr<rhi::ICommandList> list)
+    RhiUiRenderer(std::unique_ptr<rhi::IRenderDevice> dev, std::unique_ptr<rhi::ISwapChain> sc, std::unique_ptr<rhi::ICommandList> list)
         : m_dev(std::move(dev)), m_swapChain(std::move(sc)), m_list(std::move(list)) {}
 
-    ~RhiIdeRenderer() override {
+    ~RhiUiRenderer() override {
         m_dev->waitIdle();
         m_ui.reset();
         m_list.reset();
@@ -63,7 +63,7 @@ public:
         rhi::RenderPassDesc pass;
         pass.colorCount = 1;
         pass.colors[0] = {acq.backbuffer, rhi::LoadOp::Clear, rhi::StoreOp::Store, kClear};
-        pass.debugLabel = "IDE Clear";
+        pass.debugLabel = "UI Clear";
         cl.beginRenderPass(pass);
         cl.endRenderPass();
         if (m_ui && ui != nullptr) {
@@ -92,7 +92,7 @@ private:
 
 } // namespace
 
-Expected<std::unique_ptr<IdeRenderer>> createIdeRenderer(platform::IWindow& window, bool vsync) {
+Expected<std::unique_ptr<UiRenderer>> createUiRenderer(platform::IWindow& window, bool vsync) {
     rhi::DeviceDesc dd;
     auto dev = rhi::createRenderDevice(dd);
     if (!dev) {
@@ -111,7 +111,7 @@ Expected<std::unique_ptr<IdeRenderer>> createIdeRenderer(platform::IWindow& wind
     if (!list) {
         return makeError(ErrorCode::Unsupported, "커맨드 리스트를 만들 수 없다");
     }
-    return std::unique_ptr<IdeRenderer>(std::make_unique<RhiIdeRenderer>(std::move(*dev), std::move(*sc), std::move(list)));
+    return std::unique_ptr<UiRenderer>(std::make_unique<RhiUiRenderer>(std::move(*dev), std::move(*sc), std::move(list)));
 }
 
-} // namespace sbx::ide
+} // namespace sbx::appshell
