@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 4: 월드 입력 부품을 게임 런타임으로 (ADR-0252)
+
+**무엇을**
+- 런타임 `apps/client/WorldControls.{hpp,cpp}` (SandboxClientRuntime): `CameraControl` (처음 자리 · Home · 키 이동 · 끌기 · 휠) · `BoxSelect` (점 · 박스 ·
+  더하기 · Esc · 끄는 박스 그리기) · `PlayInput` (팩 게임 키 · 입력 Context · 트리거 시계 · client 스크립트 입력 · play.action → PlayerAction, 행동 키
+  이름표가 바뀌면 새 표). Application 의 handleWorldInput · handleSelection · handlePlayKeys 에서 그대로 옮김.
+- 부품은 엔진 키를 모른다 — Application 이 그 프레임의 눌림을 값으로 (CameraInput · 불 값). 에디터 · 쥔 행동 · 시뮬레이션 단축키 · 빠른 저장은
+  Application 에 남김. 차례 (처음 자리 → 이동 → 끌기 → 행동 · 게임 키 → 에디터 · 선택 → 휠) 그대로. Application.cpp 2,811 → 2,689 줄.
+- 단위 시험 `tests/unit/client/test_world_controls.cpp` (Application 없이). check_includes CLIENT_RUNTIME 에 새 파일.
+
+**왜**
+- 게임 앱 클래스가 Studio 없이 월드를 움직이려면 UI · 에디터를 모르는 월드 입력이 런타임에 있어야 한다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: 게임 앱 클래스 (상태 · 월드 진행 · 렌더 추출 · 카메라 · 게임 키 · 게임 UI · 오디오 · Player 프레임) 와 StudioApplication (셸 · 패널 ·
+  에디터 · 명령 · 빌드 · 테스트 세션). ScriptPanel 의 개체 위 글자를 프로파일 패널과 나눈다.
+
 ## 2026-12-03 — APP-B-02 조각 3: Application 의 게임 프레임 부품을 층으로 (ADR-0251)
 
 **무엇을**

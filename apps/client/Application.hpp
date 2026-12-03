@@ -16,7 +16,7 @@
 //
 // 상태 전이는 요청만 받고 프레임 끝에서 적용한다 (프레임 중간에 상태가 바뀌어 반쯤 다른 상태로 도는 일이 없게).
 // APP-B-02 조각 3 (ADR-0251): 상태 기계 · 구간 시간 (AppStates — 게임 런타임), 키 다시 묶기 진행 (KeyRebinder) · 게임 UI 프레임
-// (GameUiFrame — 게임 층) 은 꺼냈다. 남은 게임 프레임 · Studio 셸은 다음 조각에서 나눈다.
+// (GameUiFrame — 게임 층) 은 꺼냈다. 조각 4 (ADR-0252): 월드 입력 — 카메라 · 박스 선택 · 게임 키 (WorldControls — 런타임). 남은 게임 프레임 · Studio 셸은 다음 조각에서 나눈다.
 
 #include <array>
 #include <chrono>
@@ -32,6 +32,7 @@
 #include "apps/client/FrameRenderer.hpp"
 #include "apps/client/PlayKeys.hpp"
 #include "apps/client/ReleaseFeed.hpp"
+#include "apps/client/WorldControls.hpp"
 #include "apps/client/WorldSession.hpp"
 #include "apps/client/player/PlayerScreens.hpp"
 #include "apps/client/presentation/GameUiLayer.hpp"
@@ -253,7 +254,6 @@ private:
     [[nodiscard]] bool pressed(const std::optional<platform::ActionId>& id) const noexcept;
     void applyPendingTransition();
     void handleWorldInput(f64 dt);
-    void handlePlayKeys(const render::Camera2D& cam, Vec2 mousePx); // v0.2 M3-T3
     void lookupActionIds();  // 엔진 키 이름 → ActionId (맵이 바뀌면 다시 — v0.7 M4-T3)
     void applyKeysRequest(const KeysPanelRequest& r); // 키 다시 묶기 (v0.7 M4-T3) — 바뀌었으면 applyKeyBindings
     void applyKeyBindings(); // 편집한 맵을 쓴다 (ActionId · 게임 키 다시)
@@ -320,7 +320,6 @@ private:
     void replayFrame();                            // 리플레이 뷰어 (v0.8 M5-T1) — 재생 요청 · 시작 · 끝
     [[nodiscard]] f64 appSeconds() const;
     void logBuildReport(const editor::services::BuildReport& r);
-    void handleSelection(const render::Camera2D& cam, Vec2 mousePx); // 에디터가 없을 때 (8B)
     void handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt);
     void applyPanelActions(const PanelActions& act);
     // 월드 요청 하나 — "월드" 창 · GraphicsUI 월드 패널이 같이 (테스트 플레이 전 자동 저장 — v0.8 M6-T7)
@@ -421,13 +420,8 @@ private:
 
     // 월드 (InWorld)
     render::RenderWorld m_renderWorld;
-    bool m_cameraFitted = false;
-    // 8B 선택: 왼쪽(Shift = 더하기)을 누른 자리. 4 px 넘게 끌면 박스 선택
-    bool m_selecting = false;
-    bool m_selectAdditive = false;
-    bool m_boxing = false;
-    Vec2 m_selectStart{}; // 프레임버퍼 픽셀
-    Vec2 m_selectNow{};
+    CameraControl m_camera; // 처음 자리 · Home · 이동 · 끌기 · 휠 (WorldControls — ADR-0252)
+    BoxSelect m_boxSelect;  // 8B 점 · 박스 선택 (에디터가 없을 때)
     bool m_detailOverlay = true;
     PanelState m_panels;       // 8C (F1)
     bool m_noticesOpen = true; // "알림" 창 (v0.5 M1-T3)
@@ -461,13 +455,8 @@ private:
     KeyRebinder m_rebinder;                   // v0.7 M4-T3 키 다시 묶기 (기본 · 지금 맵 · "키" 패널 상태 · input.json)
     GameUiFrame m_gameUi; // v0.7 M3-T3 게임 UI (HUD · 메뉴 · 버튼 — 층 · 글자 덮기 · 패드)
     // v0.2 M3-T3 게임 키 (팩 presentation/input.json 의 play.action.*) — 엔진 키와 따로 (PlayKeys.hpp)
-    PlayKeys m_playKeys;
-    platform::ActionState m_playState;
-    PlayGate m_playGate;                        // 입력 Context 로 거른 게임 키 (v0.10 RT-06-8 조각 2)
-    f64 m_inputClock = 0.0;                     // 월드 입력 프레임 시계 (초 — 트리거, v0.12 RT-06-13)
+    PlayInput m_playInput; // 팩 게임 키 · 입력 Context · 트리거 · 스크립트 입력 (WorldControls — ADR-0252)
     u64 m_scriptSoundEvents = 0;                // client 스크립트의 소리 이벤트 수 (v0.5 M2-T6 — 출력은 v0.6)
-    std::string m_playSignature;                // 팩 바인딩 · 행동 목록이 바뀌면 다시 만든다
-    std::optional<u32> m_cameraStartGeneration; // game.camera_start 를 맞춘 월드 (generation)
     f64 m_editorClock = 0;                      // 월드 진행 시간 합 (preview 시간 초과 — fixedDt 시험에서도 결정적)
     std::chrono::steady_clock::time_point m_lastFrameTime = std::chrono::steady_clock::now();
 

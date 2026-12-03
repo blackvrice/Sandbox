@@ -245,39 +245,6 @@ void Application::syncViewport() {
     m_renderWorld.camera.viewportHeight = std::max(fb.height, 1u);
 }
 
-void Application::handleSelection(const render::Camera2D& cam, Vec2 mousePx) {
-    const auto down = [&](const std::optional<ActionId>& id) { return id.has_value() && m_actionState.down(*id); };
-    // 선택 (8B): 누른 자리에서 4 px 넘게 끌면 박스, 아니면 점. 떼는 순간 세션에 알린다
-    if (!m_selecting && (pressed(m_ids.select) || pressed(m_ids.selectAdd))) {
-        m_selecting = true;
-        m_selectAdditive = pressed(m_ids.selectAdd);
-        m_boxing = false;
-        m_selectStart = mousePx;
-    }
-    if (m_selecting) {
-        m_selectNow = mousePx;
-        const Vec2 d = mousePx - m_selectStart;
-        if (d.x * d.x + d.y * d.y > 16.f) {
-            m_boxing = true;
-        }
-        if (!down(m_ids.select) && !down(m_ids.selectAdd)) {
-            const Vec2 a = cam.screenToWorld(m_selectStart), b = cam.screenToWorld(mousePx);
-            if (m_boxing) {
-                m_config.world->selectBox({a, b}, m_selectAdditive);
-            } else {
-                m_config.world->selectAt(b, m_selectAdditive);
-            }
-            m_selecting = false;
-            m_boxing = false;
-            m_titleDirty = true;
-        }
-    }
-    if (pressed(m_ids.escape)) {
-        m_config.world->clearSelection();
-        m_titleDirty = true;
-    }
-}
-
 void Application::handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt) {
     const auto down = [&](const std::optional<ActionId>& id) { return id.has_value() && m_actionState.down(*id); };
     m_editorClock += dt;
@@ -309,39 +276,14 @@ void Application::handleEditor(editor::IEditorHost& host, const render::Camera2D
 }
 
 void Application::handleWorldInput(f64 dt) {
-    m_inputClock += dt; // 입력 트리거의 시계 (v0.12 RT-06-13 — hold · doubleTap · combo)
     const InputState& in = m_input.downstream();
     render::Camera2D& cam = m_renderWorld.camera;
     const auto down = [&](const std::optional<ActionId>& id) { return id.has_value() && m_actionState.down(*id); };
-    // 카메라 처음 자리 (v0.2 M3-T3): 월드의 game.camera_start 가 보이면 월드마다 (generation) 한 번, Home 도 그리로.
-    // 없으면 월드 전체에 맞춘다 — 처음 맞춘 화면이 월드 전체라 관심 영역에 든 지점이 곧 복제된다
-    const std::optional<CameraStart> start = m_config.world->cameraStart();
-    if (!m_cameraFitted || (pressed(m_ids.cameraReset) && !start)) {
-        cam.fit(m_config.world->bounds());
-        m_cameraFitted = true;
-    }
-    if (start && (m_cameraStartGeneration != start->generation || pressed(m_ids.cameraReset))) {
-        cam.center = start->center;
-        const f32 height = std::clamp(start->height, 2.f, 512.f);
-        cam.pixelsPerUnit = std::clamp(static_cast<f32>(cam.viewportHeight) / height,
-                                       render::Camera2D::kMinPixelsPerUnit, render::Camera2D::kMaxPixelsPerUnit);
-        m_cameraStartGeneration = start->generation;
-    }
-    // 키보드 이동: 화면 기준 초당 뷰포트 짧은 변의 0.6 배
-    const f32 speed = 0.6f * static_cast<f32>(std::min(cam.viewportWidth, cam.viewportHeight));
-    Vec2 dir{};
-    dir.x += down(m_ids.panRight) ? 1.f : 0.f;
-    dir.x -= down(m_ids.panLeft) ? 1.f : 0.f;
-    dir.y -= down(m_ids.panUp) ? 1.f : 0.f; // 화면 y 는 아래 +
-    dir.y += down(m_ids.panDown) ? 1.f : 0.f;
-    if (dir.x != 0.f || dir.y != 0.f) {
-        cam.panByScreen(dir * (-speed * static_cast<f32>(dt))); // 카메라가 dir 로 가면 세상은 반대로 끌린다
-    }
     // 마우스: 논리 좌표 → 프레임버퍼 픽셀
     const f32 scale = m_window.contentScale() > 0.f ? m_window.contentScale() : 1.f;
-    if (down(m_ids.drag)) {
-        cam.panByScreen(in.mouseDelta * scale);
-    }
+    m_camera.update(cam, *m_config.world,
+                    CameraInput{pressed(m_ids.cameraReset), down(m_ids.panUp), down(m_ids.panDown), down(m_ids.panLeft),
+                                down(m_ids.panRight), down(m_ids.drag), in.mouseDelta * scale, dt});
     const Vec2 mousePx = in.mousePosition * scale;
     // 행동을 쥐고 있으면 (v0.2 M3-T1 "행동" 패널) 왼쪽 클릭 = 그 자리에 PlayerAction, Esc = 놓기. 에디터 · 선택은
     // 클릭을 받지 않는다 (아래에서 primary 입력을 끈다)
@@ -353,7 +295,10 @@ void Application::handleWorldInput(f64 dt) {
             m_config.world->playerAction(m_actionPanel.armed, cam.screenToWorld(mousePx));
         }
     }
-    handlePlayKeys(cam, mousePx);
+    if (auto labels = m_playInput.update(*m_config.world, m_actionMap, in, m_gameUi.layer().menuOpen(), dt, cam, mousePx,
+                                         m_config.ui == nullptr || !m_config.ui->wantMouse())) {
+        m_actionPanel.keys = std::move(*labels); // "행동" 창의 키 이름표
+    }
     if (acting) {
         // 클릭은 행동이 가져갔다 — 카메라 · 단축키는 아래에서 그대로
     } else if (editor::IEditorHost* host = editorHost()) {
@@ -372,8 +317,9 @@ void Application::handleWorldInput(f64 dt) {
                 cam.center = sum / static_cast<f32>(n);
             }
         }
-    } else {
-        handleSelection(cam, mousePx);
+    } else if (m_boxSelect.update(*m_config.world, cam, mousePx, pressed(m_ids.select), pressed(m_ids.selectAdd),
+                                  down(m_ids.select) || down(m_ids.selectAdd), pressed(m_ids.escape))) {
+        m_titleDirty = true;
     }
     if (pressed(m_ids.toggleGrid)) {
         m_renderWorld.overlay.grid = !m_renderWorld.overlay.grid;
@@ -384,9 +330,7 @@ void Application::handleWorldInput(f64 dt) {
         m_config.world->setDetailOverlay(m_detailOverlay);
         log::info("client", "선택한 개체의 감지 반경 · 경로 {}", m_detailOverlay ? "켬" : "끔");
     }
-    if (in.wheel.y != 0.f) {
-        cam.zoomAt(in.mousePosition * scale, std::pow(1.15f, in.wheel.y));
-    }
+    CameraControl::zoom(cam, in.mousePosition * scale, in.wheel.y);
     if (pressed(m_ids.pause)) {
         m_config.world->togglePause();
         m_titleDirty = true;
@@ -420,73 +364,10 @@ void Application::applyKeyBindings() {
     m_actionMap = m_rebinder.editor().current();
     lookupActionIds();
     m_actionState.reset();
-    m_playSignature.clear(); // 게임 키 (팩 기본 + play.* 덮어쓰기) 를 다음 프레임에 다시
+    m_playInput.invalidate(); // 게임 키 (팩 기본 + play.* 덮어쓰기) 를 다음 프레임에 다시
     for (const auto& c : m_actionMap.conflicts()) {
         log::warn("client", "키 바인딩 겹침: {} 이(가) {} 와 {} 에 있습니다", platform::bindingName(c.binding), c.first,
                   c.second);
-    }
-}
-
-// 게임 키 (v0.2 M3-T3, ADR-0049): 팩 바인딩이 바뀌면 다시 만들고, play.action.<id> 를 누르면 커서 자리에 그 행동
-void Application::handlePlayKeys(const render::Camera2D& cam, Vec2 mousePx) {
-    const std::optional<ActionsInfo> acts = m_config.world->playerActions();
-    if (!acts) {
-        if (!m_playSignature.empty()) {
-            m_playKeys = {};
-            m_playSignature.clear();
-            m_actionPanel.keys.clear();
-            m_playState.reset();
-            m_playGate.reset();
-        }
-        return;
-    }
-    std::string signature;
-    for (const PackInput& p : acts->packInput) {
-        signature += p.pack + '\0' + p.text + '\0';
-    }
-    for (const ActionRow& a : acts->actions) {
-        signature += a.id + '\0';
-    }
-    if (signature != m_playSignature) {
-        m_playSignature = std::move(signature);
-        m_playKeys = buildPlayKeys(acts->packInput, m_actionMap);
-        for (const std::string& w : m_playKeys.warnings) {
-            log::warn("client", "게임 키: {}", w);
-        }
-        m_actionPanel.keys.clear();
-        for (const ActionRow& a : acts->actions) {
-            if (std::string label = playKeyLabel(m_playKeys.map, a.id); !label.empty()) {
-                m_actionPanel.keys[a.id] = std::move(label);
-            }
-        }
-        m_playState.reset();
-        m_playGate.reset();
-    }
-    m_playState.update(m_playKeys.map, m_input.downstream());
-    // 입력 Context (v0.10 RT-06-8 조각 2): 메뉴 · 모달이 보이면 "game" 키를 먹는다 — 스크립트 키 · onAction · 행동 키
-    // 모두
-    m_playGate.update(m_playKeys, m_playState, m_gameUi.layer().menuOpen(), m_inputClock); // 트리거 시계 (v0.12 RT-06-13)
-    // client 스크립트의 입력 (v0.5 M2-T6) — 게임 키 ("play.<이름>" 의 <이름> — ActionId 가 이름 순이라 정렬 그대로) ·
-    // 커서
-    script::ClientScriptInput scriptInput;
-    for (platform::ActionId id = 0; id < m_playKeys.map.size(); ++id) {
-        const std::string_view name = m_playKeys.map.name(id);
-        if (name.starts_with(kPlayPrefix)) {
-            scriptInput.keys.push_back({std::string(name.substr(kPlayPrefix.size())), m_playGate.down(id),
-                                        m_playGate.pressed(id), m_playGate.released(id)});
-        }
-    }
-    scriptInput.hasPointer = m_config.ui == nullptr || !m_config.ui->wantMouse();
-    scriptInput.pointer = cam.screenToWorld(mousePx);
-    m_config.world->setScriptInput(scriptInput);
-    if (!acts->canAct) {
-        return; // 역할 player 아래 — 보내도 서버가 거절한다
-    }
-    for (const ActionRow& a : acts->actions) {
-        const auto id = m_playKeys.map.find(std::string(kPlayActionPrefix) + a.id);
-        if (id && m_playGate.pressed(*id)) {
-            m_config.world->playerAction(a.id, cam.screenToWorld(mousePx));
-        }
     }
 }
 
@@ -618,11 +499,8 @@ bool Application::frame() {
         m_config.world->extract(m_renderWorld);
         if (editorHost() != nullptr) {
             m_editor.drawOverlay(m_renderWorld.selection); // 끌고 있는 박스 · 브러시 · 배치 자리 (12A)
-        } else if (m_selecting && m_boxing) {
-            // 끌고 있는 박스 (화면 사각형 → 월드)
-            const render::Camera2D& cam = m_renderWorld.camera;
-            m_renderWorld.selection.rect(cam.screenToWorld(m_selectStart), cam.screenToWorld(m_selectNow),
-                                         render::packRgba8(255, 214, 0, 200), 1.f);
+        } else {
+            m_boxSelect.drawOverlay(m_renderWorld); // 끌고 있는 박스
         }
         t2 = Clock::now();
     }
@@ -770,7 +648,7 @@ bool Application::frame() {
             m_guiTextInput = false;
         }
         if (shellVisible && m_shell.developerPanels) { // v0.7 M4-T3 "키" — 개발자 창 (v0.8 UI-1)
-            KeysView view = buildKeysView(m_rebinder.editor(), m_playKeys.map);
+            KeysView view = buildKeysView(m_rebinder.editor(), m_playInput.map());
             view.canSave = m_rebinder.canSave();
             if (const auto r = drawKeysPanel(view, m_rebinder.panel())) {
                 applyKeysRequest(*r);
@@ -2361,7 +2239,7 @@ std::optional<StudioHomeAction> Application::guiWorkspaceFrame(f32 scale) {
     }
     if (shown(StudioWorkspace::kKeys)) {
         // 키 (ADR-0194) — ImGui "키" 창과 같은 보기 · 상태 (KeyBindingEditor · 게임 키 맵 · 바꾸는 중)
-        KeysView kv = buildKeysView(m_rebinder.editor(), m_playKeys.map);
+        KeysView kv = buildKeysView(m_rebinder.editor(), m_playInput.map());
         kv.canSave = m_rebinder.canSave();
         ws.keys().setModel(makeGuiKeysModel(kv, m_rebinder.panel()));
     }

@@ -13,6 +13,8 @@
 add_library(SandboxClientRuntime STATIC
     AppStates.hpp # 상태 기계 · 구간 시간 (APP-B-02 조각 3, ADR-0251)
     AppStates.cpp
+    WorldControls.hpp # 월드 입력 — 카메라 · 박스 선택 · 게임 키 (APP-B-02 조각 4, ADR-0252)
+    WorldControls.cpp
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp
