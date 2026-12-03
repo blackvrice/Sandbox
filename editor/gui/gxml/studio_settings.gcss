@@ -1,4 +1,4 @@
-/* Studio 설정 (UI-R2-02 · 03) — 색은 Studio 디자인 토큰 변수만 (var(--…)). 빌드가 테마마다 editor/services/studio_tokens.json 에서
+/* Studio 설정 (UI-R2-02 · 03) — 색은 Studio 디자인 토큰 변수만 (var(--…)). 빌드가 테마마다 theme/design_tokens.json 에서
    만든 :root 블록을 앞에 붙여 변형 셋 (dark · light · high-contrast) 으로 컴파일한다 — cmake/SbxGxml.cmake (THEMES), ADR-0176 */
 :root {
   background-color: var(--background);

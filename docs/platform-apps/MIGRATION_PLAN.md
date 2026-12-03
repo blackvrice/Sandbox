@@ -22,7 +22,7 @@ D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-0
 2. ✅ 게임 런타임 파일 (NetworkSession · WorldSession · presentation/ · DefaultInput · PlayKeys · UserSettings · ReleaseFeed · player/) 을 정적 라이브러리
    `SandboxClientRuntime` 으로 — 링크 규칙: Editor · StudioGui · EditorServices · IdeGui 금지 (configure 가 막는다).
    (ADR-0248: player/ 는 Studio 테마 · 위젯을 써서 3 과 함께 — 런타임 include 규칙은 check_includes `CLIENT_RUNTIME`)
-3. `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
+3. (먼저 ✅ 디자인 토큰 · ImGui 테마 · 위젯을 theme/ 로 — ADR-0249) `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
    명령 · 테스트 세션 · 빌드는 Studio 쪽 (StudioApplication) 이 그 위에.
 4. SandboxClient 실행 파일 = main(게임) + ClientRuntime, SandboxStudio = main(Studio) + StudioApp + ClientRuntime. 실행 파일의 링크 목록이 경계를 증명한다.
 5. 각 조각마다 client_* · studio_* · player_mode · sample_* · release_bundle 이 그대로 통과해야 한다.

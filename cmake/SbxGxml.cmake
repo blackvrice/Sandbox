@@ -2,7 +2,7 @@
 #
 #   sbx_gxml_core(<target> NAME <이름> MARKUP <a.gxml> [STYLE <a.gcss>] [MODEL <a.model.json>] [THEMES])
 #
-# THEMES (UI-R2-03, ADR-0176): Studio 테마마다 (dark · light · high-contrast) 변형 하나씩 — editor/services/studio_tokens.json 에서 만든
+# THEMES (UI-R2-03, ADR-0176): Studio 테마마다 (dark · light · high-contrast) 변형 하나씩 — theme/design_tokens.json 에서 만든
 # :root 토큰 변수 (tools/gen_studio_tokens.py --gcss) 를 화면 GCSS 앞에 붙여 컴파일하고 함수를 document_<이름>_<테마>() 로
 # (tools/gxml_theme_variant.py). 헤더는 sandbox/gxml/<이름>_<테마>.hpp (테마의 '-' 는 '_'). STYLE 이 있어야 한다.
 #
@@ -39,7 +39,7 @@ function(sbx_gxml_core target)
         if(NOT ARG_STYLE)
             message(FATAL_ERROR "sbx_gxml_core THEMES 는 STYLE 이 필요하다")
         endif()
-        set(tokens_json "${PROJECT_SOURCE_DIR}/editor/services/studio_tokens.json")
+        set(tokens_json "${PROJECT_SOURCE_DIR}/theme/design_tokens.json")
         set(gen_tokens "${PROJECT_SOURCE_DIR}/tools/gen_studio_tokens.py")
         set(variant "${PROJECT_SOURCE_DIR}/tools/gxml_theme_variant.py")
         foreach(theme dark light high-contrast)

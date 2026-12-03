@@ -87,7 +87,7 @@ add_library(SandboxClientApp STATIC
     ui/ActionPanel.hpp
     ui/ActionPanel.cpp
 )
-target_link_libraries(SandboxClientApp PUBLIC SandboxClientRuntime SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
+target_link_libraries(SandboxClientApp PUBLIC SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
                                                    SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"

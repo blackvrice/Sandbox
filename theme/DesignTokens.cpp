@@ -1,8 +1,8 @@
-// 생성 파일 — tools/gen_studio_tokens.py 가 editor/services/studio_tokens.json 에서 만든다. 손으로 고치지 않는다
+// 생성 파일 — tools/gen_studio_tokens.py 가 theme/design_tokens.json 에서 만든다. 손으로 고치지 않는다
 // (CTest studio_tokens_sync 가 어긋남을 잡는다 — UI-R2-03, ADR-0176).
-#include "editor/services/StudioTokens.hpp"
+#include "theme/DesignTokens.hpp"
 
-namespace sbx::editor::services {
+namespace sbx::theme {
 
 namespace {
 
@@ -86,4 +86,4 @@ const StudioColors& studioColors(StudioTheme theme) noexcept {
     return kDark;
 }
 
-} // namespace sbx::editor::services
+} // namespace sbx::theme

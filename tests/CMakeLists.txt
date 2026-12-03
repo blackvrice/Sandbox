@@ -973,7 +973,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 23
+            --expect 26
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)
@@ -988,7 +988,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME docs_roadmap_generated
         COMMAND ${Python3_EXECUTABLE} -X utf8 ${CMAKE_SOURCE_DIR}/tools/gen_roadmap.py --root ${CMAKE_SOURCE_DIR} --check)
     set_tests_properties(docs_consistency docs_consistency_selftest docs_roadmap_generated PROPERTIES LABELS "arch")
-    # Studio 디자인 토큰 (UI-R2-03, ADR-0176) — 커밋한 editor/services/StudioTokens.cpp 가 정본 studio_tokens.json 과 같은가
+    # Studio 디자인 토큰 (UI-R2-03, ADR-0176) — 커밋한 theme/DesignTokens.cpp 가 정본 theme/design_tokens.json 과 같은가 (ADR-0249 에 옮김)
     add_test(NAME studio_tokens_sync
         COMMAND ${Python3_EXECUTABLE} -X utf8 ${CMAKE_SOURCE_DIR}/tools/gen_studio_tokens.py --root ${CMAKE_SOURCE_DIR} --check)
     set_tests_properties(studio_tokens_sync PROPERTIES LABELS "arch")

@@ -5,14 +5,14 @@
 
 #include <imgui.h>
 
-#include "editor/ui/StudioWidgets.hpp"
+#include "theme/imgui/ImGuiWidgets.hpp" // 프로그램들이 같이 쓰는 ImGui 테마 · 위젯 (ADR-0249)
 
 namespace sbx::client {
 
 namespace {
 
-namespace th = editor::theme;
-namespace ui = editor::ui;
+namespace th = ::sbx::theme;
+namespace ui = ::sbx::theme::widgets;
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string u = p.generic_u8string();

@@ -31,7 +31,7 @@ struct StudioSettingsIntent {
 
 class StudioSettingsScreen {
 public:
-    // theme = 색 변형 (빌드가 테마마다 컴파일한 문서 — studio_tokens.json 의 토큰, UI-R2-03). 테마가 바뀌면 다시 만든다 (상태가 작다).
+    // theme = 색 변형 (빌드가 테마마다 컴파일한 문서 — design_tokens.json 의 토큰, UI-R2-03). 테마가 바뀌면 다시 만든다 (상태가 작다).
     // GXML 이 빠진 빌드 (Python ≥ 3.11 없음 — SBX_HAS_GXML 없음) 면 Unsupported
     [[nodiscard]] static Expected<std::unique_ptr<StudioSettingsScreen>> create(
         services::StudioTheme theme = services::StudioTheme::Dark);

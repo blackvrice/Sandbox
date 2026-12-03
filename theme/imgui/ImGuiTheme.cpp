@@ -1,17 +1,17 @@
-#include "editor/ui/StudioTheme.hpp"
+#include "theme/imgui/ImGuiTheme.hpp"
 
-namespace sbx::editor::theme {
+namespace sbx::theme {
 
 namespace {
 
-ImVec4 fromToken(services::Rgba8 c) {
+ImVec4 fromToken(Rgba8 c) {
     return {static_cast<float>(c.r) / 255.f, static_cast<float>(c.g) / 255.f, static_cast<float>(c.b) / 255.f,
             static_cast<float>(c.a) / 255.f};
 }
 
-// 토큰 표 (editor/services/studio_tokens.json — UI-R2-03) → ImGui 색. 밝음: 글자/바닥 14.8:1 · 보조/표면 6.1:1 · 강조 위 흰 글자 5.9:1,
+// 토큰 표 (theme/design_tokens.json — UI-R2-03) → ImGui 색. 밝음: 글자/바닥 14.8:1 · 보조/표면 6.1:1 · 강조 위 흰 글자 5.9:1,
 // 고대비: 흰 글자 21:1 · 노랑 강조/바닥 14.7:1 (29 3장)
-Tokens fromStudioColors(const services::StudioColors& c) {
+Tokens fromStudioColors(const StudioColors& c) {
     return {fromToken(c.background), fromToken(c.surface), fromToken(c.elevated), fromToken(c.border),
             fromToken(c.text),       fromToken(c.muted),   fromToken(c.accent),   fromToken(c.accentHover),
             fromToken(c.accentText), fromToken(c.warning), fromToken(c.error),    fromToken(c.success)};
@@ -27,9 +27,9 @@ ImVec4 withAlpha(ImVec4 c, float a) {
 } // namespace
 
 const Tokens& tokensOf(Theme t) noexcept {
-    static const Tokens dark = fromStudioColors(services::studioColors(Theme::Dark));
-    static const Tokens light = fromStudioColors(services::studioColors(Theme::Light));
-    static const Tokens contrast = fromStudioColors(services::studioColors(Theme::HighContrast));
+    static const Tokens dark = fromStudioColors(studioColors(Theme::Dark));
+    static const Tokens light = fromStudioColors(studioColors(Theme::Light));
+    static const Tokens contrast = fromStudioColors(studioColors(Theme::HighContrast));
     switch (t) {
     case Theme::Light:
         return light;
@@ -46,11 +46,11 @@ const Tokens& tokens() noexcept {
 }
 
 std::string_view themeName(Theme t) noexcept {
-    return services::studioThemeName(t);
+    return studioThemeName(t);
 }
 
 std::optional<Theme> themeFromName(std::string_view name) noexcept {
-    return services::studioThemeFromName(name);
+    return studioThemeFromName(name);
 }
 
 ImVec4 statusColor(Status s) noexcept {
@@ -84,7 +84,7 @@ float space(Space s, float scale, Density d) noexcept {
 void applyStudioTheme(ImGuiStyle& style, Density density, float scale, Theme theme) {
     g_theme = theme;
     const Tokens& t = tokens();
-    const services::StudioColors& sc = services::studioColors(theme); // 파생 색 (단추 · 머리 · 입력 누름 — 같은 표)
+    const StudioColors& sc = studioColors(theme); // 파생 색 (단추 · 머리 · 입력 누름 — 같은 표)
     const bool contrast = theme == Theme::HighContrast;
     const bool compact = density == Density::Compact;
     const float pad = compact ? 6.f : 8.f;
@@ -182,4 +182,4 @@ void applyStudioTheme(ImGuiStyle& style, Density density, float scale, Theme the
     c[ImGuiCol_ModalWindowDimBg] = withAlpha(t.background, 0.65f);
 }
 
-} // namespace sbx::editor::theme
+} // namespace sbx::theme

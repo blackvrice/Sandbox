@@ -18,7 +18,7 @@ gui::RenderColor rc(services::Rgba8 c, u8 alpha = 255) {
     return {c.r, c.g, c.b, alpha};
 }
 
-// 색 — Studio 디자인 토큰 (editor/services/studio_tokens.json — ImGui 테마와 같은 표, UI-R2-03 · ADR-0176)
+// 색 — Studio 디자인 토큰 (theme/design_tokens.json — ImGui 테마와 같은 표, UI-R2-03 · ADR-0176)
 struct Palette {
     gui::RenderColor background, panel, text, muted, row, rowHover, rowSelected, focus, accent, accentHover, accentText,
         neutral, neutralHover, neutralActive, fieldBg, fieldLine, selection, error, warning, ok;

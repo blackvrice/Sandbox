@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 1: 디자인 토큰 · ImGui 테마 · 공통 위젯을 theme/ 로 (ADR-0249)
+
+**무엇을**
+- 새 최상위 모듈 `theme/`: `SandboxDesignTokens` (DesignTokens · design_tokens.json — editor/services/StudioTokens · studio_tokens.json 에서, Foundation 만,
+  서버 · 도구 전용 구성에도) · `SandboxImGuiTheme` (imgui/ImGuiTheme · ImGuiWidgets — editor/ui/StudioTheme · StudioWidgets 에서, GUI 때만).
+  이름공간 `sbx::theme` · `sbx::theme::widgets`. git mv 로 옮김 (값 · 함수 그대로).
+- 옛 이름은 별칭 헤더: editor/services/StudioTokens.hpp (using), editor/ui/StudioTheme.hpp · StudioWidgets.hpp (이름공간 별칭 editor::theme · editor::ui)
+  — Studio · IDE · Hub 코드는 그대로. EditorServices → DesignTokens, Editor · ClientApp → ImGuiTheme 링크.
+- Player 화면 (apps/client/player) 은 theme/imgui 를 바로 — editor/ include 없음.
+- 생성기 · GXML 변수 · CTest studio_tokens_sync 의 경로 (tools/gen_studio_tokens.py · cmake/SbxGxml.cmake), 주석의 옛 경로.
+- 경계: check_includes 의 theme 모듈 (Foundation · theme 만, 토큰은 ImGui · theme/imgui 금지), editor · ide · hub 는 theme 허용 (서비스 · 화면은
+  토큰만). sbx_forbid_link DesignTokens · ImGuiTheme, 헤드리스 GUI 타깃 검사에 ImGuiTheme, 린터 픽스처 theme/ (기대 23 → 26).
+
+**왜**
+- Player 화면이 Studio 의 ImGui 테마 · 위젯 때문에 Editor 를 알아야 했다 (ADR-0248 이 Player 를 게임 런타임에 넣지 못한 까닭). Hub · IDE 도 색
+  때문에 Studio 서비스 헤더를 봤다. 모양은 프로그램들의 공용 — Studio 의 것이 아니다.
+
+**어떻게 검증했나**
+- gen_studio_tokens.py 로 DesignTokens.cpp 를 다시 만듦 (값 같음 — studio_tokens_sync 통과). 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성,
+  전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0 · 픽스처 26) · check_docs.
+
+**남은 일**
+- B-02 계속: 게임 프레임 · Player 화면 · 게임 UI 의 ImGui 그리기를 게임 쪽 앱 층으로, StudioApplication 을 그 위에.
+- 별칭 헤더 셋은 쓰는 곳을 고칠 때 지운다.
+
 ## 2026-12-03 — APP-B-01 조각 2: 게임 런타임 라이브러리 SandboxClientRuntime (ADR-0248)
 
 **무엇을**

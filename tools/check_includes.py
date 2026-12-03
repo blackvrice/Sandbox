@@ -25,7 +25,7 @@ from pathlib import Path
 SOURCE_SUFFIXES = {".hpp", ".h", ".cpp", ".cc", ".inl", ".ipp", ".mm"}
 SKIP_DIRS = {"external", "build", "out", "docs", ".git", "fixtures", "cmake-build-debug", "cmake-build-release"}
 
-ALL = {"foundation", "script", "ui", "core", "network", "platform", "render", "uihost", "editor", "ide", "appservices", "hub",
+ALL = {"foundation", "script", "ui", "theme", "core", "network", "platform", "render", "uihost", "editor", "ide", "appservices", "hub",
        "apps", "tests", "bench", "tools"}
 
 # 모듈 → include 해도 되는 모듈 (docs/01-ARCHITECTURE.md 2장 의존 방향)
@@ -33,6 +33,8 @@ ALLOWED_MODULES = {
     "foundation": {"foundation"},
     "script": {"foundation", "script"},  # SandboxScript — ECS 를 모른다 (ADR-0056 9)
     "ui": {"foundation", "ui"},  # SandboxGameUI — core · render · ImGui 를 모른다 (v0.7 M3-T1, ADR-0079)
+    # 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 디자인 토큰 (Foundation 만) · ImGui 테마 · 위젯 (하위 경로 규칙)
+    "theme": {"foundation", "theme"},
     "core": {"foundation", "script", "ui", "core"},  # ui = 프로젝트 검사가 게임 UI 문서를 본다
     "network": {"foundation", "script", "core", "network"},
     "platform": {"foundation", "platform"},
@@ -40,13 +42,13 @@ ALLOWED_MODULES = {
     # GraphicsUI 통합 계층 (UI-R1, ADR-0174) — 이벤트 · 키 타입 (platform/common) 만. GPU · ImGui · ECS 를 모른다
     "uihost": {"foundation", "platform", "uihost"},
     # ui = Game UI Designer (ADR-0145), uihost = GraphicsUI Studio 화면 (editor/gui 만 — 하위 경로 규칙, ADR-0175)
-    "editor": {"foundation", "script", "ui", "core", "platform", "render", "uihost", "editor"},
+    "editor": {"foundation", "script", "ui", "theme", "core", "platform", "render", "uihost", "editor"},
     # SandboxIDE 라이브러리 (ADR-0217) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
-    "ide": {"foundation", "script", "core", "editor", "uihost", "platform", "ide"},
+    "ide": {"foundation", "script", "theme", "core", "editor", "uihost", "platform", "ide"},
     # 프로그램들이 같이 쓰는 UI 없는 서비스 (APP-E-01, ADR-0246) — Core · 프로세스 띄우기 (platform/process) 만
     "appservices": {"foundation", "script", "core", "platform", "appservices"},
     # SandboxHub 라이브러리 (ADR-0246) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
-    "hub": {"foundation", "script", "core", "editor", "ide", "uihost", "platform", "appservices", "hub"},
+    "hub": {"foundation", "script", "theme", "core", "editor", "ide", "uihost", "platform", "appservices", "hub"},
     "apps": ALL,
     "tests": ALL,
     "bench": ALL,
@@ -63,21 +65,25 @@ CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", 
 #   editor/services — UI 를 모르는 Studio 서비스 (v0.8 ST-06-1, ADR-0089 3 · ADR-0108): 나머지 editor/ (툴 · 패널 — render · ImGui) 를
 #   모른다. ui/ (게임 UI 문서 모델 · 배치 — Foundation 만) 는 된다 (v0.10 ST-06-4 — Game UI Designer 의 모델, ADR-0145)
 SUBPATH_ALLOWED = [
-    ("editor/services/", ("foundation/", "script/", "ui/", "core/", "editor/services/")),  # ui = 순수 모델 · 배치 (ADR-0145)
+    ("editor/services/", ("foundation/", "script/", "ui/", "core/", "editor/services/", "theme/DesignTokens")),  # ui = 순수 모델 · 배치 (ADR-0145)
     # editor/gui — GraphicsUI Studio 화면 (UI-R2-01, ADR-0175): 서비스 · 호스트 (uihost · platform/common 의 이벤트 타입) 만.
     # ImGui 패널 (editor/ui) · render 를 모른다
     ("editor/gui/", ("foundation/", "script/", "ui/", "core/", "editor/services/", "editor/gui/", "uihost/",
-                     "platform/common/")),
+                     "platform/common/", "theme/DesignTokens")),
     # ide/services — UI 를 모르는 IDE 서비스 (ADR-0217): Editor Services 까지. ide/gui — 공용 컨트롤 (editor/gui) · uihost 위의 화면
     ("ide/services/", ("foundation/", "script/", "core/", "editor/services/", "ide/services/")),
-    ("ide/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/", "uihost/", "platform/common/")),
+    ("ide/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/", "uihost/", "platform/common/",
+                  "theme/DesignTokens")),
     ("appservices/", ("foundation/", "script/", "core/", "platform/process/", "appservices/")),
     # hub/services — UI 를 모르는 Hub 서비스: Studio · IDE 의 최근 목록 읽기 (서비스) · 공통 서비스. hub/gui — 공용 컨트롤 · uihost 위의 화면
     ("hub/services/", ("foundation/", "script/", "core/", "editor/services/", "ide/services/", "appservices/", "platform/process/",
                        "hub/services/")),
     *[(prefix, CLIENT_RUNTIME_ALLOWED) for prefix in CLIENT_RUNTIME],
     ("hub/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/services/", "appservices/", "hub/",
-                  "uihost/", "platform/common/")),
+                  "uihost/", "platform/common/", "theme/DesignTokens")),
+    # theme — 디자인 토큰은 Foundation 만, ImGui 테마 · 위젯은 토큰 · 같은 묶음만 (엔진 · 제작 코드를 모른다 — ADR-0249)
+    ("theme/", ("foundation/", "theme/DesignTokens")),
+    ("theme/imgui/", ("foundation/", "theme/")),
 ]
 
 # 그래픽 API · OS 창 · UI · 오디오 · 전송 헤더 (꺾쇠 include 기준, 소문자 비교)
@@ -114,6 +120,8 @@ RESTRICTED = [
     ("hub/", set()),
     ("platform/common/", set()),
     ("uihost/", set()),
+    ("theme/", set()),
+    ("theme/imgui/", {r"imgui"}),
     *[(prefix, set()) for prefix in CLIENT_RUNTIME],  # 게임 런타임 — ImGui · 창 · 그래픽 API 헤더 없음 (ADR-0248)
 ]
 

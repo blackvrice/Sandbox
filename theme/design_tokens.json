@@ -1,5 +1,5 @@
 {
-  "comment": "Studio 디자인 토큰의 정본 (UI-R2-03, ADR-0176). 값을 바꾸면 python tools/gen_studio_tokens.py --root . 로 editor/services/StudioTokens.cpp 를 다시 만든다 (CTest studio_tokens_sync 가 어긋남을 잡는다). ImGui 테마 (editor/ui/StudioTheme) · GraphicsUI C++ 화면 · GXML 화면의 GCSS 변수가 모두 여기서 온다. 대비는 docs/29-STUDIO-UI.md 3장 (WCAG).",
+  "comment": "Studio 디자인 토큰의 정본 (UI-R2-03, ADR-0176). 값을 바꾸면 python tools/gen_studio_tokens.py --root . 로 theme/DesignTokens.cpp 를 다시 만든다 (CTest studio_tokens_sync 가 어긋남을 잡는다). ImGui 테마 (theme/imgui/ImGuiTheme) · GraphicsUI C++ 화면 · GXML 화면의 GCSS 변수가 모두 여기서 온다. 대비는 docs/29-STUDIO-UI.md 3장 (WCAG).",
   "tokens": [
     "background", "surface", "elevated", "border", "text", "muted", "accent", "accentHover", "accentText",
     "warning", "error", "success",

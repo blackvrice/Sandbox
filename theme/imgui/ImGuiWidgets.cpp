@@ -1,4 +1,4 @@
-#include "editor/ui/StudioWidgets.hpp"
+#include "theme/imgui/ImGuiWidgets.hpp"
 
 #include <algorithm>
 #include <string>
@@ -6,7 +6,7 @@
 
 #include "foundation/text/Utf8.hpp"
 
-namespace sbx::editor::ui {
+namespace sbx::theme::widgets {
 
 namespace {
 
@@ -188,4 +188,4 @@ void initialsTile(std::string_view name, ImVec2 size) {
     ImGui::Dummy(size);
 }
 
-} // namespace sbx::editor::ui
+} // namespace sbx::theme::widgets

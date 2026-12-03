@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Studio 디자인 토큰 생성기 (UI-R2-03, ADR-0176) — 정본 editor/services/studio_tokens.json 에서
+"""Studio 디자인 토큰 생성기 (UI-R2-03, ADR-0176) — 정본 theme/design_tokens.json 에서
 
-    python tools/gen_studio_tokens.py --root .              editor/services/StudioTokens.cpp 를 다시 쓴다 (커밋한다)
-    python tools/gen_studio_tokens.py --root . --check      커밋한 StudioTokens.cpp 가 JSON 과 같은지 (CTest studio_tokens_sync)
+    python tools/gen_studio_tokens.py --root .              theme/DesignTokens.cpp 를 다시 쓴다 (커밋한다)
+    python tools/gen_studio_tokens.py --root . --check      커밋한 DesignTokens.cpp 가 JSON 과 같은지 (CTest studio_tokens_sync)
     python tools/gen_studio_tokens.py --root . --gcss dark --output <파일.gcss>
                                                             GXML 화면용 GCSS 변수 블록 (:root { --background: … }) — 빌드 때
 
-C++ 표를 빌드 때 만들지 않는 까닭: ImGui 테마 (editor/ui) 는 Python 없이도 빌드되어야 한다 (GXML 은 Python 이 있을 때만 — ADR-0175).
+C++ 표를 빌드 때 만들지 않는 까닭: ImGui 테마 (theme/imgui) 는 Python 없이도 빌드되어야 한다 (GXML 은 Python 이 있을 때만 — ADR-0175).
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ import pathlib
 import re
 import sys
 
-CPP = "editor/services/StudioTokens.cpp"
-JSON = "editor/services/studio_tokens.json"
+CPP = "theme/DesignTokens.cpp"
+JSON = "theme/design_tokens.json"  # APP-B-02 (ADR-0249) 에 editor/services 에서 옮김
 THEME_ENUM = {"dark": "Dark", "light": "Light", "high-contrast": "HighContrast"}
 
 
@@ -47,11 +47,11 @@ def rgba(hex_: str) -> str:
 
 def cpp(data: dict) -> str:
     out = [
-        "// 생성 파일 — tools/gen_studio_tokens.py 가 editor/services/studio_tokens.json 에서 만든다. 손으로 고치지 않는다",
+        "// 생성 파일 — tools/gen_studio_tokens.py 가 theme/design_tokens.json 에서 만든다. 손으로 고치지 않는다",
         "// (CTest studio_tokens_sync 가 어긋남을 잡는다 — UI-R2-03, ADR-0176).",
-        '#include "editor/services/StudioTokens.hpp"',
+        '#include "theme/DesignTokens.hpp"',
         "",
-        "namespace sbx::editor::services {",
+        "namespace sbx::theme {",
         "",
         "namespace {",
         "",
@@ -78,7 +78,7 @@ def cpp(data: dict) -> str:
         "    return kDark;",
         "}",
         "",
-        "} // namespace sbx::editor::services",
+        "} // namespace sbx::theme",
         "",
     ]
     return "\n".join(out)
