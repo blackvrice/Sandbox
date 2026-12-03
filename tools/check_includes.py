@@ -60,6 +60,11 @@ ALLOWED_MODULES = {
 CLIENT_RUNTIME = ("apps/client/WorldSession", "apps/client/NetworkSession", "apps/client/SessionFormat", "apps/client/DefaultInput",
                   "apps/client/PlayKeys", "apps/client/UserSettings", "apps/client/ReleaseFeed", "apps/client/presentation/")
 CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", "platform/", "render/") + CLIENT_RUNTIME
+# 게임 앱 층 (SandboxClientGame — APP-B-02, ADR-0250): 런타임 위의 게임 화면. 런타임 · 앱 셸 · 테마 · 공통 서비스는 되고 (ImGui 도),
+# 제작 코드 (editor/ · Studio 화면) · Studio 쪽 파일 · 앱의 다른 패널을 모른다
+CLIENT_GAME = ("apps/client/FrameRenderer", "apps/client/ClientRenderer", "apps/client/player/", "apps/client/ui/GameUiImGui",
+               "apps/client/ui/FontFallback", "apps/client/ui/KeysPanel")
+CLIENT_GAME_ALLOWED = CLIENT_RUNTIME_ALLOWED + CLIENT_GAME + ("theme/", "apps/shell/", "appservices/")
 
 # 모듈 안의 하위 경로가 더 좁게 include 할 수 있는 접두사 (가장 긴 접두사가 이긴다). 모듈 방향 검사 뒤에 본다.
 #   editor/services — UI 를 모르는 Studio 서비스 (v0.8 ST-06-1, ADR-0089 3 · ADR-0108): 나머지 editor/ (툴 · 패널 — render · ImGui) 를
@@ -79,6 +84,7 @@ SUBPATH_ALLOWED = [
     ("hub/services/", ("foundation/", "script/", "core/", "editor/services/", "ide/services/", "appservices/", "platform/process/",
                        "hub/services/")),
     *[(prefix, CLIENT_RUNTIME_ALLOWED) for prefix in CLIENT_RUNTIME],
+    *[(prefix, CLIENT_GAME_ALLOWED) for prefix in CLIENT_GAME],
     ("hub/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/services/", "appservices/", "hub/",
                   "uihost/", "platform/common/", "theme/DesignTokens")),
     # theme — 디자인 토큰은 Foundation 만, ImGui 테마 · 위젯은 토큰 · 같은 묶음만 (엔진 · 제작 코드를 모른다 — ADR-0249)
@@ -123,6 +129,7 @@ RESTRICTED = [
     ("theme/", set()),
     ("theme/imgui/", {r"imgui"}),
     *[(prefix, set()) for prefix in CLIENT_RUNTIME],  # 게임 런타임 — ImGui · 창 · 그래픽 API 헤더 없음 (ADR-0248)
+    *[(prefix, {r"imgui"}) for prefix in CLIENT_GAME],  # 게임 앱 층 — ImGui 만 (창 · 그래픽 API 헤더 없음, ADR-0250)
 ]
 
 INCLUDE_RE = re.compile(r'^\s*#\s*(include|import)\s*([<"])([^>"]+)[>"]')

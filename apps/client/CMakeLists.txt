@@ -42,18 +42,30 @@ add_library(SandboxClientRuntime STATIC
 target_link_libraries(SandboxClientRuntime PUBLIC SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxProcess
                                            PRIVATE sbx_warnings)
 
-add_library(SandboxClientApp STATIC
-    Application.hpp
-    Application.cpp
-    ClientOptions.hpp
-    ClientOptions.cpp
+# APP-B-02 (ADR-0250): 게임 앱 층 — 정적 라이브러리 SandboxClientGame. 런타임 위의 게임 화면: 프레임 렌더러 (월드 + ImGui) · Player 화면
+#   (게임 열기 · 최근 게임 · 오류) · 게임 UI 의 ImGui 그리기 · 키 다시 묶기 창. 앱 셸 (창 입력 · 글꼴) · ImGui 테마 · 위젯 · ImGui 는 되고,
+#   제작 코드 (Editor · Studio 서비스 · 화면) · IDE · 클라이언트 앱은 링크하지 않는다 (루트의 sbx_forbid_link). Application 의 게임 프레임이
+#   여기로 온다 (B-02 다음 조각).
+add_library(SandboxClientGame STATIC
     FrameRenderer.hpp
     ClientRenderer.cpp
+    player/PlayerScreens.hpp
+    player/PlayerScreens.cpp
     ui/GameUiImGui.hpp
     ui/GameUiImGui.cpp
     ui/FontFallback.hpp # → apps/shell (이름만 넘기는 헤더 — ADR-0217)
     ui/KeysPanel.hpp
     ui/KeysPanel.cpp
+)
+target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
+                                               SandboxPlatform sbx_imgui
+                                        PRIVATE sbx_warnings)
+
+add_library(SandboxClientApp STATIC
+    Application.hpp
+    Application.cpp
+    ClientOptions.hpp
+    ClientOptions.cpp
     ui/ImGuiLayer.hpp # → apps/shell
     ui/DebugPanels.hpp
     ui/DebugPanels.cpp
@@ -80,14 +92,12 @@ add_library(SandboxClientApp STATIC
     studio/StudioShell.cpp
     studio/EditChannel.hpp
     studio/EditChannel.cpp
-    player/PlayerScreens.hpp
-    player/PlayerScreens.cpp
     ui/ScriptPanel.hpp
     ui/ScriptPanel.cpp
     ui/ActionPanel.hpp
     ui/ActionPanel.cpp
 )
-target_link_libraries(SandboxClientApp PUBLIC SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
+target_link_libraries(SandboxClientApp PUBLIC SandboxClientGame SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
                                                    SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"

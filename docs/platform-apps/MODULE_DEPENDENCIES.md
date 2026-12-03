@@ -40,7 +40,7 @@
 | Foundation · Script · Core · Network 는 그래픽 · 창 · ImGui · 오디오를 모른다 | ✅ check_includes · sbx_forbid_link |
 | Server · sbx 는 Platform · Render · Editor · ImGui · UiHost · GraphicsUI · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link |
 | IDE 는 Network · Editor · StudioGui 를 링크하지 않는다 | ✅ sbx_forbid_link (ADR-0217) |
-| **앱 라이브러리 사이 금지** — IdeGui ↛ ClientApp, ClientRuntime ↛ Editor · StudioGui · EditorServices · IdeGui, Hub ↛ Network · Render · Editor · StudioGui · IdeGui | ◐ IDE · Hub ✅ (ADR-0217 · 0246). ClientRuntime ✅ (ADR-0248 — 링크 금지 + include 규칙 `CLIENT_RUNTIME`; ImGui 는 Render 의 과도기 백엔드로 링크에 들어와 include 만 막는다) |
+| **앱 라이브러리 사이 금지** — IdeGui ↛ ClientApp, ClientRuntime ↛ Editor · StudioGui · EditorServices · IdeGui, Hub ↛ Network · Render · Editor · StudioGui · IdeGui | ◐ IDE · Hub ✅ (ADR-0217 · 0246). ClientRuntime ✅ · ClientGame ✅ (ADR-0248 · 0250 — 링크 금지 + include 규칙 `CLIENT_RUNTIME`; ImGui 는 Render 의 과도기 백엔드로 링크에 들어와 include 만 막는다) |
 | SandboxClient 실행 파일 ↛ Editor · StudioGui · EditorServices | ❌ (APP-C-02 — B-01 · B-02 뒤) |
 | GraphicsSDK · GraphicsUI ↛ Sandbox | ✅ (벤더 — 고치지 않는다) |
 

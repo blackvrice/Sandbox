@@ -62,6 +62,8 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
   프로그램들이 같이 쓴다 — editor/services/StudioTokens.hpp · editor/ui/StudioTheme · StudioWidgets 는 옛 이름 별칭. (ADR-0249)
 - 게임 런타임 SandboxClientRuntime (apps/client 의 세션 · presentation/ · 입력 · 설정 — check_includes 의 CLIENT_RUNTIME) 은 엔진 모듈만 —
   editor/ · Studio · IDE 화면 · 앱 패널 · ImGui 를 모르고 Editor · EditorServices · StudioGui · IdeGui · AppShell · ClientApp 을 링크하지 않는다. (ADR-0248)
+  그 위 게임 앱 층 SandboxClientGame (Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러 — CLIENT_GAME) 은 ImGui · 앱 셸 · theme 는 되고 제작 코드 ·
+  Studio 쪽 앱 파일은 모른다. (ADR-0250)
   (d3d12.h dxgi.h vulkan.h Metal.h Cocoa.h windows.h X11/* imgui.h)  → tools/check_includes.py 가 검사
 - SandboxServer 는 SandboxPlatform / SandboxRender / SandboxEditor 를 링크하지 않는다.  → CMake 가 검사
 - SandboxRender 는 SandboxCore(ECS)를 모른다. ECS → RenderWorld 변환은 SandboxClient/presentation 에.

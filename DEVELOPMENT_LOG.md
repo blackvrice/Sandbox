@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 2: 게임 앱 층 SandboxClientGame (ADR-0250)
+
+**무엇을**
+- 정적 라이브러리 `SandboxClientGame` (apps/client/CMakeLists): FrameRenderer · ClientRenderer · player/PlayerScreens · ui/GameUiImGui ·
+  ui/FontFallback (앱 셸 이름) · ui/KeysPanel. 링크 ClientRuntime · AppShell · ImGuiTheme · AppServices · Render · Platform · ImGui.
+  SandboxClientApp 이 PUBLIC 으로, SandboxTests 도 같은 라이브러리를 링크 (Player · 게임 UI · 키 창 소스를 다시 컴파일하지 않는다).
+- 경계: `sbx_forbid_link(SandboxClientGame …)` — Editor · EditorServices · StudioGui · GuiKit · IdeGui · IdeServices · ClientApp. check_includes 의
+  `CLIENT_GAME` — 런타임 · 게임 층 파일 · theme · apps/shell · appservices, ImGui 허용 (픽스처 apps/client/player/BadPlayer, 기대 26 → 28).
+  헤드리스 GUI 타깃 검사에 더함.
+- "월드" · "접속자" · "게임" · "행동" · 디버그 · 스크립트 프로파일 패널은 Studio 디버그 UI 라 ClientApp 에 남김 (APPLICATION_BOUNDARIES 1 장).
+
+**왜**
+- Application 의 게임 프레임을 옮기려면 받을 층이 먼저 있어야 하고, 그 층이 제작 코드를 모른다는 것이 증명되어야 한다. ImGui 가 없는
+  런타임 (ADR-0248) 과 Studio 사이에 게임 화면 층을 둔다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 123 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패 (고침은 다른 가지 05f831f), unit_project 는
+  병렬 실행에서 한 번 실패 (임시 폴더의 패키지 staging 수 1 → 0 — 다른 시험 프로세스와 같은 임시 폴더) — 혼자 다시 돌리면 통과, 패키지 코드는 이 변경에 없음), check_includes (트리 0 · 픽스처 28) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: Application 의 게임 프레임 (상태 기계 · 월드 진행 · 카메라 · 입력 · 게임 UI · 오디오 · Player 프레임) 을 게임 층 클래스로,
+  Studio (셸 · 패널 · 에디터 · 명령 · 빌드 · 테스트 세션) 는 그 위 StudioApplication. ScriptPanel 의 개체 위 글자 (게임 화면) 를 프로파일 패널과 나눈다.
+
 ## 2026-12-03 — APP-B-02 조각 1: 디자인 토큰 · ImGui 테마 · 공통 위젯을 theme/ 로 (ADR-0249)
 
 **무엇을**
