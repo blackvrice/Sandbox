@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **20건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **23건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -23,4 +23,6 @@
 | `uihost/HostOk.hpp` | 0 — uihost 는 foundation · platform · GraphicsUI |
 | `editor/gui/BadGui.hpp` | banned-header(imgui) + subpath-direction(render) = 2 — GraphicsUI Studio 화면은 ImGui · Render 를 모른다 (UI-R2-01, ADR-0175) |
 | `editor/gui/GuiOk.hpp` | 0 — editor/gui 는 서비스 · uihost · GraphicsUI |
-| **합계** | **20** |
+| `apps/client/presentation/BadRuntime.cpp` | banned-header(imgui) + subpath-direction(apps/client/ui · editor) = 3 — 게임 런타임은 제작 코드 · 앱 패널 · ImGui 를 모른다 (APP-B-01, ADR-0248) |
+| `apps/client/presentation/RuntimeOk.cpp` | 0 — 게임 런타임은 엔진 모듈 · 런타임 파일 |
+| **합계** | **23** |

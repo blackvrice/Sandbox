@@ -4,7 +4,8 @@
 검사하는 것
   1. 모듈 방향: 각 최상위 모듈은 허용된 모듈의 헤더만 "module/..." 형식으로 include 한다.
   2. 금지 헤더: 그래픽 API·OS 창·ImGui·오디오 헤더가 금지된 위치에 나타나지 않는다.
-  1b. 하위 경로 방향: editor/services/ 는 foundation · script · ui · core · editor/services 만 (SUBPATH_ALLOWED).
+  1b. 하위 경로 방향: editor/services/ 는 foundation · script · ui · core · editor/services 만 (SUBPATH_ALLOWED). 게임 런타임
+      (apps/client 의 CLIENT_RUNTIME) 은 엔진 모듈 · 런타임 파일만.
   3. 전역 금지: SFML, OpenGL (어디서도 쓰지 않는다).
   3b. GraphicsUI (<graphics-ui/...>) 는 통합 계층 uihost/ 와 apps/ · tests/ · bench/ · tools/ 만 (UI-R1, ADR-0174).
   4. Objective-C #import 는 .mm 에서만.
@@ -52,6 +53,12 @@ ALLOWED_MODULES = {
     "tools": ALL,
 }
 
+# 게임 런타임 (SandboxClientRuntime — APP-B-01, ADR-0248): SandboxClient · SandboxStudio 가 같이 쓰는 apps/client 의 게임 쪽 파일.
+# 제작 코드 (editor/ · Studio 화면) · 앱의 ImGui 패널 · Studio 쪽 파일을 모른다
+CLIENT_RUNTIME = ("apps/client/WorldSession", "apps/client/NetworkSession", "apps/client/SessionFormat", "apps/client/DefaultInput",
+                  "apps/client/PlayKeys", "apps/client/UserSettings", "apps/client/ReleaseFeed", "apps/client/presentation/")
+CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", "platform/", "render/") + CLIENT_RUNTIME
+
 # 모듈 안의 하위 경로가 더 좁게 include 할 수 있는 접두사 (가장 긴 접두사가 이긴다). 모듈 방향 검사 뒤에 본다.
 #   editor/services — UI 를 모르는 Studio 서비스 (v0.8 ST-06-1, ADR-0089 3 · ADR-0108): 나머지 editor/ (툴 · 패널 — render · ImGui) 를
 #   모른다. ui/ (게임 UI 문서 모델 · 배치 — Foundation 만) 는 된다 (v0.10 ST-06-4 — Game UI Designer 의 모델, ADR-0145)
@@ -68,6 +75,7 @@ SUBPATH_ALLOWED = [
     # hub/services — UI 를 모르는 Hub 서비스: Studio · IDE 의 최근 목록 읽기 (서비스) · 공통 서비스. hub/gui — 공용 컨트롤 · uihost 위의 화면
     ("hub/services/", ("foundation/", "script/", "core/", "editor/services/", "ide/services/", "appservices/", "platform/process/",
                        "hub/services/")),
+    *[(prefix, CLIENT_RUNTIME_ALLOWED) for prefix in CLIENT_RUNTIME],
     ("hub/gui/", ("foundation/", "script/", "core/", "editor/services/", "editor/gui/", "ide/services/", "appservices/", "hub/",
                   "uihost/", "platform/common/")),
 ]
@@ -106,6 +114,7 @@ RESTRICTED = [
     ("hub/", set()),
     ("platform/common/", set()),
     ("uihost/", set()),
+    *[(prefix, set()) for prefix in CLIENT_RUNTIME],  # 게임 런타임 — ImGui · 창 · 그래픽 API 헤더 없음 (ADR-0248)
 ]
 
 INCLUDE_RE = re.compile(r'^\s*#\s*(include|import)\s*([<"])([^>"]+)[>"]')

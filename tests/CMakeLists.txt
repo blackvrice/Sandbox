@@ -223,14 +223,6 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_gui_code_editor.cpp
         unit/client/test_gui_debugger.cpp
         "${PROJECT_SOURCE_DIR}/apps/client/Application.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/NetworkSession.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/SpriteExtraction.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/SelectionOverlay.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/ScriptDraws.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/PackSounds.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/Animation.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/PackMaterials.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/GameUiLayer.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GameUiImGui.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/KeysPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/DebugPanels.cpp"
@@ -247,11 +239,8 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerScreens.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/ActionPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/PlayKeys.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/UserSettings.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ReleaseFeed.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ClientOptions.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/DefaultInput.cpp")
+        "${PROJECT_SOURCE_DIR}/apps/client/ClientOptions.cpp")
+    target_link_libraries(SandboxTests PRIVATE SandboxClientRuntime) # 게임 런타임 (APP-B-01, ADR-0248) — 앱과 같은 라이브러리
     # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
 endif()
 target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxAppServices SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
@@ -984,7 +973,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 20
+            --expect 23
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)

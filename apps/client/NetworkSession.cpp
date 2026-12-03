@@ -8,11 +8,10 @@
 #include <iterator>
 #include <utility>
 
+#include "apps/client/SessionFormat.hpp"
 #include "apps/client/presentation/PackMaterials.hpp"
 #include "apps/client/presentation/ScriptDraws.hpp"
 #include "apps/client/presentation/SelectionOverlay.hpp"
-#include "apps/client/ui/GamePanel.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/components/core/Identity.hpp"
 #include "core/components/core/Tags.hpp"

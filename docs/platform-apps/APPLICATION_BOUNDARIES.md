@@ -24,7 +24,7 @@
 | 멀티플레이 접속 · 재접속 · 접속 실패 처리 | ✅ / ◐ | `--connect`, NetworkSession 재접속 · 오류 화면 (Player). 보안 전송은 [계획] (PS-14-1) |
 | 클라이언트 예측 · 보간 | ◐ | 보간 (InterpolationClock) ✅. 예측은 [계획] (v0.17) |
 | 게임별 · 그래픽 · 성능 설정 | ◐ | client.json (vsync · 게임 UI 배율 · 로케일 · 키), 게임별 설정은 [계획] |
-| **넣지 않는 것**: 에디터 · Scene · Component · Prefab 편집기 · Script IDE · 배포 관리 · 에셋 변환 · Studio 디버그 UI · 백엔드 관리 | ◐ | **실행 경로**: Player 모드 고정 · 제작 옵션 거절 (ADR-0242, CTest client_rejects_studio_options). **소스 · 링크**: 아직 포함 — `SandboxClientApp` 이 Editor · StudioGui · EditorServices 를 링크 (APP-B-01 · B-02 · C-02) |
+| **넣지 않는 것**: 에디터 · Scene · Component · Prefab 편집기 · Script IDE · 배포 관리 · 에셋 변환 · Studio 디버그 UI · 백엔드 관리 | ◐ | **실행 경로**: Player 모드 고정 · 제작 옵션 거절 (ADR-0242, CTest client_rejects_studio_options). **소스 · 링크**: 게임 런타임은 `SandboxClientRuntime` 으로 나뉨 (제작 코드 링크 금지 — ADR-0248). 실행 파일은 아직 `SandboxClientApp` (Editor · StudioGui · EditorServices 링크) 을 링크 (APP-B-02 · C-02) |
 | 권위 서버 판정 · 싱글플레이 별도 모드 | ✅ | 싱글플레이도 같은 프로세스의 로컬 서버 (LocalServerHost) 에 명령으로 — 판정은 서버 (02 · 08) |
 | 개발용 삼각형 · 테스트 Scene · 임시 통계 · 강제 시뮬레이션이 일반 실행에 안 보임 | ◐ | Player 모드는 진단 · 개발자 창을 끈다 (ADR-0121). 인자 없는 실행 = Player 홈 (ADR-0242). 렌더러의 지우기 색 흐름 (Phase 7A 데모) 이 Player 홈 뒤에 남는지 창 QA [계획] (APP-C-05) |
 

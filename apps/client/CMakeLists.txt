@@ -2,21 +2,22 @@
 # presentation/(복제 월드 → RenderWorld). Phase 10B: + Network (NetworkSession — 로컬 서버 · 원격 서버).
 # Phase 12A: + Editor (툴 · "편집" 패널).
 # 의존 계획: Editor + Network + Render + Platform + Core (docs/01-ARCHITECTURE.md 2장).
-# IDE-P13-01 (ADR-0241): 앱 코드 (main.cpp 밖 전부) 는 정적 라이브러리 SandboxClientApp — 실행 파일 둘이 같이 쓴다.
+# IDE-P13-01 (ADR-0241): 앱 코드 (main.cpp · 게임 런타임 밖) 는 정적 라이브러리 SandboxClientApp — 실행 파일 둘이 같이 쓴다.
 #   SandboxClient — 게임 (Player) · 지금까지의 Studio 도 (IDE-P14 에서 제작 기능을 뺀다)
 #   SandboxStudio — 제작 도구 (같은 앱, main 의 SBX_APP_STUDIO — 이름 · 창 제목, 게임 열기 (--play · --player) 거절)
-add_library(SandboxClientApp STATIC
-    Application.hpp
-    Application.cpp
-    ClientOptions.hpp
-    ClientOptions.cpp
-    DefaultInput.hpp
-    DefaultInput.cpp
-    FrameRenderer.hpp
-    ClientRenderer.cpp
+# APP-B-01 (ADR-0248): 게임 런타임 — 정적 라이브러리 SandboxClientRuntime. 월드 세션 (NetworkSession — 로컬 · 원격 서버의 복제본) ·
+#   presentation/ (복제 월드 → RenderWorld · 소리 · 게임 UI 층) · 입력 기본값 · 플레이 키 · 사용자 설정 · 배포 소식 · 세션 글자.
+#   Editor · StudioGui · EditorServices · IdeGui 를 링크하지 않는다 (루트의 sbx_forbid_link — configure 가 막는다). 편집 통로 (IEditorHost) 는
+#   Studio 쪽 (studio/EditChannel — ADR-0247). ImGui 헤더도 쓰지 않는다 (check_includes) — 게임 UI 를 ImGui 로 그리는 것 (ui/GameUiImGui) 은
+#   아직 앱 쪽.
+add_library(SandboxClientRuntime STATIC
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp
+    SessionFormat.hpp
+    SessionFormat.cpp
+    DefaultInput.hpp
+    DefaultInput.cpp
     presentation/SpriteExtraction.hpp
     presentation/SpriteExtraction.cpp
     presentation/SelectionOverlay.hpp
@@ -31,6 +32,23 @@ add_library(SandboxClientApp STATIC
     presentation/PackMaterials.cpp
     presentation/GameUiLayer.hpp
     presentation/GameUiLayer.cpp
+    PlayKeys.hpp
+    PlayKeys.cpp
+    UserSettings.hpp
+    UserSettings.cpp
+    ReleaseFeed.hpp
+    ReleaseFeed.cpp
+)
+target_link_libraries(SandboxClientRuntime PUBLIC SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxProcess
+                                           PRIVATE sbx_warnings)
+
+add_library(SandboxClientApp STATIC
+    Application.hpp
+    Application.cpp
+    ClientOptions.hpp
+    ClientOptions.cpp
+    FrameRenderer.hpp
+    ClientRenderer.cpp
     ui/GameUiImGui.hpp
     ui/GameUiImGui.cpp
     ui/FontFallback.hpp # → apps/shell (이름만 넘기는 헤더 — ADR-0217)
@@ -68,14 +86,8 @@ add_library(SandboxClientApp STATIC
     ui/ScriptPanel.cpp
     ui/ActionPanel.hpp
     ui/ActionPanel.cpp
-    PlayKeys.hpp
-    PlayKeys.cpp
-    UserSettings.hpp
-    UserSettings.cpp
-    ReleaseFeed.hpp
-    ReleaseFeed.cpp
 )
-target_link_libraries(SandboxClientApp PUBLIC SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
+target_link_libraries(SandboxClientApp PUBLIC SandboxClientRuntime SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
                                                    SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"

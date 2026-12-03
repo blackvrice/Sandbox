@@ -7,17 +7,13 @@
 
 #include <string>
 
+#include "apps/client/SessionFormat.hpp" // scriptProfileRow (UI 와 무관 — 런타임)
 #include "apps/client/WorldSession.hpp"
 #include "render/renderer/Camera2D.hpp"
 
 namespace sbx::client {
 
 void drawScriptOverlay(const ScriptOverlayInfo& info, const render::Camera2D& camera);
-
-// 창의 누적 차이 → 한 줄 (seconds ≤ 0 이면 초당 값은 0)
-[[nodiscard]] ScriptProfileRow scriptProfileRow(std::string id, u64 calls, u64 fuel, u64 nanos, f64 seconds,
-                                                u64 maxNanos, u64 maxFuel, u64 traps, u64 budget, u64 cut,
-                                                bool disabled);
 
 void drawScriptProfilePanel(const ScriptProfileInfo& info);
 

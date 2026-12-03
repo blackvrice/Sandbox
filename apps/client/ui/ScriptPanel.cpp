@@ -80,28 +80,6 @@ void drawScriptOverlay(const ScriptOverlayInfo& info, const render::Camera2D& ca
     ImGui::End();
 }
 
-ScriptProfileRow scriptProfileRow(std::string id, u64 calls, u64 fuel, u64 nanos, f64 seconds, u64 maxNanos,
-                                  u64 maxFuel, u64 traps, u64 budget, u64 cut, bool disabled) {
-    ScriptProfileRow r;
-    r.id = std::move(id);
-    const f64 ms = static_cast<f64>(nanos) / 1e6;
-    if (seconds > 0) {
-        r.callsPerSecond = static_cast<f64>(calls) / seconds;
-        r.msPerSecond = ms / seconds;
-    }
-    if (calls > 0) {
-        r.fuelPerCall = static_cast<f64>(fuel) / static_cast<f64>(calls);
-        r.msPerCall = ms / static_cast<f64>(calls);
-    }
-    r.maxMs = static_cast<f64>(maxNanos) / 1e6;
-    r.maxFuel = maxFuel;
-    r.traps = traps;
-    r.budget = budget;
-    r.cut = cut;
-    r.disabled = disabled;
-    return r;
-}
-
 namespace {
 
 // 함수 표 (v0.9 M6-T4): 자리 · 호출 · 자기 연료 · 몫 · 연료/호출 — 누적 (연료는 결정적 — 시계 아님)

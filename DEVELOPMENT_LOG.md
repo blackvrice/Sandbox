@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-03 — APP-B-01 조각 2: 게임 런타임 라이브러리 SandboxClientRuntime (ADR-0248)
+
+**무엇을**
+- 정적 라이브러리 `SandboxClientRuntime` (apps/client/CMakeLists): WorldSession · NetworkSession · SessionFormat · presentation/ · DefaultInput ·
+  PlayKeys · UserSettings · ReleaseFeed. 링크 Network · Render · Platform · Core · GameUI · Process. SandboxClientApp 이 PUBLIC 으로 링크,
+  SandboxTests 도 같은 라이브러리를 링크 (런타임 소스를 다시 컴파일하지 않는다). 파일 경로는 그대로.
+- 경계: `sbx_forbid_link(SandboxClientRuntime …)` — Editor · EditorServices · StudioGui · GuiKit · IdeGui · IdeServices · AppShell · ClientApp.
+  check_includes 의 `CLIENT_RUNTIME` — 엔진 모듈 · 런타임 파일만, ImGui · 창 · 그래픽 API 헤더 금지 (자체 시험 픽스처 BadRuntime · RuntimeOk,
+  기대 20 → 23). 서버 · 도구 전용 구성의 GUI 타깃 검사에 SandboxClientRuntime.
+- `apps/client/SessionFormat` — gameStateLine · scoreRows · scoreLine · gameClock (GamePanel 의 clockOf) · scriptProfileRow 를 ImGui 패널 파일에서
+  옮김. 패널 헤더가 이것을 include (부르는 쪽 그대로). NetworkSession 은 패널 헤더를 include 하지 않는다.
+- APP-B-01 Done — Player 화면 (Studio ImGui 테마 · 위젯 · 토큰을 씀) 은 B-02 로 넘김.
+
+**왜**
+- Client 가 제작 코드 없이 링크되려면 (C-02) 게임 쪽 코드가 경계가 증명된 라이브러리여야 한다. ImGui 패널 파일의 순수 함수가 세션을 UI 에
+  묶고 있었다.
+
+**어떻게 검증했나**
+- 처음 구성에서 ImGui 금지가 configure 에 걸렸다 (Render 가 과도기 ImGui 렌더 백엔드를 PRIVATE 링크 — 정적이라 전이) → 링크 규칙에서 빼고
+  include 규칙으로만 막음 (경계 검사가 실제로 동작함을 확인한 셈).
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0 · 픽스처 23) · check_docs.
+
+**남은 일**
+- B-02: Application 의 게임 프레임 · Player 화면을 런타임 쪽으로 — 그 전에 ImGui 테마 · 위젯 (editor/ui/StudioTheme · StudioWidgets) 과 디자인
+  토큰 (editor/services/StudioTokens) 을 앱 공용 자리로. 게임 UI 의 ImGui 그리기 (ui/GameUiImGui) 도.
+- C-02 Client 가 제작 코드를 링크하지 않음.
+
 ## 2026-12-03 — APP-B-01 조각 1: 편집 통로를 게임 세션 밖으로 (ADR-0247)
 
 **무엇을**

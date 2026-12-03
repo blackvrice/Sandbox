@@ -19,8 +19,9 @@ D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-0
 
 1. ✅ `NetworkSession` 의 편집 통로 (IEditorHost) 를 따로 된 클래스로 — 게임 세션은 IWorldSession 만, Studio 가 꾸미개로 편집 통로를 붙인다.
    (ADR-0247: 값은 Core `edit::`, `attachEditChannel` — apps/client/studio/EditChannel, `IWorldSession::editorHost` 지움)
-2. 게임 런타임 파일 (NetworkSession · WorldSession · presentation/ · DefaultInput · PlayKeys · UserSettings · ReleaseFeed · player/) 을 정적 라이브러리
+2. ✅ 게임 런타임 파일 (NetworkSession · WorldSession · presentation/ · DefaultInput · PlayKeys · UserSettings · ReleaseFeed · player/) 을 정적 라이브러리
    `SandboxClientRuntime` 으로 — 링크 규칙: Editor · StudioGui · EditorServices · IdeGui 금지 (configure 가 막는다).
+   (ADR-0248: player/ 는 Studio 테마 · 위젯을 써서 3 과 함께 — 런타임 include 규칙은 check_includes `CLIENT_RUNTIME`)
 3. `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
    명령 · 테스트 세션 · 빌드는 Studio 쪽 (StudioApplication) 이 그 위에.
 4. SandboxClient 실행 파일 = main(게임) + ClientRuntime, SandboxStudio = main(Studio) + StudioApp + ClientRuntime. 실행 파일의 링크 목록이 경계를 증명한다.

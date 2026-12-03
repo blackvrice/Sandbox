@@ -171,12 +171,16 @@ sbx_forbid_link(SandboxCliCore    SandboxNetwork SandboxPlatform SandboxRender S
                                   SandboxIdeGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
                                   SandboxIdeGui SandboxAppShell SandboxClientApp imgui sbx_imgui)
+# 게임 런타임 (APP-B-01, ADR-0248) — SandboxClient 와 SandboxStudio 가 같이 쓰는 게임 쪽. 제작 코드 (Editor · Studio 화면 · Studio 서비스) ·
+# IDE · 앱 셸 · 클라이언트 앱을 링크하지 않는다. ImGui 는 include 만 막는다 (check_includes) — Render 의 과도기 ImGui 렌더 백엔드로 링크에는 들어온다
+sbx_forbid_link(SandboxClientRuntime SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
+                                     SandboxIdeServices SandboxAppShell SandboxClientApp)
 
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
 if(NOT SBX_BUILD_GUI)
     foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore sbx_imgui SandboxAppShell
-                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxIdeGui SandboxClient SandboxStudio SandboxIDE
+                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxIdeGui SandboxClientRuntime SandboxClient SandboxStudio SandboxIDE
                             SandboxHubGui SandboxHub)
         if(TARGET ${_sbx_gui_target})
             message(FATAL_ERROR "SBX headless build violation: GUI 타깃 ${_sbx_gui_target} 이 서버 · 도구 전용 구성에 생겼다 (APP-C-03)")
