@@ -34,7 +34,7 @@ utf8) 는 include 하지 않는다.
 | `layout.hpp` | `LayoutNode` · `LayoutStyle` · `LayoutCache::measure` · `arrangeLayout` · `LayoutFrame::hitTest · boxes` | uihost · GuiStudioHome |
 | `render.hpp` | `RenderNode` · `DrawCommand` (FillRect · DrawText · LinearGradient · DropShadow) · `buildDisplayList` · `DisplayList::commands` · `PushClip` · `PopClip` | uihost · GraphicsUiImGuiBridge |
 | `scroll.hpp` · `text.hpp` | `ListView` (setItems · select · reveal · scrollBy · visibleRange · visibleRow · hitTest) · `textBoundaries` | StudioHomeScreen · uihost (caretFromX) |
-| `document.hpp` | `Document` · `DocumentSession` (create · render · pointer · key · editText · find · layout · display) · `DocumentHost` · `DocumentField` · `DocumentCommand` · 생성 헤더의 `graphics_ui::generated::document_*()` | uihost/DocumentView · StudioSettingsScreen |
+| `document.hpp` | `Document` · `DocumentSession` (create · render · pointer · key · editText · find · layout · display · focusedId · moveFocus · selection · scroll · scrollOffset — ADR-0255) · `DocumentHost` (+ read/write_clipboard) · `DocumentField` · `DocumentCommand` · 생성 헤더의 `graphics_ui::generated::document_*()` | uihost/DocumentView · StudioSettingsScreen |
 
 ## 3. 갱신 절차 (GraphicsUI)
 

@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-12-03 — GUI-UP-14 적용: GXML 화면 호스트를 DocumentSession 1.0.0 API 로 (ADR-0255)
+
+**무엇을**
+- `uihost::DocumentView` — 포커스는 `focusedId()` (누르기 · 키 · Tab · frame 뒤, TextBox 일 때만 글자 대상), 처리되지 않은 Tab · Shift+Tab →
+  `moveFocus`, IME 자리 = `selection(id).caret` 까지의 글자 너비 (그 TextBox 의 DrawText — 패딩 · 글꼴 크기는 Core 가 적용한 값, 측정기는
+  `create(…, const ITextMeasure*)` — 없으면 어림), 클립보드 = Setup 이 주지 않으면 `DocumentHost::read/write_clipboard` 를 뷰가 채워
+  `setClipboard` (창) 로, 휠 = `scroll(포인터 자리, …)` (한 칸 48 UI 단위).
+- Studio 설정 화면 (Application::guiSettingsFrame) 에 창의 클립보드를 준다.
+- 시험 test_document_view 4 건 추가: Tab 순회 (글자 칸 → 단추 → 글자 칸), 캐럿 자리 (글자 뒤 · ← 뒤 · 배율 2), 복사 · 붙여넣기 · 잘라내기
+  (Ctrl+A · C · V · X), 휠 (넘치지 않으면 0, 낮은 창에서 main 이 한 칸, 위로 굴리면 0 에 클램프).
+- 업스트림 GUI-UP-14 를 "Sandbox 적용" 으로, 새 요구 **GUI-UP-15** (스크롤 오프셋이 render 에 반영되지 않는다 — 시험에서 오프셋 48 인데
+  자식 상자 y 그대로) 를 UPSTREAM_REQUIREMENTS 에. ADR-0175 상태 줄 · MIGRATION_GUIDE · UI-R2 · CURRENT_STATUS · DEPENDENCY_CONTRACT.
+
+**왜**
+- 사용자 요청 (GUI-UP-01 · 14 진행). 1.0.0 이 DocumentSession 의 호스트 API 를 열어 ADR-0175 의 어림 (포커스 · IME 자리) 과 빠진 기능
+  (Tab · 클립보드 · 휠) 을 지울 수 있다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest 124/125 (-j6 — unit_project 의 "잠깐 만든 폴더" 검사가 병렬 시험의
+  임시 폴더와 겹쳤다, 단독 재실행 통과 — 이 변경과 무관), test_document_view 7 건, check_includes · check_docs.
+
+**남은 일**
+- 호스트 트리 마운트 (`DocumentSession::mount` — C++ 화면과 한 트리) 는 업스트림 혼합 호스트 (P14-03 · 04) 뒤. IME 조합 미리보기는 S-04 뒤.
+- 캐럿 너비를 렌더러 글꼴로 재기 (지금 Studio 는 측정기를 넘기지 않아 어림) — SdkRenderer 전환 (GUI-UP-01) 때.
+
 ## 2026-12-03 — GraphicsSDK 0.5.0 (681f0b33) 다시 가져오기 (ADR-0254)
 
 **무엇을**

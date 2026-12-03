@@ -19,7 +19,7 @@
 UI-R0-01 ~ 08 · 10 ~ 12 (분석 · 대응표 · upstream 요구 · 기준선 · 위험 · 계획 · 브랜치), UI-R1-01 (Core 벤더링 · CMake) · 02 (응용
 호스트) · 03 (입력 라우팅) · 04 (과도기 렌더) · 05 (`--ui` 선택 실행 · GraphicsUI 홈) · 06 (경계 검사) · 07 (작업자 → UI 스레드) ·
 08 (글자 입력 · IME 자리 · 휠 · 클립보드) · 09 (UI 배율 · DPI — ImGui 와 같은 크기), UI-R2-09 (홈 — 검색 · 가상 목록 · 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 ·
-간격), UI-R2-01 · 02 · 03 (editor/gui · GXML AOT · 토큰 표 — ADR-0175 · 0176), UI-R2-05 (Dock 작업 공간 — ADR-0177: DockLayout + 패널마다
+간격), UI-R2-01 · 02 · 03 (editor/gui · GXML AOT · 토큰 표 — ADR-0175 · 0176; GXML 화면 호스트는 DocumentSession 1.0.0 API — 포커스 · Tab · IME 캐럿 · 클립보드 · 휠, ADR-0255), UI-R2-05 (Dock 작업 공간 — ADR-0177: DockLayout + 패널마다
 UiHost, 탭 · 분할선 · 끌기 · Esc 취소 · Ctrl+PageUp/Down · 저장 바이트, 첫 패널 정보 · 단축키 (R2-08 일부) · 콘솔 (R3-06 일부)),
 UI-R2-07 (배치 저장 — ADR-0178: 레이아웃 이름별 .guidock, ini 는 변환 없이 프리셋, 놓은 뒤 저장 · 다음 실행 복원),
 UI-R3-06 (콘솔 — 수준 거르기 · 지우기 · 복사까지 ImGui 콘솔과 같은 기능),
@@ -33,6 +33,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 메뉴 · 툴바 · 맥락 메뉴 · Project Explorer | Core 에 메뉴 · 팝업 없음 | GUI-UP-03 |
 | Script IDE | 여러 줄 코드 편집 컨트롤은 Sandbox Custom Control 로 (ADR-0202), 콘텐츠 패널의 스크립트 · JSON 편집 · 구문 색 (ADR-0203), 실시간 진단 (ADR-0204), 완성 (ADR-0205 — 편집기 안의 떠 있는 목록), hover · 서명 (ADR-0206), 정의 · 참조 · 빠른 수정 (ADR-0207), drafts · F2 (ADR-0208), 찾기 · 바꾸기 (ADR-0209), 접기 (ADR-0210 — R5-01 완료), 디버거 (ADR-0211 · 0212 — R5-03 완료), 여러 파일 찾기 (ADR-0213 — R5-04 완료) — 실기 IME (R5-05) 는 QA | GUI-UP-04 (대신) |
 | 게임 런타임 UI | GraphicsUI P9-07 미진행 | GUI-UP-11 |
+| GXML 화면의 스크롤 그리기 | 1.0.0 의 DocumentSession 은 스크롤 오프셋을 보관만 하고 render 에 반영하지 않는다 | GUI-UP-15 |
 | 분리 창 · 반복 resize | Sandbox 다중 OS 창 없음 (S-01), GraphicsUI P9-06 물리 GPU resize 메모리 증가 (진행 중) | S-01 · GUI-UP-10 |
 
 ## 4. 다음 작업 (순서)

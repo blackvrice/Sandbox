@@ -11,7 +11,7 @@ Studio 홈 전체 — 를 GraphicsUI 로. GraphicsUI 의 기존 DockLayout (P9-0
 
 > **2026-11-26 결정 — [ADR-0175](../../adr/0175-studio-gui-location-gxml-adoption.md).** R2-01 ✅: `editor/gui` (SandboxStudioGui), 홈 화면
 > 옮김, UI 무관 도우미 → `editor/services/ProjectHome`. R2-02: 빌드 때 AOT (`--compile-core`, 생성물 커밋 안 함), 정적 화면 = GXML
-> (`uihost::DocumentView`), 데이터 · 편집 화면 = C++, DocumentSession 의 포커스 · 캐럿 · 휠 · 트리 합성은 GUI-UP-14. R2-02 ✅ (같은 날):
+> (`uihost::DocumentView`), 데이터 · 편집 화면 = C++, DocumentSession 의 포커스 · 캐럿 · 휠 · 트리 합성은 GUI-UP-14 (1.0.0 으로 충족 — DocumentView 가 포커스 · Tab · 캐럿 · 클립보드 · 휠을 새 API 로, ADR-0255. 트리 합성은 업스트림 혼합 호스트 계획, 휠의 그리기 반영은 GUI-UP-15). R2-02 ✅ (같은 날):
 > 컴파일러 벤더링 · `sbx_gxml_core` · DocumentView · 첫 GXML 화면 Studio 설정 (editor/gui/gxml/studio_settings).
 
 1. **R2-01 화면의 자리.** Studio 화면 (GraphicsUI) 을 editor/ 의 어느 하위 경로에 두고, check_includes 의 GraphicsUI 허용을 어디까지

@@ -1,6 +1,6 @@
 # ADR-0175. GraphicsUI Studio 화면의 자리 (editor/gui) · GXML · GCSS 도입 방식
 
-- 상태: **Accepted** · 날짜: 2026-11-26
+- 상태: **Accepted** (결정 5 의 어림 (포커스 · IME 자리) · 휠 없음은 [ADR-0255](0255-document-view-session-host-api.md) 가 DocumentSession 1.0.0 API 로 바꿨다) · 날짜: 2026-11-26
 - 관련: [ADR-0174](0174-graphics-ui-integration.md) (GraphicsUI 통합), [ADR-0108](0108-editor-services-target-command-table.md) (Editor Services),
   [graphics-ui-refactor/phases/UI-R2](../graphics-ui-refactor/phases/UI-R2.md) (UI-R2-01 · 02)
 

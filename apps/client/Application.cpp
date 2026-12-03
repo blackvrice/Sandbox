@@ -2018,6 +2018,10 @@ std::optional<StudioHomeAction> Application::guiSettingsFrame(f32 scale) {
         }
     }
     uihost::DocumentView& view = m_guiSettings->view();
+    if (!view.hasClipboard()) { // GXML 글자 칸의 복사 · 붙여넣기 = 창의 클립보드 (홈 · 작업 공간과 같은 것)
+        view.setClipboard({[this] { return m_window.clipboardText(); },
+                           [this](std::string_view t) { m_window.setClipboardText(t); }});
+    }
     m_guiSettings->setState({std::string(editor::theme::themeName(m_shell.theme)),
                              m_shell.density == editor::theme::Density::Compact, m_shell.developerPanels});
     view.setScale(scale);
