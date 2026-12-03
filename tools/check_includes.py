@@ -64,7 +64,7 @@ CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", 
 # 제작 코드 (editor/ · Studio 화면) · Studio 쪽 파일 · 앱의 다른 패널을 모른다
 CLIENT_GAME = ("apps/client/FrameRenderer", "apps/client/ClientRenderer", "apps/client/player/", "apps/client/ui/GameUiImGui",
                "apps/client/ui/FontFallback", "apps/client/ui/KeysPanel", "apps/client/ui/GameUiFrame",
-               "apps/client/ui/ScriptOverlay")
+               "apps/client/ui/ScriptOverlay", "apps/client/ui/ActionPanel", "apps/client/GameApp")
 CLIENT_GAME_ALLOWED = CLIENT_RUNTIME_ALLOWED + CLIENT_GAME + ("theme/", "apps/shell/", "appservices/")
 
 # 모듈 안의 하위 경로가 더 좁게 include 할 수 있는 접두사 (가장 긴 접두사가 이긴다). 모듈 방향 검사 뒤에 본다.

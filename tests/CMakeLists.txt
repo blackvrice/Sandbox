@@ -222,6 +222,7 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_world_controls.cpp
         unit/client/test_world_step.cpp
         unit/client/test_game_world_frame.cpp
+        unit/client/test_game_app.cpp
         unit/client/test_gui_studio_home.cpp
         unit/client/test_gui_dock_workspace.cpp
         unit/client/test_gui_code_editor.cpp

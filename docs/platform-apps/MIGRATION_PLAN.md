@@ -22,7 +22,7 @@ D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-0
 2. ✅ 게임 런타임 파일 (NetworkSession · WorldSession · presentation/ · DefaultInput · PlayKeys · UserSettings · ReleaseFeed · player/) 을 정적 라이브러리
    `SandboxClientRuntime` 으로 — 링크 규칙: Editor · StudioGui · EditorServices · IdeGui 금지 (configure 가 막는다).
    (ADR-0248: player/ 는 Studio 테마 · 위젯을 써서 3 과 함께 — 런타임 include 규칙은 check_includes `CLIENT_RUNTIME`)
-3. (먼저 ✅ 디자인 토큰 · ImGui 테마 · 위젯을 theme/ 로 — ADR-0249, ✅ 받을 층 `SandboxClientGame` — ADR-0250, ✅ 부품 — 상태 기계 · 구간 시간 · 키 다시 묶기 진행 · 게임 UI 한 프레임, ADR-0251, ✅ 월드 입력 — 카메라 · 박스 선택 · 게임 키, ADR-0252, ✅ 월드 진행 · 세션 흐름 · 스크립트 오버레이, ADR-0257, ✅ 게임의 월드 프레임 GameWorldFrame, ADR-0258) `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
+3. (먼저 ✅ 디자인 토큰 · ImGui 테마 · 위젯을 theme/ 로 — ADR-0249, ✅ 받을 층 `SandboxClientGame` — ADR-0250, ✅ 부품 — 상태 기계 · 구간 시간 · 키 다시 묶기 진행 · 게임 UI 한 프레임, ADR-0251, ✅ 월드 입력 — 카메라 · 박스 선택 · 게임 키, ADR-0252, ✅ 월드 진행 · 세션 흐름 · 스크립트 오버레이, ADR-0257, ✅ 게임의 월드 프레임 GameWorldFrame, ADR-0258, ✅ 게임 앱 GameApp — 프레임 루프 · Studio 는 IGameAppHost, ADR-0259) `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
    명령 · 테스트 세션 · 빌드는 Studio 쪽 (StudioApplication) 이 그 위에.
 4. SandboxClient 실행 파일 = main(게임) + ClientRuntime, SandboxStudio = main(Studio) + StudioApp + ClientRuntime. 실행 파일의 링크 목록이 경계를 증명한다.
 5. 각 조각마다 client_* · studio_* · player_mode · sample_* · release_bundle 이 그대로 통과해야 한다.

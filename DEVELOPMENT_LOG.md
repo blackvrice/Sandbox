@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 7: 게임 앱 GameApp — 프레임 루프는 게임 층, Studio 는 IGameAppHost (ADR-0259)
+
+**무엇을**
+- `apps/client/GameApp` (SandboxClientGame) — `GameConfig` (게임 프레임 설정 칸) · `IGameAppHost` (Studio 훅 — 기본은 아무것도 안 함) ·
+  `GameApp` (창 · 입력 · 엔진 키 · 상태 기계 · 프레임 수 · 종료 코드 · 제목 · GameWorldFrame · GameUiFrame · KeyRebinder · "행동" 상태,
+  `frame(host)` · `run` · `statusLine` · `applyKeysRequest`). 차례는 Application::frame 그대로.
+- `Application` — `AppConfig : GameConfig`, `private IGameAppHost` 로 훅만 구현 (레이아웃 · GraphicsUI 작업 공간 캡처 · Studio 키 ·
+  늦은 소식 · 에디터 클릭 훅 · 빠른 저장 · 에디터 오버레이 · drawUi (셸 · 패널 · 홈 · Player 화면) · 홈 · 빌드 · 자동 저장 · 레이아웃 ·
+  리플레이 · 끝낼 때 저장 · 제목 · 에디터 상태). `frame()` · `run()` 은 GameApp 에. 창 이벤트 · 입력 · 상태 기계 · 진단 줄 코드가 빠졌다.
+- `apps/client/ui/ActionPanel` 을 게임 층으로 (쥔 행동 = 게임 입력). 행동 목록이 없어지면 놓기는 GameApp.
+- include 규칙 CLIENT_GAME, 시험 `tests/unit/client/test_game_app.cpp` (3 케이스 — Studio 없이 상태 흐름 · 진행 · 렌더 · 제목 · 닫기 ·
+  종료 키 · maxFrames · quitWhen · 실패 종료 코드 1 · 호스트 훅 차례 · 제목 · 에디터 오버레이).
+
+**왜**
+- C-02 (Client 가 제작 코드를 링크하지 않음) 의 전제 — 게임만 도는 프레임 루프가 Studio 밖에 있어야 한다.
+
+**어떻게 검증했나**
+- client 167 · graphics ui dock workspace 44 · editor 104 케이스 (나누기 전과 같은 시험) + 새 game app 3, 빌드 Debug · ci-werror (/WX),
+  서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs. `studio_test_session` 은 이 변경 전부터의 UDP 문제 (05f831f).
+
+**남은 일**
+- B-02: StudioApplication — Application (Studio 훅 · 셸 · 패널) 을 Studio 라이브러리로, 그 뒤 C-02 (Client 실행 파일이 GameApp 위에서 —
+  Player · --world 게임, 제작 코드 링크 없음).
+
+---
+
 ## 2026-12-03 — APP-B-02 조각 6: 게임의 월드 프레임을 한 곳에 — GameWorldFrame (ADR-0258)
 
 **무엇을**

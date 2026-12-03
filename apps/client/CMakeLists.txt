@@ -68,6 +68,10 @@ add_library(SandboxClientGame STATIC
     ui/GameUiFrame.cpp
     ui/ScriptOverlay.hpp # client 스크립트의 개체 위 글자 · 줄 (게임 화면 — ADR-0257)
     ui/ScriptOverlay.cpp
+    ui/ActionPanel.hpp # "행동" 창 · 쥔 행동 (게임 화면 — ADR-0259 로 앱에서 옮김)
+    ui/ActionPanel.cpp
+    GameApp.hpp # 게임 앱 — 게임 프레임 루프, Studio 는 IGameAppHost (APP-B-02 조각 7, ADR-0259)
+    GameApp.cpp
 )
 target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
                                                SandboxPlatform sbx_imgui
@@ -106,8 +110,6 @@ add_library(SandboxClientApp STATIC
     studio/EditChannel.cpp
     ui/ScriptPanel.hpp
     ui/ScriptPanel.cpp
-    ui/ActionPanel.hpp
-    ui/ActionPanel.cpp
 )
 target_link_libraries(SandboxClientApp PUBLIC SandboxClientGame SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
