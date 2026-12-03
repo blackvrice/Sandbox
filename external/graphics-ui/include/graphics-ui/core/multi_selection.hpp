@@ -14,8 +14,8 @@
 namespace graphics_ui::core {
 
 enum class HiddenSelectionPolicy : std::uint8_t {
-    preserve_hidden = 0, // 필터/접힘으로 일시 숨겨진 항목의 선택을 키 기준으로 보존
-    deselect_hidden,     // 현재 가시 투영에 없는 항목은 자동 선택 해제
+    preserve_hidden = 0, // 필터/접힘으로 일시 숨겨진 항목의 선택을 키 기준으로 보존.
+    deselect_hidden,     // 현재 가시 투영에 없는 항목은 자동 선택 해제.
 };
 
 enum class SelectionDeltaOp : std::uint8_t {
@@ -63,7 +63,7 @@ public:
     [[nodiscard]] std::optional<ListItemKey> anchor() const noexcept;
     [[nodiscard]] std::optional<ListItemKey> focused() const noexcept;
 
-    // 현재 가시 정렬 순서대로 선택된 키 목록 반환
+    // 현재 가시 정렬 순서대로 선택된 키 목록 반환.
     [[nodiscard]] Result<std::vector<ListItemKey>> selectedVisibleKeys() const;
 
     // 전체 모델 키 집합과 현재 정렬/필터된 가시 키 순서를 동기화한다.
@@ -72,7 +72,7 @@ public:
         std::span<const ListItemKey> all_model_keys,
         std::span<const ListItemKey> visible_ordered_keys);
 
-    // 단일/토글/범위/전체/초기화 선택 연산
+    // 단일/토글/범위/전체/초기화 선택 연산.
     [[nodiscard]] Result<std::uint64_t> selectSingle(ListItemKey key);
     [[nodiscard]] Result<std::uint64_t> toggle(ListItemKey key);
     [[nodiscard]] Result<std::uint64_t> selectRangeTo(ListItemKey target, bool additive = false);

@@ -13,7 +13,11 @@ MAX_FILE = 8 * 1024 * 1024
 HEADER_BYTES = 48
 ABSENT = 65535
 
-KINDS = ("window", "panel", "stack_panel", "grid", "flex_panel", "text_block", "text_box", "button")
+KINDS = (
+    "window", "panel", "stack_panel", "grid", "flex_panel", "text_block", "text_box", "button",
+    "menu_bar", "menu_item", "toolbar", "status_bar", "ribbon", "dialog", "splitter",
+    "tab_control", "tab_item", "property_grid", "node_graph", "virtual_canvas", "code_editor",
+)
 STATES = ("none", "disabled", "focus", "hover", "pressed")
 RELATIONS = ("none", "child", "descendant")
 VALUE_TYPES = ("text", "bool", "integer", "number")

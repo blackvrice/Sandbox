@@ -572,6 +572,354 @@ struct LayoutPass {
         return result;
     }
 
+    static void populateSubtreeCache(
+        LayoutCache::SubtreeCache& sub,
+        const ComponentSnapshot& tree,
+        std::span<const LayoutNode> descriptors,
+        const LayoutConstraints& viewport,
+        const LayoutMeasurement& measurement) {
+        sub = LayoutCache::SubtreeCache{};
+        const std::size_t n = tree.components.size();
+        if (n == 0 || descriptors.size() != n) return;
+
+        // descriptors가 tree.components와 동일한 순서(canonical order)일 때만 서브트리 캐시를 활성화한다.
+        for (std::size_t i = 0; i < n; ++i) {
+            if (descriptors[i].component != tree.components[i].handle) return;
+        }
+
+        sub.tree_revision = tree.revision;
+        sub.viewport = viewport;
+        sub.components.resize(n);
+        sub.generation_index.resize(n);
+        sub.work_parents.assign(n, no_index);
+        sub.work_outputs.assign(n, no_index);
+        sub.styles.resize(n);
+        sub.intrinsic_revisions.resize(n);
+        sub.offers.resize(n);
+        sub.boxes.resize(n);
+        sub.contents.resize(n);
+        sub.paddings.resize(n);
+        sub.grid_gaps.assign(n, 0.0);
+
+        std::unordered_map<std::uint64_t, std::size_t> gen_map;
+        gen_map.reserve(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto h = tree.components[i].handle;
+            sub.components[i] = h;
+            sub.generation_index[i] = {h.generation(), i};
+            gen_map.emplace(h.generation(), i);
+            if (tree.components[i].parent) {
+                sub.work_parents[i] = gen_map.at(tree.components[i].parent->generation());
+            }
+            const auto& d = descriptors[i];
+            sub.styles[i] = d.style;
+            sub.intrinsic_revisions[i] = d.intrinsic_revision;
+            sub.paddings[i] = {d.style.padding.left + d.style.padding.right, d.style.padding.top + d.style.padding.bottom};
+            if (isFlex(d.style.kind)) sub.has_flex = true;
+            if (tree.components[i].effectively_visible && d.style.kind == LayoutKind::leaf &&
+                d.intrinsic && !d.intrinsic_revision) {
+                sub.has_unversioned_intrinsic = true;
+            }
+        }
+        std::ranges::sort(sub.generation_index, {}, [](const auto& kv) { return kv.first; });
+
+        std::size_t out_idx = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!tree.components[i].effectively_visible) continue;
+            sub.work_outputs[i] = out_idx++;
+            const auto parent = sub.work_parents[i];
+            LayoutConstraints offer = viewport;
+            if (parent != no_index) {
+                offer = sub.contents[parent];
+                if (sub.styles[parent].kind == LayoutKind::grid && offer.width.maximum) {
+                    offer.width.maximum = std::max(0.0, *offer.width.maximum - sub.grid_gaps[parent]) /
+                                          sub.styles[parent].grid_columns;
+                }
+            }
+            sub.offers[i] = offer;
+            sub.boxes[i] = boxFor(offer, sub.styles[i]);
+            sub.contents[i] = contentFor(sub.boxes[i], sub.paddings[i]);
+            if (sub.styles[i].kind == LayoutKind::grid) {
+                sub.grid_gaps[i] = sub.styles[i].gap * (sub.styles[i].grid_columns - 1);
+            }
+        }
+        sub.measurement = measurement;
+        sub.valid = true;
+    }
+
+    static Result<LayoutMeasurement> measureIncremental(
+        const ComponentSnapshot& tree,
+        std::span<const LayoutNode> descriptors,
+        const LayoutConstraints& viewport,
+        std::span<const ComponentHandle> dirty_components,
+        LayoutCache& cache,
+        LayoutIncrementalStats* stats) {
+        auto fullFallback = [&]() -> Result<LayoutMeasurement> {
+            auto measured = run(tree, descriptors, viewport, &cache, nullptr);
+            if (!measured) return measured;
+            populateSubtreeCache(cache.subtree_, tree, descriptors, viewport, *measured);
+            if (stats) {
+                stats->full_recompute = true;
+                stats->total_visible_nodes = measured->nodes_.size();
+                stats->remeasured_nodes = measured->nodes_.size();
+                stats->reused_nodes = 0;
+                stats->intrinsic_calls = 0;
+            }
+            return measured;
+        };
+
+        auto& sub = cache.subtree_;
+        const std::size_t n = tree.components.size();
+        if (!sub.valid || sub.has_flex || sub.has_unversioned_intrinsic || !valid(viewport) ||
+            tree.revision != sub.tree_revision || viewport != sub.viewport ||
+            descriptors.size() != n || sub.components.size() != n || n == 0) {
+            return fullFallback();
+        }
+
+        // 1) 변경된(dirty) work 인덱스 수집
+        std::vector<std::size_t> seed_dirty;
+        if (!dirty_components.empty()) {
+            seed_dirty.reserve(dirty_components.size());
+            for (const auto h : dirty_components) {
+                const auto it = std::ranges::lower_bound(
+                    sub.generation_index, h.generation(), {}, [](const auto& kv) { return kv.first; });
+                if (it == sub.generation_index.end() || it->first != h.generation()) {
+                    return fullFallback();
+                }
+                const std::size_t idx = it->second;
+                if (sub.components[idx] != h || descriptors[idx].component != h) {
+                    return fullFallback();
+                }
+                seed_dirty.push_back(idx);
+            }
+        } else {
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto& d = descriptors[i];
+                if (d.component != sub.components[i]) return fullFallback();
+                if (d.style != sub.styles[i] || d.intrinsic_revision != sub.intrinsic_revisions[i]) {
+                    seed_dirty.push_back(i);
+                } else if (sub.work_outputs[i] != no_index && d.style.kind == LayoutKind::leaf &&
+                           d.intrinsic && !d.intrinsic_revision) {
+                    return fullFallback();
+                }
+            }
+        }
+
+        // 완전 No-op fast-path: 변경된 노드가 없으면 기존 측정 결과를 즉시 반환한다.
+        if (seed_dirty.empty()) {
+            if (stats) {
+                stats->full_recompute = false;
+                stats->total_visible_nodes = sub.measurement.nodes_.size();
+                stats->remeasured_nodes = 0;
+                stats->reused_nodes = sub.measurement.nodes_.size();
+                stats->intrinsic_calls = 0;
+            }
+            return sub.measurement;
+        }
+
+        // 2) dirty 시드 유효성 검사 (kind 변경/flex 도입/비결정적 리프 시 안전하게 full fallback)
+        for (const std::size_t idx : seed_dirty) {
+            const auto& d = descriptors[idx];
+            if (!valid(d.style)) return std::unexpected(ErrorCode::invalid_argument);
+            if (d.style.kind != LayoutKind::leaf && (d.intrinsic || d.intrinsic_revision)) {
+                return std::unexpected(ErrorCode::invalid_argument);
+            }
+            if (d.style.kind != sub.styles[idx].kind || isFlex(d.style.kind)) {
+                return fullFallback();
+            }
+            if (d.style.kind == LayoutKind::leaf && d.intrinsic && !d.intrinsic_revision) {
+                return fullFallback();
+            }
+        }
+
+        // 3) Dirty 집합 구성 (시드 + 조상 체인 + offer 변경 시 자손 전파)
+        std::vector<std::uint8_t> is_dirty(n, 0);
+        std::vector<std::size_t> dirty_list;
+        dirty_list.reserve(seed_dirty.size() * 4);
+
+        auto markDirty = [&](std::size_t idx) {
+            if (!is_dirty[idx]) {
+                is_dirty[idx] = 1;
+                dirty_list.push_back(idx);
+            }
+        };
+
+        for (const std::size_t idx : seed_dirty) {
+            if (sub.work_outputs[idx] == no_index) continue;
+            markDirty(idx);
+            for (std::size_t p = sub.work_parents[idx]; p != no_index; p = sub.work_parents[p]) {
+                markDirty(p);
+            }
+        }
+
+        if (dirty_list.empty()) {
+            // 숨김 노드만 dirty였던 경우: 스타일/리비전만 갱신하고 측정 결과 재사용.
+            for (const std::size_t idx : seed_dirty) {
+                sub.styles[idx] = descriptors[idx].style;
+                sub.intrinsic_revisions[idx] = descriptors[idx].intrinsic_revision;
+            }
+            if (stats) {
+                stats->full_recompute = false;
+                stats->total_visible_nodes = sub.measurement.nodes_.size();
+                stats->remeasured_nodes = 0;
+                stats->reused_nodes = sub.measurement.nodes_.size();
+                stats->intrinsic_calls = 0;
+            }
+            return sub.measurement;
+        }
+
+        // Top-down(오름차순)으로 dirty 노드의 box/content/offer 갱신 및 offer 변경 자손 전파
+        std::ranges::sort(dirty_list);
+        struct PendingWork {
+            LayoutStyle style;
+            std::optional<std::uint64_t> intrinsic_revision;
+            LayoutSize padding;
+            double grid_gaps{};
+            LayoutConstraints offer;
+            LayoutConstraints box;
+            LayoutConstraints content;
+            bool computed{};
+        };
+        std::unordered_map<std::size_t, PendingWork> pending;
+        pending.reserve(dirty_list.size() * 2);
+
+        // 자손 전파를 위해 필요한 경우에만 sub.measurement의 child 링크 활용
+        std::vector<std::size_t> output_to_work;
+        auto ensureOutputToWork = [&]() {
+            if (!output_to_work.empty()) return;
+            output_to_work.assign(sub.measurement.nodes_.size(), no_index);
+            for (std::size_t i = 0; i < n; ++i) {
+                if (sub.work_outputs[i] != no_index) output_to_work[sub.work_outputs[i]] = i;
+            }
+        };
+
+        for (std::size_t pos = 0; pos < dirty_list.size(); ++pos) {
+            const std::size_t idx = dirty_list[pos];
+            const auto& d = descriptors[idx];
+            PendingWork pw{};
+            pw.style = d.style;
+            pw.intrinsic_revision = d.intrinsic_revision;
+            pw.padding = {d.style.padding.left + d.style.padding.right, d.style.padding.top + d.style.padding.bottom};
+            if (!std::isfinite(pw.padding.width) || !std::isfinite(pw.padding.height)) {
+                return std::unexpected(ErrorCode::limit_exceeded);
+            }
+            if (d.style.kind == LayoutKind::grid) {
+                pw.grid_gaps = d.style.gap * (d.style.grid_columns - 1);
+                if (!std::isfinite(pw.grid_gaps)) return std::unexpected(ErrorCode::limit_exceeded);
+            }
+
+            const std::size_t parent = sub.work_parents[idx];
+            LayoutConstraints offer = viewport;
+            if (parent != no_index) {
+                const auto pit = pending.find(parent);
+                const LayoutConstraints& p_content = (pit != pending.end()) ? pit->second.content : sub.contents[parent];
+                const LayoutStyle& p_style = (pit != pending.end()) ? pit->second.style : sub.styles[parent];
+                const double p_grid_gaps = (pit != pending.end()) ? pit->second.grid_gaps : sub.grid_gaps[parent];
+                offer = p_content;
+                if (p_style.kind == LayoutKind::grid && offer.width.maximum) {
+                    offer.width.maximum = std::max(0.0, *offer.width.maximum - p_grid_gaps) / p_style.grid_columns;
+                }
+            }
+            pw.offer = offer;
+            pw.box = boxFor(offer, d.style);
+            pw.content = contentFor(pw.box, pw.padding);
+            pw.computed = true;
+
+            const bool child_offer_changed =
+                (pw.content != sub.contents[idx]) ||
+                (d.style.kind == LayoutKind::grid &&
+                 (pw.grid_gaps != sub.grid_gaps[idx] || d.style.grid_columns != sub.styles[idx].grid_columns));
+            pending.emplace(idx, pw);
+
+            if (child_offer_changed && d.style.kind != LayoutKind::leaf) {
+                ensureOutputToWork();
+                const std::size_t out_i = sub.work_outputs[idx];
+                for (std::size_t ch_out = sub.measurement.nodes_[out_i].first_child;
+                     ch_out != no_index;
+                     ch_out = sub.measurement.nodes_[ch_out].next_sibling) {
+                    const std::size_t ch_work = output_to_work[ch_out];
+                    if (ch_work != no_index && !is_dirty[ch_work]) {
+                        is_dirty[ch_work] = 1;
+                        dirty_list.push_back(ch_work);
+                    }
+                }
+            }
+        }
+
+        // 4) Bottom-up(내림차순)으로 dirty 노드들만 재측정 (실패 시 rollback 보존을 위해 결과 임시 버퍼 사용)
+        std::ranges::sort(dirty_list, std::greater<std::size_t>{});
+        auto candidate_nodes = sub.measurement.nodes_;
+        std::size_t intrinsic_calls = 0;
+
+        for (const std::size_t idx : dirty_list) {
+            const std::size_t out_i = sub.work_outputs[idx];
+            if (out_i == no_index) continue;
+            const auto& pw = pending.at(idx);
+            auto& node = candidate_nodes[out_i];
+            node.padding = pw.style.padding;
+            node.gap = pw.style.gap;
+
+            LayoutSize content_size{};
+            if (node.kind == LayoutKind::leaf) {
+                const auto& d = descriptors[idx];
+                if (d.intrinsic) {
+                    const bool cache_hit =
+                        (pw.intrinsic_revision == sub.intrinsic_revisions[idx]) &&
+                        (pw.content == sub.contents[idx]) &&
+                        (pw.style.padding == sub.styles[idx].padding);
+                    if (cache_hit) {
+                        content_size = {
+                            std::max(0.0, node.natural.width - pw.padding.width),
+                            std::max(0.0, node.natural.height - pw.padding.height),
+                        };
+                    } else {
+                        ++intrinsic_calls;
+                        const auto sz = intrinsicSize(d, pw.content);
+                        if (!sz) return std::unexpected(sz.error());
+                        content_size = *sz;
+                    }
+                }
+            } else if (node.kind == LayoutKind::grid) {
+                WorkNode tmp_work{};
+                tmp_work.descriptor = &descriptors[idx];
+                tmp_work.padding = pw.padding;
+                tmp_work.grid_gaps = pw.grid_gaps;
+                content_size = measureGrid(candidate_nodes, node, tmp_work, pw.box);
+            } else {
+                content_size = measureStack(candidate_nodes, node);
+            }
+
+            node.natural = withPadding(content_size, node.padding);
+            if (!std::isfinite(node.natural.width) || !std::isfinite(node.natural.height)) {
+                return std::unexpected(ErrorCode::limit_exceeded);
+            }
+            node.size = {fit(node.natural.width, pw.box.width), fit(node.natural.height, pw.box.height)};
+        }
+
+        // 5) 모든 dirty 계산 성공 -> 원자적 커밋
+        sub.measurement.nodes_.swap(candidate_nodes);
+        for (const auto& [idx, pw] : pending) {
+            sub.styles[idx] = pw.style;
+            sub.intrinsic_revisions[idx] = pw.intrinsic_revision;
+            sub.paddings[idx] = pw.padding;
+            sub.grid_gaps[idx] = pw.grid_gaps;
+            sub.offers[idx] = pw.offer;
+            sub.boxes[idx] = pw.box;
+            sub.contents[idx] = pw.content;
+        }
+
+        if (stats) {
+            stats->full_recompute = false;
+            stats->total_visible_nodes = sub.measurement.nodes_.size();
+            stats->remeasured_nodes = dirty_list.size();
+            stats->reused_nodes = (sub.measurement.nodes_.size() >= dirty_list.size())
+                                      ? (sub.measurement.nodes_.size() - dirty_list.size())
+                                      : 0;
+            stats->intrinsic_calls = intrinsic_calls;
+        }
+        return sub.measurement;
+    }
+
     static Result<LayoutMeasurement> run(const ComponentSnapshot& tree, std::span<const LayoutNode> descriptors,
                                          const LayoutConstraints& viewport, LayoutCache* cache, LayoutDiagnostics* trace) {
         if (trace) *trace = LayoutDiagnostics{tree.revision, viewport, {}, {}, {}};
@@ -711,7 +1059,33 @@ Result<LayoutMeasurement> LayoutCache::measureImpl(const ComponentSnapshot& tree
         bool& measuring;
         ~Reset() { measuring = false; }
     } reset{measuring_};
+    clearSubtreeCache();
     return detail::LayoutPass::run(tree, nodes, viewport, this, diagnostics);
+}
+
+Result<LayoutMeasurement> LayoutCache::measureIncremental(
+    const ComponentSnapshot& tree,
+    std::span<const LayoutNode> nodes,
+    LayoutConstraints viewport,
+    std::span<const ComponentHandle> dirty_components,
+    LayoutIncrementalStats* stats) {
+    if (measuring_) return std::unexpected(ErrorCode::busy);
+    measuring_ = true;
+    struct Reset {
+        bool& measuring;
+        ~Reset() { measuring = false; }
+    } reset{measuring_};
+    try {
+        return detail::LayoutPass::measureIncremental(tree, nodes, viewport, dirty_components, *this, stats);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(ErrorCode::out_of_memory);
+    } catch (const std::length_error&) {
+        return std::unexpected(ErrorCode::limit_exceeded);
+    }
+}
+
+void LayoutCache::clearSubtreeCache() noexcept {
+    subtree_ = SubtreeCache{};
 }
 
 } // namespace graphics_ui::core

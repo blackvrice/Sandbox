@@ -190,7 +190,7 @@ public:
     [[nodiscard]] LspSessionState state() const noexcept;
     [[nodiscard]] LspSessionStats stats() const noexcept;
 
-    // LSP 생명주기
+    // LSP 생명주기.
     [[nodiscard]] Result<std::uint64_t> initialize(std::string_view root_uri, std::string_view client_name = "GraphicsUI");
     [[nodiscard]] Result<std::uint64_t> shutdown();
     [[nodiscard]] Result<void> exit();
@@ -208,7 +208,7 @@ public:
     // 명시적 요청 취소 ($/cancelRequest 송신 및 후속 응답 무시)
     [[nodiscard]] Result<void> cancelRequest(std::uint64_t request_id);
 
-    // 송신 대기 LSP 프레임 추출 및 수신 바이트 공급
+    // 송신 대기 LSP 프레임 추출 및 수신 바이트 공급.
     [[nodiscard]] std::string takeOutgoing();
     [[nodiscard]] Result<std::vector<LspEvent>> feedIncoming(std::span<const char> bytes);
 

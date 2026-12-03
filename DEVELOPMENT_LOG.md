@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-12-03 — GraphicsUI Core 1.0.0 (4d54489) 다시 가져오기 (ADR-0253)
+
+**무엇을**
+- `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` — GraphicsUI 1.0.0 (Windows GA) 의
+  Core 와 GXML 컴파일러 Core 모드만, 수정 없음. Core 소스 29 → 42, 파일 102. 새 모듈 13 개 (command_bars · dialog_tooltip · semantic_tree ·
+  resources · ide_workspace · workspace_index · build_pipeline · terminal_git · debugger_dap · profiler · package_catalog · designer_engine ·
+  game_runtime) — 아직 쓰지 않는다.
+- 가져오기 도구: 업스트림 gxmlc.py 의 컴파일러 입력 목록 이름이 `compiler_inputs` → `_COMPILER_INPUT_NAMES` (같은 6 파일) — 검사가 둘 다 읽는다.
+- 업스트림 요구 (UPSTREAM_REQUIREMENTS) 를 1.0.0 으로 다시 확인 — 업스트림의 GUI-UP ↔ 작업 표 (DEVELOPMENT_TASKS.json) 와 코드로. 충족: GUI-UP-10 · 13,
+  Windows 충족: 01 · 02 (SdkRenderer EXTERNAL 모드 · DrawImage resolver — D3D12), Core 충족: 14 (DocumentSession mount · 포커스 · 클립보드 · 스크롤).
+  일부: 08 · 11 · 12. 열림: 07 (portable 글자 — v1.1.0 · 1.2.0). 03 · 04 · 05 · 06 · 09 는 전과 같이 Core 에 있음.
+- 고정 커밋 문서: external/README · ADR-0174 · DEPENDENCY_CONTRACT · CURRENT_STATUS · graphics-ui-refactor README · ARCHITECTURE · UPSTREAM_REQUIREMENTS.
+
+**왜**
+- 사용자가 GraphicsUI 를 1.0.0 (Windows) 으로 올렸다 — Core 만 다시 가져오기를 골랐다 (SdkRenderer 전환은 나중, GraphicsSDK 0.5.0 은 다음 커밋).
+
+**어떻게 검증했나**
+- 바뀐 공개 헤더 diff (더하기 · 주석뿐), Sandbox 코드 변경 없이 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest 125 / 125,
+  check_includes · check_docs. 업스트림 작업 트리 (커밋하지 않은 docs/ROADMAP.md) 는 건드리지 않았다.
+
+**남은 일**
+- GraphicsSDK 를 0.5.0 (`681f0b33`) 으로. SdkRenderer (GUI-UP-01) 전환은 그 뒤.
+
 ## 2026-12-03 — APP-B-02 조각 4: 월드 입력 부품을 게임 런타임으로 (ADR-0252)
 
 **무엇을**

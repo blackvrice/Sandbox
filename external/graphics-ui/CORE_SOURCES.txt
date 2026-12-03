@@ -8,6 +8,9 @@ src/core/render.cpp
 src/core/style.cpp
 src/core/controls.cpp
 src/core/overlay.cpp
+src/core/command_bars.cpp
+src/core/dialog_tooltip.cpp
+src/core/semantic_tree.cpp
 src/core/drag_drop.cpp
 src/core/property_grid.cpp
 src/core/splitter_tabs.cpp
@@ -27,3 +30,13 @@ src/core/inspection.cpp
 src/core/document.cpp
 src/core/document_ir.cpp
 src/core/docking.cpp
+src/core/resources.cpp
+src/core/ide_workspace.cpp
+src/core/workspace_index.cpp
+src/core/build_pipeline.cpp
+src/core/terminal_git.cpp
+src/core/debugger_dap.cpp
+src/core/profiler.cpp
+src/core/package_catalog.cpp
+src/core/designer_engine.cpp
+src/core/game_runtime.cpp

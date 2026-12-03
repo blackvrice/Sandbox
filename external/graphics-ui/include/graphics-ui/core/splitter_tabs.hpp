@@ -18,8 +18,8 @@ namespace graphics_ui::core {
 // ---------- SplitterModel ----------
 
 enum class SplitterOrientation : std::uint8_t {
-    horizontal = 0, // 좌우 분할
-    vertical,       // 상하 분할
+    horizontal = 0, // 좌우 분할.
+    vertical,       // 상하 분할.
 };
 
 struct SplitterPaneSpec {

@@ -99,6 +99,15 @@ struct LayoutDiagnostics {
     std::optional<LayoutFailure> failure;
 };
 
+// 증분 레이아웃(LayoutCache::measureIncremental) 실행 결과 통계.
+struct LayoutIncrementalStats {
+    bool full_recompute{true};
+    std::size_t total_visible_nodes{};
+    std::size_t remeasured_nodes{};
+    std::size_t reused_nodes{};
+    std::size_t intrinsic_calls{};
+};
+
 class LayoutMeasurement {
 public:
     [[nodiscard]] std::uint64_t treeRevision() const noexcept { return tree_revision_; }
@@ -106,6 +115,7 @@ public:
 
 private:
     friend struct detail::LayoutPass;
+    friend class LayoutCache;
     struct Node {
         ComponentHandle component;
         std::size_t parent, first_child, next_sibling;
@@ -132,6 +142,18 @@ public:
     [[nodiscard]] Result<LayoutMeasurement> measure(const ComponentSnapshot& tree,
         std::span<const LayoutNode> nodes, LayoutConstraints viewport, LayoutDiagnostics& diagnostics);
 
+    // 변경된 컴포넌트(dirty_components)와 그 조상 서브트리만 증분 재측정한다.
+    // 트리 구조나 뷰포트가 바뀌면 자동으로 전체 재측정으로 폴백하며 결과는 measureLayout()과 동일하다.
+    [[nodiscard]] Result<LayoutMeasurement> measureIncremental(
+        const ComponentSnapshot& tree,
+        std::span<const LayoutNode> nodes,
+        LayoutConstraints viewport = {},
+        std::span<const ComponentHandle> dirty_components = {},
+        LayoutIncrementalStats* stats = nullptr);
+
+    // 저장된 서브트리 증분 캐시 상태를 초기화한다.
+    void clearSubtreeCache() noexcept;
+
 private:
     friend struct detail::LayoutPass;
     [[nodiscard]] Result<LayoutMeasurement> measureImpl(const ComponentSnapshot& tree,
@@ -142,7 +164,27 @@ private:
         LayoutConstraints offer;
         LayoutSize size;
     };
+    struct SubtreeCache {
+        bool valid{};
+        std::uint64_t tree_revision{};
+        LayoutConstraints viewport{};
+        bool has_flex{};
+        bool has_unversioned_intrinsic{};
+        std::vector<ComponentHandle> components;
+        std::vector<std::pair<std::uint64_t, std::size_t>> generation_index;
+        std::vector<std::size_t> work_parents;
+        std::vector<std::size_t> work_outputs;
+        std::vector<LayoutStyle> styles;
+        std::vector<std::optional<std::uint64_t>> intrinsic_revisions;
+        std::vector<LayoutConstraints> offers;
+        std::vector<LayoutConstraints> boxes;
+        std::vector<LayoutConstraints> contents;
+        std::vector<LayoutSize> paddings;
+        std::vector<double> grid_gaps;
+        LayoutMeasurement measurement;
+    };
     std::vector<IntrinsicEntry> entries_;
+    SubtreeCache subtree_;
     bool measuring_{};
 };
 

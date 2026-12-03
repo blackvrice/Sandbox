@@ -103,7 +103,7 @@ public:
     [[nodiscard]] Result<void> unregisterTarget(ComponentHandle handle) noexcept;
     void clearTargets() noexcept;
 
-    // 포인터 / 키보드 드래그 시작
+    // 포인터 / 키보드 드래그 시작.
     [[nodiscard]] Result<DragSessionId> beginDrag(
         ComponentHandle source,
         DragPayload payload,
@@ -117,7 +117,7 @@ public:
         DragOperation allowed_operations,
         std::string preview_label = {});
 
-    // 포인터 이동·드롭·취소
+    // 포인터 이동·드롭·취소.
     [[nodiscard]] Result<DragDropResult> updatePointer(
         DragSessionId session_id,
         LayoutPoint pointer,
@@ -132,7 +132,7 @@ public:
         KeyAction action,
         KeyChord chord);
 
-    // 현재 드래그 시각 상태(타깃 강조 + 프리뷰 배지)를 RenderCommand로 생성
+    // 현재 드래그 시각 상태(타깃 강조 + 프리뷰 배지)를 RenderCommand로 생성.
     [[nodiscard]] Result<std::vector<RenderCommand>> buildDisplayList(LayoutSize viewport) const;
 
 private:

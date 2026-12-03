@@ -1,8 +1,11 @@
 #include <graphics-ui/core/code_editor.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <utility>
 
 namespace graphics_ui::core {
@@ -23,6 +26,14 @@ bool isValidRect(LayoutRect r) noexcept {
 
 bool isFinitePoint(LayoutPoint p) noexcept {
     return std::isfinite(p.x) && std::isfinite(p.y);
+}
+
+bool isWordChar(unsigned char ch) noexcept {
+    return std::isalnum(ch) != 0 || ch == '_';
+}
+
+unsigned char toLowerAscii(unsigned char ch) noexcept {
+    return (ch >= 'A' && ch <= 'Z') ? static_cast<unsigned char>(ch - 'A' + 'a') : ch;
 }
 
 bool isValidUtf8(std::string_view text) noexcept {
@@ -79,27 +90,169 @@ bool isValidUtf8(std::string_view text) noexcept {
     return true;
 }
 
+void normalizeSelections(std::vector<CodeEditorSelection>& list) {
+    if (list.empty()) {
+        list.push_back(CodeEditorSelection{0, 0});
+        return;
+    }
+    std::sort(list.begin(), list.end(), [](const CodeEditorSelection& a, const CodeEditorSelection& b) {
+        if (a.start() != b.start()) {
+            return a.start() < b.start();
+        }
+        return a.end() < b.end();
+    });
+
+    std::vector<CodeEditorSelection> merged;
+    merged.reserve(list.size());
+    merged.push_back(list[0]);
+
+    for (std::size_t i = 1; i < list.size(); ++i) {
+        auto& prev = merged.back();
+        const auto& cur = list[i];
+        const bool overlap =
+            cur.start() < prev.end() ||
+            (prev.empty() && cur.empty() && prev.start() == cur.start()) ||
+            (!prev.empty() && cur.empty() && cur.start() == prev.end()) ||
+            (prev.empty() && !cur.empty() && prev.start() == cur.start());
+        if (overlap) {
+            const std::size_t s = std::min(prev.start(), cur.start());
+            const std::size_t e = std::max(prev.end(), cur.end());
+            const bool prev_backward = prev.anchor_byte > prev.active_byte;
+            prev = prev_backward ? CodeEditorSelection{e, s} : CodeEditorSelection{s, e};
+        } else {
+            merged.push_back(cur);
+        }
+    }
+    list = std::move(merged);
+}
+
 } // namespace
 
 struct CodeEditorModel::Impl {
     std::unique_ptr<TextDocument> doc;
     CodeEditorConfig config{};
-    CodeEditorSelection selection{};
+    std::vector<CodeEditorSelection> selections{CodeEditorSelection{0, 0}};
     std::optional<std::size_t> preferred_column;
     LayoutPoint scroll_offset{};
     bool focused{false};
     std::uint64_t revision{1};
     std::uint64_t next_comp_token{1};
     std::optional<CodeEditorCompositionState> composition;
+    std::vector<CodeEditorFoldRange> folds;
 
-    void clampSelectionAfterHistory() {
-        const std::size_t len = doc->byteLength();
-        std::size_t active = std::min(selection.active_byte, len);
-        if (auto snapped = doc->snapToGraphemeBoundary(active); snapped) {
-            active = *snapped;
+    [[nodiscard]] Result<void> validateGraphemeOffset(std::size_t byte_offset) const {
+        if (byte_offset > doc->byteLength()) {
+            return std::unexpected(ErrorCode::invalid_argument);
         }
-        selection = CodeEditorSelection{active, active};
+        auto snapped = doc->snapToGraphemeBoundary(byte_offset);
+        if (!snapped || *snapped != byte_offset) {
+            return std::unexpected(ErrorCode::invalid_argument);
+        }
+        return {};
+    }
+
+    void clampSelectionsAfterHistory() {
+        const std::size_t len = doc->byteLength();
+        for (auto& sel : selections) {
+            std::size_t a = std::min(sel.anchor_byte, len);
+            std::size_t b = std::min(sel.active_byte, len);
+            if (auto sa = doc->snapToGraphemeBoundary(a); sa) {
+                a = *sa;
+            }
+            if (auto sb = doc->snapToGraphemeBoundary(b); sb) {
+                b = *sb;
+            }
+            sel = CodeEditorSelection{b, b};
+            (void)a;
+        }
+        normalizeSelections(selections);
         preferred_column.reset();
+    }
+
+    void reconcileFolds(const TextDocumentEditResult& edit) {
+        if (folds.empty()) {
+            return;
+        }
+        const std::size_t line_count = doc->lineCount();
+        const std::ptrdiff_t delta =
+            static_cast<std::ptrdiff_t>(edit.new_end_line) - static_cast<std::ptrdiff_t>(edit.old_end_line);
+
+        std::vector<CodeEditorFoldRange> next;
+        next.reserve(folds.size());
+        for (auto f : folds) {
+            if (f.end_line < edit.first_changed_line) {
+                // 변경 구간 이전
+            } else if (f.start_line >= edit.old_end_line) {
+                // 반열림 변경 구간 [first_changed_line, old_end_line) 이후
+                const auto ns = static_cast<std::ptrdiff_t>(f.start_line) + delta;
+                const auto ne = static_cast<std::ptrdiff_t>(f.end_line) + delta;
+                if (ns < 0 || ne <= ns) {
+                    continue;
+                }
+                f.start_line = static_cast<std::size_t>(ns);
+                f.end_line = static_cast<std::size_t>(ne);
+            } else if (f.start_line <= edit.first_changed_line && f.end_line + 1 >= edit.old_end_line) {
+                const auto ne = static_cast<std::ptrdiff_t>(f.end_line) + delta;
+                if (ne <= static_cast<std::ptrdiff_t>(f.start_line)) {
+                    continue;
+                }
+                f.end_line = static_cast<std::size_t>(ne);
+            } else {
+                // 경계에 걸친 편집으로 fold 무효화
+                continue;
+            }
+            if (f.start_line < f.end_line && f.end_line < line_count) {
+                next.push_back(f);
+            }
+        }
+        folds = std::move(next);
+    }
+
+    [[nodiscard]] std::size_t hiddenLineCount() const noexcept {
+        std::size_t hidden = 0;
+        for (const auto& f : folds) {
+            hidden += (f.end_line - f.start_line);
+        }
+        return hidden;
+    }
+
+    [[nodiscard]] std::size_t visibleLineCount() const noexcept {
+        const std::size_t total = doc->lineCount();
+        const std::size_t hidden = hiddenLineCount();
+        return total > hidden ? total - hidden : 0;
+    }
+
+    [[nodiscard]] std::optional<std::size_t> visualToDocumentLine(std::size_t visual_line) const noexcept {
+        if (visual_line >= visibleLineCount()) {
+            return std::nullopt;
+        }
+        std::size_t doc_line = visual_line;
+        for (const auto& f : folds) {
+            if (f.start_line < doc_line) {
+                doc_line += (f.end_line - f.start_line);
+            } else {
+                break;
+            }
+        }
+        return doc_line < doc->lineCount() ? std::optional<std::size_t>{doc_line} : std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<std::size_t> documentToVisualLine(std::size_t doc_line) const noexcept {
+        if (doc_line >= doc->lineCount()) {
+            return std::nullopt;
+        }
+        std::size_t hidden_before = 0;
+        for (const auto& f : folds) {
+            if (doc_line > f.start_line && doc_line <= f.end_line) {
+                return std::nullopt;
+            }
+            if (f.end_line < doc_line) {
+                hidden_before += (f.end_line - f.start_line);
+            } else {
+                break;
+            }
+        }
+        return doc_line - hidden_before;
     }
 };
 
@@ -126,7 +279,8 @@ Result<std::unique_ptr<CodeEditorModel>> CodeEditorModel::create(
 const TextDocument& CodeEditorModel::document() const noexcept { return *impl_->doc; }
 std::uint64_t CodeEditorModel::revision() const noexcept { return impl_->revision; }
 CodeEditorConfig CodeEditorModel::config() const noexcept { return impl_->config; }
-CodeEditorSelection CodeEditorModel::selection() const noexcept { return impl_->selection; }
+CodeEditorSelection CodeEditorModel::selection() const noexcept { return impl_->selections.front(); }
+std::vector<CodeEditorSelection> CodeEditorModel::selections() const { return impl_->selections; }
 bool CodeEditorModel::focused() const noexcept { return impl_->focused; }
 LayoutPoint CodeEditorModel::scrollOffset() const noexcept { return impl_->scroll_offset; }
 std::optional<CodeEditorCompositionState> CodeEditorModel::composition() const { return impl_->composition; }
@@ -137,136 +291,182 @@ void CodeEditorModel::setFocused(bool focused) noexcept {
     }
     impl_->focused = focused;
     if (!focused && impl_->composition.has_value()) {
-        // 포커스 상실 시 문서를 오염시키지 않고 활성 IME 조합을 취소한다.
         impl_->composition.reset();
     }
     ++impl_->revision;
 }
 
 Result<void> CodeEditorModel::setSelection(std::size_t anchor_byte, std::size_t active_byte) {
-    const std::size_t len = impl_->doc->byteLength();
-    if (anchor_byte > len || active_byte > len) {
+    const std::array<CodeEditorSelection, 1> single{{{anchor_byte, active_byte}}};
+    return setSelections(single);
+}
+
+Result<void> CodeEditorModel::setSelections(std::span<const CodeEditorSelection> selections) {
+    if (selections.empty()) {
         return std::unexpected(ErrorCode::invalid_argument);
     }
-    auto snap_anchor = impl_->doc->snapToGraphemeBoundary(anchor_byte);
-    auto snap_active = impl_->doc->snapToGraphemeBoundary(active_byte);
-    if (!snap_anchor || !snap_active || *snap_anchor != anchor_byte || *snap_active != active_byte) {
-        return std::unexpected(ErrorCode::invalid_argument);
+    std::vector<CodeEditorSelection> validated;
+    validated.reserve(selections.size());
+    for (const auto& sel : selections) {
+        if (auto ok1 = impl_->validateGraphemeOffset(sel.anchor_byte); !ok1) {
+            return ok1;
+        }
+        if (auto ok2 = impl_->validateGraphemeOffset(sel.active_byte); !ok2) {
+            return ok2;
+        }
+        validated.push_back(sel);
     }
-    impl_->selection = CodeEditorSelection{anchor_byte, active_byte};
+    normalizeSelections(validated);
+    impl_->selections = std::move(validated);
     impl_->preferred_column.reset();
     ++impl_->revision;
     return {};
+}
+
+Result<void> CodeEditorModel::addCursor(std::size_t anchor_byte, std::size_t active_byte) {
+    if (auto ok1 = impl_->validateGraphemeOffset(anchor_byte); !ok1) {
+        return ok1;
+    }
+    if (auto ok2 = impl_->validateGraphemeOffset(active_byte); !ok2) {
+        return ok2;
+    }
+    std::vector<CodeEditorSelection> next = impl_->selections;
+    next.push_back(CodeEditorSelection{anchor_byte, active_byte});
+    normalizeSelections(next);
+    impl_->selections = std::move(next);
+    impl_->preferred_column.reset();
+    ++impl_->revision;
+    return {};
+}
+
+void CodeEditorModel::clearSecondaryCursors() noexcept {
+    if (impl_->selections.size() > 1) {
+        impl_->selections.resize(1);
+        ++impl_->revision;
+    }
 }
 
 Result<void> CodeEditorModel::moveCaret(
     CodeEditorMove move,
     bool extend_selection,
     std::size_t page_lines) {
-    const std::size_t active = impl_->selection.active_byte;
     const std::size_t line_count = impl_->doc->lineCount();
-    std::size_t target = active;
+    std::vector<CodeEditorSelection> next_selections;
+    next_selections.reserve(impl_->selections.size());
     bool keep_preferred = false;
 
-    switch (move) {
-    case CodeEditorMove::left:
-        if (!extend_selection && !impl_->selection.empty()) {
-            target = impl_->selection.start();
-        } else {
-            auto prev = impl_->doc->previousGraphemeBoundary(active);
-            if (!prev) {
-                return std::unexpected(prev.error());
+    for (std::size_t idx = 0; idx < impl_->selections.size(); ++idx) {
+        const auto& sel = impl_->selections[idx];
+        const std::size_t active = sel.active_byte;
+        std::size_t target = active;
+
+        switch (move) {
+        case CodeEditorMove::left:
+            if (!extend_selection && !sel.empty()) {
+                target = sel.start();
+            } else {
+                auto prev = impl_->doc->previousGraphemeBoundary(active);
+                if (!prev) {
+                    return std::unexpected(prev.error());
+                }
+                target = *prev;
             }
-            target = *prev;
-        }
-        break;
-    case CodeEditorMove::right:
-        if (!extend_selection && !impl_->selection.empty()) {
-            target = impl_->selection.end();
-        } else {
-            auto next = impl_->doc->nextGraphemeBoundary(active);
-            if (!next) {
-                return std::unexpected(next.error());
+            break;
+        case CodeEditorMove::right:
+            if (!extend_selection && !sel.empty()) {
+                target = sel.end();
+            } else {
+                auto next = impl_->doc->nextGraphemeBoundary(active);
+                if (!next) {
+                    return std::unexpected(next.error());
+                }
+                target = *next;
             }
-            target = *next;
+            break;
+        case CodeEditorMove::up:
+        case CodeEditorMove::down:
+        case CodeEditorMove::page_up:
+        case CodeEditorMove::page_down: {
+            auto pos = impl_->doc->positionAtByte(active);
+            if (!pos) {
+                return std::unexpected(pos.error());
+            }
+            std::size_t desired_col = pos->grapheme_column;
+            if (idx == 0) {
+                if (!impl_->preferred_column.has_value()) {
+                    impl_->preferred_column = pos->grapheme_column;
+                }
+                desired_col = *impl_->preferred_column;
+            }
+            std::size_t next_line = pos->line;
+            const std::size_t step = (move == CodeEditorMove::up || move == CodeEditorMove::down)
+                                         ? 1
+                                         : std::max<std::size_t>(1, page_lines);
+            if (move == CodeEditorMove::up || move == CodeEditorMove::page_up) {
+                next_line = pos->line > step ? pos->line - step : 0;
+            } else {
+                next_line = std::min(line_count - 1, pos->line + step);
+            }
+            auto bounds = impl_->doc->lineBoundaries(next_line, false);
+            if (!bounds) {
+                return std::unexpected(bounds.error());
+            }
+            const std::size_t max_col = bounds->graphemes.empty() ? 0 : bounds->graphemes.size() - 1;
+            const std::size_t clamped_col = std::min(desired_col, max_col);
+            auto byte_pos = impl_->doc->byteAtLineColumn(next_line, clamped_col);
+            if (!byte_pos) {
+                return std::unexpected(byte_pos.error());
+            }
+            target = *byte_pos;
+            keep_preferred = true;
+            break;
         }
-        break;
-    case CodeEditorMove::up:
-    case CodeEditorMove::down:
-    case CodeEditorMove::page_up:
-    case CodeEditorMove::page_down: {
-        auto pos = impl_->doc->positionAtByte(active);
-        if (!pos) {
-            return std::unexpected(pos.error());
+        case CodeEditorMove::line_start: {
+            auto pos = impl_->doc->positionAtByte(active);
+            if (!pos) {
+                return std::unexpected(pos.error());
+            }
+            auto lr = impl_->doc->lineRange(pos->line);
+            if (!lr) {
+                return std::unexpected(lr.error());
+            }
+            target = lr->start;
+            break;
         }
-        if (!impl_->preferred_column.has_value()) {
-            impl_->preferred_column = pos->grapheme_column;
+        case CodeEditorMove::line_end: {
+            auto pos = impl_->doc->positionAtByte(active);
+            if (!pos) {
+                return std::unexpected(pos.error());
+            }
+            auto lr = impl_->doc->lineRange(pos->line);
+            if (!lr) {
+                return std::unexpected(lr.error());
+            }
+            target = lr->content_end;
+            break;
         }
-        std::size_t next_line = pos->line;
-        const std::size_t step = (move == CodeEditorMove::up || move == CodeEditorMove::down)
-                                     ? 1
-                                     : std::max<std::size_t>(1, page_lines);
-        if (move == CodeEditorMove::up || move == CodeEditorMove::page_up) {
-            next_line = pos->line > step ? pos->line - step : 0;
+        case CodeEditorMove::document_start:
+            target = 0;
+            break;
+        case CodeEditorMove::document_end:
+            target = impl_->doc->byteLength();
+            break;
+        default:
+            return std::unexpected(ErrorCode::invalid_argument);
+        }
+
+        if (extend_selection) {
+            next_selections.push_back(CodeEditorSelection{sel.anchor_byte, target});
         } else {
-            next_line = std::min(line_count - 1, pos->line + step);
+            next_selections.push_back(CodeEditorSelection{target, target});
         }
-        auto bounds = impl_->doc->lineBoundaries(next_line, false);
-        if (!bounds) {
-            return std::unexpected(bounds.error());
-        }
-        const std::size_t max_col = bounds->graphemes.empty() ? 0 : bounds->graphemes.size() - 1;
-        const std::size_t clamped_col = std::min(*impl_->preferred_column, max_col);
-        auto byte_pos = impl_->doc->byteAtLineColumn(next_line, clamped_col);
-        if (!byte_pos) {
-            return std::unexpected(byte_pos.error());
-        }
-        target = *byte_pos;
-        keep_preferred = true;
-        break;
-    }
-    case CodeEditorMove::line_start: {
-        auto pos = impl_->doc->positionAtByte(active);
-        if (!pos) {
-            return std::unexpected(pos.error());
-        }
-        auto lr = impl_->doc->lineRange(pos->line);
-        if (!lr) {
-            return std::unexpected(lr.error());
-        }
-        target = lr->start;
-        break;
-    }
-    case CodeEditorMove::line_end: {
-        auto pos = impl_->doc->positionAtByte(active);
-        if (!pos) {
-            return std::unexpected(pos.error());
-        }
-        auto lr = impl_->doc->lineRange(pos->line);
-        if (!lr) {
-            return std::unexpected(lr.error());
-        }
-        target = lr->content_end;
-        break;
-    }
-    case CodeEditorMove::document_start:
-        target = 0;
-        break;
-    case CodeEditorMove::document_end:
-        target = impl_->doc->byteLength();
-        break;
-    default:
-        return std::unexpected(ErrorCode::invalid_argument);
     }
 
     if (!keep_preferred) {
         impl_->preferred_column.reset();
     }
-    if (extend_selection) {
-        impl_->selection.active_byte = target;
-    } else {
-        impl_->selection = CodeEditorSelection{target, target};
-    }
+    normalizeSelections(next_selections);
+    impl_->selections = std::move(next_selections);
     ++impl_->revision;
     return {};
 }
@@ -275,86 +475,344 @@ Result<void> CodeEditorModel::insertText(std::string_view utf8) {
     if (!isValidUtf8(utf8)) {
         return std::unexpected(ErrorCode::invalid_argument);
     }
-    const std::size_t start = impl_->selection.start();
-    const std::size_t end = impl_->selection.end();
-    auto res = impl_->doc->applyEdit(
-        impl_->doc->revision(), TextDocumentEdit{start, end, utf8}, TextDocumentEditOptions{false, true});
+
+    std::vector<TextDocumentEdit> edits;
+    edits.reserve(impl_->selections.size());
+    for (const auto& sel : impl_->selections) {
+        edits.push_back(TextDocumentEdit{sel.start(), sel.end(), utf8});
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
     if (!res) {
         return std::unexpected(res.error());
     }
+
     impl_->composition.reset();
-    const std::size_t caret = start + utf8.size();
-    impl_->selection = CodeEditorSelection{caret, caret};
+    std::ptrdiff_t delta = 0;
+    for (auto& sel : impl_->selections) {
+        const std::size_t old_len = sel.end() - sel.start();
+        const std::size_t new_caret = static_cast<std::size_t>(
+            static_cast<std::ptrdiff_t>(sel.start()) + delta + static_cast<std::ptrdiff_t>(utf8.size()));
+        delta += static_cast<std::ptrdiff_t>(utf8.size()) - static_cast<std::ptrdiff_t>(old_len);
+        sel = CodeEditorSelection{new_caret, new_caret};
+    }
+    normalizeSelections(impl_->selections);
+    impl_->reconcileFolds(*res);
     impl_->preferred_column.reset();
     ++impl_->revision;
     return {};
 }
 
 Result<void> CodeEditorModel::backspace() {
-    std::size_t start = impl_->selection.start();
-    std::size_t end = impl_->selection.end();
-    if (start == end) {
-        if (start == 0) {
-            return {};
+    std::vector<TextDocumentEdit> edits;
+    edits.reserve(impl_->selections.size());
+
+    for (const auto& sel : impl_->selections) {
+        std::size_t s = sel.start();
+        std::size_t e = sel.end();
+        if (s == e) {
+            if (s == 0) {
+                continue;
+            }
+            auto prev = impl_->doc->previousGraphemeBoundary(s);
+            if (!prev) {
+                return std::unexpected(prev.error());
+            }
+            s = *prev;
         }
-        auto prev = impl_->doc->previousGraphemeBoundary(start);
-        if (!prev) {
-            return std::unexpected(prev.error());
+        // 앞선 삭제와 겹치면 병합
+        if (!edits.empty() && s < edits.back().end) {
+            edits.back().end = std::max(edits.back().end, e);
+        } else {
+            edits.push_back(TextDocumentEdit{s, e, {}});
         }
-        start = *prev;
     }
-    auto res = impl_->doc->applyEdit(
-        impl_->doc->revision(), TextDocumentEdit{start, end, {}}, TextDocumentEditOptions{false, true});
+
+    if (edits.empty()) {
+        return {};
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
     if (!res) {
         return std::unexpected(res.error());
     }
+
     impl_->composition.reset();
-    impl_->selection = CodeEditorSelection{start, start};
+    std::vector<CodeEditorSelection> next_sels;
+    next_sels.reserve(edits.size());
+    std::size_t removed_so_far = 0;
+    for (const auto& ed : edits) {
+        const std::size_t caret = ed.begin - removed_so_far;
+        removed_so_far += (ed.end - ed.begin);
+        next_sels.push_back(CodeEditorSelection{caret, caret});
+    }
+    normalizeSelections(next_sels);
+    impl_->selections = std::move(next_sels);
+    impl_->reconcileFolds(*res);
     impl_->preferred_column.reset();
     ++impl_->revision;
     return {};
 }
 
 Result<void> CodeEditorModel::deleteForward() {
-    std::size_t start = impl_->selection.start();
-    std::size_t end = impl_->selection.end();
-    if (start == end) {
-        if (end >= impl_->doc->byteLength()) {
-            return {};
+    std::vector<TextDocumentEdit> edits;
+    edits.reserve(impl_->selections.size());
+    const std::size_t doc_len = impl_->doc->byteLength();
+
+    for (const auto& sel : impl_->selections) {
+        std::size_t s = sel.start();
+        std::size_t e = sel.end();
+        if (s == e) {
+            if (e >= doc_len) {
+                continue;
+            }
+            auto next = impl_->doc->nextGraphemeBoundary(e);
+            if (!next) {
+                return std::unexpected(next.error());
+            }
+            e = *next;
         }
-        auto next = impl_->doc->nextGraphemeBoundary(end);
-        if (!next) {
-            return std::unexpected(next.error());
+        if (!edits.empty() && s < edits.back().end) {
+            edits.back().end = std::max(edits.back().end, e);
+        } else {
+            edits.push_back(TextDocumentEdit{s, e, {}});
         }
-        end = *next;
     }
-    auto res = impl_->doc->applyEdit(
-        impl_->doc->revision(), TextDocumentEdit{start, end, {}}, TextDocumentEditOptions{false, true});
+
+    if (edits.empty()) {
+        return {};
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
     if (!res) {
         return std::unexpected(res.error());
     }
+
     impl_->composition.reset();
-    impl_->selection = CodeEditorSelection{start, start};
+    std::vector<CodeEditorSelection> next_sels;
+    next_sels.reserve(edits.size());
+    std::size_t removed_so_far = 0;
+    for (const auto& ed : edits) {
+        const std::size_t caret = ed.begin - removed_so_far;
+        removed_so_far += (ed.end - ed.begin);
+        next_sels.push_back(CodeEditorSelection{caret, caret});
+    }
+    normalizeSelections(next_sels);
+    impl_->selections = std::move(next_sels);
+    impl_->reconcileFolds(*res);
     impl_->preferred_column.reset();
     ++impl_->revision;
     return {};
 }
 
-Result<std::string> CodeEditorModel::copy() const {
-    if (impl_->selection.empty()) {
-        return std::string{};
+Result<std::vector<TextDocumentRange>> CodeEditorModel::findAll(
+    std::string_view query,
+    CodeEditorSearchOptions options) const {
+    if (query.empty() || !isValidUtf8(query)) {
+        return std::unexpected(ErrorCode::invalid_argument);
     }
-    const std::size_t start = impl_->selection.start();
-    const std::size_t len = impl_->selection.end() - start;
-    return impl_->doc->readRange(start, len);
+    auto text = impl_->doc->fullText();
+    if (!text) {
+        return std::unexpected(text.error());
+    }
+
+    std::vector<TextDocumentRange> matches;
+    const std::string& hay = *text;
+    if (query.size() > hay.size()) {
+        return matches;
+    }
+
+    std::size_t pos = 0;
+    while (pos + query.size() <= hay.size()) {
+        bool matched = true;
+        for (std::size_t j = 0; j < query.size(); ++j) {
+            const auto a = static_cast<unsigned char>(hay[pos + j]);
+            const auto b = static_cast<unsigned char>(query[j]);
+            if (options.case_sensitive ? (a != b) : (toLowerAscii(a) != toLowerAscii(b))) {
+                matched = false;
+                break;
+            }
+        }
+        if (matched && options.whole_word) {
+            const bool left_ok = (pos == 0) || !isWordChar(static_cast<unsigned char>(hay[pos - 1]));
+            const bool right_ok =
+                (pos + query.size() == hay.size()) ||
+                !isWordChar(static_cast<unsigned char>(hay[pos + query.size()]));
+            matched = left_ok && right_ok;
+        }
+        if (matched) {
+            matches.push_back(TextDocumentRange{pos, pos + query.size()});
+            pos += query.size();
+        } else {
+            ++pos;
+        }
+    }
+    return matches;
+}
+
+Result<std::size_t> CodeEditorModel::replaceAll(
+    std::string_view query,
+    std::string_view replacement,
+    CodeEditorSearchOptions options) {
+    if (!isValidUtf8(replacement)) {
+        return std::unexpected(ErrorCode::invalid_argument);
+    }
+    auto matches = findAll(query, options);
+    if (!matches) {
+        return std::unexpected(matches.error());
+    }
+    if (matches->empty()) {
+        return std::size_t{0};
+    }
+
+    std::vector<TextDocumentEdit> edits;
+    edits.reserve(matches->size());
+    for (const auto& m : *matches) {
+        edits.push_back(TextDocumentEdit{m.begin, m.end, replacement});
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
+    if (!res) {
+        return std::unexpected(res.error());
+    }
+
+    impl_->composition.reset();
+    impl_->clampSelectionsAfterHistory();
+    impl_->reconcileFolds(*res);
+    ++impl_->revision;
+    return matches->size();
+}
+
+Result<std::size_t> CodeEditorModel::indentSelectedLines(bool use_spaces) {
+    std::set<std::size_t> target_lines;
+    for (const auto& sel : impl_->selections) {
+        auto p0 = impl_->doc->positionAtByte(sel.start());
+        auto p1 = impl_->doc->positionAtByte(sel.end());
+        if (!p0 || !p1) {
+            return std::unexpected(!p0 ? p0.error() : p1.error());
+        }
+        for (std::size_t line = p0->line; line <= p1->line; ++line) {
+            target_lines.insert(line);
+        }
+    }
+    if (target_lines.empty()) {
+        return std::size_t{0};
+    }
+
+    const std::string indent_str = use_spaces ? std::string(impl_->config.tab_width, ' ') : std::string("\t");
+    std::vector<TextDocumentEdit> edits;
+    edits.reserve(target_lines.size());
+    for (std::size_t line : target_lines) {
+        auto lr = impl_->doc->lineRange(line);
+        if (!lr) {
+            return std::unexpected(lr.error());
+        }
+        edits.push_back(TextDocumentEdit{lr->start, lr->start, indent_str});
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
+    if (!res) {
+        return std::unexpected(res.error());
+    }
+
+    // 선택 오프셋을 삽입된 indent만큼 보정
+    for (auto& sel : impl_->selections) {
+        std::size_t shift_a = 0;
+        std::size_t shift_b = 0;
+        for (const auto& ed : edits) {
+            if (ed.begin <= sel.anchor_byte) {
+                shift_a += indent_str.size();
+            }
+            if (ed.begin <= sel.active_byte) {
+                shift_b += indent_str.size();
+            }
+        }
+        sel.anchor_byte += shift_a;
+        sel.active_byte += shift_b;
+    }
+    normalizeSelections(impl_->selections);
+    impl_->reconcileFolds(*res);
+    ++impl_->revision;
+    return target_lines.size();
+}
+
+Result<std::size_t> CodeEditorModel::outdentSelectedLines() {
+    std::set<std::size_t> target_lines;
+    for (const auto& sel : impl_->selections) {
+        auto p0 = impl_->doc->positionAtByte(sel.start());
+        auto p1 = impl_->doc->positionAtByte(sel.end());
+        if (!p0 || !p1) {
+            return std::unexpected(!p0 ? p0.error() : p1.error());
+        }
+        for (std::size_t line = p0->line; line <= p1->line; ++line) {
+            target_lines.insert(line);
+        }
+    }
+
+    std::vector<TextDocumentEdit> edits;
+    for (std::size_t line : target_lines) {
+        auto lr = impl_->doc->lineRange(line);
+        auto lt = impl_->doc->lineText(line, false);
+        if (!lr || !lt) {
+            return std::unexpected(!lr ? lr.error() : lt.error());
+        }
+        std::size_t remove_len = 0;
+        if (!lt->empty() && (*lt)[0] == '\t') {
+            remove_len = 1;
+        } else {
+            while (remove_len < lt->size() && remove_len < impl_->config.tab_width && (*lt)[remove_len] == ' ') {
+                ++remove_len;
+            }
+        }
+        if (remove_len > 0) {
+            edits.push_back(TextDocumentEdit{lr->start, lr->start + remove_len, {}});
+        }
+    }
+
+    if (edits.empty()) {
+        return std::size_t{0};
+    }
+
+    auto res = impl_->doc->applyEdits(
+        impl_->doc->revision(), edits, TextDocumentEditOptions{false, true});
+    if (!res) {
+        return std::unexpected(res.error());
+    }
+
+    impl_->clampSelectionsAfterHistory();
+    impl_->reconcileFolds(*res);
+    ++impl_->revision;
+    return edits.size();
+}
+
+Result<std::string> CodeEditorModel::copy() const {
+    std::string out;
+    bool first = true;
+    for (const auto& sel : impl_->selections) {
+        if (sel.empty()) {
+            continue;
+        }
+        auto part = impl_->doc->readRange(sel.start(), sel.end() - sel.start());
+        if (!part) {
+            return part;
+        }
+        if (!first) {
+            out.push_back('\n');
+        }
+        out.append(*part);
+        first = false;
+    }
+    return out;
 }
 
 Result<std::string> CodeEditorModel::cut() {
-    if (impl_->selection.empty()) {
-        return std::string{};
-    }
     auto text = copy();
-    if (!text) {
+    if (!text || text->empty()) {
         return text;
     }
     if (auto del = backspace(); !del) {
@@ -376,7 +834,8 @@ Result<bool> CodeEditorModel::undo() {
         return std::unexpected(res.error());
     }
     impl_->composition.reset();
-    impl_->clampSelectionAfterHistory();
+    impl_->clampSelectionsAfterHistory();
+    impl_->reconcileFolds(*res);
     ++impl_->revision;
     return true;
 }
@@ -390,9 +849,68 @@ Result<bool> CodeEditorModel::redo() {
         return std::unexpected(res.error());
     }
     impl_->composition.reset();
-    impl_->clampSelectionAfterHistory();
+    impl_->clampSelectionsAfterHistory();
+    impl_->reconcileFolds(*res);
     ++impl_->revision;
     return true;
+}
+
+Result<void> CodeEditorModel::foldRange(std::size_t start_line, std::size_t end_line) {
+    if (start_line >= end_line || end_line >= impl_->doc->lineCount()) {
+        return std::unexpected(ErrorCode::invalid_argument);
+    }
+    for (const auto& existing : impl_->folds) {
+        // 기존 접기 구간과 겹치면 거부하여 비겹침 불변식을 유지한다.
+        if (start_line <= existing.end_line && end_line >= existing.start_line) {
+            return std::unexpected(ErrorCode::invalid_argument);
+        }
+    }
+    impl_->folds.push_back(CodeEditorFoldRange{start_line, end_line});
+    std::sort(impl_->folds.begin(), impl_->folds.end(), [](const CodeEditorFoldRange& a, const CodeEditorFoldRange& b) {
+        return a.start_line < b.start_line;
+    });
+    ++impl_->revision;
+    return {};
+}
+
+Result<bool> CodeEditorModel::unfoldAt(std::size_t start_line) noexcept {
+    const auto it = std::find_if(impl_->folds.begin(), impl_->folds.end(), [start_line](const CodeEditorFoldRange& f) {
+        return f.start_line == start_line;
+    });
+    if (it == impl_->folds.end()) {
+        return false;
+    }
+    impl_->folds.erase(it);
+    ++impl_->revision;
+    return true;
+}
+
+void CodeEditorModel::unfoldAll() noexcept {
+    if (!impl_->folds.empty()) {
+        impl_->folds.clear();
+        ++impl_->revision;
+    }
+}
+
+std::vector<CodeEditorFoldRange> CodeEditorModel::foldedRanges() const { return impl_->folds; }
+
+bool CodeEditorModel::isLineHidden(std::size_t doc_line) const noexcept {
+    for (const auto& f : impl_->folds) {
+        if (doc_line > f.start_line && doc_line <= f.end_line) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::size_t CodeEditorModel::visibleLineCount() const noexcept { return impl_->visibleLineCount(); }
+
+std::optional<std::size_t> CodeEditorModel::visualToDocumentLine(std::size_t visual_line) const noexcept {
+    return impl_->visualToDocumentLine(visual_line);
+}
+
+std::optional<std::size_t> CodeEditorModel::documentToVisualLine(std::size_t doc_line) const noexcept {
+    return impl_->documentToVisualLine(doc_line);
 }
 
 Result<std::uint64_t> CodeEditorModel::beginComposition() {
@@ -402,7 +920,7 @@ Result<std::uint64_t> CodeEditorModel::beginComposition() {
     const std::uint64_t token = impl_->next_comp_token++;
     impl_->composition = CodeEditorCompositionState{
         token,
-        impl_->selection.start(),
+        impl_->selections.front().start(),
         {},
         TextSelection{0, 0},
         {},
@@ -443,7 +961,6 @@ Result<void> CodeEditorModel::commitComposition(std::uint64_t token, std::string
     if (!isValidUtf8(committed_utf8)) {
         return std::unexpected(ErrorCode::invalid_argument);
     }
-    // insertText가 문서를 원자적으로 갱신하고 조합 상태를 해제한다.
     return insertText(committed_utf8);
 }
 
@@ -460,7 +977,7 @@ Result<void> CodeEditorModel::setScrollOffset(LayoutRect viewport, LayoutPoint o
     if (!isValidRect(viewport) || !isFinitePoint(offset)) {
         return std::unexpected(ErrorCode::invalid_argument);
     }
-    const double total_h = static_cast<double>(impl_->doc->lineCount()) * impl_->config.line_height;
+    const double total_h = static_cast<double>(impl_->visibleLineCount()) * impl_->config.line_height;
     const double max_y = std::max(0.0, total_h - viewport.height);
     const LayoutPoint clamped{
         std::max(0.0, offset.x),
@@ -477,11 +994,12 @@ Result<void> CodeEditorModel::ensureCaretVisible(LayoutRect viewport) {
     if (!isValidRect(viewport)) {
         return std::unexpected(ErrorCode::invalid_argument);
     }
-    auto pos = impl_->doc->positionAtByte(impl_->selection.active_byte);
+    auto pos = impl_->doc->positionAtByte(impl_->selections.front().active_byte);
     if (!pos) {
         return std::unexpected(pos.error());
     }
-    const double caret_top = static_cast<double>(pos->line) * impl_->config.line_height;
+    const std::size_t vis_line = impl_->documentToVisualLine(pos->line).value_or(pos->line);
+    const double caret_top = static_cast<double>(vis_line) * impl_->config.line_height;
     const double caret_bottom = caret_top + impl_->config.line_height;
     LayoutPoint next = impl_->scroll_offset;
 
@@ -507,23 +1025,23 @@ Result<CodeEditorViewportFrame> CodeEditorModel::layoutViewport(LayoutRect viewp
         return std::unexpected(ErrorCode::invalid_argument);
     }
 
-    const std::size_t total_lines = impl_->doc->lineCount();
+    const std::size_t total_vis_lines = impl_->visibleLineCount();
     CodeEditorViewportFrame frame;
-    frame.total_lines = total_lines;
-    if (total_lines == 0 || viewport.height <= 0.0) {
+    frame.total_lines = total_vis_lines;
+    if (total_vis_lines == 0 || viewport.height <= 0.0) {
         return frame;
     }
 
     const double lh = impl_->config.line_height;
     const std::size_t first_vis = std::min(
-        total_lines, static_cast<std::size_t>(std::floor(std::max(0.0, impl_->scroll_offset.y) / lh)));
+        total_vis_lines, static_cast<std::size_t>(std::floor(std::max(0.0, impl_->scroll_offset.y) / lh)));
     const std::size_t last_vis_excl = std::min(
-        total_lines,
+        total_vis_lines,
         static_cast<std::size_t>(std::ceil(std::max(0.0, impl_->scroll_offset.y + viewport.height) / lh)));
 
     const std::size_t overscan = impl_->config.overscan_lines;
     const std::size_t first_real = first_vis > overscan ? first_vis - overscan : 0;
-    const std::size_t last_real_excl = std::min(total_lines, last_vis_excl + overscan);
+    const std::size_t last_real_excl = std::min(total_vis_lines, last_vis_excl + overscan);
 
     frame.first_visible_line = first_vis;
     frame.last_visible_line_exclusive = last_vis_excl;
@@ -531,7 +1049,6 @@ Result<CodeEditorViewportFrame> CodeEditorModel::layoutViewport(LayoutRect viewp
     frame.last_realized_line_exclusive = last_real_excl;
     frame.lines.reserve(last_real_excl - first_real);
 
-    // IME 조합이 활성화된 경우 해당 행 번호만 조회
     std::optional<std::size_t> comp_line;
     std::size_t comp_col_byte = 0;
     if (impl_->composition.has_value()) {
@@ -544,32 +1061,37 @@ Result<CodeEditorViewportFrame> CodeEditorModel::layoutViewport(LayoutRect viewp
     const double text_x = viewport.x + impl_->config.gutter_width;
     const double text_w = std::max(0.0, viewport.width - impl_->config.gutter_width);
 
-    for (std::size_t i = first_real; i < last_real_excl; ++i) {
-        auto text = impl_->doc->lineText(i, false);
+    for (std::size_t v = first_real; v < last_real_excl; ++v) {
+        const auto doc_line_opt = impl_->visualToDocumentLine(v);
+        if (!doc_line_opt.has_value()) {
+            continue;
+        }
+        const std::size_t doc_line = *doc_line_opt;
+        auto text = impl_->doc->lineText(doc_line, false);
         if (!text) {
             return std::unexpected(text.error());
         }
-        if (comp_line.has_value() && *comp_line == i && !impl_->composition->preview_utf8.empty()) {
+        if (comp_line.has_value() && *comp_line == doc_line && !impl_->composition->preview_utf8.empty()) {
             const std::size_t insert_pos = std::min(comp_col_byte, text->size());
             text->insert(insert_pos, impl_->composition->preview_utf8);
         }
-        const double y = viewport.y + static_cast<double>(i) * lh - impl_->scroll_offset.y;
+        const double y = viewport.y + static_cast<double>(v) * lh - impl_->scroll_offset.y;
         frame.lines.push_back(CodeEditorVisibleLine{
-            i,
-            i + 1,
+            doc_line,
+            doc_line + 1,
             std::move(*text),
             LayoutRect{viewport.x, y, impl_->config.gutter_width, lh},
             LayoutRect{text_x - impl_->scroll_offset.x, y, text_w + impl_->scroll_offset.x, lh},
-            (i >= first_vis && i < last_vis_excl),
+            (v >= first_vis && v < last_vis_excl),
         });
     }
 
-    // 캐럿 좌표 (실현된 행 범위에 포함될 때만)
-    auto caret_pos = impl_->doc->positionAtByte(impl_->selection.active_byte);
+    auto caret_pos = impl_->doc->positionAtByte(impl_->selections.front().active_byte);
     if (!caret_pos) {
         return std::unexpected(caret_pos.error());
     }
-    if (caret_pos->line >= first_real && caret_pos->line < last_real_excl) {
+    if (const auto caret_vis = impl_->documentToVisualLine(caret_pos->line);
+        caret_vis.has_value() && *caret_vis >= first_real && *caret_vis < last_real_excl) {
         std::size_t extra_graphemes = 0;
         if (comp_line.has_value() && *comp_line == caret_pos->line && !impl_->composition->preview_utf8.empty()) {
             if (auto tb = textBoundaries(impl_->composition->preview_utf8); tb && !tb->graphemes.empty()) {
@@ -577,26 +1099,30 @@ Result<CodeEditorViewportFrame> CodeEditorModel::layoutViewport(LayoutRect viewp
             }
         }
         const double cx = text_x + static_cast<double>(caret_pos->grapheme_column + extra_graphemes) * impl_->config.glyph_advance - impl_->scroll_offset.x;
-        const double cy = viewport.y + static_cast<double>(caret_pos->line) * lh - impl_->scroll_offset.y;
+        const double cy = viewport.y + static_cast<double>(*caret_vis) * lh - impl_->scroll_offset.y;
         frame.caret_rect = LayoutRect{cx, cy, 2.0, lh};
     }
 
-    // 선택 하이라이트 (실현된 행 범위에 걸친 구간만)
-    if (!impl_->selection.empty()) {
-        auto sel_start = impl_->doc->positionAtByte(impl_->selection.start());
-        auto sel_end = impl_->doc->positionAtByte(impl_->selection.end());
+    for (const auto& sel : impl_->selections) {
+        if (sel.empty()) {
+            continue;
+        }
+        auto sel_start = impl_->doc->positionAtByte(sel.start());
+        auto sel_end = impl_->doc->positionAtByte(sel.end());
         if (!sel_start || !sel_end) {
             return std::unexpected(!sel_start ? sel_start.error() : sel_end.error());
         }
-        const std::size_t s_begin = std::max(sel_start->line, first_real);
-        const std::size_t s_end = std::min(sel_end->line + 1, last_real_excl);
-        for (std::size_t line = s_begin; line < s_end; ++line) {
-            const std::size_t col_start = (line == sel_start->line) ? sel_start->grapheme_column : 0;
+        for (const auto& vline : frame.lines) {
+            const std::size_t doc_line = vline.line_index;
+            if (doc_line < sel_start->line || doc_line > sel_end->line) {
+                continue;
+            }
+            const std::size_t col_start = (doc_line == sel_start->line) ? sel_start->grapheme_column : 0;
             std::size_t col_end = 0;
-            if (line == sel_end->line) {
+            if (doc_line == sel_end->line) {
                 col_end = sel_end->grapheme_column;
             } else {
-                auto lr = impl_->doc->lineRange(line);
+                auto lr = impl_->doc->lineRange(doc_line);
                 if (!lr) {
                     return std::unexpected(lr.error());
                 }
@@ -609,8 +1135,7 @@ Result<CodeEditorViewportFrame> CodeEditorModel::layoutViewport(LayoutRect viewp
             if (col_end > col_start) {
                 const double sx = text_x + static_cast<double>(col_start) * impl_->config.glyph_advance - impl_->scroll_offset.x;
                 const double sw = static_cast<double>(col_end - col_start) * impl_->config.glyph_advance;
-                const double sy = viewport.y + static_cast<double>(line) * lh - impl_->scroll_offset.y;
-                frame.selection_rects.push_back(LayoutRect{sx, sy, sw, lh});
+                frame.selection_rects.push_back(LayoutRect{sx, vline.gutter_bounds.y, sw, lh});
             }
         }
     }
@@ -628,7 +1153,6 @@ Result<std::vector<RenderCommand>> CodeEditorModel::buildClippedCommands(LayoutR
     cmds.reserve(frame->lines.size() + frame->selection_rects.size() + 4);
     cmds.push_back(PushClip{viewport});
 
-    // 줄 번호 거터 배경
     if (impl_->config.gutter_width > 0.0) {
         cmds.push_back(FillRect{
             LayoutRect{viewport.x, viewport.y, std::min(impl_->config.gutter_width, viewport.width), viewport.height},
@@ -636,12 +1160,10 @@ Result<std::vector<RenderCommand>> CodeEditorModel::buildClippedCommands(LayoutR
         });
     }
 
-    // 선택 하이라이트
     for (const auto& srect : frame->selection_rects) {
         cmds.push_back(FillRect{srect, RenderColor{52, 92, 168, 160}});
     }
 
-    // 가시 행 텍스트
     for (const auto& line : frame->lines) {
         if (!line.text.empty()) {
             cmds.push_back(DrawText{
@@ -654,7 +1176,6 @@ Result<std::vector<RenderCommand>> CodeEditorModel::buildClippedCommands(LayoutR
         }
     }
 
-    // 캐럿
     if (frame->caret_rect.has_value()) {
         cmds.push_back(FillRect{*frame->caret_rect, RenderColor{255, 255, 255, 255}});
     }

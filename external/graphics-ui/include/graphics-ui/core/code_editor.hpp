@@ -59,6 +59,18 @@ struct CodeEditorCompositionState {
     bool operator==(const CodeEditorCompositionState&) const = default;
 };
 
+struct CodeEditorSearchOptions {
+    bool case_sensitive{true};
+    bool whole_word{false};
+    bool operator==(const CodeEditorSearchOptions&) const = default;
+};
+
+struct CodeEditorFoldRange {
+    std::size_t start_line{};
+    std::size_t end_line{}; // inclusive; [start_line + 1, end_line] 숨김.
+    bool operator==(const CodeEditorFoldRange&) const = default;
+};
+
 struct CodeEditorVisibleLine {
     std::size_t line_index{};
     std::size_t line_number{}; // 1-based
@@ -106,22 +118,45 @@ public:
     // 포커스 (포커스 상실 시 활성 IME 조합을 문서를 변경하지 않고 자동 취소한다)
     void setFocused(bool focused) noexcept;
 
-    // 캐럿 및 선택
+    // 캐럿 및 다중 선택 (겹침은 결정적으로 병합)
+    [[nodiscard]] std::vector<CodeEditorSelection> selections() const;
     [[nodiscard]] Result<void> setSelection(std::size_t anchor_byte, std::size_t active_byte);
+    [[nodiscard]] Result<void> setSelections(std::span<const CodeEditorSelection> selections);
+    [[nodiscard]] Result<void> addCursor(std::size_t anchor_byte, std::size_t active_byte);
+    void clearSecondaryCursors() noexcept;
     [[nodiscard]] Result<void> moveCaret(
         CodeEditorMove move,
         bool extend_selection = false,
         std::size_t page_lines = 20);
 
-    // 텍스트 편집 · 클립보드 · Undo/Redo
+    // 텍스트 편집 · 검색/치환 · 들여쓰기 · 클립보드 · Undo/Redo
     [[nodiscard]] Result<void> insertText(std::string_view utf8);
     [[nodiscard]] Result<void> backspace();
     [[nodiscard]] Result<void> deleteForward();
+    [[nodiscard]] Result<std::vector<TextDocumentRange>> findAll(
+        std::string_view query,
+        CodeEditorSearchOptions options = {}) const;
+    [[nodiscard]] Result<std::size_t> replaceAll(
+        std::string_view query,
+        std::string_view replacement,
+        CodeEditorSearchOptions options = {});
+    [[nodiscard]] Result<std::size_t> indentSelectedLines(bool use_spaces = true);
+    [[nodiscard]] Result<std::size_t> outdentSelectedLines();
     [[nodiscard]] Result<std::string> copy() const;
     [[nodiscard]] Result<std::string> cut();
     [[nodiscard]] Result<void> paste(std::string_view utf8);
     [[nodiscard]] Result<bool> undo();
     [[nodiscard]] Result<bool> redo();
+
+    // 코드 접기(folding) 및 시각 행 ↔ 문서 행 매핑.
+    [[nodiscard]] Result<void> foldRange(std::size_t start_line, std::size_t end_line);
+    [[nodiscard]] Result<bool> unfoldAt(std::size_t start_line) noexcept;
+    void unfoldAll() noexcept;
+    [[nodiscard]] std::vector<CodeEditorFoldRange> foldedRanges() const;
+    [[nodiscard]] bool isLineHidden(std::size_t doc_line) const noexcept;
+    [[nodiscard]] std::size_t visibleLineCount() const noexcept;
+    [[nodiscard]] std::optional<std::size_t> visualToDocumentLine(std::size_t visual_line) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> documentToVisualLine(std::size_t doc_line) const noexcept;
 
     // IME 조합 계약 (preedit 동안 TextDocument와 Undo 이력을 오염시키지 않는다)
     [[nodiscard]] Result<std::uint64_t> beginComposition();

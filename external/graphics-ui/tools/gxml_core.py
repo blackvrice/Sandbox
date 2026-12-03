@@ -88,7 +88,7 @@ def expand(nodes):
         style = {key: properties[key] for key in ("width", "height", "color", "font") if key in properties}
         if "font" in style:
             style["font-id"] = style.pop("font")
-        text, enabled = properties.get("text", ""), properties.get("enabled", True)
+        text, enabled = properties.get("text", properties.get("title", "")), properties.get("enabled", True)
         command = properties.get("onChange") or properties.get("onClick")
         emitted = len(expanded)
         expanded.append(CoreNode(identity, parent, kind, passed_classes, aliases, properties.get("orientation") == "horizontal",

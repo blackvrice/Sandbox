@@ -9,6 +9,10 @@ from gxml_schema import CLASS, NAME, NODE_ID, Reference
 TYPES = {
     "Window": "window", "Panel": "panel", "StackPanel": "stack_panel", "Grid": "grid", "FlexPanel": "flex_panel",
     "TextBlock": "text_block", "TextBox": "text_box", "Button": "button",
+    "MenuBar": "menu_bar", "MenuItem": "menu_item", "Toolbar": "toolbar", "StatusBar": "status_bar",
+    "Ribbon": "ribbon", "Dialog": "dialog", "Splitter": "splitter", "TabControl": "tab_control",
+    "TabItem": "tab_item", "PropertyGrid": "property_grid", "NodeGraph": "node_graph",
+    "VirtualCanvas": "virtual_canvas", "CodeEditor": "code_editor",
 }
 STATES = {"disabled": "disabled", "focus": "focus", "hover": "hover", "pressed": "pressed", "active": "pressed"}
 PROPERTIES = {"width": "length", "height": "length", "gap": "length", "font-size": "length", "padding": "padding",

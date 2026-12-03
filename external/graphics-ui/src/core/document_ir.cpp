@@ -14,8 +14,14 @@ constexpr std::string_view binary_magic = "GUIIR\r\n\x1a", bytecode_magic = "GUI
 constexpr std::uint16_t format_version = 1, schema_version = 2, absent = 0xffff;
 constexpr std::size_t max_source_bytes = 65536, max_registry_entries = 128, max_depth = 32, max_children = 128;
 constexpr std::array source_kinds{DocumentSourceKind::markup, DocumentSourceKind::style, DocumentSourceKind::model};
-constexpr std::array types{DocumentKind::window, DocumentKind::panel, DocumentKind::stack_panel, DocumentKind::grid,
-    DocumentKind::flex_panel, DocumentKind::text_block, DocumentKind::text_box, DocumentKind::button};
+constexpr std::array types{
+    DocumentKind::window, DocumentKind::panel, DocumentKind::stack_panel, DocumentKind::grid,
+    DocumentKind::flex_panel, DocumentKind::text_block, DocumentKind::text_box, DocumentKind::button,
+    DocumentKind::menu_bar, DocumentKind::menu_item, DocumentKind::toolbar, DocumentKind::status_bar,
+    DocumentKind::ribbon, DocumentKind::dialog, DocumentKind::splitter, DocumentKind::tab_control,
+    DocumentKind::tab_item, DocumentKind::property_grid, DocumentKind::node_graph,
+    DocumentKind::virtual_canvas, DocumentKind::code_editor,
+};
 constexpr std::array states{DocumentState::none, DocumentState::disabled, DocumentState::focus,
     DocumentState::hover, DocumentState::pressed};
 constexpr std::array relations{DocumentRelation::none, DocumentRelation::child, DocumentRelation::descendant};
@@ -60,7 +66,20 @@ bool textBytes(std::string_view text) {
 }
 
 bool leaf(DocumentKind type) {
-    return type == DocumentKind::text_block || type == DocumentKind::text_box || type == DocumentKind::button;
+    return type == DocumentKind::text_block || type == DocumentKind::text_box ||
+           type == DocumentKind::button || type == DocumentKind::menu_item ||
+           type == DocumentKind::code_editor;
+}
+
+bool supportsText(DocumentKind type) {
+    return leaf(type) || type == DocumentKind::dialog || type == DocumentKind::tab_item;
+}
+
+bool supportsHorizontal(DocumentKind type) {
+    return type == DocumentKind::stack_panel || type == DocumentKind::flex_panel ||
+           type == DocumentKind::menu_bar || type == DocumentKind::toolbar ||
+           type == DocumentKind::status_bar || type == DocumentKind::ribbon ||
+           type == DocumentKind::splitter;
 }
 
 class Reader {
@@ -329,20 +348,23 @@ private:
 
     void bindings(DocumentNode& node) {
         const auto text_source = read.byte();
-        const bool editable = node.type == DocumentKind::text_box;
+        const bool required_editable = node.type == DocumentKind::text_box;
+        const bool optional_editable = node.type == DocumentKind::code_editor;
         if (text_source == 0) {
-            require(!editable);
+            require(!required_editable);
             node.text = read.string(max_source_bytes);
         } else if (text_source == 1) {
             const auto& field = entry(ir.fields, read.word());
-            require(leaf(node.type) && field.type == StateType::text && (!editable || !field.dependencies));
+            require(supportsText(node.type) && field.type == StateType::text &&
+                (!(required_editable || optional_editable) || !field.dependencies));
             node.text_field = field.name;
         } else {
-            require(text_source == 2 && !editable && leaf(node.type));
+            require(text_source == 2 && !required_editable && supportsText(node.type));
             node.text = resource<std::string>();
         }
         const auto enabled_source = read.byte();
-        require(enabled_source <= 2 && (node.type == DocumentKind::button || enabled_source == 1));
+        const bool clickable = node.type == DocumentKind::button || node.type == DocumentKind::menu_item;
+        require(enabled_source <= 2 && (clickable || enabled_source == 1));
         if (enabled_source == 2) {
             const auto& field = entry(ir.fields, read.word());
             require(field.type == StateType::boolean);
@@ -352,15 +374,15 @@ private:
         }
         const auto command_index = read.word();
         if (command_index == absent) {
-            require(!editable);
+            require(!required_editable);
             return;
         }
         const auto& command = entry(ir.commands, command_index);
-        if (editable) {
+        if (required_editable || optional_editable) {
             require(command.argument == StateType::text && command.writes &&
                 ir.fields[*command.writes].name == node.text_field);
         } else {
-            require(node.type == DocumentKind::button && !command.argument);
+            require(clickable && !command.argument);
         }
         node.command = command.name;
     }
@@ -393,7 +415,7 @@ private:
                 depths[index] += depths[*node.parent];
                 require(depths[index] <= max_depth && ++children[*node.parent] <= max_children, ErrorCode::limit_exceeded);
             }
-            require(!node.horizontal || node.type == DocumentKind::stack_panel || node.type == DocumentKind::flex_panel);
+            require(!node.horizontal || supportsHorizontal(node.type));
             require(node.type == DocumentKind::grid ? 1 <= node.columns && node.columns <= 64 : node.columns == 1);
             node.style = style(leaf(node.type) ? 0xa3 : 0x03);
             bindings(node);

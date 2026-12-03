@@ -23,7 +23,7 @@
                                        └─ ITextMeasure                                       (프로세스에 하나)
                                               │
                                               ▼
-                                   GraphicsUI::Core (external/graphics-ui · 1e071e6)
+                                   GraphicsUI::Core (external/graphics-ui · 4d54489)
                                    — GPU · OS 창 · SDK · ImGui 를 모른다
    foundation · script · ui (게임 UI 모델) · core · network · platform: GraphicsUI 를 모른다
 ```

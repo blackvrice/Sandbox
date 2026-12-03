@@ -69,7 +69,7 @@ struct PropertyGridOptions {
     std::size_t max_undo_entries = 256;
 };
 
-// 타입 속성 스키마, 검증기, 다중 객체 혼합 값(mixed value), 원자적 다중 편집 트랜잭션 및
+// 타입 속성 스키마, 검증기, 다중 객체 혼합 값(mixed value), 원자적 다중 편집 트랜잭션 및.
 // Undo/Redo를 제공하는 OS 독립 Core PropertyGrid 모델.
 class PropertyGridModel {
 public:
@@ -87,7 +87,7 @@ public:
     [[nodiscard]] std::size_t undoCount() const noexcept;
     [[nodiscard]] std::size_t redoCount() const noexcept;
 
-    // 대상 객체 등록·갱신·선택
+    // 대상 객체 등록·갱신·선택.
     [[nodiscard]] Result<void> upsertTarget(const PropertyTargetEntry& entry);
     [[nodiscard]] Result<void> removeTarget(PropertyTargetId target_id) noexcept;
     [[nodiscard]] Result<void> setSelectedTargets(std::span<const PropertyTargetId> target_ids);

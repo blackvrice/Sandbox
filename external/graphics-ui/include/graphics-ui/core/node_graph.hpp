@@ -131,7 +131,7 @@ public:
     [[nodiscard]] Result<LayoutPoint> worldToScreen(LayoutRect region, LayoutPoint world) const noexcept;
     [[nodiscard]] Result<LayoutPoint> screenToWorld(LayoutRect region, LayoutPoint screen) const noexcept;
 
-    // 공간 쿼리 및 히트 테스트
+    // 공간 쿼리 및 히트 테스트.
     [[nodiscard]] Result<GraphVisibleFrame> visibleFrame(LayoutRect region) const;
     [[nodiscard]] Result<std::optional<GraphNodeId>> hitTestNode(LayoutRect region, LayoutPoint screen_point) const noexcept;
     [[nodiscard]] Result<std::optional<GraphPortHit>> hitTestPort(
@@ -139,7 +139,7 @@ public:
         LayoutPoint screen_point,
         double hit_radius_px = 8.0) const noexcept;
 
-    // 다중 선택 및 일괄 이동
+    // 다중 선택 및 일괄 이동.
     [[nodiscard]] Result<void> selectNode(GraphNodeId id, GraphSelectionMode mode = GraphSelectionMode::replace);
     [[nodiscard]] Result<std::size_t> selectInRect(
         LayoutRect region,
@@ -148,7 +148,7 @@ public:
     void clearSelection() noexcept;
     [[nodiscard]] Result<std::size_t> moveSelectedNodes(LayoutPoint world_delta) noexcept;
 
-    // 버전형 바이너리 스냅샷
+    // 버전형 바이너리 스냅샷.
     [[nodiscard]] Result<std::vector<std::byte>> save() const;
     [[nodiscard]] Result<void> restore(std::span<const std::byte> bytes);
 

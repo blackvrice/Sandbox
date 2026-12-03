@@ -110,7 +110,7 @@ public:
         LayoutRect region,
         LayoutPoint screen_point) const noexcept;
 
-    // 2D 캔버스 아이템 및 공간 인덱싱
+    // 2D 캔버스 아이템 및 공간 인덱싱.
     [[nodiscard]] std::size_t itemCount() const noexcept;
     [[nodiscard]] Result<void> upsertItem(CanvasItemSpec spec);
     [[nodiscard]] Result<void> removeItem(CanvasItemId id) noexcept;

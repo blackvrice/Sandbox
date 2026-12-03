@@ -32,7 +32,7 @@ PATHS = [
     "LICENSE",
     "third_party/unicode/17.0.0/license.txt",
     # GXML · GCSS 컴파일러의 Core 모드 (--compile-core · --compile-ir) — 순수 Python 3.11 + 표준 expat (ADR-0175).
-    # 이 목록은 그 커밋 gxmlc.py 의 compiler_inputs 와 같아야 한다 (아래에서 검사)
+    # 이 목록은 그 커밋 gxmlc.py 의 컴파일러 입력 목록 (compiler_inputs · _COMPILER_INPUT_NAMES) 과 같아야 한다 (아래에서 검사)
     "tools/gxmlc.py",
     "tools/gxml_schema.py",
     "tools/gxml_core.py",
@@ -80,9 +80,10 @@ def main() -> int:
 
     cmake_text = git(args.ui, "show", f"{args.commit}:CMakeLists.txt").stdout.decode("utf-8")
     gxmlc = git(args.ui, "show", f"{args.commit}:tools/gxmlc.py").stdout.decode("utf-8")
-    m = re.search(r"compiler_inputs = \(([^)]*)\)", gxmlc)
+    # 1e071e6 까지는 cache_path 안의 compiler_inputs, 1.0.0 (4d54489) 부터는 모듈 상수 _COMPILER_INPUT_NAMES — 이름만 바뀌었다
+    m = re.search(r"(?:compiler_inputs|_COMPILER_INPUT_NAMES) = \(([^)]*)\)", gxmlc)
     if not m or sorted(re.findall(r'"([^"]+)"', m.group(1))) != sorted(GXML_TOOLS):
-        print("gxmlc.py 의 compiler_inputs 가 바뀌었다 — PATHS 의 tools 목록을 맞춘다", file=sys.stderr)
+        print("gxmlc.py 의 컴파일러 입력 목록이 바뀌었다 — PATHS 의 tools 목록을 맞춘다", file=sys.stderr)
         return 1
     sources = core_sources(cmake_text)
     version = project_version(cmake_text)

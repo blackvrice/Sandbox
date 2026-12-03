@@ -65,7 +65,7 @@ struct OverlayPlacement {
     LayoutRect anchor;
     LayoutSize preferred_size;
     LayoutSize viewport;
-    bool prefer_right{}; // true: 서브메뉴처럼 우측 배치 우선, false: 드롭다운/컨텍스트처럼 하단 배치 우선
+    bool prefer_right{}; // true: 서브메뉴처럼 우측 배치 우선, false: 드롭다운/컨텍스트처럼 하단 배치 우선.
 };
 
 struct OverlayLayerSnapshot {
@@ -116,14 +116,14 @@ public:
     [[nodiscard]] std::optional<ComponentHandle> savedFocus() const noexcept;
     [[nodiscard]] std::vector<OverlayLayerSnapshot> layers() const;
 
-    // 상단 MenuBar 설정 및 열기
+    // 상단 MenuBar 설정 및 열기.
     [[nodiscard]] Result<void> setMenuBar(std::span<const MenuBarItem> menus);
     [[nodiscard]] Result<OverlayId> openMenuBarMenu(
         std::size_t menu_index,
         LayoutSize viewport,
         std::optional<ComponentHandle> restore_focus = std::nullopt);
 
-    // 컨텍스트 메뉴 및 일반 팝업 열기
+    // 컨텍스트 메뉴 및 일반 팝업 열기.
     [[nodiscard]] Result<OverlayId> openContextMenu(
         LayoutPoint position,
         LayoutSize viewport,
@@ -152,10 +152,10 @@ public:
         KeyChord chord,
         LayoutSize viewport);
 
-    // MenuBar 및 열린 메뉴 항목에서 활성 단축키 검색
+    // MenuBar 및 열린 메뉴 항목에서 활성 단축키 검색.
     [[nodiscard]] std::optional<std::uint32_t> matchShortcut(KeyChord chord) const noexcept;
 
-    // 최하위 -> 최상위 painter 순서로 뷰포트 클립된 RenderCommand 목록 생성
+    // 최하위 -> 최상위 painter 순서로 뷰포트 클립된 RenderCommand 목록 생성.
     [[nodiscard]] Result<std::vector<RenderCommand>> buildDisplayList(
         LayoutSize viewport,
         OverlayRenderStyle style = {}) const;
