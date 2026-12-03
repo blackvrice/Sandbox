@@ -17,6 +17,8 @@ add_library(SandboxClientRuntime STATIC
     WorldControls.cpp
     WorldStep.hpp # 월드 진행 · 세션 흐름 (APP-B-02 조각 5, ADR-0257)
     WorldStep.cpp
+    GameWorldFrame.hpp # 게임의 월드 프레임 — 게임 키 · 월드 입력 차례 · RenderWorld · 구간 시간 (APP-B-02 조각 6, ADR-0258)
+    GameWorldFrame.cpp
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp

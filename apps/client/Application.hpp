@@ -16,7 +16,9 @@
 //
 // 상태 전이는 요청만 받고 프레임 끝에서 적용한다 (프레임 중간에 상태가 바뀌어 반쯤 다른 상태로 도는 일이 없게).
 // APP-B-02 조각 3 (ADR-0251): 상태 기계 · 구간 시간 (AppStates — 게임 런타임), 키 다시 묶기 진행 (KeyRebinder) · 게임 UI 프레임
-// (GameUiFrame — 게임 층) 은 꺼냈다. 조각 4 (ADR-0252): 월드 입력 — 카메라 · 박스 선택 · 게임 키 (WorldControls — 런타임). 남은 게임 프레임 · Studio 셸은 다음 조각에서 나눈다.
+// (GameUiFrame — 게임 층) 은 꺼냈다. 조각 4 (ADR-0252): 월드 입력 — 카메라 · 박스 선택 · 게임 키 (WorldControls — 런타임). 조각 5
+// (ADR-0257): 월드 진행 · 세션 흐름 (WorldStep). 조각 6 (ADR-0258): 그 상태 · 게임 엔진 키 · 월드 입력 차례를 GameWorldFrame (런타임) 한 곳에 —
+// Application 은 Studio 키 (에디터 툴 · 되돌리기 · 초점 · 빠른 저장 · 패널) 와 에디터 훅만. 남은 게임 프레임 · Studio 셸은 다음 조각에서 나눈다.
 
 #include <array>
 #include <chrono>
@@ -30,10 +32,9 @@
 
 #include "apps/client/AppStates.hpp"
 #include "apps/client/FrameRenderer.hpp"
+#include "apps/client/GameWorldFrame.hpp"
 #include "apps/client/PlayKeys.hpp"
 #include "apps/client/ReleaseFeed.hpp"
-#include "apps/client/WorldControls.hpp"
-#include "apps/client/WorldStep.hpp"
 #include "apps/client/WorldSession.hpp"
 #include "apps/client/player/PlayerScreens.hpp"
 #include "apps/client/presentation/GameUiLayer.hpp"
@@ -223,12 +224,12 @@ public:
     [[nodiscard]] const platform::ActionMap& actions() const noexcept { return m_actionMap; }
     // 개발자 진단 제목 (--console · 개발자 창 — 상태 · 마우스 · 키 · 렌더러)
     [[nodiscard]] std::string statusLine() const;
-    [[nodiscard]] const render::Camera2D& camera() const noexcept { return m_renderWorld.camera; }
-    [[nodiscard]] const render::RenderWorld& renderWorld() const noexcept { return m_renderWorld; }
+    [[nodiscard]] const render::Camera2D& camera() const noexcept { return m_game.camera(); }
+    [[nodiscard]] const render::RenderWorld& renderWorld() const noexcept { return m_game.renderWorld(); }
     // 최근 평균 (0.5 초마다 갱신)과 InWorld 전체 평균
-    [[nodiscard]] const FrameTimings& timings() const noexcept { return m_frameStats.recent(); }
+    [[nodiscard]] const FrameTimings& timings() const noexcept { return m_game.stats().recent(); }
     [[nodiscard]] const PanelState& panels() const noexcept { return m_panels; }
-    [[nodiscard]] FrameTimings totalTimings() const noexcept { return m_frameStats.total(); }
+    [[nodiscard]] FrameTimings totalTimings() const noexcept { return m_game.stats().total(); }
     [[nodiscard]] const editor::Editor& editor() const noexcept { return m_editor; }
     [[nodiscard]] editor::Editor& editor() noexcept { return m_editor; }
     [[nodiscard]] editor::services::UndoService& undoLine() noexcept { return m_undoLine; }
@@ -255,7 +256,7 @@ private:
     [[nodiscard]] bool pressed(const std::optional<platform::ActionId>& id) const noexcept;
     void applyPendingTransition();
     void handleWorldInput(f64 dt);
-    void lookupActionIds();  // 엔진 키 이름 → ActionId (맵이 바뀌면 다시 — v0.7 M4-T3)
+    void lookupActionIds();  // 엔진 키 이름 → ActionId (맵이 바뀌면 다시 — v0.7 M4-T3) — 게임 키는 m_game, Studio 키는 m_ids
     void applyKeysRequest(const KeysPanelRequest& r); // 키 다시 묶기 (v0.7 M4-T3) — 바뀌었으면 applyKeyBindings
     void applyKeyBindings(); // 편집한 맵을 쓴다 (ActionId · 게임 키 다시)
     // Studio 홈 (v0.8 M6-T1)
@@ -325,7 +326,6 @@ private:
     void applyPanelActions(const PanelActions& act);
     // 월드 요청 하나 — "월드" 창 · GraphicsUI 월드 패널이 같이 (테스트 플레이 전 자동 저장 — v0.8 M6-T7)
     void requestWorldOp(WorldOp op, std::string name, u64 target);
-    void syncViewport();
 
     platform::IWindow& m_window;
     platform::ActionMap m_actionMap;
@@ -411,19 +411,15 @@ private:
     platform::CursorShape m_cursor = platform::CursorShape::Arrow; // ImGui 가 마우스를 쓰지 않을 때의 앱 커서
     std::chrono::steady_clock::time_point m_startTime = std::chrono::steady_clock::now();
 
+    // Studio 키 (게임 키 — 종료 · Esc · 카메라 · 선택 · 시뮬레이션 · 격자 · 자세히 — 는 m_game.keys())
     struct Ids {
-        std::optional<platform::ActionId> quit, escape; // app.quit · app.cancel (Esc — 선택 해제 · 편집기 취소 · 쥔 행동 놓기)
-        std::optional<platform::ActionId> panUp, panDown, panLeft, panRight, drag, cameraReset, select, selectAdd;
-        std::optional<platform::ActionId> pause, step, faster, slower, toggleGrid, toggleDetails, togglePanels;
+        std::optional<platform::ActionId> togglePanels;
         std::optional<platform::ActionId> context, deleteSelection, undo, redo, focus, save;
         std::array<std::optional<platform::ActionId>, editor::kToolCount> tools; // editor.tool.* (1 ~ 5)
     } m_ids;
 
-    // 월드 (InWorld)
-    render::RenderWorld m_renderWorld;
-    CameraControl m_camera; // 처음 자리 · Home · 이동 · 끌기 · 휠 (WorldControls — ADR-0252)
-    BoxSelect m_boxSelect;  // 8B 점 · 박스 선택 (에디터가 없을 때)
-    bool m_detailOverlay = true;
+    // 월드 (InWorld) — RenderWorld · 카메라 · 박스 선택 · 게임 키 · 자세히 보기 · 구간 시간 (GameWorldFrame — ADR-0258)
+    GameWorldFrame m_game;
     PanelState m_panels;       // 8C (F1)
     bool m_noticesOpen = true; // "알림" 창 (v0.5 M1-T3)
     // 12A 에디터 (세션이 editorHost 를 줄 때만 쓴다)
@@ -455,13 +451,8 @@ private:
     ActionPanelState m_actionPanel;           // v0.2 M3-T1 "행동" — 쥐고 있으면 왼쪽 클릭 = 그 행동
     KeyRebinder m_rebinder;                   // v0.7 M4-T3 키 다시 묶기 (기본 · 지금 맵 · "키" 패널 상태 · input.json)
     GameUiFrame m_gameUi; // v0.7 M3-T3 게임 UI (HUD · 메뉴 · 버튼 — 층 · 글자 덮기 · 패드)
-    // v0.2 M3-T3 게임 키 (팩 presentation/input.json 의 play.action.*) — 엔진 키와 따로 (PlayKeys.hpp)
-    PlayInput m_playInput; // 팩 게임 키 · 입력 Context · 트리거 · 스크립트 입력 (WorldControls — ADR-0252)
-    u64 m_scriptSoundEvents = 0;                // client 스크립트의 소리 이벤트 수 (v0.5 M2-T6 — 출력은 v0.6)
     f64 m_editorClock = 0;                      // 월드 진행 시간 합 (preview 시간 초과 — fixedDt 시험에서도 결정적)
     std::chrono::steady_clock::time_point m_lastFrameTime = std::chrono::steady_clock::now();
-
-    FrameTimingStats m_frameStats; // 구간 시간 (0.5 초 평균 · 전체)
 };
 
 } // namespace sbx::client

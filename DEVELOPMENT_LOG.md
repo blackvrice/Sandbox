@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-12-03 — APP-B-02 조각 6: 게임의 월드 프레임을 한 곳에 — GameWorldFrame (ADR-0258)
+
+**무엇을**
+- `apps/client/GameWorldFrame` (SandboxClientRuntime) — `GameKeys` (종료 · Esc · 카메라 · 선택 · 시뮬레이션 · 격자 · 자세히 — 엔진 키 찾기) ·
+  `GameWorldFrame` (syncViewport · input — 카메라 → 쥔 행동 → 게임 키 → 클릭 (에디터 훅 · 없으면 박스 선택) → 격자 · 자세히 → 휠 →
+  시뮬레이션 키, step = stepWorld + 끄는 박스, addTimings, setDetailOverlay). RenderWorld · CameraControl · BoxSelect · PlayInput · 자세히 보기 ·
+  FrameTimingStats · 스크립트 소리 수를 갖는다.
+- `Application` — 위 멤버 일곱과 게임 키 열여섯을 `m_game` 하나로. `handleWorldInput` 은 입력 값을 담고 편집 통로가 있으면 에디터 훅
+  (툴 · F 초점) 을 넘긴 뒤 빠른 저장만 (Studio 키). Studio 키 (`m_ids`) 는 패널 · 에디터 툴 · 되돌리기 · 초점 · 저장만 남음.
+- include 규칙 CLIENT_RUNTIME, 시험 `tests/unit/client/test_game_world_frame.cpp` (3 케이스 — 가짜 세션).
+
+**왜**
+- 게임 앱 클래스 (B-02 다음) 가 Studio 없이 월드 프레임을 멤버 하나로 돌리게 — 조각 4 · 5 의 부품에 그 상태 · 키 · 차례를 붙였다.
+
+**어떻게 검증했나**
+- 새 시험 3 케이스 + world* 시험, 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+- `studio_test_session` 은 이 변경 전 커밋 (6575773) 에서도 "서버에 player-1 가 들어오지 않았다" 로 실패한다 — Windows UDP ICMP
+  connreset (Debug 서버가 늦게 뜰 때) 로, 곁가지 커밋 05f831f 가 고치는 문제 (머지는 사용자 결정 대기).
+
+**남은 일**
+- B-02: 게임 앱 클래스 (창 이벤트 · 입력 · 게임 UI · 오디오 · 렌더 · 제목을 GameWorldFrame 위에) · StudioApplication, 그 뒤 C-02.
+
+---
+
 ## 2026-12-03 — CTest 밖이던 시험 묶음 등록 (unit_client_dock · unit_game), 콘텐츠 패널 서명 안내 고침
 
 **무엇을**
