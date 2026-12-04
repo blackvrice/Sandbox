@@ -161,31 +161,35 @@ sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender S
 # 플랫폼 명령줄 (APP-E-03, ADR-0245) — 다른 프로그램은 따로 띄운다 (링크하지 않는다). 그래픽 · 창 · 네트워크 · GUI 없음
 # 프로그램들이 같이 쓰는 서비스 (APP-E-01, ADR-0246) — UI · 창 · 렌더 · 네트워크 · 다른 앱을 모른다
 sbx_forbid_link(SandboxAppServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices SandboxStudioGui
-                                   SandboxGuiKit SandboxIdeGui SandboxIdeServices SandboxAppShell SandboxClientApp SandboxStudioApp imgui sbx_imgui)
+                                   SandboxGuiKit SandboxIdeGui SandboxIdeServices SandboxAppShell SandboxStudioApp imgui sbx_imgui)
 # SandboxHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · ImGui 패널 · Studio · IDE 화면 ·
 # 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · ImGui · 렌더를 모른다
-sbx_forbid_link(SandboxHub         SandboxNetwork SandboxEditor SandboxStudioGui SandboxIdeGui SandboxClientApp SandboxStudioApp)
+sbx_forbid_link(SandboxHub         SandboxNetwork SandboxEditor SandboxStudioGui SandboxIdeGui SandboxStudioApp SandboxClientGame)
 sbx_forbid_link(SandboxHubServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxUiHost GraphicsUICore SandboxGuiKit
-                                   SandboxStudioGui SandboxIdeGui SandboxAppShell SandboxClientApp SandboxStudioApp imgui sbx_imgui)
+                                   SandboxStudioGui SandboxIdeGui SandboxAppShell SandboxStudioApp imgui sbx_imgui)
 sbx_forbid_link(SandboxHubGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxIdeGui SandboxAppShell
-                                   SandboxClientApp SandboxStudioApp imgui sbx_imgui)
+                                   SandboxStudioApp imgui sbx_imgui)
 sbx_forbid_link(SandboxCliCore    SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
                                   SandboxIdeGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
-                                  SandboxIdeGui SandboxAppShell SandboxClientApp SandboxStudioApp imgui sbx_imgui)
+                                  SandboxIdeGui SandboxAppShell SandboxStudioApp imgui sbx_imgui)
 # 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 토큰은 Foundation 만, ImGui 테마 · 위젯은 토큰 · ImGui 만
 sbx_forbid_link(SandboxDesignTokens SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices
                                     SandboxUiHost GraphicsUICore imgui sbx_imgui)
 sbx_forbid_link(SandboxImGuiTheme   SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices
-                                    SandboxUiHost GraphicsUICore SandboxStudioGui SandboxAppShell SandboxClientApp SandboxStudioApp)
+                                    SandboxUiHost GraphicsUICore SandboxStudioGui SandboxAppShell SandboxStudioApp)
 # 게임 앱 층 (APP-B-02, ADR-0250) — 런타임 위의 게임 화면 (Player · 게임 UI 그리기 · 키 창 · 프레임 렌더러 · GameApp). ImGui · 앱 셸 · 테마는 되고
-# 제작 코드 · IDE · 클라이언트 앱 · Studio 앱 (ADR-0260) 은 링크하지 않는다
+# 제작 코드 · IDE · Studio 앱 (ADR-0260) 은 링크하지 않는다
 sbx_forbid_link(SandboxClientGame  SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui SandboxIdeServices
-                                   SandboxClientApp SandboxStudioApp)
+                                   SandboxStudioApp)
 # 게임 런타임 (APP-B-01, ADR-0248) — SandboxClient 와 SandboxStudio 가 같이 쓰는 게임 쪽. 제작 코드 (Editor · Studio 화면 · Studio 서비스) ·
-# IDE · 앱 셸 · 클라이언트 앱을 링크하지 않는다. ImGui 는 include 만 막는다 (check_includes) — Render 의 과도기 ImGui 렌더 백엔드로 링크에는 들어온다
+# IDE · 앱 셸 · Studio 앱을 링크하지 않는다. ImGui 는 include 만 막는다 (check_includes) — Render 의 과도기 ImGui 렌더 백엔드로 링크에는 들어온다
 sbx_forbid_link(SandboxClientRuntime SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
-                                     SandboxIdeServices SandboxAppShell SandboxClientApp SandboxStudioApp)
+                                     SandboxIdeServices SandboxAppShell SandboxStudioApp)
+# SandboxClient 실행 파일 (APP-C-02, ADR-0263) — 게임만 (GameLaunch + PlayerApplication). Studio 앱 · 제작 코드 (Editor · Studio 서비스 ·
+# Studio 화면 · 공용 컨트롤) · IDE 를 링크하지 않는다 — 실행 파일의 링크 목록이 경계를 증명한다
+sbx_forbid_link(SandboxClient        SandboxStudioApp SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
+                                     SandboxIdeServices)
 
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다

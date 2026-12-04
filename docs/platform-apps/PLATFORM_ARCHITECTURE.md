@@ -9,8 +9,8 @@
 | 프로그램 (CMake 타깃) | 목표 책임 | 지금 (근거) | 차이 |
 |-----------------------|-----------|-------------|------|
 | **SandboxHub** | 진입점 · 프로그램 설치 · 버전 · 실행 · 프로젝트 목록 · 게임 라이브러리 · (계정 · 스토어) | 실행 파일 있음 (APP-E-01, ADR-0246 — `SandboxHubGui` · `SandboxHubServices` · 공통 `SandboxAppServices`). 프로그램 찾기 · 판 · 띄우기 (spawnDetached), Studio · IDE 최근 목록 · 게임 라이브러리 · 띄운 서버 — 다른 프로그램의 파일은 같은 코드로 읽기만 | 계정 · 스토어 · 설치 · 업데이트 (플랫폼 서비스 없음 — E-02 · F-03), 하나의 프로젝트 목록 서비스 (B-04), 실제 창 QA |
-| **SandboxClient** | 게임 실행 (패키지 · 렌더 · 게임 UI · 입력 · 오디오 · 접속 · 예측 · 설정 · 무결성) | 실행 경로는 게임 전용 (ADR-0242 — 늘 Player 모드, 제작 옵션 거절). **그러나 실행 파일은 제작 코드를 링크한다** — 앱 코드가 정적 라이브러리 `SandboxClientApp` 하나 (Application 3,155 줄에 게임 · Studio 가 섞임, `SandboxEditor` · `SandboxStudioGui` · `SandboxEditorServices` 링크) | 게임 런타임과 Studio 앱을 소스 · 링크에서 나눈다 (APP-B-01 · B-02 · C-02) |
-| **SandboxStudio** | 비주얼 제작 (월드 · 엔티티 · 컴포넌트 · Prefab · 에셋 · UI 디자이너 · 테스트 · 빌드 · 게시 요청) | 실행 파일 있음 (ADR-0241 — 같은 `SandboxClientApp` + `SBX_APP_STUDIO`). 스크립트는 콘텐츠 패널의 편집 · 진단 · 완성 · 디버거 + "IDE 에서 열기" (ADR-0235) | 게임 런타임 공통 라이브러리 위의 Studio 앱으로 (APP-B-02). 게시는 [계획] (PS-13-1) |
+| **SandboxClient** | 게임 실행 (패키지 · 렌더 · 게임 UI · 입력 · 오디오 · 접속 · 예측 · 설정 · 무결성) | 실행 경로는 게임 전용 (ADR-0242 — 늘 Player 모드, 제작 옵션 거절). ✅ 실행 파일도 제작 코드를 링크하지 않는다 — 자기 main (`apps/client/main.cpp` — 공용 준비 `GameLaunch` + `PlayerApplication`) 이 게임 층 `SandboxClientGame` 만 링크 (ADR-0262 · 0263, `sbx_forbid_link` 가 Editor · EditorServices · StudioGui · GuiKit · StudioApp 을 막는다) | 창 QA (APP-C-05) |
+| **SandboxStudio** | 비주얼 제작 (월드 · 엔티티 · 컴포넌트 · Prefab · 에셋 · UI 디자이너 · 테스트 · 빌드 · 게시 요청) | 실행 파일 있음 (ADR-0241) — 자기 main (`apps/client/studio/main.cpp` — 같은 `GameLaunch` + Studio 서비스 + `StudioApplication`) 이 `SandboxStudioApp` 을 링크 (ADR-0263). 스크립트는 콘텐츠 패널의 편집 · 진단 · 완성 · 디버거 + "IDE 에서 열기" (ADR-0235) | 게임 런타임 공통 라이브러리 위의 Studio 앱으로 (APP-B-02). 게시는 [계획] (PS-13-1) |
 | **SandboxIDE** | 스크립트 개발 (편집 · 언어 서비스 · 서식 · Git · 터미널 · 디버그 · 빌드) | 독립 실행 파일 (ADR-0217 — `SandboxIdeGui` · `SandboxIdeServices`, 네트워크 · ImGui 패널 · Studio 화면 링크 금지). IDE 태스크 52 중 42 Done ([ide/CURRENT_STATUS](../ide/CURRENT_STATUS.md)) | 라이브 디버그 프로토콜 (지금은 기록 재생 디버거 — APP-D-06), 렌더 과도기 경로 (GUI-UP-01) |
 | **SandboxServer** | 권위 서버 (헤드리스 · ECS · 스크립트 · 틱 · 세션 · 인증 검증 · 관리자 명령 · 잘못된 패킷) | 헤드리스 실행 파일 (`SandboxNetwork` · `SandboxCore` · `SandboxCrash` 만 — Platform · Render · Editor · ImGui · UiHost · GraphicsUI · StudioGui 링크 금지 규칙). 권위 시뮬레이션 · 속도 제한 · 역할 | 서버 전용 빌드 (클라이언트 · GUI 끈 구성) 의 시험이 없다 (APP-C-03), 인증은 LAN 한정 (PS-14-1 보안 전송) |
 | **SandboxCLI** | 만들기 · 열기 · 빌드 · 실행 · 시험 · 검사 · 패키징 · 게시 · 설치 · 업데이트 · 서버 시작 / 중지 · doctor · version | `sbx` 실행 파일 — new · check · templates · build · sdk · digest · fetch · resolve · install · update · add · remove · test · doctor · report · asset · resave · ui (`tools/sbx`, Core · EditorServices · Process 만 — 네트워크 · 플랫폼 · 렌더 링크 금지) | ✅ `sandbox` 실행 파일 (APP-E-03, ADR-0245) — create · validate · package · open · run · server start / stop / list · version, 그 밖은 sbx 명령 (같은 구현 SandboxCliCore). publish 는 "서비스 없음" (종료 3) |
@@ -33,7 +33,10 @@ SandboxStudioGui   ← GuiKit                (Studio GraphicsUI 화면)
 SandboxEditor      ← Core · Render · EditorServices · ImGui   (옛 ImGui 편집기 · 툴 · Undo)
 SandboxAppShell    ← Platform · UiHost · GraphicsUI · ImGui    (앱 셸 — 창 · ImGui 레이어 · 과도기 브리지)
 SandboxIdeServices ← EditorServices · SandboxIdeGui ← IdeServices · GuiKit · UiHost
-SandboxClientApp   ← Editor · Network · Render · Platform · Core · GameUI · UiHost · AppShell · StudioGui · Crash · Process
+SandboxClientRuntime ← Network · Render · Platform · Core · GameUI   (게임 런타임 — 제작 코드 링크 금지)
+SandboxClientGame  ← ClientRuntime · AppShell · ImGuiTheme · AppServices · Crash   (게임 앱 층 — GameApp · PlayerApplication · GameLaunch)
+SandboxStudioApp   ← ClientGame · Editor · EditorServices · StudioGui · GuiKit · UiHost   (StudioApplication)
+실행 파일: SandboxClient ← ClientGame (main.cpp) · SandboxStudio ← StudioApp (studio/main.cpp) — ADR-0263
 ```
 
 요청 9 장의 후보 (Foundation · Core · ECS · Runtime · Script · Compiler · Language Service · Network · Protocol · Serialization · Asset · Project ·
@@ -48,7 +51,7 @@ Package · Build · Debug · Profiler · Platform API · Editor Framework · Cli
 | Build · Debug · Profiler | EditorServices (BuildService · ScriptDebugService) · Core (ScriptClock) | 공통 Toolchain 은 BuildService — Studio · IDE · sbx 가 같이 (중복 없음, APP-E-04). 라이브 디버그는 APP-D-06 |
 | Platform API | SandboxPlatform | 그대로 |
 | Editor Framework | EditorServices + GuiKit | 그대로 |
-| **Client Runtime** | ◐ `SandboxClientRuntime` (ADR-0248 — NetworkSession · WorldSession · presentation · 입력 · 설정, 제작 코드 링크 금지). 그 위 게임 화면 층 `SandboxClientGame` (ADR-0250 — Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러). 게임 프레임 부품 (상태 기계 · 구간 시간 · 키 다시 묶기 · 게임 UI 한 프레임 — ADR-0251, 월드 입력 — ADR-0252, 월드 진행 · 세션 흐름 · 스크립트 오버레이 — ADR-0257, 그 상태 · 게임 키 · 입력 차례를 한 곳에 (GameWorldFrame) — ADR-0258) 은 층으로 옮겼고, 프레임 루프는 게임 층 `GameApp` (ADR-0259 — Studio 는 IGameAppHost 로 끼어든다). Studio 는 `SandboxStudioApp` 의 `StudioApplication` (ADR-0260), Player (SandboxClient) 는 게임 층의 `PlayerApplication` (ADR-0262 — 리플레이 뷰어는 런타임 `ReplayViewer`). 실행 파일 둘은 아직 같은 main · 링크 (`SandboxClientApp` — C-02 조각 2) | 게임 프레임을 게임 층으로 (APP-B-02) |
+| **Client Runtime** | ◐ `SandboxClientRuntime` (ADR-0248 — NetworkSession · WorldSession · presentation · 입력 · 설정, 제작 코드 링크 금지). 그 위 게임 화면 층 `SandboxClientGame` (ADR-0250 — Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러). 게임 프레임 부품 (상태 기계 · 구간 시간 · 키 다시 묶기 · 게임 UI 한 프레임 — ADR-0251, 월드 입력 — ADR-0252, 월드 진행 · 세션 흐름 · 스크립트 오버레이 — ADR-0257, 그 상태 · 게임 키 · 입력 차례를 한 곳에 (GameWorldFrame) — ADR-0258) 은 층으로 옮겼고, 프레임 루프는 게임 층 `GameApp` (ADR-0259 — Studio 는 IGameAppHost 로 끼어든다). Studio 는 `SandboxStudioApp` 의 `StudioApplication` (ADR-0260), Player (SandboxClient) 는 게임 층의 `PlayerApplication` (ADR-0262 — 리플레이 뷰어는 런타임 `ReplayViewer`). 실행 파일마다 main — 공용 준비 · 끝 보고는 게임 층 `GameLaunch` (ADR-0263) | ✅ 게임 프레임을 게임 층으로 (APP-B-02 · C-02) |
 | Server Runtime | apps/server (main + Network 의 ServerHost) | 그대로 — 서버 실행 파일이 이미 헤드리스 라이브러리만 |
 
 ## 3. 원칙 (요청 20 장을 이 저장소에 맞춰)

@@ -2,9 +2,9 @@
 # presentation/(복제 월드 → RenderWorld). Phase 10B: + Network (NetworkSession — 로컬 서버 · 원격 서버).
 # Phase 12A: + Editor (툴 · "편집" 패널).
 # 의존 계획: Editor + Network + Render + Platform + Core (docs/01-ARCHITECTURE.md 2장).
-# IDE-P13-01 (ADR-0241): 앱 코드 (main.cpp · 게임 런타임 밖) 는 정적 라이브러리 SandboxClientApp — 실행 파일 둘이 같이 쓴다.
-#   SandboxClient — 게임 (Player) · 지금까지의 Studio 도 (IDE-P14 에서 제작 기능을 뺀다)
-#   SandboxStudio — 제작 도구 (같은 앱, main 의 SBX_APP_STUDIO — 이름 · 창 제목, 게임 열기 (--play · --player) 거절)
+# 실행 파일 둘 (IDE-P13-01 · ADR-0241, APP-C-02 조각 2 · ADR-0263 — main 이 따로):
+#   SandboxClient — 게임 (Player — main.cpp: GameLaunch + PlayerApplication). 링크 = SandboxClientGame 만 (제작 코드 없음 — 루트의 sbx_forbid_link)
+#   SandboxStudio — 제작 도구 (studio/main.cpp: GameLaunch + Studio 서비스 + StudioApplication). 링크 = SandboxStudioApp
 # APP-B-01 (ADR-0248): 게임 런타임 — 정적 라이브러리 SandboxClientRuntime. 월드 세션 (NetworkSession — 로컬 · 원격 서버의 복제본) ·
 #   presentation/ (복제 월드 → RenderWorld · 소리 · 게임 UI 층) · 입력 기본값 · 플레이 키 · 사용자 설정 · 배포 소식 · 세션 글자.
 #   Editor · StudioGui · EditorServices · IdeGui 를 링크하지 않는다 (루트의 sbx_forbid_link — configure 가 막는다). 편집 통로 (IEditorHost) 는
@@ -78,16 +78,25 @@ add_library(SandboxClientGame STATIC
     ui/NoticesPanel.cpp
     player/PlayerApplication.hpp # Player 앱 — GameApp 위의 받는 사람 화면 (APP-C-02 조각 1, ADR-0262)
     player/PlayerApplication.cpp
+    ClientOptions.hpp # 명령줄 (SandboxClient · SandboxStudio — ADR-0263 으로 앱 라이브러리에서 옮김)
+    ClientOptions.cpp
+    GameLaunch.hpp # 실행 파일의 준비 · 끝 보고 (옛 main 의 공용 부분 — APP-C-02 조각 2, ADR-0263)
+    GameLaunch.cpp
 )
 target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
-                                               SandboxPlatform sbx_imgui
+                                               SandboxPlatform SandboxCrash sbx_imgui
                                         PRIVATE sbx_warnings)
+# 배포 묶음이 아니면 저장소의 content/ · assets/ · samples/ (io::dataDir — v0.5 M1-T4)
+target_compile_definitions(SandboxClientGame PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
+                                                    SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"
+                                                    SBX_DEFAULT_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 
 # APP-B-02 조각 8 (ADR-0260): Studio 앱 — 정적 라이브러리 SandboxStudioApp. 게임 앱 GameApp (SandboxClientGame) 위의 Studio:
 #   StudioApplication (IGameAppHost — 셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 · 자동 저장 · GraphicsUI 작업 공간) 과 Studio 쪽 창 ·
 #   모델. 제작 코드 (Editor · EditorServices · StudioGui) 는 여기서부터. 게임 층 · 런타임은 이것을 링크하지 않는다 (sbx_forbid_link).
 add_library(SandboxStudioApp STATIC
     studio/StudioApplication.hpp
+    Application.hpp # 옛 이름 → studio/StudioApplication (시험이 쓴다 — ADR-0260)
     studio/StudioApplication.cpp
     ui/ImGuiLayer.hpp # → apps/shell
     ui/DebugPanels.hpp
@@ -121,20 +130,11 @@ add_library(SandboxStudioApp STATIC
 target_link_libraries(SandboxStudioApp PUBLIC SandboxClientGame SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 
-# 실행 파일 둘의 앱 코드 (main 밖) — 명령줄 · 옛 이름 (Application → StudioApplication). C-02 에서 Client 는 Studio 앱 없이 선다
-add_library(SandboxClientApp STATIC
-    Application.hpp # → studio/StudioApplication (이름만)
-    ClientOptions.hpp
-    ClientOptions.cpp
-)
-target_link_libraries(SandboxClientApp PUBLIC SandboxStudioApp PRIVATE sbx_warnings)
-target_compile_definitions(SandboxClientApp PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
-                                                   SBX_DEFAULT_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets"
-                                                   SBX_DEFAULT_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
-
+add_executable(SandboxClient main.cpp)
+target_link_libraries(SandboxClient PRIVATE SandboxClientGame sbx_warnings)
+add_executable(SandboxStudio studio/main.cpp)
+target_link_libraries(SandboxStudio PRIVATE SandboxStudioApp sbx_warnings)
 foreach(_sbx_app SandboxClient SandboxStudio)
-    add_executable(${_sbx_app} main.cpp)
-    target_link_libraries(${_sbx_app} PRIVATE SandboxClientApp sbx_warnings)
     if(WIN32)
         # GUI 서브시스템 (콘솔 창 없음) + main 진입점 (docs/07-PLATFORM.md 6.1). 로그는 --console.
         set_target_properties(${_sbx_app} PROPERTIES WIN32_EXECUTABLE ON)
@@ -145,4 +145,3 @@ foreach(_sbx_app SandboxClient SandboxStudio)
         endif()
     endif()
 endforeach()
-target_compile_definitions(SandboxStudio PRIVATE SBX_APP_STUDIO=1)

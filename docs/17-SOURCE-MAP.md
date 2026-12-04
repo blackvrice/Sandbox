@@ -218,7 +218,7 @@
 | `editor/ui/CommandPalette.{hpp,cpp}` | 명령 팔레트 (Ctrl+Shift+P — CommandService::search · ↑ ↓ · Enter · Esc · 흐린 끈 명령) · 단축키 표 · 충돌, shortcutChord (단축키 글자 → ImGui 키 조합) (v0.8 ST-06-2) | SandboxEditor |
 | `editor/ui/ConsolePanel.{hpp,cpp}` | Studio "콘솔" — 로그 최근 줄 (log::recentLines · recentTotal 이 바뀔 때만), 수준 · 글자 거르기 · 지우기 · 복사 · 따라가기 (v0.8 UI-3) | SandboxEditor |
 | `apps/client/studio/StudioShell.{hpp,cpp}` | Studio 셸 — 메뉴 막대 · 툴바 · 상태 막대 · 도크 공간 (가운데 통과) · 배치 프리셋 (DockBuilder) · 모드 띠, 고른 일만 돌려준다 (ShellActions) (v0.8 UI-1, ADR-0118) | SandboxClient |
-| `apps/client/studio/EditChannel.{hpp,cpp}` | Studio 의 편집 통로 — `attachEditChannel(IWorldSession&)` 가 NetworkSession 을 감싼 `editor::IEditorHost` (상태 없는 전달, 가짜 세션이면 null). Application 이 세션마다 붙인다 (APP-B-01, ADR-0247) | SandboxClientApp |
+| `apps/client/studio/EditChannel.{hpp,cpp}` | Studio 의 편집 통로 — `attachEditChannel(IWorldSession&)` 가 NetworkSession 을 감싼 `editor::IEditorHost` (상태 없는 전달, 가짜 세션이면 null). StudioApplication 이 세션마다 붙인다 (APP-B-01, ADR-0247) | SandboxStudioApp |
 | `theme/design_tokens.json` · `theme/DesignTokens.{hpp,cpp}` (생성 — 옛 이름 `editor/services/StudioTokens.hpp` 는 별칭) · `tools/gen_studio_tokens.py` · `tools/gxml_theme_variant.py` | Studio 디자인 토큰의 정본 (테마 셋 × 19) → 커밋한 C++ 표 (CTest `studio_tokens_sync`) · ImGui 테마 · GraphicsUI 화면 · GXML 테마 변형 (GCSS 변수) (UI-R2-03, ADR-0176) | SandboxDesignTokens (+ 빌드 도구) |
 | `editor/gui/StudioHomeScreen.{hpp,cpp}` · `editor/services/ProjectHome.{hpp,cpp}` · `apps/shell/GraphicsUiImGuiBridge.{hpp,cpp}` (SandboxAppShell — ADR-0217) | (SandboxStudioGui · EditorServices — UI-R2-01, ADR-0175 — 홈 도우미 filterRecent · suggestProjectDir · suggestGameId · displayTime 는 ProjectHome) GraphicsUI Studio 홈 (`--ui graphicsui` — 검색 · 가상 최근 목록 (ListView — 휠 · 키 · 클릭 · Delete) · 빼기 · 복구 표시 · 새 프로젝트 폼 (템플릿 ‹ › · 이름 · gameId · 폴더 제안) · 폴더 열기 · 예제 복사 · 간격 · 기존 UI 로 · 종료 → ImGui 홈과 같은 StudioHomeAction · 명령, UI-R2-09) · DisplayList → ImDrawList 과도기 렌더 · ImGui 글꼴 측정 (UI-R1-04 · 05, ADR-0174). 시험 `tests/unit/client/test_gui_studio_home.cpp` · `client_graphicsui_home_headless` | SandboxClient |
 | `uihost/UiHost.{hpp,cpp}` · `uihost/InputRouting.{hpp,cpp}` | GraphicsUI 응용 호스트 · 입력 변환 · 글자 대상 (확정 글자 · IME 자리) · 휠 · 클립보드 · `caretFromX` · UI 배율 `setScale` (UI-R1-02 · 03 · 07 · 08 · 09, ADR-0174). 시험 `tests/unit/uihost/test_ui_host.cpp` (`unit_uihost`) | SandboxUiHost |
@@ -355,10 +355,12 @@
 | `cmake/SbxGraphicsUiSdk.cmake` · `apps/shell/GraphicsUiSdkRenderer.{hpp,cpp}` | GraphicsUI SDK 렌더러 (ADR-0256) — `GraphicsUISdkRenderer` 타깃 (Windows · 함께 빌드한 GraphicsSDK · `SDK_REQUIRED_VERSION` 일치 검사, render/ 뒤) · 앱 셸 어댑터 (EXTERNAL — Sandbox 의 D3D12 장치 · 큐, DisplayList → RGBA8 RhiTexture, 창 합성은 UI-R1-10) | `GraphicsUI::SdkRenderer` · SandboxAppShell |
 | `external/graphics-sdk/` · `cmake/SbxGraphicsSdk.cmake` · `tools/vendor_graphics_sdk.py` | Graphics SDK 코어 (고정 커밋 `VENDORED_COMMIT`, 수정 없음) · 공급 (기본 함께 빌드, `SBX_SYSTEM_GRAPHICS_SDK` = 설치본) · 갱신 도구 (ADR-0169) | `GraphicsSDK::Core` |
 | `external/spirv-cross/`                                                                                     | SPIRV-Cross 1.4.304.1 의 코어 · GLSL · MSL 소스 (수정 없음 — ADR-0035)                                                                                              | sbx_spirv_cross             |
-| `apps/client/main.cpp`                                                                                      | 클라이언트 · Studio 진입점 (Windows: GUI 서브시스템 + main) — SBX_APP_STUDIO 면 SandboxStudio (이름 · 게임 열기 거절 · 테스트 세션의 클라이언트, ADR-0241). 나머지 apps/client 는 정적 라이브러리 SandboxClientApp | SandboxClient · SandboxStudio |
+| `apps/client/main.cpp` | SandboxClient 진입점 (Windows: GUI 서브시스템 + main) — `GameLaunch` 로 준비 · player.json 게임 라이브러리 · `PlayerApplication` · 끝 보고. 제작 코드를 링크하지 않는다 (APP-C-02, ADR-0263) | SandboxClient |
+| `apps/client/studio/main.cpp` | SandboxStudio 진입점 — 같은 `GameLaunch` + Studio 서비스 (studio.json · 프로젝트 · 자동 저장 · 레이아웃 · 테스트 세션 — 옆의 SandboxClient · 빌드) + `StudioApplication` + GraphicsUI 평균 줄 (ADR-0241 · 0263) | SandboxStudio |
+| `apps/client/GameLaunch.{hpp,cpp}` | 실행 파일의 준비 · 끝 (옛 main 의 공용 부분): 옵션 거절 (앱마다) · 도움말 · 판 · 충돌 보고 · 사용자 설정 · 피드 · 키 바인딩 · 창 · 렌더러 · 오디오 · 시작 세션 · ImGui · 게임패드 · 페이싱 → `fill(GameConfig&)` → `run(app)` 과 끝 보고 (APP-C-02 조각 2, ADR-0263) | SandboxClientGame |
 | `apps/client/studio/StudioApplication.{hpp,cpp}` | Studio 앱 `StudioApplication` (옛 Application — APP-B-02 조각 8, ADR-0260): GameApp 위의 IGameAppHost (호스트 UI 캡처 · 에디터 클릭 · 오버레이 · 셸 · 패널 · 홈 · 빌드 · 테스트 세션 · 자동 저장 · 레이아웃 · 편집기 그룹 · GraphicsUI 작업 공간 · 제목), `AppConfig : GameConfig` (Player 모드 없음 — ADR-0262) | SandboxStudioApp |
-| `apps/client/Application.hpp` | 옛 이름 — `using Application = StudioApplication` (main · 시험이 그대로 쓴다, ADR-0260) | SandboxClientApp |
-| `apps/client/ClientOptions.{hpp,cpp}`, `DefaultInput.{hpp,cpp}`                                             | 명령줄 파싱(`--world` · `--connect` · `--name` 10B, `--font` · `--no-ui` 8C), 기본 키 바인딩 JSON                                                                   | SandboxClient               |
+| `apps/client/Application.hpp` | 옛 이름 — `using Application = StudioApplication` (시험이 그대로 쓴다, ADR-0260) | SandboxStudioApp |
+| `apps/client/ClientOptions.{hpp,cpp}`                                             | 명령줄 파싱(`--world` · `--connect` · `--name` 10B, `--font` · `--no-ui` 8C) — SandboxClient · SandboxStudio 가 같이 (ADR-0263)                                                                   | SandboxClientGame |
 | `apps/client/SandboxClient.manifest`                                                                        | Per-Monitor DPI v2 매니페스트 (MSVC)                                                                                                                                | SandboxClient               |
 | `apps/server/main.cpp`                                                                                      | 서버 진입점 (`--scenario` 헤드리스 실행 · `--world` 네트워크 서버)                                                                                                  | SandboxServer               |
 | `apps/server/ServerOptions.{hpp,cpp}`                                                                       | 명령줄 파싱                                                                                                                                                         | SandboxServer (+ Tests)     |
@@ -439,7 +441,7 @@
 | `uihost/`                                       | GraphicsUI 통합 계층 — 응용 호스트 · 입력 변환 · 글자 측정 계약 (UI-R1, ADR-0174)              | SandboxUiHost                  |
 | `render/`                                       | RHI·백엔드·Renderer·Shader·Asset·ImGui 렌더러                                                  | SandboxRender                  |
 | `editor/`                                       | 패널·툴·선택·Inspector·편집 명령                                                               | SandboxEditor                  |
-| `apps/client/`                                  | 클라이언트 진입점·앱 상태기계 (ClientApp)·게임 런타임 (ClientRuntime — Presentation·NetworkSession, ADR-0248)·게임 화면 층 (ClientGame — Player·게임 UI 그리기, ADR-0250)                                      | SandboxClientRuntime · SandboxClientGame · SandboxClientApp · SandboxClient · SandboxStudio |
+| `apps/client/`                                  | 진입점 (main · studio/main — ADR-0263)·게임 런타임 (ClientRuntime — Presentation·NetworkSession, ADR-0248)·게임 화면 층 (ClientGame — Player·게임 UI 그리기, ADR-0250)                                      | SandboxClientRuntime · SandboxClientGame · SandboxStudioApp · SandboxClient · SandboxStudio |
 | `apps/server/`                                  | 서버 진입점                                                                                    | SandboxServer                  |
 | `shaders/`                                      | HLSL 원본 (canonical)                                                                          | SandboxRender (빌드 단계)      |
 | `content/`                                      | 콘텐츠 팩 (JSON)                                                                               | 런타임 데이터                  |
@@ -539,7 +541,7 @@ editor/
   [계획]        panels/ · tools/ · selection/ 로 나누기 — 지금은 Editor 한 클래스
 
 apps/client/
-  main · Application (앱 상태기계) · ClientOptions · NetworkSession · WorldSession · ClientRenderer · FrameRenderer ·
+  main · GameLaunch · ClientOptions · NetworkSession · WorldSession · ClientRenderer · FrameRenderer ·
   DefaultInput · PlayKeys (팩 게임 키)
   presentation/ SpriteExtraction · SelectionOverlay
   ui/           ImGuiLayer · DebugPanels · PlayersPanel · WorldPanel · GamePanel · ActionPanel · ScriptPanel ·
@@ -560,7 +562,7 @@ tests/          unit/<모듈> · property/ · net/ · render/ · arch/ · projec
 | 실행 파일          | 소스                       | 용도                                     |
 |--------------------|----------------------------|------------------------------------------|
 | `SandboxClient`    | `apps/client/main.cpp`     | 게임 — 늘 Player 모드, 싱글플레이 내장 서버 · 접속 · 리플레이 (제작 옵션은 거절 → SandboxStudio, ADR-0242) |
-| `SandboxStudio`    | `apps/client/main.cpp` (SBX_APP_STUDIO) | 제작 도구 — SandboxClient 와 같은 앱 코드 (SandboxClientApp), 게임 열기는 거절 (ADR-0241) |
+| `SandboxStudio`    | `apps/client/studio/main.cpp` | 제작 도구 — SandboxStudioApp (StudioApplication), 준비는 SandboxClient 와 같은 GameLaunch, 게임 열기는 거절 (ADR-0241 · 0263) |
 | `SandboxHub`       | `apps/hub/main.cpp`        | 플랫폼 런처 — 프로그램 · 최근 프로젝트 · 게임 · 띄운 서버, 다른 프로그램을 따로 띄운다 (APP-E-01, ADR-0246) |
 | `SandboxServer`    | `apps/server/main.cpp`     | 헤드리스 전용 서버                       |
 | `SandboxTests`     | `tests/main.cpp` (doctest) | 단위·속성·시나리오·네트워크              |

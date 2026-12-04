@@ -1,6 +1,6 @@
 // SandboxHub 진입점 (APP-E-01, ADR-0246) — 플랫폼 런처. 설치된 프로그램 · 판, 최근 프로젝트 (Studio · IDE), 게임 라이브러리 (Player),
 // 띄운 서버를 보이고, 고른 것을 다른 프로그램으로 따로 띄운다 (proc::spawnDetached — Hub 를 닫아도 돈다). 다른 프로그램을 링크하지 않는다:
-// SandboxNetwork · SandboxEditor · SandboxStudioGui · SandboxIdeGui · SandboxClientApp 은 루트의 sbx_forbid_link 가 막는다.
+// SandboxNetwork · SandboxEditor · SandboxStudioGui · SandboxIdeGui · SandboxStudioApp · SandboxClientGame 은 루트의 sbx_forbid_link 가 막는다.
 //
 // frame: 창 이벤트 → ImGui (글꼴 · IME — 앱 셸) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 그리기 명령을 ImDrawList 로 (과도기 경로,
 // IDE 와 같다) → 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 — 띄우기는 명령을 로그에만 낸다.

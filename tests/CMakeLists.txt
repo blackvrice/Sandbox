@@ -240,8 +240,7 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiContentModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/EditChannel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ClientOptions.cpp")
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp") # 명령줄 (ClientOptions) · GameLaunch 는 게임 층 라이브러리에서 (ADR-0263)
     target_link_libraries(SandboxTests PRIVATE SandboxClientRuntime) # 게임 런타임 (APP-B-01, ADR-0248) — 앱과 같은 라이브러리
     target_link_libraries(SandboxTests PRIVATE SandboxClientGame) # 게임 앱 층 (APP-B-02, ADR-0250) — Player 화면 · 게임 UI 그리기 · 키 창
     # 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다 (ClientRenderer 는 게임 앱 층에 있지만 부르지 않는다)

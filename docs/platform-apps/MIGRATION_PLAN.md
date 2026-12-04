@@ -25,7 +25,8 @@ D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-0
 3. (먼저 ✅ 디자인 토큰 · ImGui 테마 · 위젯을 theme/ 로 — ADR-0249, ✅ 받을 층 `SandboxClientGame` — ADR-0250, ✅ 부품 — 상태 기계 · 구간 시간 · 키 다시 묶기 진행 · 게임 UI 한 프레임, ADR-0251, ✅ 월드 입력 — 카메라 · 박스 선택 · 게임 키, ADR-0252, ✅ 월드 진행 · 세션 흐름 · 스크립트 오버레이, ADR-0257, ✅ 게임의 월드 프레임 GameWorldFrame, ADR-0258, ✅ 게임 앱 GameApp — 프레임 루프 · Studio 는 IGameAppHost, ADR-0259, ✅ StudioApplication — SandboxStudioApp, ADR-0260) `Application` 의 게임 프레임 (월드 · 렌더 추출 · 카메라 · 입력 · 게임 UI · 오디오 · Player 화면) 을 런타임 쪽 클래스로 옮기고, Studio 셸 · 패널 ·
    명령 · 테스트 세션 · 빌드는 Studio 쪽 (StudioApplication) 이 그 위에.
 4. SandboxClient 실행 파일 = main(게임) + ClientRuntime, SandboxStudio = main(Studio) + StudioApp + ClientRuntime. 실행 파일의 링크 목록이 경계를 증명한다.
-   (먼저 ✅ Player 앱 PlayerApplication — 게임 층, 리플레이 뷰어 ReplayViewer — 런타임, Studio 의 Player 모드 지움, ADR-0262. 남은 것: main 나누기 · 링크)
+   (✅ Player 앱 PlayerApplication — 게임 층, 리플레이 뷰어 ReplayViewer — 런타임, Studio 의 Player 모드 지움, ADR-0262. ✅ main 둘 · 공용 준비 GameLaunch ·
+   SandboxClient → SandboxClientGame 만, ADR-0263)
 5. 각 조각마다 client_* · studio_* · player_mode · sample_* · release_bundle 이 그대로 통과해야 한다.
 
 ## 되돌림

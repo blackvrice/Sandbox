@@ -7,7 +7,7 @@
 | 실행 파일 | CMake 타깃 | 옵션 | 소스 |
 |-----------|------------|------|------|
 | Hub | SandboxHub (APP-E-01, ADR-0246) | SBX_BUILD_HUB (기본 ON — GUI 스택) | apps/hub · hub/ (서비스 · 화면) · appservices/ (공통) |
-| Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT | apps/client (공통 SandboxClientApp — ADR-0241) |
+| Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT | apps/client (main 둘 — Client = 게임 층 SandboxClientGame, Studio = SandboxStudioApp, ADR-0263) |
 | IDE | SandboxIDE | SBX_BUILD_IDE | apps/ide · ide/ |
 | Server | SandboxServer | SBX_BUILD_SERVER | apps/server |
 | CLI | sandbox (플랫폼 명령줄 — APP-E-03) · sbx (프로젝트 도구 — 같은 구현 SandboxCliCore) | SBX_BUILD_TOOLS | tools/sandbox · tools/sbx |
@@ -29,7 +29,8 @@ cmake --build build/server-only --config Debug        → SandboxServer · sbx �
   `--world tests/data/projects/minimal` 이 돌고 `sbx check` 통과. 빌드 폴더의 .lib 은 위 목록뿐 (GraphicsSDK · GraphicsUI · imgui 없음).
 - 시험: CTest `arch_headless_configure` (중첩 구성만 — 판정은 `SBX headless build: no GUI targets`). CI 잡 `server-only` (ubuntu — ninja 만 설치,
   X11 · Wayland · Vulkan · Python 없이 구성 · 빌드 · 서버 실행) — **Linux 실행은 리팩토링 뒤 확인** (IDE-P12-01).
-- Client · Studio · IDE 를 하나만 켜면 GUI 스택은 통째로 (프로그램별 GUI 일부 끄기는 APP-C-02 의 Client 분리 뒤).
+- Client · Studio · IDE 를 하나만 켜면 GUI 스택은 통째로. Client 실행 파일은 제작 코드를 링크하지 않지만 (APP-C-02 ✅ — ADR-0263) 빌드 옵션은
+  아직 `SBX_BUILD_CLIENT` 하나가 둘을 켠다 (Studio 만 끄기는 [계획] — G-01).
 
 ## 2. 배포 유형 (요청 15 장)
 

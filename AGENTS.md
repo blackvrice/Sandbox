@@ -57,7 +57,7 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 - appservices/ (SandboxAppServices — 프로그램들이 같이 쓰는 UI 없는 서비스) 는 Foundation · Script · Core · platform/process 만.
   hub/services/ (SandboxHubServices) 는 그 위 + Editor Services · IDE 서비스 (다른 프로그램의 설정 — 읽기만) 만 — GraphicsUI · 창 · render ·
   ImGui 를 모른다. hub/gui/ (SandboxHubGui) 는 그 위 + 공용 컨트롤 (editor/gui) · uihost 만. SandboxHub 는 SandboxNetwork · SandboxEditor ·
-  SandboxStudioGui · SandboxIdeGui · SandboxClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다. (ADR-0246)
+  SandboxStudioGui · SandboxIdeGui · SandboxStudioApp · SandboxClientGame 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다. (ADR-0246)
 - theme/ (디자인 토큰 SandboxDesignTokens — Foundation 만, ImGui 테마 · 위젯 SandboxImGuiTheme — 토큰 · ImGui 만) 는 엔진 · 제작 코드를 모른다.
   프로그램들이 같이 쓴다 — editor/services/StudioTokens.hpp · editor/ui/StudioTheme · StudioWidgets 는 옛 이름 별칭. (ADR-0249)
 - 게임 런타임 SandboxClientRuntime (apps/client 의 세션 · presentation/ · 입력 · 설정 — check_includes 의 CLIENT_RUNTIME) 은 엔진 모듈만 —

@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-04 — APP-C-02 조각 2: 실행 파일마다 main — 공용 준비 · 끝 보고는 게임 층 GameLaunch, SandboxClient 는 제작 코드를 링크하지 않는다 (ADR-0263, C-02 완료)
+
+**무엇을**
+- `apps/client/GameLaunch.{hpp,cpp}` (SandboxClientGame) — 옛 main 의 공용 부분: 옵션 거절 (앱마다 — Client 는 제작 옵션, Studio 는 게임 열기) ·
+  도움말 · 판 · 충돌 보고 · 사용자 설정 · 안전 모드 · 새 버전 피드 · 키 바인딩 · 창 · 렌더러 · 오디오 · 시작 세션 · ImGui · 게임패드 · 페이싱 →
+  `fill(GameConfig&)` → `run(app, 앱의 끝 보고)` (월드 · 프레임 · 스크립트 · 자동 플레이 · 로컬 서버 · --report-on-exit · 에셋 → 닫기 → 끝 줄).
+- `apps/client/main.cpp` = SandboxClient (GameLaunch + player.json 라이브러리 + PlayerApplication). 새 `apps/client/studio/main.cpp` =
+  SandboxStudio (GameLaunch + studio.json · 프로젝트 · 자동 저장 · 레이아웃 · 테스트 세션 · 빌드 + StudioApplication + GraphicsUI 평균 줄).
+- CMake: 정적 라이브러리 SandboxClientApp 과 `SBX_APP_STUDIO` 를 없앰. ClientOptions · GameLaunch 는 SandboxClientGame (SandboxCrash 를 PUBLIC
+  으로 — 충돌 보고 · 시험 훅), SandboxClient → SandboxClientGame, SandboxStudio → SandboxStudioApp. 새 규칙
+  `sbx_forbid_link(SandboxClient SandboxStudioApp SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui SandboxIdeServices)`,
+  Hub 금지 목록에 SandboxClientGame. check_includes: main · GameLaunch · ClientOptions 는 `CLIENT_GAME`.
+
+**왜**
+- C-02 의 마지막 막힘: 앱 클래스는 조각 1 로 나뉘었지만 main · 링크가 하나라 SandboxClient 실행 파일이 Editor · StudioGui · EditorServices 를
+  계속 링크했다. 준비 · 끝 보고를 두 main 에 복사하지 않으려 게임 층으로 올렸다.
+
+**어떻게 검증했나**
+- configure 의 링크 목록 (impl-Debug.ninja): SandboxClient 에 Editor · EditorServices · StudioGui · GuiKit · StudioApp 없음 (sbx_forbid_link 통과),
+  SandboxStudio 는 그 다섯을 링크. 구성 · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외 — client_* · studio_* ·
+  player_mode · release_bundle 포함), check_includes · check_docs.
+
+**남은 일**
+- 창 QA (Player 화면 · 알림 · 테마) 는 APP-C-05 와 같이. Linux · macOS 확인은 리팩터링 뒤.
+
+---
+
 ## 2026-12-04 — APP-C-02 조각 1: Player 앱 PlayerApplication (게임 층) · 리플레이 뷰어 ReplayViewer (런타임) (ADR-0262)
 
 **무엇을**

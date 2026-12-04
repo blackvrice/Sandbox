@@ -1,6 +1,6 @@
 # SandboxHub — 플랫폼 런처 (APP-E-01, ADR-0246). 프로그램 · 프로젝트 · 게임 · 서버를 보이고 다른 프로그램을 따로 띄운다.
 # 의존: Hub 화면 (SandboxHubGui) · Hub 서비스 · 앱 셸 (창 입력 · 과도기 렌더 경로 — IDE 와 같다) · Platform · Process.
-# 링크하지 않는 것 (루트의 sbx_forbid_link): SandboxNetwork · SandboxEditor · SandboxStudioGui · SandboxIdeGui · SandboxClientApp.
+# 링크하지 않는 것 (루트의 sbx_forbid_link): SandboxNetwork · SandboxEditor · SandboxStudioGui · SandboxIdeGui · SandboxStudioApp.
 add_executable(SandboxHub
     main.cpp
     HubOptions.hpp
