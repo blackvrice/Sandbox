@@ -11,7 +11,7 @@
 | Client 게임 패키지 · Server 게임 패키지 | ❌ — 공통 하나를 둘이 같이 연다 | APP-C-04 |
 | 에셋 패키지 | ◐ 팩 패키지 (콘텐츠 팩을 `sbx add --path / --git` — 패키지 관리자 v0.4) | — |
 | Debug Symbol 패키지 | ✅ 배포 묶음의 `-symbols.zip` (PDB) | M1-T4 |
-| SDK 패키지 | ◐ `sdk/sandbox.d.ts` (생성 — sbx sdk) · 배포 묶음의 sdk/ | APP-F-01 |
+| SDK 패키지 | ✅ SDK + CLI 묶음 sandbox-sdk-… (sbx · sandbox · sdk/sandbox.d.ts · samples · docs — APP-F-01, ADR-0264) | — |
 | 엔진 배포 묶음 | ✅ `sandbox-<버전>-<플랫폼>.zip` (Client · Studio · IDE · Server · sbx · content · assets · samples · sdk · docs) | ADR-0240 · 0241 |
 
 ## 2. Client / Server 패키지 분리 — [계획] (APP-C-04)

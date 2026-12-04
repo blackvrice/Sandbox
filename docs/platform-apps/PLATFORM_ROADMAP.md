@@ -60,7 +60,7 @@
 
 | ID | 목적 · 범위 | 선행 | 완료 조건 | 상태 | OS | 비고 |
 |----|-------------|------|-----------|------|----|------|
-| APP-F-01 | 프로그램별 묶음 (Hub · Client · Studio · IDE · Server · SDK + CLI · 전체) | C-02 · E-01 · E-03 | make_release 구성 · release_bundle 시험 | Planned | — | 전체 묶음 ✅ (ADR-0240 · 0241) |
+| APP-F-01 | 프로그램별 묶음 (Hub · Client · Studio · IDE · Server · SDK + CLI · 전체) | C-02 · E-01 · E-03 | make_release 구성 · release_bundle 시험 | Done | W | ADR-0264 — `COMPONENT` (hub · client · server · studio · ide · sdk), 같은 곳에 풀면 합쳐짐, sbx_release_components · CI, CTest release_components. 전체 묶음 ✅ (ADR-0240 · 0241) |
 | APP-F-02 | 버전 · 호환 매니페스트 (기계가 읽는 --version · components.json) | — | 시험 | Planned | — | — |
 | APP-F-03 | 설치 · 업데이트 · 롤백 | F-01 · PS-20-1 | — | Blocked | — | 서명 · 서비스 |
 | APP-F-04 | 플랫폼 서비스 클라이언트 인터페이스 ("없음" 구현만) | — | 인터페이스 · 시험 | Planned | — | PLATFORM_SERVICES 3 장 |

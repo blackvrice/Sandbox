@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-12-04 — APP-F-01: 프로그램별 배포 묶음 — make_release 의 COMPONENT, 같은 곳에 풀면 합쳐진다 (ADR-0264)
+
+**무엇을**
+- `tools/release/make_release.cmake` 에 `COMPONENT` (기본 full — 옛 묶음): hub · client · server · studio · ide · sdk. 실행 파일 · 데이터는 그 프로그램이
+  `io::dataDir` 로 읽는 것만 (Hub 없음, Client content · assets, Server content, Studio · IDE · SDK 는 + samples · sdk · docs, Studio 는 테스트
+  세션의 Client · Server 같이). zip 이름 sandbox-<종류>-<버전>-<플랫폼>.zip, 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ (합쳐진다), 안내
+  BUILD-<종류>.txt (프로그램 목록 · 그 묶음의 실행 안내). SHA256SUMS.txt 는 다른 묶음 줄을 남기고 합친다. `SYMBOLS=OFF` 로 기호 zip 끄기.
+  모으는 폴더는 OUT/.stage-<종류> (만든 뒤 지운다).
+- `tools/release/CMakeLists.txt`: `sbx_release_<종류>` (실행 파일 타깃이 있을 때만) · `sbx_release_components` (한 타깃의 명령으로 차례대로).
+  CI windows 잡의 패키지 단계에 sbx_release_components.
+- CTest `release_components` (tests/project/release_components.cmake).
+
+**왜**
+- APP-F-01: Hub · Client · Studio · IDE · Server · SDK + CLI 를 따로 받게. C-02 (ADR-0263) 로 Client 가 제작 코드 없이 서게 되어 가능해졌다.
+
+**어떻게 검증했나**
+- CTest release_components (62 초 — 기호 없이; 처음 기호를 넣은 판은 Debug PDB (SandboxClient.pdb 1.2 GB — 측정) 때문에 490 초여서 SYMBOLS=OFF)
+  · release_bundle (전체 묶음 — 기호 포함) 통과. 빌드 폴더에서 `sbx_release_hub` 타깃을 실제로 돌려 zip · 기호 zip · SHA256SUMS 합치기 (옛 0.4.0 줄을
+  남김) 를 확인. 구성 · 빌드 Debug · ci-werror, 서버 전용 구성 (컴포넌트 타깃은 server · sdk 만 생긴다), 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- 설치 · 업데이트 · 롤백 (APP-F-03), 기계가 읽는 구성 목록 · 판 (components.json — APP-F-02, 다른 판의 묶음을 합쳤을 때 검사), 서버 Dockerfile [계획].
+
+---
+
 ## 2026-12-04 — APP-C-02 조각 2: 실행 파일마다 main — 공용 준비 · 끝 보고는 게임 층 GameLaunch, SandboxClient 는 제작 코드를 링크하지 않는다 (ADR-0263, C-02 완료)
 
 **무엇을**

@@ -1,6 +1,6 @@
 # 빌드 · 패키징 (APP-C-03 · F-01)
 
-> 정본: [15-BUILD](../15-BUILD.md). 2026-12-02.
+> 정본: [15-BUILD](../15-BUILD.md). 2026-12-02 (3 장 2026-12-04).
 
 ## 1. 타깃 · 옵션
 
@@ -37,8 +37,26 @@ cmake --build build/server-only --config Debug        → SandboxServer · sbx �
 | 유형 | 지금 | 계획 |
 |------|------|------|
 | 플랫폼 전체 · 개발자 전체 | ✅ `sbx_release` → sandbox-<버전>-<플랫폼>.zip (Hub · Client · Studio · IDE · Server · sbx · sandbox · 데이터 · 문서) + 기호 zip + SHA256SUMS | — |
-| Hub · Client · Studio · IDE · Server · SDK + CLI 단독 | ❌ | APP-F-01 — 같은 make_release 에 구성 (`--component`) 을 더해 묶음마다 필요한 실행 파일 · 데이터만 |
+| Hub · Client · Studio · IDE · Server · SDK + CLI 단독 | ✅ `sbx_release_<종류>` · `sbx_release_components` → sandbox-<종류>-<버전>-<플랫폼>.zip (APP-F-01, ADR-0264 — 3 장) | 설치 프로그램 (F-03), 구성 목록 components.json (F-02) |
 | 설치 프로그램 · 업데이트 · 롤백 | ❌ | APP-F-03 (PS-20-1) |
-| 컨테이너 · 헤드리스 서버 | ◐ 서버는 헤드리스 실행 파일 | Dockerfile [계획] (APP-F-01 의 서버 묶음 뒤) |
+| 컨테이너 · 헤드리스 서버 | ◐ 서버 묶음 (sandbox-server — SandboxServer + content) ✅ | Dockerfile [계획] (서버 묶음 위에) |
+
+## 3. 프로그램별 묶음 (APP-F-01 ✅, ADR-0264)
+
+```text
+cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release_components   → <빌드>/release/<구성>/
+  sandbox-hub-<버전>-<플랫폼>.zip      SandboxHub                                            (데이터 없음)
+  sandbox-client-…                     SandboxClient                                         content assets
+  sandbox-server-…                     SandboxServer                                         content
+  sandbox-studio-…                     SandboxStudio + SandboxClient · SandboxServer (테스트 세션) content assets samples sdk docs
+  sandbox-ide-…                        SandboxIDE                                            content assets samples sdk docs
+  sandbox-sdk-…                        sbx · sandbox                                         content assets samples sdk docs
+  (+ 묶음마다 -symbols.zip, SHA256SUMS.txt 에 줄을 더한다)
+하나만: --target sbx_release_<hub | client | server | studio | ide | sdk>   · 전체 묶음은 그대로 sbx_release
+```
+
+- zip 안의 폴더는 모두 `sandbox-<버전>-<플랫폼>/` — 같은 곳에 풀면 한 설치로 합쳐지고 Hub · `sandbox` 가 옆의 프로그램을 찾는다. 안내는 `BUILD-<종류>.txt`.
+- 데이터는 그 실행 파일이 `io::dataDir` 로 읽는 것만 (ADR-0264 의 표). CI windows 잡이 전체 묶음과 함께 만들어 아티팩트로 올린다.
+- 시험: CTest `release_components` — 묶음마다 실행 파일 · 데이터 폴더가 정확히 표와 같은지, 그 프로그램이 묶음 안에서 도는지, 합치면 전체 묶음과 같은지.
 
 OS 지원: Windows (MSVC · D3D12) ✅ 빌드 · 시험 (이 작업). Linux · macOS 는 CI 잡이 있으나 이 작업의 변경은 **리팩토링 뒤 한꺼번에 확인** (사용자 지시 — IDE-P12-01).

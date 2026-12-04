@@ -40,6 +40,9 @@ jobs:
       # 배포 묶음 (v0.5 M1-T4 — tools/release): 시험을 통과한 빌드만 — zip · 기호 zip · SHA256SUMS.txt
       - name: Package (RelWithDebInfo)
         run: cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release
+      # 프로그램별 묶음 (APP-F-01, ADR-0264) — sandbox-<종류>-<버전>-windows-x64.zip, 같은 SHA256SUMS.txt 에 줄을 더한다
+      - name: Package per program (RelWithDebInfo)
+        run: cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release_components
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:

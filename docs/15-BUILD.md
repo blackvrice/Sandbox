@@ -365,6 +365,10 @@ sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 �
   (SandboxClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → SandboxServer --ready-file ·
   --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
   version = 이 판 + 옆 프로그램마다 --version 첫 줄. publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
+cmake --build --preset <구성> --target sbx_release_components   (APP-F-01, ADR-0264 — 프로그램별 묶음)
+  같은 폴더에 sandbox-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
+  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
+  하나만은 --target sbx_release_<종류>. SHA256SUMS.txt 는 묶음마다 줄을 더한다. CI windows 잡이 전체 묶음과 같이 올린다
 cmake --build --preset <구성> --target sbx_release   (v0.5 M1-T4 — 배포 묶음, 20 7.7)
   <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — SandboxClient · SandboxStudio (ADR-0241) · SandboxIDE (ADR-0240) · SandboxServer · sbx · sandbox (ADR-0245) · content · assets ·
   samples · sdk · docs · BUILD.txt) ·

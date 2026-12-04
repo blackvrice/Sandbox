@@ -854,6 +854,13 @@ if(TARGET sbx)
                     ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_bundle.cmake")
         set_tests_properties(release_bundle PROPERTIES LABELS "content" TIMEOUT 600)
+        # 프로그램별 배포 묶음 (APP-F-01, ADR-0264) — 종류마다 실행 파일 · 데이터가 정확히 그것뿐 · 묶음 안에서 돈다 · 한 곳에 풀면 합쳐진다
+        add_test(NAME release_components
+            COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_components"
+                    "-DVERSION=${PROJECT_VERSION}" -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx>
+                    ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_components.cmake")
+        set_tests_properties(release_components PROPERTIES LABELS "content" TIMEOUT 600)
         # Technical Alpha A → B (v0.5 M7-T6) — A 의 프로젝트 (스크립트 + 의존 패키지) 에서 .sbpkg 하나만 B 에게, B 는 배포 묶음 엔진 ·
         # 빈 사용자 폴더 · 다른 작업 폴더로 같은 게임 결과 (WorldHash)
         add_test(NAME tech_alpha_e2e
