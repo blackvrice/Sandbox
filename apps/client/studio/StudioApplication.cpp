@@ -34,7 +34,6 @@
 #include "editor/services/ScriptAssist.hpp"
 #include "editor/services/StudioSettings.hpp"
 #include "foundation/io/AppPaths.hpp"
-#include "foundation/diag/Report.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
 #include "foundation/text/Utf8.hpp"
@@ -98,20 +97,12 @@ StudioApplication::StudioApplication(IWindow& window, ActionMap actions, IAudioB
         m_shell.presetSetsView = false; // 저장된 배치가 없어 시작 프리셋을 만들어도 창은 이것 그대로
     }
     m_savedWindows = openWindowNames(m_shell.view);
-    if (m_config.playerMode) { // v0.8 NG-03 — 받는 사람: 편집 · 진단 · Studio 창 없음, 게임 · 행동 창만
-        m_shell.developerPanels = false;
-        m_shell.view = ShellView{};
-        m_shell.view.hierarchy = m_shell.view.inspector = m_shell.view.tools = m_shell.view.console = false;
-        m_shell.view.build = m_shell.view.test = m_shell.view.world = false;
-        m_config.developerPanels = false;
-        log::info("client", "Player 모드");
-    }
     m_shell.density = m_config.compactDensity ? editor::theme::Density::Compact : editor::theme::Density::Comfortable;
-    // GraphicsUI 홈 (UI-R1): 그리기가 ImGui 렌더러를 빌리므로 ImGui 레이어가 있어야 한다. Player 는 홈이 없다
-    m_guiHomeActive = m_config.graphicsUiHome && m_config.ui != nullptr && !m_config.playerMode;
+    // GraphicsUI 홈 (UI-R1): 그리기가 ImGui 렌더러를 빌리므로 ImGui 레이어가 있어야 한다
+    m_guiHomeActive = m_config.graphicsUiHome && m_config.ui != nullptr;
     m_guiWorldWorkspace = m_guiHomeActive; // 프로젝트 안에서도 GraphicsUI 작업 공간 (ADR-0179)
     if (m_config.graphicsUiHome && !m_guiHomeActive) {
-        log::warn("client", "--ui graphicsui: UI 레이어가 없거나 Player 모드 — 기존 UI 로");
+        log::warn("client", "--ui graphicsui: UI 레이어가 없다 — 기존 UI 로");
     }
     m_shell.theme = editor::theme::themeFromName(m_config.theme).value_or(editor::theme::Theme::Dark); // v0.8 ST-06-2
     if (m_config.ui != nullptr) {
@@ -159,23 +150,10 @@ void StudioApplication::lookupActionIds(const ActionMap& map) {
     m_ids.togglePanels = map.find("view.panels");
 }
 
-void StudioApplication::pollLateFeed() {
-    if (!m_config.lateFeed.valid() ||
-        m_config.lateFeed.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        return;
-    }
-    const FeedCheck c = m_config.lateFeed.get();
-    m_config.lateFeed = {}; // 한 번만
-    log::info("update", "{}", c.detail);
-    if (c.notice) {
-        log::warn("client", "알림: {}", *c.notice);
-        m_config.notices.push_back(*c.notice);
+void StudioApplication::afterKeys() {
+    if (takeLateFeed(m_config.lateFeed, m_config.notices)) { // v0.5 M1-T4 — 새 버전이면 "알림" 창을 연다
         m_noticesOpen = true;
     }
-}
-
-void StudioApplication::afterKeys() {
-    pollLateFeed();
 }
 
 void StudioApplication::handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt) {
@@ -309,7 +287,6 @@ void StudioApplication::afterRender() {
     studioBuildFrame(); // 빌드 보고 · --run-command (v0.8 M6-T3)
     autosaveFrame();    // 자동 저장 · 복구 (v0.8 M6-T7)
     layoutFrame();      // 배치가 바뀌었으면 저장 (v0.8 M6-T6)
-    replayFrame();      // --replay (v0.8 M5-T1)
 }
 
 void StudioApplication::drawUi(const UiPass& pass) {
@@ -341,7 +318,7 @@ void StudioApplication::drawUi(const UiPass& pass) {
         }
         // Studio 셸 (v0.8 UI-1 — ADR-0118): 월드 안이면 메뉴 · 툴바 · 도크 공간을 다른 창보다 먼저 (도킹 · 프리셋)
         ShellActions shell;
-        if (inWorld && shellVisible && !m_config.playerMode) {
+        if (inWorld && shellVisible) {
             m_shell.view.content = m_editorPanel.contentOpen;
             shell = drawStudioShell(m_shell, shellInputs(inWorld));
             m_editorPanel.contentOpen = m_shell.view.content;
@@ -355,13 +332,11 @@ void StudioApplication::drawUi(const UiPass& pass) {
             act = drawDebugPanels(m_panels, pin);
         }
         // 명령 (팔레트 · 단축키) 이 고른 셸 일 — 툴바 · 메뉴와 같은 길 (v0.8 ST-06-2)
-        if (!m_config.playerMode) {
-            dispatchShortcuts();
-            if (const auto id = editor::drawCommandPalette(m_palette, m_commands)) {
-                (void)m_commands.run(*id);
-            }
-            editor::drawShortcutTable(m_shortcutsOpen, m_commands);
+        dispatchShortcuts();
+        if (const auto id = editor::drawCommandPalette(m_palette, m_commands)) {
+            (void)m_commands.run(*id);
         }
+        editor::drawShortcutTable(m_shortcutsOpen, m_commands);
         {
             ShellActions& c = m_commandShell;
             shell.tool = shell.tool ? shell.tool : c.tool;
@@ -398,9 +373,6 @@ void StudioApplication::drawUi(const UiPass& pass) {
         }
         m_guiHomeDrawn = false;
         // Studio 홈 (v0.8 M6-T1) — 월드가 없을 때 (MainMenu)
-        if (m_app.state() == AppState::MainMenu && m_config.world == nullptr && m_config.playerMode) {
-            playerFrame(); // v0.8 NG-03
-        }
         if (m_app.state() == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
             StudioHomeView hv;
             hv.projects = m_config.projects;
@@ -701,7 +673,7 @@ void StudioApplication::registerStudioCommands() {
              m_shell.developerPanels = !m_shell.developerPanels;
          }});
     add({"view.graphicsui-workspace", "GraphicsUI 작업 공간 (미리보기) 켜고 끄기", "", "global",
-         [this, inWorld] { return inWorld() && m_config.ui != nullptr && !m_config.playerMode; }, [this] {
+         [this, inWorld] { return inWorld() && m_config.ui != nullptr; }, [this] {
              m_guiWorldWorkspace = !m_guiWorldWorkspace; // ADR-0179 — ImGui 셸 ↔ 작업 공간
              log::info("client", "프로젝트 안 UI: {}", m_guiWorldWorkspace ? "GraphicsUI 작업 공간" : "기존 UI (ImGui 셸)");
          }});
@@ -1240,86 +1212,23 @@ void StudioApplication::testStart() {
               plan.netSim.active() ? " · 흉내 " + plan.netSim.arg() : std::string(), plan.logDir.generic_string());
 }
 
-// ---- 리플레이 뷰어 (v0.8 M5-T1 — 20 4장) ----
+// ---- WorldOp 결과 (리플레이 뷰어는 GameApp — ADR-0262) ----
 
-void StudioApplication::replayFrame() {
-    if (m_config.world == nullptr) {
-        return;
-    }
-    // 결과는 늘 꺼낸다 (쌓이지 않게) — 뷰어가 아니면 버린다
-    std::vector<WorldOpOutcome> outcomes = m_config.world->takeWorldOpOutcomes();
+void StudioApplication::worldOpOutcomes(std::span<const WorldOpOutcome> outcomes) {
     // 편집기 그룹 (v0.12 ST-06-6, ADR-0162): 로컬 서버의 저장 · 불러오기가 받아들여지면 세이브 폴더의 editor.json
-    if (editor::IEditorHost* host = editorHost()) {
-        for (const WorldOpOutcome& o : outcomes) {
-            if (!o.accepted || (o.op != WorldOp::Save && o.op != WorldOp::Load)) {
-                continue;
-            }
-            if (const auto folder = host->savedWorldFolder(o.name)) {
-                const auto r = o.op == WorldOp::Save ? m_editor.saveGroups(*folder) : m_editor.loadGroups(*folder);
-                if (!r) {
-                    log::warn("client", "편집기 그룹 ({}): {}", folder->generic_string(), r.error().describe());
-                }
-            }
-        }
-    }
-    if (m_config.replayName.empty() || m_app.states().pending()) {
+    editor::IEditorHost* host = editorHost();
+    if (host == nullptr) {
         return;
-    }
-    if (m_replayStage == 0 && m_app.state() == AppState::InWorld) {
-        m_config.world->worldOp(WorldOp::Play, m_config.replayName);
-        m_replayStage = 1;
-        log::info("client", "리플레이 '{}' 를 재생한다", m_config.replayName);
-        return;
-    }
-    // --replay-seek (v0.8 M5-T2): 재생이 시작되고 전체 call 수를 알면 끝 바로 앞 → 그 call (뒤로 — 시작 세이브에서
-    // 다시) → 끝 (재생 끝 · 해시 확인) 로 탐색한다. 각 탐색의 걸린 시간이 로그에 (14 7.18)
-    if (m_replayStage == 2 && m_config.replaySeek && m_seekStep == 0) {
-        if (const auto ops = m_config.world->worldOps(); ops && ops->mode == 2 && ops->replayCalls > 1) {
-            m_replayCalls = ops->replayCalls;
-            m_config.world->worldOp(WorldOp::Seek, m_config.replayName, m_replayCalls - 1);
-            m_seekStep = 1;
-        }
     }
     for (const WorldOpOutcome& o : outcomes) {
-        if (o.op == WorldOp::Seek && o.name == m_config.replayName && m_replayStage == 2) {
-            if (!o.accepted) {
-                log::error("client", "리플레이 탐색 실패: {}", o.detail);
-                m_replayStage = 3;
-                if (m_config.replayQuitAtEnd) {
-                    m_app.setExitCode(1);
-                    (void)request(AppState::Shutdown);
-                }
-                continue;
+        if (!o.accepted || (o.op != WorldOp::Save && o.op != WorldOp::Load)) {
+            continue;
+        }
+        if (const auto folder = host->savedWorldFolder(o.name)) {
+            const auto r = o.op == WorldOp::Save ? m_editor.saveGroups(*folder) : m_editor.loadGroups(*folder);
+            if (!r) {
+                log::warn("client", "편집기 그룹 ({}): {}", folder->generic_string(), r.error().describe());
             }
-            log::info("client", "리플레이 탐색: {}", o.detail);
-            if (m_seekStep == 1) {
-                m_config.world->worldOp(WorldOp::Seek, m_config.replayName,
-                                        std::min(*m_config.replaySeek, m_replayCalls));
-                m_seekStep = 2;
-            } else if (m_seekStep == 2) {
-                m_config.world->worldOp(WorldOp::Seek, m_config.replayName, m_replayCalls); // 끝 — 재생 끝 결과가 온다
-                m_seekStep = 3;
-            }
-            continue;
-        }
-        if (o.op != WorldOp::Play || o.name != m_config.replayName || m_replayStage >= 3) {
-            continue;
-        }
-        if (m_replayStage == 1 && o.accepted) { // 시작
-            m_replayStage = 2;
-            continue;
-        }
-        // 시작 거절 · 재생 오류 · 끝 (수락 = 기록과 같다)
-        m_replayStage = 3;
-        const bool ok = o.accepted;
-        if (ok) {
-            log::info("client", "리플레이 끝: {} — {}", o.name, o.detail);
-        } else {
-            log::error("client", "리플레이 실패: {} — {}", o.name, o.detail);
-        }
-        if (m_config.replayQuitAtEnd) {
-            m_app.setExitCode(ok ? m_app.exitCode() : 1);
-            (void)request(AppState::Shutdown);
         }
     }
 }
@@ -1486,13 +1395,9 @@ void StudioApplication::saveOpenWindows() {
 }
 
 std::string StudioApplication::studioTitle() const {
-    const char* app = m_config.playerMode ? "Sandbox Player" : "Sandbox Studio";
+    const char* app = "Sandbox Studio";
     if (m_app.state() != AppState::InWorld || m_config.world == nullptr) {
         return app;
-    }
-    if (m_config.playerMode) { // 게임 이름 (패키지의 이름 — 프로젝트 폴더가 아니다)
-        const WorldInfo w = m_config.world->info();
-        return std::format("{} — {}", w.game.empty() ? w.name : w.game, app);
     }
     std::string name = m_projectDir.empty() ? m_config.world->info().name : m_projectDir.filename().string();
     std::string mode;
@@ -1725,7 +1630,7 @@ std::optional<StudioHomeAction> StudioApplication::guiSettingsFrame(f32 scale) {
 
 bool StudioApplication::guiWorldActive() const noexcept {
     return m_guiWorldWorkspace && m_panels.visible && m_app.state() == AppState::InWorld && m_config.world != nullptr &&
-           m_config.ui != nullptr && !m_config.playerMode;
+           m_config.ui != nullptr;
 }
 
 bool StudioApplication::ensureGuiWorkspace() {
@@ -2223,85 +2128,6 @@ void StudioApplication::saveGuiWorkspaceLayout() {
         return;
     }
     m_guiWorkspaceSaved = frame->revision;
-}
-
-// ---- Player 모드 (v0.8 NG-03 — ADR-0121) ----
-
-void StudioApplication::playerFrame() {
-    std::optional<PlayerAction> a;
-    if (m_config.playError) {
-        a = drawPlayError(m_playerHome, *m_config.playError);
-    } else if (m_config.library != nullptr) {
-        a = drawPlayerHome(m_playerHome, *m_config.library, m_config.engineVersion);
-    }
-    if (!a) {
-        return;
-    }
-    switch (a->kind) {
-    case PlayerAction::Kind::OpenGame:
-        playerOpen(a->path);
-        break;
-    case PlayerAction::Kind::Forget:
-        if (m_config.library != nullptr) {
-            m_config.library->forget(a->path);
-        }
-        break;
-    case PlayerAction::Kind::MakeReport:
-        playerReport();
-        break;
-    case PlayerAction::Kind::Back:
-        m_config.playError.reset();
-        m_playerHome.reportPath.clear();
-        break;
-    case PlayerAction::Kind::Quit:
-        (void)request(AppState::Shutdown);
-        break;
-    }
-}
-
-void StudioApplication::playerOpen(const std::filesystem::path& package) {
-    if (!m_config.openWorld) {
-        m_playerHome.failed = true;
-        m_playerHome.message = "이 실행은 게임을 열 수 없다 (세션을 만들 길이 없다)";
-        return;
-    }
-    Expected<OpenedWorld> w = m_config.openWorld(package);
-    if (!w) {
-        const apps::PlayError e = apps::describePlayError(w.error());
-        log::error("client", "게임을 열 수 없다: {} — {}", e.title, e.detail);
-        m_config.playError = e;
-        m_playerHome.reportPath.clear();
-        return;
-    }
-    dropEditChannel();
-    m_ownedWorld = std::move(w->session);
-    m_config.world = m_ownedWorld.get();
-    if (m_config.library != nullptr) {
-        m_config.library->remember(apps::recentGameOf(package));
-    }
-    m_playerHome.message.clear();
-    log::info("client", "게임을 연다: {}", package.generic_string());
-}
-
-void StudioApplication::playerReport() {
-    diag::ReportInfo info;
-    info.app = m_config.appName;
-    info.reason =
-        m_config.playError ? std::format("Player — {}", m_config.playError->title) : std::string("Player 보고");
-    if (m_config.playError) {
-        info.context.emplace_back("error", m_config.playError->detail);
-    }
-    const Expected<std::filesystem::path> dir = diag::createReportDir(diag::defaultReportsRoot(), info.app);
-    if (!dir) {
-        m_playerHome.reportPath = std::format("만들지 못했다 — {}", dir.error().describe());
-        return;
-    }
-    if (const Expected<void> w = diag::writeReport(*dir, info, log::recentLines(), diag::defaultScrubRules()); !w) {
-        m_playerHome.reportPath = std::format("만들지 못했다 — {}", w.error().describe());
-        return;
-    }
-    m_playerHome.reportPath = dir->generic_string();
-    log::info("client", "보고 묶음: {}", m_playerHome.reportPath);
 }
 
 // ---- 단축키 (v0.8 ST-06-2 — 명령 표의 shortcut 만. 행동 표의 키는 행동 표가 듣는다) ----

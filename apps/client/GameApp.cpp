@@ -35,6 +35,7 @@ GameApp::GameApp(IWindow& window, ActionMap actions, IAudioBackend& audio, GameC
         }
     });
     m_world.lookupKeys(m_actionMap);
+    m_replay = ReplayViewer(ReplayPlan{m_config.replayName, m_config.replaySeek});
     (void)m_states.request(AppState::MainMenu); // 부팅은 첫 프레임 하나 — 이후 Phase 8 의 에셋 로드가 여기 들어간다
 }
 
@@ -239,6 +240,17 @@ bool GameApp::frame(IGameAppHost& host) {
     }
 
     host.afterRender();
+    if (m_config.world != nullptr) {
+        // WorldOp 결과는 늘 꺼낸다 (쌓이지 않게) — 호스트가 먼저 보고 (편집기 그룹), 리플레이 뷰어 (--replay)
+        const std::vector<WorldOpOutcome> outcomes = m_config.world->takeWorldOpOutcomes();
+        host.worldOpOutcomes(outcomes);
+        const std::optional<bool> ended = m_replay.frame(*m_config.world, m_states.state() == AppState::InWorld,
+                                                         m_states.pending(), outcomes);
+        if (ended && m_config.replayQuitAtEnd) {
+            m_exitCode = *ended ? m_exitCode : 1;
+            (void)request(AppState::Shutdown);
+        }
+    }
     // 월드 세션이 있으면 메뉴를 거치지 않고 바로 들어간다. Connecting 은 세션이 준비될 때까지 (접속 · 첫 스냅숏 — 10B).
     // 접속 실패 · 끊김이면 끝낸다 (종료 코드 1)
     if (m_config.world != nullptr) {

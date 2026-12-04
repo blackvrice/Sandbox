@@ -1,11 +1,13 @@
 #include "apps/client/ReleaseFeed.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <format>
 
 #include <nlohmann/json.hpp>
 
 #include "foundation/io/FileIo.hpp"
+#include "foundation/log/Log.hpp"
 #include "platform/process/Process.hpp"
 
 namespace sbx::client {
@@ -149,6 +151,21 @@ std::string updateNotice(const ReleaseInfo& release, const SemVer& current) {
     return std::format("새 버전 {}{} 이 있다 (지금 {}){} — 받기 · 설치는 직접", release.version.toString(),
                        release.prerelease ? " (프리릴리스)" : "", current.toString(),
                        release.url.empty() ? std::string() : " — " + release.url);
+}
+
+bool takeLateFeed(std::shared_future<FeedCheck>& feed, std::vector<std::string>& notices) {
+    if (!feed.valid() || feed.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return false;
+    }
+    const FeedCheck c = feed.get();
+    feed = {}; // 한 번만
+    log::info("update", "{}", c.detail);
+    if (!c.notice) {
+        return false;
+    }
+    log::warn("client", "알림: {}", *c.notice);
+    notices.push_back(*c.notice);
+    return true;
 }
 
 } // namespace sbx::client

@@ -31,6 +31,7 @@
 #include <future>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -40,7 +41,6 @@
 #include "apps/client/PlayKeys.hpp"
 #include "apps/client/ReleaseFeed.hpp"
 #include "apps/client/WorldSession.hpp"
-#include "apps/client/player/PlayerScreens.hpp"
 #include "apps/client/presentation/GameUiLayer.hpp"
 #include "editor/gui/StudioHomeScreen.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
@@ -93,27 +93,17 @@ using editor::gui::StudioHomeScreen;
 using editor::gui::StudioSettingsScreen;
 using editor::gui::StudioWorkspace;
 
-// Studio 홈에서 들어간 프로젝트의 세션 (v0.8 M6-T1) — main 이 --world 와 같은 길로 만든다
-struct OpenedWorld {
-    std::unique_ptr<IWorldSession> session;
-    std::string saveName; // "월드" 창 · Ctrl+S 의 처음 이름 (프로젝트의 시작 월드)
-};
-
-// 게임 프레임의 칸 (maxFrames · renderer · world · ui · fixedDt · 키 · 게임 UI · 패드 …) 은 GameConfig (GameApp.hpp — ADR-0259)
+// 게임 프레임의 칸 (maxFrames · renderer · world · ui · fixedDt · 키 · 게임 UI · 패드 · 알림 · 리플레이 …) 은 GameConfig (GameApp.hpp —
+// ADR-0259 · 0262). Player (SandboxClient) 는 PlayerApplication (게임 층) — Studio 에 Player 모드는 없다 (ADR-0262)
 struct AppConfig : GameConfig {
-    std::string appName = "SandboxClient"; // 실행 파일 이름 — 보고 묶음 (SandboxStudio — ADR-0241)
     // Studio 홈을 GraphicsUI 로 (UI-R1 — --ui graphicsui, ADR-0174). 프로젝트 안 (셸 · 패널) · Player 는 그대로 ImGui.
     // 그리기는 과도기 경로 (GraphicsUiImGuiBridge — ImGui 렌더러) 라 ui 가 있어야 한다
     bool graphicsUiHome = false;
     std::string saveName; // "월드" 창 · Ctrl+S 의 처음 이름 (비면 quicksave — 게임 프로젝트는 시작 월드, M1-T5)
-    // 시작할 때의 알림 (v0.5 M1-T3 — 안전 모드 · 깨진 설정을 옮김 · 새 버전). UI 가 있으면 "알림" 창
-    std::vector<std::string> notices;
-    // 백그라운드 릴리스 피드 (URL — v0.5 M1-T4). 끝나면 프레임에서 받아 로그 · 알림 (새 버전이면)
-    std::shared_future<FeedCheck> lateFeed;
     // Studio 홈 (v0.8 M6-T1 — ADR-0111): 프로젝트 서비스 (Application 보다 오래 산다 — 없으면 홈 없음), 프로젝트 폴더 →
     // 세션, 시작하자마자 할 새 프로젝트 (--new-project — 명령 studio.new-project 로)
     editor::services::ProjectService* projects = nullptr;
-    std::function<Expected<OpenedWorld>(const std::filesystem::path& dir)> openWorld;
+    OpenWorldFn openWorld;
     std::optional<editor::services::NewProjectRequest> newProject;
     // 빌드 (v0.8 M6-T3 — ADR-0112): 서비스 (Application 보다 오래 산다), 지금 프로젝트 (--world <프로젝트> — 홈에서
     // 들어가면 그 폴더), 들어간 뒤 할 명령 (--run-command) · 끝나면 끝내기
@@ -137,15 +127,9 @@ struct AppConfig : GameConfig {
     // 켜진 창 (v0.13 ST-08-2 — studio.json "windows"). 없으면 ShellView 기본값 (scene 배치의 적은 창)
     std::optional<std::vector<std::string>> windows;
     std::filesystem::path studioSettingsFile;
-    std::string engineVersion;
     // 창 제목 (v0.8 UI-3): true = "<프로젝트> — Sandbox Studio" (개발자 창이면 진단 줄 그대로), false = 진단 줄 (시험 ·
     // --console)
     bool studioTitle = false;
-    // Player 모드 (v0.8 NG-03 — ADR-0121): Studio 창 · 셸 없음, 월드 없으면 최근 게임 화면 (library — Application 보다
-    // 오래 산다) 또는 오류 화면 (playError — main 이 --play 를 열지 못했을 때). openWorld 로 게임 파일을 연다
-    bool playerMode = false;
-    apps::PlayerLibrary* library = nullptr;
-    std::optional<apps::PlayError> playError;
     // 테스트 세션 (v0.8 ST-06-9 — ADR-0115): 서비스 (Application 보다 오래 산다 — 없으면 끔), 계획의 기본 (실행 파일 ·
     // 로그 폴더 · 포트 · 클라이언트 수 · 흉내 · 자동 시험 프레임 — main 이 --test-* 로). 프로젝트는 지금 프로젝트
     editor::services::TestService* tests = nullptr;
@@ -154,12 +138,6 @@ struct AppConfig : GameConfig {
     // 프로젝트 worlds/ 와 --content 로 정한다 — 로컬 서버와 같은 것)
     std::filesystem::path savesRoot;
     std::filesystem::path contentRoot;
-    // 리플레이 뷰어 (v0.8 M5-T1 — 20 4장): 들어가면 이 이름을 재생 (WorldOp Play), quitAtEnd 면 끝에 끝낸다 (헤드리스 —
-    // 기록과 다르거나 재생하지 못하면 종료 코드 1)
-    std::string replayName;
-    bool replayQuitAtEnd = false;
-    // --replay-seek <call> (v0.8 M5-T2): 끝 앞 → 그 call (뒤로) → 끝 으로 탐색 — 시험 · 측정
-    std::optional<u64> replaySeek;
 };
 
 class StudioApplication : private IGameAppHost {
@@ -244,13 +222,13 @@ private:
     void drawWorldOverlay(render::RenderWorld& rw) override;
     void drawUi(const UiPass& pass) override;
     void afterRender() override;
+    void worldOpOutcomes(std::span<const WorldOpOutcome> outcomes) override; // 편집기 그룹 (v0.12 ST-06-6)
     void stateApplied(AppState next) override;
     std::optional<std::string> title() override;
     std::string worldStatus() const override;
 
     [[nodiscard]] GameWorldFrame& game() noexcept { return m_app.world(); }
     [[nodiscard]] const GameWorldFrame& game() const noexcept { return m_app.world(); }
-    void pollLateFeed(); // v0.5 M1-T4
     [[nodiscard]] bool pressed(const std::optional<platform::ActionId>& id) const noexcept { return m_app.pressed(id); }
     void lookupActionIds(const platform::ActionMap& map); // Studio 키 이름 → ActionId (맵이 바뀌면 다시 — v0.7 M4-T3)
     // Studio 홈 (v0.8 M6-T1)
@@ -259,7 +237,6 @@ private:
     void studioCreate();
     void studioOpen(const std::filesystem::path& dir);
     void studioCopyExample(const std::filesystem::path& example, const std::filesystem::path& dest); // v0.8 UI-2
-    void playerFrame(); // Player 모드 — 최근 게임 · 오류 화면 (v0.8 NG-03)
     // GraphicsUI Studio 홈 (UI-R1 — ADR-0174): 처음 부를 때 호스트를 만들고, 최근 목록이 바뀌면 다시 마운트한다.
     // 고른 일은 ImGui 홈과 같은 StudioHomeAction 으로 돌려준다 (같은 처리). 실패하면 기록하고 ImGui 홈으로 돌아간다
     std::optional<StudioHomeAction> guiHomeFrame();
@@ -279,8 +256,6 @@ private:
     // 홈 폼 상태 (StudioHomeState — newDir · newGameId · newName · templateIndex) 를 요청으로 채운다. 템플릿이 없으면 결과 줄에
     // 적고 false (--new-project 자동화 · GraphicsUI 홈이 같은 길로 studio.new-project 를 부른다)
     bool fillHomeNewProject(const editor::services::NewProjectRequest& request);
-    void playerOpen(const std::filesystem::path& package);
-    void playerReport();
     bool enterProject(const std::filesystem::path& dir);
     void setProject(const std::filesystem::path& dir);
     void studioBuildFrame(); // 빌드 보고 받기 · --run-command · 끝내기
@@ -313,7 +288,6 @@ private:
     void saveOpenWindows(); // 켜진 창이 바뀌었으면 studio.json "windows" (v0.13 ST-08-2)
     void dispatchShortcuts();                      // 명령 표의 단축키 (v0.8 ST-06-2 — 글자 칸에 쓰는 중이 아닐 때)
     [[nodiscard]] std::string studioTitle() const; // "<프로젝트> — Sandbox Studio"
-    void replayFrame();                            // 리플레이 뷰어 (v0.8 M5-T1) — 재생 요청 · 시작 · 끝
     [[nodiscard]] f64 appSeconds() const;
     void logBuildReport(const editor::services::BuildReport& r);
     void handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt);
@@ -350,7 +324,6 @@ private:
     std::vector<std::string> m_savedWindows; // studio.json "windows" 에 마지막으로 쓴 것 (v0.13 ST-08-2)
     ShellState m_shell;                 // v0.8 UI-1 — 메뉴 · 툴바 · 도크 · 보기
     editor::ConsoleState m_console;     // v0.8 UI-3 "콘솔"
-    PlayerHomeState m_playerHome;       // v0.8 NG-03
     // GraphicsUI 홈 (UI-R1): 측정 → 호스트 → 화면 차례로 만들고, 역순으로 지운다 (선언 역순 = 화면이 먼저 — 호스트의 핸들러가
     // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언)
     std::unique_ptr<GuiImGuiTextMeasure> m_guiText;
@@ -380,11 +353,6 @@ private:
     editor::PaletteState m_palette;
     bool m_shortcutsOpen = false;
     ShellActions m_commandShell;
-    // 리플레이 뷰어 (v0.8 M5-T1): 0 요청 전 · 1 요청함 · 2 재생 중 · 3 끝
-    u8 m_replayStage = 0;
-    u8 m_seekStep = 0;     // --replay-seek 의 단계 (0 아직 · 1 끝 앞 · 2 그 call · 3 끝)
-    u64 m_replayCalls = 0; // 재생 중인 리플레이의 call 수 (서버 통계에서)
-
 
     // Studio 키 (게임 키 — 종료 · Esc · 카메라 · 선택 · 시뮬레이션 · 격자 · 자세히 — 는 m_game.keys())
     struct Ids {

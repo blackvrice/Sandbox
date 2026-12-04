@@ -5,19 +5,26 @@
 //   → 월드 (Connecting 진행 · InWorld: 뷰포트 · 월드 입력 · 듣는 자리 · 진행 · 오버레이) → UI (호스트 화면 · 쥔 행동 정리 · 게임 UI ·
 //   스크립트 글자) → 렌더 · 구간 시간 → 세션 흐름 → 끝 조건 → 상태 전이 → 제목
 //
-// Studio (Application) 는 IGameAppHost 로 그 사이에 끼어든다 (캡처 · 에디터 클릭 · 오버레이 · 패널 · 홈 · 빌드 · 자동 저장 · 제목).
-// 호스트가 아무것도 하지 않으면 (GameApp::NoHost) 게임만 돈다.
+// Studio (StudioApplication) · Player (PlayerApplication — APP-C-02, ADR-0262) 는 IGameAppHost 로 그 사이에 끼어든다 (캡처 · 에디터 클릭 ·
+// 오버레이 · 패널 · 홈 · 빌드 · 자동 저장 · 제목). 호스트가 아무것도 하지 않으면 (GameApp::NoHost) 게임만 돈다.
+// 렌더 뒤 · 호스트 일 다음: 받은 WorldOp 결과 (호스트가 먼저 본다) → 리플레이 뷰어 (ReplayViewer — 런타임, ADR-0262).
 
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <future>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "apps/client/AppStates.hpp"
 #include "apps/client/FrameRenderer.hpp"
 #include "apps/client/GameWorldFrame.hpp"
+#include "apps/client/ReleaseFeed.hpp"
+#include "apps/client/ReplayViewer.hpp"
 #include "apps/client/WorldSession.hpp"
 #include "apps/client/ui/ActionPanel.hpp"
 #include "apps/client/ui/GameUiFrame.hpp"
@@ -33,7 +40,7 @@
 
 namespace sbx::client {
 
-// 게임 프레임의 설정 (Application 의 AppConfig 가 이것을 잇는다 — 같은 칸 이름)
+// 게임 프레임의 설정 (Studio 의 AppConfig · Player 의 PlayerConfig 가 이것을 잇는다 — 같은 칸 이름)
 struct GameConfig {
     u64 maxFrames = 0; // 0 = 창을 닫을 때까지
     bool logInput = false;
@@ -55,7 +62,26 @@ struct GameConfig {
     f32 gameUiScale = 1.f; // 게임 UI 배율 (v0.7 M4-T4 — 0.75 ~ 2, main 이 --game-ui-scale → client.json 으로 정한다)
     // 게임패드 (v0.7 NG-06 (4) — ADR-0107): 프레임마다 묻는다 (앱보다 오래 산다). 없으면 패드 없음
     platform::IGamepadSource* gamepads = nullptr;
+    // 실행 파일 이름 (보고 묶음 — SandboxClient · SandboxStudio, ADR-0241) · 엔진 판 (홈 · 도움말)
+    std::string appName = "SandboxClient";
+    std::string engineVersion;
+    // 시작할 때의 알림 (v0.5 M1-T3 — 안전 모드 · 깨진 설정을 옮김 · 새 버전). UI 가 있으면 호스트가 "알림" 창
+    std::vector<std::string> notices;
+    // 백그라운드 릴리스 피드 (URL — v0.5 M1-T4). 끝나면 호스트가 프레임에서 받는다 (takeLateFeed — 로그 · 알림)
+    std::shared_future<FeedCheck> lateFeed;
+    // 리플레이 뷰어 (v0.8 M5-T1 — 20 4장): 들어가면 이 이름을 재생 (WorldOp Play), quitAtEnd 면 끝에 끝낸다 (헤드리스 —
+    // 기록과 다르거나 재생하지 못하면 종료 코드 1). --replay-seek <call> (M5-T2): 끝 앞 → 그 call (뒤로) → 끝 으로 탐색
+    std::string replayName;
+    bool replayQuitAtEnd = false;
+    std::optional<u64> replaySeek;
 };
+
+// 홈 (Studio 프로젝트 · Player 게임 파일) 에서 연 세션 — main 이 --world 와 같은 길로 만든다 (v0.8 M6-T1 · NG-03)
+struct OpenedWorld {
+    std::unique_ptr<IWorldSession> session;
+    std::string saveName; // "월드" 창 · Ctrl+S 의 처음 이름 (프로젝트의 시작 월드 — Studio)
+};
+using OpenWorldFn = std::function<Expected<OpenedWorld>(const std::filesystem::path& path)>;
 
 // 게임 프레임에 끼어드는 쪽 (Studio). 기본은 아무것도 하지 않는다
 class IGameAppHost {
@@ -91,6 +117,8 @@ public:
     virtual void drawUi(const UiPass& /*pass*/) {}
     // 렌더 뒤 · 세션 흐름 앞의 호스트 일
     virtual void afterRender() {}
+    // 이 프레임에 받은 WorldOp 결과 (afterRender 뒤 · 리플레이 뷰어 앞 — Studio 의 편집기 그룹)
+    virtual void worldOpOutcomes(std::span<const WorldOpOutcome> /*outcomes*/) {}
     // 프레임 끝에 상태가 바뀌었다 (제목 줄 앞)
     virtual void stateApplied(AppState /*next*/) {}
     // 창 제목 (nullopt = 진단 줄), 진단 줄의 월드 칸 뒤에 붙일 글 (에디터 상태 — 비면 없음)
@@ -183,6 +211,7 @@ private:
     ActionPanelState m_actionPanel; // v0.2 M3-T1 "행동" — 쥐고 있으면 왼쪽 클릭 = 그 행동
     KeyRebinder m_rebinder;      // v0.7 M4-T3 키 다시 묶기 (기본 · 지금 맵 · "키" 창 상태 · input.json)
     GameUiFrame m_gameUi;        // v0.7 M3-T3 게임 UI (HUD · 메뉴 · 버튼 — 층 · 글자 덮기 · 패드)
+    ReplayViewer m_replay;       // v0.8 M5-T1 · T2 --replay · --replay-seek (ADR-0262)
 };
 
 } // namespace sbx::client

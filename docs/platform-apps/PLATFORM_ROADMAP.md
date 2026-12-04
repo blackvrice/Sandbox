@@ -28,7 +28,7 @@
 | ID | 목적 · 범위 | 선행 | 완료 조건 | 상태 | OS | 비고 |
 |----|-------------|------|-----------|------|----|------|
 | APP-C-01 | Client 실행 경로에서 제작 기능 빼기 | IDE-P13-01 | 늘 Player 모드 · 제작 옵션 거절 | Done | W | ADR-0242 (IDE-P14-01) — client_rejects_studio_options |
-| APP-C-02 | Client 실행 파일이 제작 코드를 링크하지 않음 | B-01 · B-02 | SandboxClient 링크 목록에 Editor · StudioGui · EditorServices 없음 (sbx_forbid_link) | Planned | — | D3 |
+| APP-C-02 | Client 실행 파일이 제작 코드를 링크하지 않음 | B-01 · B-02 | SandboxClient 링크 목록에 Editor · StudioGui · EditorServices 없음 (sbx_forbid_link) | In Progress | W | D3 — 조각 1 ✅ Player 앱 PlayerApplication (게임 층 — 받는 사람 화면 · 알림 · 제목, 편집 통로 없음) · 리플레이 뷰어 ReplayViewer (런타임 — GameApp 이 돌린다) · Studio 의 Player 모드 지움 (ADR-0262). 조각 2 [계획] main 나누기 · 링크 분리 |
 | APP-C-03 | Server 전용 빌드 (Client · IDE · 시험 · GUI 끈 구성) 검증 | — | 구성 · 빌드가 GraphicsSDK · GraphicsUI · ImGui · 렌더 · 창 대상 없이 되고, 서버가 돈다 · CTest | Done | W | ADR-0244 — SBX_BUILD_GUI · 구성 검사 · CTest arch_headless_configure · CI server-only (L 미확인) |
 | APP-C-04 | Client / Server 게임 패키지 분리 | B-03 | 1 단계 검사 (server 전용 스크립트 경고) → ADR → 형식 4 | Planned | — | PACKAGE_FORMAT 2 장 |
 | APP-C-05 | 일반 Client 실행에 개발 화면 (지우기 색 데모 · 통계 · 강제 시뮬레이션) 없음 | C-01 | Player 홈 · 게임에서 진단 창 없음 (시험) · 창 QA | Partial | W | Player 모드가 끔 (ADR-0121) — 창 QA 남음 |

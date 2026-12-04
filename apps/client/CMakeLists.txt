@@ -19,6 +19,8 @@ add_library(SandboxClientRuntime STATIC
     WorldStep.cpp
     GameWorldFrame.hpp # 게임의 월드 프레임 — 게임 키 · 월드 입력 차례 · RenderWorld · 구간 시간 (APP-B-02 조각 6, ADR-0258)
     GameWorldFrame.cpp
+    ReplayViewer.hpp # 리플레이 뷰어 --replay · --replay-seek (APP-C-02 조각 1, ADR-0262)
+    ReplayViewer.cpp
     WorldSession.hpp
     NetworkSession.hpp
     NetworkSession.cpp
@@ -72,6 +74,10 @@ add_library(SandboxClientGame STATIC
     ui/ActionPanel.cpp
     GameApp.hpp # 게임 앱 — 게임 프레임 루프, Studio 는 IGameAppHost (APP-B-02 조각 7, ADR-0259)
     GameApp.cpp
+    ui/NoticesPanel.hpp # "알림" 창 (Player · Studio — ADR-0262)
+    ui/NoticesPanel.cpp
+    player/PlayerApplication.hpp # Player 앱 — GameApp 위의 받는 사람 화면 (APP-C-02 조각 1, ADR-0262)
+    player/PlayerApplication.cpp
 )
 target_link_libraries(SandboxClientGame PUBLIC SandboxClientRuntime SandboxAppShell SandboxImGuiTheme SandboxAppServices SandboxRender
                                                SandboxPlatform sbx_imgui

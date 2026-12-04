@@ -7,6 +7,38 @@
 
 ---
 
+## 2026-12-04 — APP-C-02 조각 1: Player 앱 PlayerApplication (게임 층) · 리플레이 뷰어 ReplayViewer (런타임) (ADR-0262)
+
+**무엇을**
+- `apps/client/player/PlayerApplication.{hpp,cpp}` (SandboxClientGame) — `PlayerConfig : GameConfig`, GameApp 위의 IGameAppHost: "알림" 창 ·
+  최근 게임 · 오류 화면 · 게임 열기 · 보고 묶음 · 늦은 피드 · 제목 ("Sandbox Player" · "<게임> — Sandbox Player"). 편집 통로 · Studio 키 · 명령 없음.
+- `apps/client/ReplayViewer.{hpp,cpp}` (SandboxClientRuntime) — Studio 의 replayFrame 을 꺼냄. GameApp 이 렌더 · 호스트 afterRender 뒤에 WorldOp
+  결과를 꺼내 새 훅 `worldOpOutcomes` (Studio 의 편집기 그룹) → 뷰어. `replayName · replayQuitAtEnd · replaySeek` 는 GameConfig 로.
+- 공용: GameConfig 에 `appName · engineVersion · notices · lateFeed`, GameApp.hpp 에 `OpenedWorld · OpenWorldFn`, ReleaseFeed 에 `takeLateFeed`,
+  게임 층 `ui/NoticesPanel` (drawNotices — DebugPanels 에서).
+- StudioApplication 에서 Player 모드 (playerMode · library · playError · playerFrame · playerOpen · playerReport) 를 지움.
+- main: SandboxClient 면 PlayerApplication, SandboxStudio 면 StudioApplication (같은 준비 · 끝 보고 — `fillGame` · `finish`).
+- 시험: `test_replay_viewer` (뷰어 단위 2 · GameApp 통합 1), `test_player_mode` 의 앱 시험을 PlayerApplication 으로 + 게임 열기 (성공 · 실패) ·
+  제목 · 최근 게임 · 늦은 피드 시험.
+
+**왜**
+- C-02 의 막힘: SandboxClient 는 Studio 클래스를 playerMode 로 돌렸다 — 앱 클래스가 제작 코드에 묶여 링크를 뺄 수 없었다. 그 모드에서도 편집
+  통로가 붙어 에디터 키가 살아 있었다 (ADR-0242 "편집 없음" 과 어긋남).
+
+**동작 변경 (의도)**
+- SandboxClient 에서 에디터 키 (월드 클릭의 에디터 선택 · 1~5 · Delete · Ctrl+Z/Y · F · Ctrl+S) 가 듣지 않는다 — 클릭은 게임의 박스 선택.
+  Player 테마는 어두움 고정 (studio.json 을 따르지 않는다). SandboxStudio 는 player.json 경고를 알림에 넣지 않는다.
+
+**어떻게 검증했나**
+- 구성 · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외 — player_mode · client_replay · client_* · studio_* 포함),
+  check_includes (ReplayViewer 는 CLIENT_RUNTIME, NoticesPanel 은 CLIENT_GAME) · check_docs.
+
+**남은 일**
+- C-02 조각 2: main 나누기 (공용 준비 · 끝 보고를 게임 층으로, SandboxClient main = PlayerApplication 만) · SandboxClient 링크 목록에서
+  SandboxStudioApp · Editor · StudioGui · EditorServices 빼기 (sbx_forbid_link). 창 QA (Player 화면 · 알림 · 테마) 는 C-05 와 같이.
+
+---
+
 ## 2026-12-04 — network: 서버보다 먼저 뜬 ENet 클라이언트가 접속하지 못하던 Windows 경합 (ADR-0261 — 옆 가지 05f831f 를 가져옴)
 
 **무엇을**
