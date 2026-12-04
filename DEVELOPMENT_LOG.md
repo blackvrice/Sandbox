@@ -7,6 +7,42 @@
 
 ---
 
+## 2026-12-04 — network: 서버보다 먼저 뜬 ENet 클라이언트가 접속하지 못하던 Windows 경합 (ADR-0261 — 옆 가지 05f831f 를 가져옴)
+
+**무엇을**
+
+- 2026-12-02 에 옆 가지에서 고친 것 (05f831f) 을 이 가지로 가져왔다 (사용자 결정, 2026-12-04). APP-C-02 조각 1 로 SandboxClient 가
+  Studio 서비스를 만들지 않아 빨리 뜨면서 Studio 테스트 세션의 클라이언트가 서버보다 먼저 보내는 일이 늘 일어났다 (studio_test_session 이
+  매번 떨어짐). 이 가지의 ADR-0174 는 GraphicsUI 통합이라 번호를 0261 로.
+
+- Windows MSVC Debug 에서 `net_server_probe_smoke` (47791) · `studio_test_session` (47913) 이 "접속 실패 … (응답 없음)" 으로 떨어졌다.
+  서버와 클라이언트를 동시에 띄우는 시험이고, Debug 서버의 시작이 느려져 클라이언트의 첫 CONNECT 가 bind 전에 가는 일이 잦아졌다.
+- 원인: 빈 포트로 보낸 UDP 의 ICMP port-unreachable 이 Windows 소켓에 "연결 재설정" 상태를 남겨, 그 뒤 서버가 떠서 답해도 그
+  소켓은 받지 못한다 (ENet 이 `WSAECONNRESET` 을 무시하는 것으로는 회복하지 않는다). .NET UdpClient 로 따로 재현 — 40 초 동안 회복하지
+  않고, `SIO_UDP_CONNRESET = FALSE` 를 건 소켓은 첫 답을 받는다.
+- `EnetTransport` 가 클라이언트 · 서버 소켓을 만든 뒤 Windows 에서 `WSAIoctl(SIO_UDP_CONNRESET, FALSE)` (ADR-0261). 08-NETWORK 2장 표 ·
+  net_smoke.cmake 머리 주석.
+- 회귀 시험 `test_enet` "a client that starts before the server binds still connects" (빈 포트로 0.7 초 보낸 뒤 서버를 띄움).
+
+**검증**
+
+- 이 가지 (2026-12-04): 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest 127/127 (project_doctor 빼고 — test_enet 회귀 시험 · studio_test_session · net_server_probe_* 포함), check_includes · check_docs.
+
+옆 가지에서 (Windows MSVC Debug, 2026-12-02):
+
+- 고치기 전 바이너리: probe 를 서버보다 2 초 먼저 · 동시에 띄우면 접속 못 함, 서버 먼저 1.5 초면 접속 (재현).
+- 새 시험: ioctl 을 막은 빌드에서 실패 (`REQUIRE(!ce.empty())`), 켠 빌드에서 3 번 통과.
+- `ctest -R "net_server_probe|studio_test_session"` 4 번 연속 3/3 통과.
+- 전체 ctest (project_doctor 빼고, -j 4) 96/96 통과 (건너뜀 2 — studio_gui_smoke · arch_link_boundary_selftest, 원래 건너뜀).
+- /WX 빌드 (SandboxNetwork · SandboxTests), check_includes 0 건, check_docs 0 건.
+
+**남은 일**
+
+- Git Bash 에서 ctest 를 돌리면 probe 출력의 한글이 깨져 net_smoke 의 정규식이 맞지 않는다 (PowerShell · cmd 에서는 통과) —
+  이 변경과 무관한 실행 환경 문제, 그대로 둔다.
+
+---
+
 ## 2026-12-03 — APP-B-02 조각 8: Studio 앱 라이브러리 SandboxStudioApp — StudioApplication (ADR-0260, B-02 완료)
 
 **무엇을**

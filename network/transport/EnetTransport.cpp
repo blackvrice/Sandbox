@@ -56,6 +56,23 @@ Expected<ENetAddress> resolve(const Endpoint& ep, bool forListen) {
     return addr;
 }
 
+// Windows: UDP 소켓이 아직 아무도 bind 하지 않은 포트로 보내면, 돌아온 ICMP port-unreachable 이 그 소켓에 "연결 재설정"
+// 상태를 남긴다. 그 뒤 그 포트에 서버가 떠서 답해도 이 소켓은 그 답을 받지 못한다 (2026-12-02 Windows 11 에서 측정:
+// 40 초 동안 회복하지 않음). 서버보다 먼저 뜬 클라이언트(ctest 의 sbx_net_probe · Studio 테스트 세션)가 영원히 접속하지
+// 못했다. SIO_UDP_CONNRESET 을 끄면 그 ICMP 를 무시하고, 재전송한 CONNECT 에 대한 서버의 답을 받는다 (ADR-0261).
+// 서버 소켓도 끈다 — 떠난 클라이언트 포트로 보낸 뒤 같은 주소에서 다시 들어오는 접속을 막지 않게.
+void ignoreUdpConnectionReset([[maybe_unused]] ENetHost* host) noexcept {
+#if defined(_WIN32)
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12) // <mstcpip.h>
+#endif
+    BOOL enable = FALSE;
+    DWORD returned = 0;
+    // 실패해도 치명적이지 않다 — 서버가 먼저 뜬 경우는 그대로 된다
+    (void)WSAIoctl(host->socket, SIO_UDP_CONNRESET, &enable, sizeof(enable), nullptr, 0, &returned, nullptr, nullptr);
+#endif
+}
+
 } // namespace
 
 struct EnetTransport::Impl {
@@ -183,6 +200,7 @@ Expected<void> EnetTransport::listen(const Endpoint& at, u32 maxConnections) {
     if (im.host == nullptr) {
         return makeError(ErrorCode::IoError, "UDP 포트를 열지 못했습니다 (이미 쓰는 중?)", at.describe());
     }
+    ignoreUdpConnectionReset(im.host);
     m_boundPort = im.host->address.port;
     return {};
 }
@@ -201,6 +219,7 @@ Expected<ConnectionId> EnetTransport::connect(const Endpoint& to) {
         if (im.host == nullptr) {
             return makeError(ErrorCode::IoError, "클라이언트 UDP 소켓을 만들지 못했습니다");
         }
+        ignoreUdpConnectionReset(im.host);
     }
     ENetPeer* peer = enet_host_connect(im.host, &*addr, kChannelCount, 0);
     if (peer == nullptr) {
