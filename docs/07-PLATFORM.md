@@ -47,6 +47,9 @@ public:
     virtual void     setTextInputArea(f32 x, f32 y, f32 h); // IME 조합 · 후보 창 자리 = 글자 칸의 커서 (논리 단위, v0.9 NG-05 —
                                                             // Win32 · macOS. 기본 아무것도 — Wayland · X11 [계획], ADR-0128)
     virtual bool     textInputActive() const = 0;
+    virtual void     setFileDropEnabled(bool);              // 바깥 파일 놓기 (FilesDropped). 기본 끔 — Win32 만, X11 · Wayland ·
+                                                            // Cocoa [계획] (UI-R3-10, ADR-0275)
+    virtual bool     fileDropEnabled() const;
     virtual std::string clipboardText() const = 0;
     virtual void     setClipboardText(std::string_view) = 0;
     virtual NativeWindowHandle nativeHandle() const = 0;    // RHI 만 사용
@@ -89,7 +92,8 @@ using PlatformEvent = std::variant<
     FocusGained{}, FocusLost{},
     Resized{Extent2D framebuffer, Extent2D window},
     ContentScaleChanged{float},
-    CloseRequested{}
+    CloseRequested{},
+    FilesDropped{Vec2 position, std::vector<std::string> paths}  // UTF-8 절대 경로 — setFileDropEnabled(true) 동안 (ADR-0275)
 >;   // (표기 단순화: 실제로는 구조체를 따로 선언)
 ```
 
@@ -187,6 +191,8 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 - 마우스: 버튼을 누르면 SetCapture (창 밖에서 떼도 받는다). CS_DBLCLKS → clicks = 2. 휠 한 칸 = 1.0 (WHEEL_DELTA 120).
   캡처: ClipCursor + 커서 숨김 + Raw Input(usage 1/2) 상대 이동, 원격 데스크톱의 절대 좌표 Raw Input 도 차이로 바꾼다.
 - 텍스트: WM_CHAR UTF-16 서로게이트 결합. 텍스트 입력을 끄면 ImmAssociateContextEx(hwnd, nullptr, 0) 로 IME 를 뗀다.
+- 파일 놓기: setFileDropEnabled → DragAcceptFiles, WM_DROPFILES → DragQueryPoint (클라이언트 픽셀 → 논리) · DragQueryFileW
+  (UTF-16 → UTF-8) · DragFinish → FilesDropped (UI-R3-10, ADR-0275 — Studio 작업 공간이 보일 때만 켠다).
 - 포커스를 잃으면 ClipCursor 해제·SetCapture 해제 + FocusLost (I3).
 - 렌더러가 없는 동안 창 클래스 배경 브러시로 어두운 회색을 칠한다 (Phase 7 에서 nullptr).
 - 콘솔: platform::attachConsole() — 출력이 이미 파이프·파일·콘솔이면 그대로, 아니면 부모 콘솔에 붙거나 새 콘솔.

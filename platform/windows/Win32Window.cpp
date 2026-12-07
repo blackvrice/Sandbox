@@ -6,9 +6,11 @@
 // - 마우스: WM_MOUSEMOVE(절대) + 캡처 모드에서 Raw Input(상대).
 // - 텍스트: WM_CHAR (서로게이트 쌍 결합). IME 는 시스템 조합 창 (DefWindowProc) — 텍스트 입력을 끄면 IME 컨텍스트를
 // 뗀다.
+// - 바깥 파일 놓기: setFileDropEnabled → DragAcceptFiles, WM_DROPFILES → FilesDropped (UI-R3-10, ADR-0275).
 #include "platform/windows/Win32Common.hpp"
 
 #include <imm.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include <array>
@@ -77,6 +79,8 @@ public:
     void setTextInputActive(bool active) override;
     void setTextInputArea(f32 x, f32 y, f32 lineHeight) override;
     [[nodiscard]] bool textInputActive() const override { return m_textInput; }
+    void setFileDropEnabled(bool enabled) override;
+    [[nodiscard]] bool fileDropEnabled() const override { return m_fileDrop; }
 
     [[nodiscard]] std::string clipboardText() const override;
     void setClipboardText(std::string_view utf8) override;
@@ -98,6 +102,7 @@ private:
     void emitText(char32_t cp);
     void onButton(MouseButton b, bool down, u8 clicks, LPARAM lp);
     void onRawInput(LPARAM lp);
+    void onDropFiles(HDROP drop);
     void clipToClient() const;
     void applyCursor() const;
     [[nodiscard]] bool cursorInClient() const;
@@ -113,6 +118,7 @@ private:
     bool m_focused = false;
     bool m_captured = false;
     bool m_textInput = true; // 생성 직후 false 로 맞춘다 (IME 컨텍스트 분리)
+    bool m_fileDrop = false; // DragAcceptFiles (Studio 작업 공간이 켠다 — ADR-0275)
     CursorShape m_cursor = CursorShape::Arrow;
     std::array<HCURSOR, static_cast<usize>(CursorShape::Count)> m_cursors{};
     Vec2 m_lastMouse;
@@ -350,6 +356,33 @@ void Win32Window::setClipboardText(std::string_view utf8) {
     GlobalFree(mem);
 }
 
+void Win32Window::setFileDropEnabled(bool enabled) {
+    if (enabled == m_fileDrop) {
+        return;
+    }
+    m_fileDrop = enabled;
+    DragAcceptFiles(m_hwnd, enabled ? TRUE : FALSE);
+}
+
+void Win32Window::onDropFiles(HDROP drop) {
+    POINT pt{};
+    (void)DragQueryPoint(drop, &pt); // 클라이언트 영역 픽셀
+    FilesDropped e;
+    e.position = {static_cast<f32>(pt.x) / m_scale, static_cast<f32>(pt.y) / m_scale};
+    const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    for (UINT i = 0; i < count; ++i) {
+        const UINT len = DragQueryFileW(drop, i, nullptr, 0);
+        std::wstring path(len, L'\0');
+        if (len > 0 && DragQueryFileW(drop, i, path.data(), len + 1) == len) {
+            e.paths.push_back(win32::narrow(path));
+        }
+    }
+    DragFinish(drop);
+    if (m_fileDrop && !e.paths.empty()) {
+        push(std::move(e));
+    }
+}
+
 Vec2 Win32Window::toLogical(LPARAM lp) const noexcept {
     return {static_cast<f32>(GET_X_LPARAM(lp)) / m_scale, static_cast<f32>(GET_Y_LPARAM(lp)) / m_scale};
 }
@@ -540,6 +573,9 @@ bool Win32Window::cursorInClient() const {
 
 LRESULT Win32Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_DROPFILES:
+        onDropFiles(reinterpret_cast<HDROP>(wp));
+        return 0;
     case WM_CLOSE:
         m_shouldClose = true; // 창은 소유자가 파괴할 때 닫힌다
         push(CloseRequested{});

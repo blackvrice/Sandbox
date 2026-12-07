@@ -160,6 +160,8 @@ std::string describeEvent(const PlatformEvent& event) {
                                    e.window.width, e.window.height);
             } else if constexpr (std::is_same_v<E, ContentScaleChanged>) {
                 return std::format("ContentScaleChanged {:.2f}", e.scale);
+            } else if constexpr (std::is_same_v<E, FilesDropped>) {
+                return std::format("FilesDropped {} ({:.0f},{:.0f})", e.paths.size(), e.position.x, e.position.y);
             } else {
                 static_assert(std::is_same_v<E, CloseRequested>);
                 return "CloseRequested";

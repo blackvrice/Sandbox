@@ -90,6 +90,10 @@ struct WorkspaceIntent {
         // at = 탐색기 패널의 UI 단위 — 작업 공간이 놓은 패널을 찾고 앱에 가지 않는다). DropAssetOnScene = 장면 칸에 놓은 에셋 (command =
         // 에셋 id, at = 창 논리 좌표 — 앱이 카메라로 월드 자리 · dropSpriteOnWorld)
         DropProjectFile, DropAssetOnScene,
+        // 바깥 (OS) 파일을 놓았다 (UI-R3-10, ADR-0275 — 작업 공간이 놓은 패널을 찾는다): command = 넣을 폴더 (프로젝트 기준), json = 경로
+        // 배열 (UTF-8 절대), value = 0 탐색기 · 1 장면 (가져온 첫 그림을 그 자리의 개체로), at = 창 논리 좌표. 앱이
+        // services::importExternalFiles → 탐색기 상태 줄 · FilesChanged (장면이면 dropSpriteOnWorld)
+        ImportExternalFiles,
     };
     Kind kind = Kind::Home;
     std::string command; // RunCommand · GroupSelection (그룹 이름) · ToggleGroup (그룹 이름)
@@ -102,7 +106,7 @@ struct WorkspaceIntent {
     std::string text;          // ContentCheck · ContentApply — 고친 글 (JSON · 스크립트 소스)
     int role = 0;              // SetRole — net::Role 값
     std::string asset;         // ProjectFilesChanged — 옮긴 · 이름 바꾼 에셋 원본의 id (없으면 빈 글) · DropProjectFile
-    gui::LayoutPoint at{};     // DropProjectFile · DropAssetOnScene — 놓은 자리
+    gui::LayoutPoint at{};     // DropProjectFile · DropAssetOnScene · ImportExternalFiles — 놓은 자리
 
     [[nodiscard]] static WorkspaceIntent of(Kind kind, std::string command = {}, int value = 0) {
         WorkspaceIntent i;

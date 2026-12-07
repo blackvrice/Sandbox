@@ -317,7 +317,49 @@ std::optional<WorkspaceIntent> StudioWorkspace::dropProjectFile(const WorkspaceI
     return scene;
 }
 
+void StudioWorkspace::dropExternalFiles(gui::LayoutPoint at, std::vector<std::string> paths) {
+    const gui::DockFrame* frame = m_dock->lastFrame();
+    if (frame == nullptr || paths.empty()) {
+        return;
+    }
+    const double scale = static_cast<double>(m_dock->scale());
+    const gui::LayoutPoint ui{at.x / scale, at.y / scale}; // 창 논리 좌표 → 작업 공간 UI 단위
+    const gui::DockGroupBox* target = nullptr;
+    for (const gui::DockGroupBox& g : frame->groups) {
+        const gui::LayoutRect& c = g.content;
+        if (ui.x >= c.x && ui.y >= c.y && ui.x < c.x + c.width && ui.y < c.y + c.height) {
+            target = &g;
+        }
+    }
+    if (!inWorld()) {
+        m_explorer->setStatus("바깥 파일은 프로젝트 안에서 놓는다", true);
+        return;
+    }
+    if (target == nullptr || (target->active != kExplorer && target->active != kScene)) {
+        m_explorer->setStatus("바깥 파일은 프로젝트 탐색기 (그 폴더) · 장면 (assets/ 에 넣고 그림의 개체) 에 놓는다", true);
+        return;
+    }
+    WorkspaceIntent i;
+    i.kind = WorkspaceIntent::Kind::ImportExternalFiles;
+    i.json = ecs::Json::array();
+    for (std::string& p : paths) {
+        i.json.push_back(std::move(p));
+    }
+    i.at = at;
+    if (target->active == kExplorer) {
+        i.command = m_explorer->dropFolderAt(ui.x - target->content.x, ui.y - target->content.y);
+        i.value = 0;
+    } else {
+        i.command = "assets";
+        i.value = 1;
+    }
+    m_externalDrop = std::move(i);
+}
+
 std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
+    if (m_externalDrop) {
+        return std::exchange(m_externalDrop, std::nullopt);
+    }
     openHierarchyContext();
     openPanelMenu();
     std::optional<WorkspaceIntent> i = std::exchange(m_ctx->intent, std::nullopt);

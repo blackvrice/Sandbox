@@ -178,6 +178,18 @@ std::optional<usize> ProjectExplorerPanel::rowAt(double x, double y) const {
     return row && row->index < m_lines.size() ? std::optional<usize>(row->index) : std::nullopt;
 }
 
+std::string ProjectExplorerPanel::dropFolderAt(double x, double y) const {
+    if (const auto row = rowAt(x, y)) {
+        const services::ProjectFileEntry& e = entryOf(*row);
+        if (e.kind == services::ProjectFileKind::Folder) {
+            return e.rel;
+        }
+        const usize slash = e.rel.rfind('/');
+        return slash == std::string::npos ? std::string() : e.rel.substr(0, slash);
+    }
+    return "assets"; // 빈 곳 — 에셋 폴더 (장면에 놓기와 같은 곳)
+}
+
 bool ProjectExplorerPanel::editable(const std::string& rel) const {
     return !m_project.empty() && !services::checkProjectEdit(m_project, rel, true).has_value();
 }

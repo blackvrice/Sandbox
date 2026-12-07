@@ -270,6 +270,8 @@ private:
     void applyProjectExplorerAction(const editor::ProjectExplorerAction& action); // v0.13 ST-08-3
     // GraphicsUI 프로젝트 탐색기의 의도 (UI-R3-01, ADR-0271) — 위와 같은 처리 · 스크립트는 GraphicsUI 콘텐츠 패널에
     void applyGuiProjectFile(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws);
+    // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275) — services::importExternalFiles → 탐색기 상태 줄 · FilesChanged, 장면이면 첫 그림의 개체
+    void importGuiExternalFiles(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws, bool inWorld);
     // 에셋 (PNG) 을 월드에 놓았다 — 머티리얼 · Prefab (오버레이) · 개체 (v0.13 ST-08-5). 실패면 이유 (빈 글자 = 보냈다)
     std::string dropSpriteOnWorld(const std::string& assetId, Vec2 world);
 
@@ -349,6 +351,7 @@ private:
     bool m_guiHomeActive = false;      // --ui graphicsui 이고 아직 기존 UI 로 바꾸지 않았다
     bool m_guiHomeLogged = false;      // 첫 프레임 요약을 남겼다
     bool m_guiHomeDrawn = false;       // 이번 프레임에 GraphicsUI 홈을 그렸다 (아니면 우리가 켠 글자 입력을 끈다)
+    bool m_guiWorkspaceDrawn = false;  // 이번 프레임에 GraphicsUI 작업 공간을 그렸다 — 창의 바깥 파일 놓기를 켠다 (ADR-0275)
     bool m_guiTextInput = false;       // GraphicsUI 글자 칸 때문에 창의 글자 입력 (IME) 을 우리가 켰다
     std::vector<std::filesystem::path> m_guiRecent; // 마운트한 최근 목록 (바뀌면 다시 마운트)
     // 명령 팔레트 · 단축키 표 (v0.8 ST-06-2), 명령이 고른 셸 일 (다음 셸 단계에서 적용 — 툴바 · 메뉴와 같은 길)

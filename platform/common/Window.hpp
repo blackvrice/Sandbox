@@ -91,6 +91,11 @@ public:
         (void)lineHeight;
     }
 
+    // 바깥 파일 놓기 (FilesDropped — UI-R3-10, ADR-0275) 를 켜고 끈다. 기본: 끔 (게임은 받지 않는다 — Studio 작업 공간이 켠다).
+    // Win32 가 구현 (DragAcceptFiles · WM_DROPFILES), X11 · Wayland · Cocoa 는 [계획] — 켜도 이벤트가 오지 않는다
+    virtual void setFileDropEnabled(bool enabled) { (void)enabled; }
+    [[nodiscard]] virtual bool fileDropEnabled() const { return false; }
+
     [[nodiscard]] virtual std::string clipboardText() const = 0;
     virtual void setClipboardText(std::string_view utf8) = 0;
 

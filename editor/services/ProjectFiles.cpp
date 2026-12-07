@@ -488,6 +488,65 @@ Expected<std::string> duplicateProjectEntry(const fs::path& projectDir, std::str
     return to;
 }
 
+Expected<ExternalImport> importExternalFiles(const fs::path& projectDir, std::string_view destFolderRel,
+                                            std::span<const fs::path> files) {
+    std::error_code ec;
+    if (!destFolderRel.empty()) {
+        if (const auto bad = checkSource(projectDir, destFolderRel, false)) {
+            return std::unexpected(editError(*bad, projectDir));
+        }
+        if (!fs::is_directory(absOf(projectDir, destFolderRel), ec)) {
+            return makeError(ErrorCode::NotFound, std::format("'{}' 는 폴더가 아니다", destFolderRel), io::displayPath(projectDir));
+        }
+    }
+    ExternalImport out;
+    for (const fs::path& from : files) {
+        const std::string name = utf8Of(from.filename());
+        // 심볼릭 링크는 따라가지 않는다 (프로젝트 밖의 것을 링크째 가져오지 않는다) — 일반 파일만
+        if (const fs::file_status st = fs::symlink_status(from, ec); ec || !fs::is_regular_file(st)) {
+            ec.clear();
+            out.skipped.push_back(std::format("{} — 파일이 아니다 (폴더 · 링크는 가져오지 않는다)", name));
+            continue;
+        }
+        if (isMeta(name)) {
+            out.skipped.push_back(std::format("{} — .meta 는 가져오지 않는다 (id 는 새로 받는다)", name));
+            continue;
+        }
+        const usize dot = name.rfind('.');
+        const std::string stem = dot == std::string::npos || dot == 0 ? name : name.substr(0, dot);
+        const std::string ext = dot == std::string::npos || dot == 0 ? std::string() : name.substr(dot);
+        std::string to;
+        for (u32 n = 1; n < 1000; ++n) { // 같은 이름이 있으면 "<이름>_2<확장자>" … (덮어쓰지 않는다)
+            const std::string candidate = join(destFolderRel, n == 1 ? name : std::format("{}_{}{}", stem, n, ext));
+            if (!fs::exists(fs::symlink_status(absOf(projectDir, candidate), ec))) {
+                to = candidate;
+                break;
+            }
+        }
+        if (to.empty()) {
+            out.skipped.push_back(std::format("{} — 빈 이름을 찾지 못했다", name));
+            continue;
+        }
+        if (const auto bad = checkTarget(projectDir, to)) {
+            out.skipped.push_back(std::format("{} — {}", name, *bad));
+            continue;
+        }
+        if (!fs::copy_file(from, absOf(projectDir, to), ec) || ec) {
+            out.skipped.push_back(std::format("{} — 복사하지 못했다: {}", name, ec.message()));
+            ec.clear();
+            continue;
+        }
+        out.imported.push_back(std::move(to));
+    }
+    // assets/ 아래에 넣은 것은 새 id (.meta) — 에셋 브라우저의 [가져오기] 와 같은 importAssets
+    if (std::ranges::any_of(out.imported, [](const std::string& rel) { return underAssets(rel); })) {
+        if (auto r = asset::importAssets(projectDir); !r) {
+            out.skipped.push_back(std::format("에셋 id 를 쓰지 못했다 — {}", r.error().message));
+        }
+    }
+    return out;
+}
+
 Expected<fs::path> trashProjectEntry(const fs::path& projectDir, std::string_view rel, bool force) {
     if (const auto bad = checkSource(projectDir, rel, true)) {
         return std::unexpected(editError(*bad, projectDir));

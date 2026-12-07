@@ -1209,6 +1209,93 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::remove_all(root, ec);
     }
 
+    TEST_CASE("workspace (UI-R3-10, ADR-0275): 바깥 (OS) 파일 놓기 — 탐색기 = 그 자리의 폴더, 장면 = assets (그림의 개체), 그 밖 · 프로젝트 "
+              "밖 = 상태 줄") {
+        namespace fs = std::filesystem;
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_os_drop_{}", std::random_device{}());
+        fs::create_directories(root / "assets" / "art");
+        fs::create_directories(root / "content" / "mine");
+        std::ofstream(root / "assets" / "art" / "a.png", std::ios::binary) << "A";
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ProjectExplorerPanel& x = f.ws->explorer();
+        const std::vector<std::string> paths{"C:/outside/pic.png", "C:/outside/notes.txt"};
+        const auto toPoint = [](Vec2 v) { return gui::LayoutPoint{v.x, v.y}; };
+        f.show(kExplorerPane);
+        x.setProject(root);
+        f.frame();
+        REQUIRE(x.lineOf("assets/art").has_value());
+
+        // 프로젝트 밖 (홈) — 상태 줄만
+        f.ws->dropExternalFiles(toPoint(center(groupOf(d, kExplorerPane).content, d.scale())), paths);
+        CHECK_FALSE(f.ws->takeIntent());
+        CHECK(x.statusError());
+        CHECK(x.status() == "바깥 파일은 프로젝트 안에서 놓는다");
+
+        f.ws->setInWorld(true);
+        f.frame();
+        const auto rowAt = [&](std::string_view rel) {
+            const std::optional<usize> line = x.lineOf(rel);
+            REQUIRE(line);
+            const gui::DockGroupBox g = groupOf(d, kExplorerPane);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kExplorerPane)->lastLayout()->boxes()) {
+                if (b.component == x.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = x.rowBounds(*line);
+            REQUIRE(r);
+            return toPoint(center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height}, d.scale()));
+        };
+        const auto take = [&] {
+            auto i = f.ws->takeIntent();
+            REQUIRE(i);
+            CHECK(i->kind == WorkspaceIntent::Kind::ImportExternalFiles);
+            return *i;
+        };
+        // 탐색기 — 폴더 줄 = 그 폴더, 파일 줄 = 그 위 폴더
+        f.ws->dropExternalFiles(rowAt("assets/art"), paths);
+        WorkspaceIntent i = take();
+        CHECK(i.command == "assets/art");
+        CHECK(i.value == 0);
+        REQUIRE(i.json.is_array());
+        CHECK(i.json.size() == 2);
+        CHECK(i.json[0] == "C:/outside/pic.png");
+        f.ws->dropExternalFiles(rowAt("assets/art/a.png"), paths);
+        CHECK(take().command == "assets/art");
+        f.ws->dropExternalFiles(rowAt("content"), paths);
+        CHECK(take().command == "content");
+        // 빈 곳 = assets
+        {
+            const gui::DockGroupBox g = groupOf(d, kExplorerPane);
+            f.ws->dropExternalFiles(toPoint(Vec2{static_cast<f32>((g.content.x + g.content.width / 2) * d.scale()),
+                                                 static_cast<f32>((g.content.y + g.content.height - 4) * d.scale())}),
+                                    paths);
+            CHECK(take().command == "assets");
+        }
+        // 장면 — assets 에 넣고 그 자리 (창 논리 좌표) 의 개체
+        f.show(kScene);
+        const gui::LayoutPoint scene = toPoint(center(groupOf(d, kScene).content, d.scale()));
+        f.ws->dropExternalFiles(scene, paths);
+        i = take();
+        CHECK(i.command == "assets");
+        CHECK(i.value == 1);
+        CHECK(i.at.x == doctest::Approx(scene.x));
+        CHECK(i.at.y == doctest::Approx(scene.y));
+        // 그 밖의 패널 — 상태 줄, 의도 없음
+        f.show(kConsole);
+        f.ws->dropExternalFiles(toPoint(center(groupOf(d, kConsole).content, d.scale())), paths);
+        CHECK_FALSE(f.ws->takeIntent());
+        CHECK(x.statusError());
+        CHECK(x.status().find("프로젝트 탐색기") != std::string::npos);
+        // 빈 경로 목록은 아무 일 없다
+        f.ws->dropExternalFiles(scene, {});
+        CHECK_FALSE(f.ws->takeIntent());
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("hierarchy panel (UI-R9-03): a large list maps rows by list index after scrolling, text only for what it asks") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -5412,8 +5499,36 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK_FALSE(x.dragging());
         CHECK(x.statusError());
         CHECK_FALSE(x.status().empty());
+
+        // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275) — 작업 공간이 보이는 동안 창이 받는다
+        CHECK(window.fileDropEnabled());
+        const fs::path outside = project.parent_path() / (project.filename().string() + "_outside");
+        fs::create_directories(outside);
+        std::ofstream(outside / "pic.png", std::ios::binary) << "B";
+        std::ofstream(outside / "readme.txt") << "r";
+        const auto u8 = [](const fs::path& p) {
+            const std::u8string s = p.u8string();
+            return std::string(s.begin(), s.end());
+        };
+        // 장면 — assets/ 에 넣고 새 id, 첫 그림으로 개체 (이 월드는 프로젝트 팩이 아니라 거절 — 이유가 상태 줄에)
+        x.setStatus({}, false);
+        inject({FilesDropped{to, {u8(outside / "pic.png"), u8(outside / "readme.txt")}}});
+        CHECK(fs::exists(project / "assets" / "pic.png"));
+        CHECK(fs::exists(project / "assets" / "pic.png.meta"));
+        CHECK(x.status().starts_with("2 개를 assets 에 가져왔다"));
+        CHECK(x.statusError()); // dropSpriteOnWorld 의 거절
+        // 탐색기 — 그 자리의 폴더 (content/mine)
+        inject(click(center(tabOf(ws->dock(), kExplorerPane).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), kExplorerPane).active == kExplorerPane);
+        inject({FilesDropped{rowAt("content/mine"), {u8(outside / "readme.txt")}}});
+        CHECK(fs::exists(project / "content" / "mine" / "readme.txt"));
+        CHECK(x.status() == "1 개를 content/mine 에 가져왔다");
+        CHECK_FALSE(x.statusError());
+        REQUIRE(app.frame());
+        CHECK(x.lineOf("content/mine/readme.txt").has_value()); // 다시 훑었다
         std::error_code ec;
         fs::remove_all(project, ec);
+        fs::remove_all(outside, ec);
     }
 
     TEST_CASE("app (local server, --ui graphicsui): 콘텐츠 패널의 보기는 열쇠가 바뀔 때만 만든다 — 판 번호 · 종류 (UI-R9-03, ADR-0200)") {

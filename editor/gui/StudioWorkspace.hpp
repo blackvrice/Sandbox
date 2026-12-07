@@ -81,6 +81,9 @@ public:
     // 이번까지 패널 · 메뉴 바가 고른 일 — 꺼내면 비운다. 작업 공간 안의 일 (ShowPane · 메뉴의 패널 · 배치 프리셋) 은 여기서 하고 돌려주지
     // 않는다. 메뉴의 명령 항목은 RunCommand (명령 id — 앱의 CommandService 가 실행, ImGui 셸의 메뉴와 같은 명령)
     [[nodiscard]] std::optional<WorkspaceIntent> takeIntent();
+    // 바깥 (OS) 파일을 창에 놓았다 (platform::FilesDropped — UI-R3-10, ADR-0275). at = 창 논리 좌표. 탐색기면 그 자리의 폴더, 장면이면
+    // assets/ 로 ImportExternalFiles 의도 (다음 takeIntent 가 먼저 돌려준다), 그 밖의 패널 · 프로젝트 밖은 탐색기 상태 줄
+    void dropExternalFiles(gui::LayoutPoint at, std::vector<std::string> paths);
 
     // 떠 있는 명령 팔레트 (UI-R2-08 — studio.palette · Ctrl+Shift+P, IDE 와 같은 CommandPalette — ADR-0227). 명령 표 전체 (켜짐 = when),
     // 고르면 RunCommand (메뉴와 같은 길 — 앱의 CommandService 가 실행). 열린 것이 있으면 새로
@@ -171,6 +174,7 @@ private:
     // 패널 메뉴의 항목 → 그 패널의 일 (id = kPanelMenuBase + 차례)
     static constexpr u32 kPanelMenuBase = 0x20000;
     std::vector<std::function<void()>> m_panelMenuRuns;
+    std::optional<WorkspaceIntent> m_externalDrop; // 바깥 파일 놓기 (ADR-0275) — 다음 takeIntent 가 먼저
     CommandPalette* m_palette = nullptr; // m_dock 의 떠 있는 창이 소유
     std::vector<gui::MenuBarItem> m_menus;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다

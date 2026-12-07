@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-07 — UI-R3-10: 바깥 (OS) 파일 끌어 놓기 (ADR-0275)
+
+**무엇을**
+- 플랫폼: `PlatformEvent::FilesDropped{position, paths}` · `IWindow::setFileDropEnabled` (기본 끔). Win32 `DragAcceptFiles` · `WM_DROPFILES`
+  (shell32), HeadlessWindow 는 켬 상태. X11 · Wayland · Cocoa 는 [계획].
+- 서비스: `services::importExternalFiles` — 일반 파일만 복사 (폴더 · 링크 · .meta · 없는 것 · 이름 규칙은 그 파일만 건너뜀), 같은 이름은 `_2` …,
+  assets/ 아래면 `importAssets` (새 id).
+- Studio: 작업 공간을 그린 frame 에만 켬. `StudioWorkspace::dropExternalFiles` — 탐색기 = 그 자리의 폴더 (`dropFolderAt`), 장면 = assets/ +
+  첫 그림의 개체 (dropSpriteOnWorld), 그 밖 · 프로젝트 밖 = 상태 줄. 앱 `importGuiExternalFiles` 가 서비스 · FilesChanged · 상태 줄.
+
+**왜**
+- UI-R3-10 의 남은 반쪽 — 파일 관리자에서 끌어 넣기. 플랫폼 이벤트도 바깥 파일 복사 서비스도 없었다.
+
+**어떻게 검증했나**
+- `unit_editor` "project files (UI-R3-10, ADR-0275)" (복사 · `_2` · 서로 다른 id · 건너뜀 넷 · assets 밖은 .meta 없음 · 틀린 폴더 셋),
+  `unit_client_dock` "workspace (UI-R3-10, ADR-0275)" (폴더 줄 · 파일 줄 · 빈 곳 · 장면 · 콘솔 · 프로젝트 밖 · 빈 목록), app 시험 (헤드리스 창에
+  FilesDropped — 창이 켜짐, 장면 = assets/pic.png + .meta · 이유 줄, 탐색기 = content/mine · 다시 훑음). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- Linux · macOS 의 파일 놓기 이벤트, 실제 파일 관리자에서 끄는 실기 (R8-01 DnD).
+
 ## 2026-12-07 — UI-R3-05: 트리거 노드 일을 Editor Services 로 · 콘텐츠 패널의 노드 메뉴 (ADR-0274)
 
 **무엇을**

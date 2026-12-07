@@ -248,6 +248,60 @@ TEST_SUITE("editor") {
         CHECK_FALSE(duplicateProjectEntry(p.root(), std::string(project::kManifestFile)).has_value());
     }
 
+    TEST_CASE("project files (UI-R3-10, ADR-0275): 바깥 파일 가져오기 — 복사 · 같은 이름은 _2 · 폴더 · .meta · 없는 것 · 이름 규칙은 건너뜀, "
+              "assets 는 새 id, 틀린 폴더는 오류") {
+        Project p("import");
+        TempDir outside("outside");
+        REQUIRE(render::savePng(outside.path / "pic.png", render::Image::filled(4, 4, 0, 0, 255)));
+        write(outside.path / "pic.png.meta", "{}");
+        write(outside.path / "bad name!.png", "x");
+        write(outside.path / "notes.txt", "n");
+        fs::create_directories(outside.path / "dir");
+        const std::vector<fs::path> files{outside.path / "pic.png", outside.path / "pic.png.meta", outside.path / "dir",
+                                          outside.path / "bad name!.png", outside.path / "missing.png"};
+        auto r = importExternalFiles(p.root(), "assets/art", files);
+        REQUIRE(r.has_value());
+        CHECK(r->imported == std::vector<std::string>{"assets/art/pic.png"});
+        REQUIRE(r->skipped.size() == 4);
+        CHECK(r->skipped[0].starts_with("pic.png.meta — "));
+        CHECK(r->skipped[1].starts_with("dir — 파일이 아니다"));
+        CHECK(r->skipped[2].starts_with("bad name!.png — "));
+        CHECK(r->skipped[3].starts_with("missing.png — 파일이 아니다"));
+        CHECK(fs::exists(p.root() / "assets" / "art" / "pic.png"));
+        CHECK(fs::exists(p.root() / "assets" / "art" / "pic.png.meta")); // 새 id (원본의 .meta 는 가져오지 않았다)
+        CHECK(fs::exists(outside.path / "pic.png")); // 복사 — 원본은 그대로
+
+        // 같은 이름 — 덮어쓰지 않고 _2, id 는 서로 다르다
+        auto again = importExternalFiles(p.root(), "assets/art", std::vector<fs::path>{outside.path / "pic.png"});
+        REQUIRE(again.has_value());
+        CHECK(again->imported == std::vector<std::string>{"assets/art/pic_2.png"});
+        std::string a, b;
+        for (const asset::AssetEntry& e : asset::scanProjectAssets(p.root()).assets) {
+            if (e.path == "assets/art/pic.png") {
+                a = e.id;
+            } else if (e.path == "assets/art/pic_2.png") {
+                b = e.id;
+            }
+        }
+        CHECK_FALSE(a.empty());
+        CHECK_FALSE(b.empty());
+        CHECK(a != b);
+
+        // assets 밖 · 맨 위 — .meta 없이
+        auto top = importExternalFiles(p.root(), "", std::vector<fs::path>{outside.path / "notes.txt"});
+        REQUIRE(top.has_value());
+        CHECK(top->imported == std::vector<std::string>{"notes.txt"});
+        CHECK_FALSE(fs::exists(p.root() / "notes.txt.meta"));
+        auto pack = importExternalFiles(p.root(), "content/game", std::vector<fs::path>{outside.path / "notes.txt"});
+        REQUIRE(pack.has_value());
+        CHECK(pack->imported == std::vector<std::string>{"content/game/notes.txt"});
+
+        // 틀린 폴더 — 없음 · 탈출 · 파일
+        CHECK_FALSE(importExternalFiles(p.root(), "nope", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
+        CHECK_FALSE(importExternalFiles(p.root(), "../x", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
+        CHECK_FALSE(importExternalFiles(p.root(), "notes.txt", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
+    }
+
     TEST_CASE("project files (v0.13 ST-08-3): 휴지통 — 참조가 있는 에셋 거절 · force · 폴더 · 되살릴 자리") {
         Project p("trash");
         // 참조가 있는 에셋 — 거절, force 면 옮긴다 (.meta 함께)

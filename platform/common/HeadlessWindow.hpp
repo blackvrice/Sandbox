@@ -45,6 +45,9 @@ public:
     [[nodiscard]] const f32* textInputArea() const noexcept { return m_imeArea; }
     [[nodiscard]] u32 textInputAreaUpdates() const noexcept { return m_imeUpdates; }
 
+    void setFileDropEnabled(bool enabled) override { m_fileDrop = enabled; }
+    [[nodiscard]] bool fileDropEnabled() const override { return m_fileDrop; }
+
     [[nodiscard]] std::string clipboardText() const override { return m_clipboard; }
     void setClipboardText(std::string_view utf8) override { m_clipboard = utf8; }
 
@@ -67,6 +70,7 @@ private:
     bool m_focused = true;
     bool m_captured = false;
     bool m_textInput = false;
+    bool m_fileDrop = false;
     CursorShape m_cursor = CursorShape::Arrow;
     std::string m_title;
     std::string m_clipboard;

@@ -28,9 +28,11 @@
 
 #include <imgui.h>
 
+#include "core/asset/AssetDatabase.hpp"
 #include "core/asset/AssetRefs.hpp"
 #include "editor/SpriteDrop.hpp"
 #include "editor/services/IdeLink.hpp"
+#include "editor/services/ProjectFiles.hpp"
 #include "editor/services/ScriptAssist.hpp"
 #include "editor/services/StudioSettings.hpp"
 #include "foundation/io/AppPaths.hpp"
@@ -373,6 +375,7 @@ void StudioApplication::drawUi(const UiPass& pass) {
             drawNotices(m_config.notices, m_noticesOpen);
         }
         m_guiHomeDrawn = false;
+        m_guiWorkspaceDrawn = false;
         // Studio 홈 (v0.8 M6-T1) — 월드가 없을 때 (MainMenu)
         if (m_app.state() == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
             StudioHomeView hv;
@@ -424,6 +427,9 @@ void StudioApplication::drawUi(const UiPass& pass) {
         }
         if (guiWorldUi) {
             guiWorldFrame(); // 프로젝트 안의 작업 공간 (ADR-0179) — 셸 대신
+        }
+        if (m_window.fileDropEnabled() != m_guiWorkspaceDrawn) { // 바깥 파일 놓기는 작업 공간이 보일 때만 (ADR-0275 — ImGui 셸은 받지 않는다)
+            m_window.setFileDropEnabled(m_guiWorkspaceDrawn);
         }
         if (!m_guiHomeDrawn && m_guiTextInput) { // 홈을 떠났다 (프로젝트 · 기존 UI) — 우리가 켠 글자 입력을 끈다
             m_window.setTextInputActive(false);
@@ -1182,6 +1188,81 @@ void StudioApplication::applyProjectExplorerAction(const editor::ProjectExplorer
     }
 }
 
+void StudioApplication::importGuiExternalFiles(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws,
+                                               bool inWorld) {
+    editor::gui::ProjectExplorerPanel& explorer = ws.explorer();
+    if (!inWorld || m_projectDir.empty()) {
+        explorer.setStatus("바깥 파일은 프로젝트 안에서 놓는다", true);
+        return;
+    }
+    std::vector<std::filesystem::path> files;
+    for (const ecs::Json& p : intent.json) {
+        if (p.is_string()) {
+            const std::string s = p.get<std::string>(); // UTF-8 (창이 넘긴 그대로 — Windows 의 std::string 경로는 ANSI 라 u8 로)
+            files.emplace_back(std::u8string(s.begin(), s.end()));
+        }
+    }
+    const bool scene = intent.value == 1;
+    if (scene) {
+        std::error_code ec;
+        std::filesystem::create_directories(m_projectDir / "assets", ec); // 장면에 놓기 = assets/ (없으면 만든다)
+    }
+    auto r = editor::services::importExternalFiles(m_projectDir, intent.command, files);
+    if (!r) {
+        explorer.setStatus(r.error().message, true);
+        log::warn("studio", "바깥 파일을 가져오지 못했다 — {}", r.error().describe());
+        return;
+    }
+    const std::string folder = intent.command.empty() ? std::string("프로젝트 맨 위") : intent.command;
+    std::string message = r->imported.empty() ? std::string("가져온 파일이 없다")
+                                              : std::format("{} 개를 {} 에 가져왔다", r->imported.size(), folder);
+    if (!r->skipped.empty()) {
+        message += std::format(" · 건너뜀 {} — {}", r->skipped.size(), r->skipped.front());
+    }
+    bool failed = r->imported.empty();
+    explorer.rescan();
+    if (!r->imported.empty()) {
+        // ImGui 탐색기 · 에셋 창과 같은 처리 (에셋 목록 · UI 문서 목록)
+        editor::ProjectExplorerAction a;
+        a.kind = editor::ProjectExplorerAction::Kind::FilesChanged;
+        a.rel = r->imported.front();
+        applyProjectExplorerAction(a);
+        m_projectExplorer.stale = true;
+    }
+    if (scene && !r->imported.empty()) {
+        // 가져온 첫 그림을 놓은 자리의 개체로 (탐색기 → 장면 끌기와 같은 dropSpriteOnWorld — ADR-0272)
+        const asset::AssetScan scan = asset::scanProjectAssets(m_projectDir);
+        const asset::AssetEntry* image = nullptr;
+        for (const std::string& rel : r->imported) {
+            if (editor::services::projectFileKind(rel) != editor::services::ProjectFileKind::Image) {
+                continue;
+            }
+            for (const asset::AssetEntry& e : scan.assets) {
+                if (e.path == rel) {
+                    image = &e;
+                }
+            }
+            if (image != nullptr) {
+                break;
+            }
+        }
+        if (image == nullptr) {
+            message += " · 그림이 없어 개체는 만들지 않았다";
+        } else {
+            const f32 toPixels = m_window.contentScale() > 0.f ? m_window.contentScale() : 1.f;
+            const Vec2 at = game().camera().screenToWorld(Vec2{static_cast<f32>(intent.at.x), static_cast<f32>(intent.at.y)} * toPixels);
+            if (const std::string why = dropSpriteOnWorld(image->id, at); !why.empty()) {
+                message += " · " + why;
+                failed = true;
+            } else {
+                message += std::format(" · {} — 장면에 개체를 만들었다", image->path);
+            }
+        }
+    }
+    explorer.setStatus(message, failed);
+    log::info("studio", "바깥 파일 놓기 — {}", message);
+}
+
 void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws) {
     using K = editor::gui::WorkspaceIntent::Kind;
     editor::gui::ProjectExplorerPanel& explorer = ws.explorer();
@@ -1772,6 +1853,13 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     } else {
         ws.setRecovery(std::nullopt);
     }
+    m_guiWorkspaceDrawn = true;
+    // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275) — 작업 공간이 놓은 패널을 찾아 ImportExternalFiles 의도로
+    for (const platform::PlatformEvent& e : m_app.events().events()) {
+        if (const auto* drop = std::get_if<platform::FilesDropped>(&e)) {
+            ws.dropExternalFiles({static_cast<double>(drop->position.x), static_cast<double>(drop->position.y)}, drop->paths);
+        }
+    }
     // 입력 먼저 (UI-R3-12, ADR-0191) — 패널은 지난 frame 에 그린 모델로 누른 자리를 찾고, 탭을 바꾼 것은 아래 보이는 패널에 든다
     ws.dock().feed(m_app.events().events());
     ws.refreshShown();
@@ -2148,6 +2236,9 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         }
         return std::nullopt;
     }
+    case K::ImportExternalFiles: // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275)
+        importGuiExternalFiles(*intent, ws, inWorld);
+        return std::nullopt;
     case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — ImGui "복구" 창의 복구 · 버리기와 같은 길
         if (m_config.autosave != nullptr && m_config.autosave->pending() && m_config.world != nullptr) {
             if (intent->value == 1) {

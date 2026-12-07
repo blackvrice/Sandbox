@@ -65,6 +65,8 @@ public:
     // 시험: 그 줄의 목록 안 자리 (목록 상자 기준, 보이지 않으면 nullopt)
     [[nodiscard]] std::optional<gui::LayoutRect> rowBounds(usize line) const;
     [[nodiscard]] std::optional<usize> lineOf(std::string_view rel) const;
+    // 바깥 파일을 놓을 폴더 (ADR-0275) — 호스트 좌표의 줄이 폴더면 그것, 파일이면 그 위 폴더, 빈 곳이면 assets (프로젝트 기준 rel)
+    [[nodiscard]] std::string dropFolderAt(double x, double y) const;
 
     // 맥락 메뉴의 일 (시험 · 메뉴 항목이 부른다)
     void askNewFolder(const std::string& parent);
