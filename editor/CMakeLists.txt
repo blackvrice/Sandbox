@@ -44,8 +44,9 @@ add_library(SandboxEditorServices STATIC
 add_library(Sandbox::EditorServices ALIAS SandboxEditorServices)
 target_link_libraries(SandboxEditorServices PUBLIC SandboxCore SandboxDesignTokens PRIVATE sbx_warnings)
 
-# 아래 (GraphicsUI 컨트롤 · Studio 화면 · ImGui 편집기) 는 GUI 스택이 있을 때만 — 서버 · 도구 전용 구성은 Editor Services 만 (APP-C-03)
-if(SBX_BUILD_GUI)
+# 아래 (GraphicsUI 컨트롤 · Studio 화면 · ImGui 편집기) 는 제작 화면 스택이 있을 때만 — 서버 · 도구 전용 구성 (APP-C-03) 과 게임만 구성
+# (APP-G-01, ADR-0266) 은 Editor Services 만
+if(SBX_BUILD_AUTHORING_GUI)
 # SandboxStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
 # uihost (GraphicsUI 호스트 · 입력) 위. ImGui · Render · 나머지 editor/ (ImGui 패널) 를 모른다 — check_includes · sbx_forbid_link.
 # SandboxGuiKit — Studio 화면 · SandboxIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
@@ -168,4 +169,4 @@ add_library(SandboxEditor STATIC
     ui/CommandPalette.cpp
 )
 target_link_libraries(SandboxEditor PUBLIC SandboxCore SandboxRender SandboxEditorServices SandboxImGuiTheme PRIVATE sbx_imgui sbx_warnings)
-endif() # SBX_BUILD_GUI
+endif() # SBX_BUILD_AUTHORING_GUI

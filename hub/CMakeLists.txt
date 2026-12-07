@@ -10,7 +10,7 @@ add_library(Sandbox::HubServices ALIAS SandboxHubServices)
 target_link_libraries(SandboxHubServices PUBLIC SandboxAppServices SandboxIdeServices SandboxEditorServices SandboxProcess
                       PRIVATE sbx_warnings)
 
-if(SBX_BUILD_GUI)
+if(SBX_BUILD_AUTHORING_GUI) # 화면은 GuiKit 위 — 게임만 구성 (ADR-0266) 에는 없다
 add_library(SandboxHubGui STATIC
     gui/HubScreen.hpp
     gui/HubScreen.cpp

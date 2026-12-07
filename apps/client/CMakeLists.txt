@@ -94,6 +94,7 @@ target_compile_definitions(SandboxClientGame PUBLIC SBX_DEFAULT_CONTENT_DIR="${P
 # APP-B-02 조각 8 (ADR-0260): Studio 앱 — 정적 라이브러리 SandboxStudioApp. 게임 앱 GameApp (SandboxClientGame) 위의 Studio:
 #   StudioApplication (IGameAppHost — 셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 · 자동 저장 · GraphicsUI 작업 공간) 과 Studio 쪽 창 ·
 #   모델. 제작 코드 (Editor · EditorServices · StudioGui) 는 여기서부터. 게임 층 · 런타임은 이것을 링크하지 않는다 (sbx_forbid_link).
+if(SBX_BUILD_STUDIO) # 게임만 구성 (APP-G-01, ADR-0266) 에는 Studio 앱 · 실행 파일이 없다
 add_library(SandboxStudioApp STATIC
     studio/StudioApplication.hpp
     Application.hpp # 옛 이름 → studio/StudioApplication (시험이 쓴다 — ADR-0260)
@@ -130,11 +131,16 @@ add_library(SandboxStudioApp STATIC
 target_link_libraries(SandboxStudioApp PUBLIC SandboxClientGame SandboxClientRuntime SandboxImGuiTheme SandboxEditor SandboxNetwork SandboxRender SandboxPlatform SandboxCore SandboxGameUI SandboxUiHost SandboxAppShell SandboxStudioGui SandboxCrash SandboxProcess SandboxAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)
 
-add_executable(SandboxClient main.cpp)
-target_link_libraries(SandboxClient PRIVATE SandboxClientGame sbx_warnings)
 add_executable(SandboxStudio studio/main.cpp)
 target_link_libraries(SandboxStudio PRIVATE SandboxStudioApp sbx_warnings)
+endif() # SBX_BUILD_STUDIO
+
+add_executable(SandboxClient main.cpp)
+target_link_libraries(SandboxClient PRIVATE SandboxClientGame sbx_warnings)
 foreach(_sbx_app SandboxClient SandboxStudio)
+    if(NOT TARGET ${_sbx_app})
+        continue()
+    endif()
     if(WIN32)
         # GUI 서브시스템 (콘솔 창 없음) + main 진입점 (docs/07-PLATFORM.md 6.1). 로그는 --console.
         set_target_properties(${_sbx_app} PROPERTIES WIN32_EXECUTABLE ON)

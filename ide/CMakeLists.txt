@@ -21,7 +21,7 @@ target_link_libraries(SandboxIdeServices PUBLIC SandboxEditorServices PRIVATE sb
 
 # SandboxIdeGui — IDE 화면 (작업 공간 · 탐색기 · 편집기 · 출력 · 문제 · 상태 표시줄). 공용 GraphicsUI 컨트롤 (SandboxGuiKit) · uihost 위.
 #   Studio 화면 (SandboxStudioGui) · ImGui · Render 를 모른다.
-if(SBX_BUILD_GUI) # 서버 · 도구 전용 구성에는 없다 (APP-C-03)
+if(SBX_BUILD_AUTHORING_GUI) # 서버 · 도구 전용 (APP-C-03) · 게임만 구성 (ADR-0266) 에는 없다 — GuiKit 위
 add_library(SandboxIdeGui STATIC
     gui/IdePanels.hpp
     gui/IdePanels.cpp

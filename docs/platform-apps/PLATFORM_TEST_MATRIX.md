@@ -17,7 +17,7 @@
 | IDE 에서 Client · Server 디버깅 | ◐ | 기록 재생 디버거 (IDE · Studio — ADR-0223). 라이브 ❌ | APP-D-06 |
 | Client · Server 게임 패키지 생성 | ◐ | 공통 .sbpkg ✅ (project_* · studio_build), 나눈 패키지 ❌ | APP-C-04 |
 | 기존 게임 프로젝트 정상 실행 | ✅ W | sample_* (samples/ 전부) · ng18_board_flow · tech_alpha_e2e | — |
-| 프로그램별 독립 빌드 | ◐ W | 서버 · 도구 전용 구성 ✅ (APP-C-03). Client · Studio · IDE · Hub 는 GUI 스택을 같이 (`SBX_BUILD_HUB` 로 Hub 만 끌 수 있다 — ADR-0246) | APP-C-02 · G-01 |
+| 프로그램별 독립 빌드 | ✅ W | 서버 · 도구 전용 구성 (arch_headless_configure — ADR-0244) · 게임만 구성 — Client · Server · 도구, 편집기 · Studio · IDE · Hub 화면 없이 (arch_game_only_configure · arch_studio_off_needs_tests_off, 로컬 /WX 빌드 · 실행 — ADR-0266) · `SBX_BUILD_IDE` · `SBX_BUILD_HUB` 로 하나씩. 실행 파일의 링크 목록은 sbx_forbid_link 가 지킨다 | Client · Studio · IDE · Hub 는 GUI 스택 (창 · 렌더 · GraphicsUI · ImGui) 을 같이 쓴다 — 그 이상 나누지 않는다. CI 에 게임만 빌드 잡 없음. L · M (IDE-P12-01) |
 | 프로그램별 독립 설치 | ◐ W | 프로그램별 묶음 ✅ (release_components — 묶음마다 정확한 실행 파일 · 데이터 · 묶음 안에서 실행 · 합치기, ADR-0264) | 설치 프로그램 · 업데이트 (APP-F-03) |
 | 잘못된 패키지 · 버전 호환 오류 | ✅ W | 패키지 검증 시험 · 프로토콜 판 · 바이트코드 판 거절 (unit_core · unit_network · unit_script) · 섞인 설치의 형식 판 검사 ✅ (version_compat — 프로토콜이 다른 서버 → sandbox version 종료 1 · Hub 경고, unit_tools, ADR-0265) | — |
 | 플랫폼별 CI | ◐ | CI 다섯 잡 (M1-T4) — 이 리팩토링 변경은 L · M 미확인 | IDE-P12-01 |

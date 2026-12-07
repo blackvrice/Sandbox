@@ -204,6 +204,18 @@ if(NOT SBX_BUILD_GUI)
     message(STATUS "SBX headless build: no GUI targets — 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 구성 (APP-C-03)")
 endif()
 
+# 게임만 구성 (APP-G-01, ADR-0266): GUI 스택은 있지만 (Client) 제작 화면 스택이 없는 구성 — Studio · IDE · Hub · 시험 · 벤치를 끔.
+# 제작 타깃이 하나라도 생겼으면 구성을 멈춘다. 아래 줄은 CTest arch_game_only_configure 가 판정에 쓴다
+if(SBX_BUILD_GUI AND NOT SBX_BUILD_AUTHORING_GUI)
+    foreach(_sbx_authoring_target SandboxEditor SandboxGuiKit SandboxStudioGui SandboxStudioApp SandboxStudio SandboxIdeGui SandboxIDE
+                                  SandboxHubGui SandboxHub)
+        if(TARGET ${_sbx_authoring_target})
+            message(FATAL_ERROR "SBX game-only build violation: 제작 타깃 ${_sbx_authoring_target} 이 게임만 구성에 생겼다 (APP-G-01)")
+        endif()
+    endforeach()
+    message(STATUS "SBX game-only build: no authoring targets — Client · Server · 도구만, 편집기 · Studio · IDE · Hub 화면 없이 구성 (APP-G-01)")
+endif()
+
 if(SBX_BOUNDARY_SELFTEST)
     include(SbxBoundarySelftest)
 endif()

@@ -1114,3 +1114,42 @@ if(SBX_BUILD_SERVER)
         set_tests_properties(arch_headless_configure PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
     endif()
 endif()
+
+# 게임만 구성 (APP-G-01, ADR-0266): Studio · IDE · Hub · 시험 · 벤치를 끈 구성이 Client · Server · 도구만 — 편집기 · 공용 컨트롤 · Studio · IDE ·
+# Hub 화면 타깃 없이 구성된다 (루트 CMakeLists 끝의 검사). 구성만 (빌드 · 실행 확인은 DEVELOPMENT_LOG · BUILD_AND_PACKAGING 의 명령).
+if(SBX_BUILD_SERVER AND SBX_BUILD_CLIENT)
+    set(_game_only_args
+        -S "${PROJECT_SOURCE_DIR}"
+        -B "${CMAKE_BINARY_DIR}/game-only-configure"
+        -G "${CMAKE_GENERATOR}"
+        -D CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -D SBX_BUILD_STUDIO=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF)
+    if(CMAKE_MAKE_PROGRAM)
+        list(APPEND _game_only_args -D "CMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND _game_only_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
+    if(SBX_SYSTEM_GRAPHICS_SDK) # Client 는 GUI 스택을 쓴다 — 바깥 구성과 같은 Graphics SDK 공급 (ADR-0169)
+        list(APPEND _game_only_args -D SBX_SYSTEM_GRAPHICS_SDK=ON -D "GraphicsSDK_DIR=${GraphicsSDK_DIR}")
+    endif()
+    add_test(NAME arch_game_only_configure COMMAND "${CMAKE_COMMAND}" ${_game_only_args})
+    set_tests_properties(arch_game_only_configure PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX game-only build: no authoring targets"
+        FAIL_REGULAR_EXPRESSION "SBX game-only build violation|CMake Error"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_game_only_configure PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
+    endif()
+    # 시험을 켠 채 Studio 를 끄면 구성이 멈춘다 (시험이 SandboxStudio 를 쓴다)
+    set(_studio_off_args ${_game_only_args})
+    list(TRANSFORM _studio_off_args REPLACE "game-only-configure$" "studio-off-tests-configure")
+    list(TRANSFORM _studio_off_args REPLACE "^SBX_BUILD_TESTS=OFF$" "SBX_BUILD_TESTS=ON")
+    add_test(NAME arch_studio_off_needs_tests_off COMMAND "${CMAKE_COMMAND}" ${_studio_off_args})
+    set_tests_properties(arch_studio_off_needs_tests_off PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX_BUILD_STUDIO=OFF 는 SBX_BUILD_TESTS=OFF 와 함께"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_studio_off_needs_tests_off PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
+    endif()
+endif()

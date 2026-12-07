@@ -3,6 +3,7 @@
 
 option(SBX_BUILD_SERVER         "SandboxServer 빌드"                                   ON)
 option(SBX_BUILD_CLIENT         "SandboxClient 빌드 (Phase 6: 빈 창 + 앱 상태기계)"         ON)
+option(SBX_BUILD_STUDIO         "SandboxStudio 빌드 (제작 도구 — SBX_BUILD_CLIENT 가 켜졌을 때만, APP-G-01 · ADR-0266)" ON)
 option(SBX_BUILD_IDE            "SandboxIDE 빌드 (스크립트 · 코드 개발 환경 — ADR-0217)"    ON)
 option(SBX_BUILD_HUB            "SandboxHub 빌드 (플랫폼 런처 — APP-E-01, ADR-0246)"        ON)
 option(SBX_BUILD_TESTS          "SandboxTests 와 CTest 등록"                           ON)
@@ -20,6 +21,19 @@ if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB OR SBX_BUILD_TESTS OR SBX_
     set(SBX_BUILD_GUI ON)
 else()
     set(SBX_BUILD_GUI OFF)
+endif()
+
+# 제작 화면 스택 (APP-G-01, ADR-0266) — ImGui 편집기 (SandboxEditor) · 공용 GraphicsUI 컨트롤 (SandboxGuiKit) · Studio 화면 (SandboxStudioGui) ·
+# IDE 화면 · Hub 화면 (둘 다 GuiKit 위). 옵션이 아니라 위 옵션에서: Studio · IDE · Hub · 시험 · 벤치 중 하나라도 켜면 ON. 게임만 구성
+# (Client · Server · 도구 — Studio · IDE · Hub · 시험을 끔) 은 GUI 스택은 있어도 이 타깃을 만들지 않는다 (루트 CMakeLists 끝이 검사)
+if(SBX_BUILD_GUI AND ((SBX_BUILD_CLIENT AND SBX_BUILD_STUDIO) OR SBX_BUILD_IDE OR SBX_BUILD_HUB OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH))
+    set(SBX_BUILD_AUTHORING_GUI ON)
+else()
+    set(SBX_BUILD_AUTHORING_GUI OFF)
+endif()
+# 시험은 Studio 실행 파일 · 제작 라이브러리를 쓴다 — Studio 를 끄면 시험도 끈다
+if(SBX_BUILD_TESTS AND SBX_BUILD_CLIENT AND NOT SBX_BUILD_STUDIO)
+    message(FATAL_ERROR "SBX_BUILD_STUDIO=OFF 는 SBX_BUILD_TESTS=OFF 와 함께 (시험이 SandboxStudio 를 쓴다 — ADR-0266)")
 endif()
 
 # 렌더 백엔드 (docs/06-RENDERING.md 5장, ADR-0032). D3D12 는 Windows 에서 언제나. Vulkan 은 Linux 기본, Windows 는 켜서

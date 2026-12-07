@@ -7,6 +7,29 @@
 
 ---
 
+## 2026-12-07 — APP-G-01 조각 1: 게임만 구성 — `SBX_BUILD_STUDIO` · 제작 화면 라이브러리의 조건 (ADR-0266)
+
+**무엇을**
+- `SBX_BUILD_STUDIO` (기본 ON — SandboxStudio · SandboxStudioApp, Client 가 켜졌을 때만). Studio OFF + 시험 ON 은 구성이 멈춘다 (시험이 Studio 를 쓴다).
+- 내부 값 `SBX_BUILD_AUTHORING_GUI` — OFF 면 editor/ (Editor · GuiKit · StudioGui) · ide/gui · hub/gui 를 만들지 않는다. 서비스 라이브러리는 그대로.
+- 루트 CMakeLists 의 검사 `SBX game-only build` (제작 타깃이 생기면 멈춤), CTest `arch_game_only_configure` · `arch_studio_off_needs_tests_off`.
+- apps/client: Studio 앱 · 실행 파일을 `if(SBX_BUILD_STUDIO)` 로, 실행 파일 공통 설정 foreach 는 없는 타깃을 건너뛴다.
+
+**왜**
+- 요청 15 장 "한 프로그램만 빌드할 때 관계없는 것을 빌드하지 않는다" — Client 가 제작 코드를 링크하지 않게 된 뒤 (ADR-0263) 에도 빌드는 제작
+  라이브러리를 늘 컴파일했다. PLATFORM_TEST_MATRIX "프로그램별 독립 빌드" ◐ 의 남은 칸.
+
+**어떻게 검증했나**
+- `build/game-only` (Ninja Multi-Config, MSVC /WX Debug): 383 단계, 실행 파일 SandboxClient · SandboxServer · sbx · sandbox · sbx_sim_check ·
+  sbx_net_probe, .lib 에 Editor · GuiKit · StudioGui · StudioApp · IdeGui · HubGui 없음. `SandboxClient --headless --frames 5`,
+  `SandboxServer --world random_walk_1k --port 7791 --ticks 600 --exit` 에 `SandboxClient --headless --connect 127.0.0.1:7791 --frames 120` (복제 tick 115),
+  `sandbox version` 호환 (Studio · IDE 없음), `sbx_release_components` → client · server · sdk 묶음만.
+- 기본 구성 · ci-werror 빌드, 전체 CTest, 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- APP-G-01 조각 2: 합친 새 설치 · 빈 사용자 설정에서 플랫폼 e2e 시나리오 (create → validate → Studio · IDE 헤드리스 → package → 서버 → Client 접속 →
+  .sbpkg 재생), 표의 남은 ◐ 정리. CI 에 게임만 빌드 잡은 없다 (구성 검사만).
+
 ## 2026-12-07 — APP-F-02: 기계가 읽는 프로그램 판 `--version-json` · 섞인 설치의 형식 판 검사 · 묶음의 구성 목록 (ADR-0265)
 
 **무엇을**

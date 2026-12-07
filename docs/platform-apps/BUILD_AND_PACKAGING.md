@@ -1,13 +1,13 @@
 # 빌드 · 패키징 (APP-C-03 · F-01)
 
-> 정본: [15-BUILD](../15-BUILD.md). 2026-12-02 (3 장 2026-12-04).
+> 정본: [15-BUILD](../15-BUILD.md). 2026-12-02 (3 장 2026-12-04, 게임만 구성 2026-12-07).
 
 ## 1. 타깃 · 옵션
 
 | 실행 파일 | CMake 타깃 | 옵션 | 소스 |
 |-----------|------------|------|------|
 | Hub | SandboxHub (APP-E-01, ADR-0246) | SBX_BUILD_HUB (기본 ON — GUI 스택) | apps/hub · hub/ (서비스 · 화면) · appservices/ (공통) |
-| Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT | apps/client (main 둘 — Client = 게임 층 SandboxClientGame, Studio = SandboxStudioApp, ADR-0263) |
+| Client · Studio | SandboxClient · SandboxStudio | SBX_BUILD_CLIENT · SBX_BUILD_STUDIO (Studio — ADR-0266) | apps/client (main 둘 — Client = 게임 층 SandboxClientGame, Studio = SandboxStudioApp, ADR-0263) |
 | IDE | SandboxIDE | SBX_BUILD_IDE | apps/ide · ide/ |
 | Server | SandboxServer | SBX_BUILD_SERVER | apps/server |
 | CLI | sandbox (플랫폼 명령줄 — APP-E-03) · sbx (프로젝트 도구 — 같은 구현 SandboxCliCore) | SBX_BUILD_TOOLS | tools/sandbox · tools/sbx |
@@ -29,8 +29,27 @@ cmake --build build/server-only --config Debug        → SandboxServer · sbx �
   `--world tests/data/projects/minimal` 이 돌고 `sbx check` 통과. 빌드 폴더의 .lib 은 위 목록뿐 (GraphicsSDK · GraphicsUI · imgui 없음).
 - 시험: CTest `arch_headless_configure` (중첩 구성만 — 판정은 `SBX headless build: no GUI targets`). CI 잡 `server-only` (ubuntu — ninja 만 설치,
   X11 · Wayland · Vulkan · Python 없이 구성 · 빌드 · 서버 실행) — **Linux 실행은 리팩토링 뒤 확인** (IDE-P12-01).
-- Client · Studio · IDE 를 하나만 켜면 GUI 스택은 통째로. Client 실행 파일은 제작 코드를 링크하지 않지만 (APP-C-02 ✅ — ADR-0263) 빌드 옵션은
-  아직 `SBX_BUILD_CLIENT` 하나가 둘을 켠다 (Studio 만 끄기는 [계획] — G-01).
+- Client · Studio · IDE 를 하나만 켜면 GUI 스택 (창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui) 은 통째로. 제작 화면은 아래 게임만 구성처럼 따로 끈다.
+
+### 게임만 구성 (APP-G-01 조각 1 ✅, ADR-0266)
+
+```text
+cmake -S . -B build/game-only -G "Ninja Multi-Config" -D SBX_BUILD_STUDIO=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF
+cmake --build build/game-only --config Debug          → SandboxClient · SandboxServer · sbx · sandbox · sbx_sim_check · sbx_net_probe
+```
+
+- `SBX_BUILD_STUDIO` (기본 ON) 가 SandboxStudio · SandboxStudioApp 를 켠다 (`SBX_BUILD_CLIENT` 가 켜졌을 때만). 시험은 Studio 를 쓰므로 Studio 를 끄면
+  `SBX_BUILD_TESTS=OFF` 도 (아니면 구성이 멈춘다).
+- 내부 값 `SBX_BUILD_AUTHORING_GUI` 가 OFF — 편집기 (SandboxEditor) · 공용 컨트롤 (GuiKit) · Studio 화면 (StudioGui) · IDE 화면 (IdeGui) · Hub 화면
+  (HubGui) 을 만들지 않는다. 서비스 (EditorServices · IdeServices · HubServices — sbx · sandbox 가 쓴다) 는 그대로. 루트 CMakeLists 끝의 검사가 제작
+  타깃이 생기면 `SBX game-only build violation` 으로 멈춘다.
+- 검증 (2026-12-07, Windows MSVC /WX Debug): 383 단계, .lib 은 Foundation · Script · GameUI · Core · Network · Crash · Process · Platform · Render ·
+  UiHost · ClientRuntime · ClientGame · AppShell · AppServices · CliCore · DesignTokens · ImGuiTheme · EditorServices · IdeServices · HubServices
+  (+ GraphicsSDK · GraphicsUI · imgui · ENet) — Editor · GuiKit · StudioGui · StudioApp · IdeGui · HubGui 없음. `SandboxClient --headless` ·
+  서버 (`--world random_walk_1k --ticks 600 --exit`) 에 `--connect` 로 접속 · `sandbox version` 호환 (Studio · IDE "없음"), `sbx_release_components` =
+  client · server · sdk 묶음.
+- 시험: CTest `arch_game_only_configure` (중첩 구성만 — 판정은 `SBX game-only build: no authoring targets`) · `arch_studio_off_needs_tests_off`.
+  CI 에 게임만 빌드 잡은 없다 (구성 검사만 — 링크 실패는 로컬 빌드에서 드러난다).
 
 ## 2. 배포 유형 (요청 15 장)
 

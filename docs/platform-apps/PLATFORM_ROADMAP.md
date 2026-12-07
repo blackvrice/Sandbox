@@ -69,6 +69,6 @@
 
 | ID | 목적 · 범위 | 선행 | 완료 조건 | 상태 | OS | 비고 |
 |----|-------------|------|-----------|------|----|------|
-| APP-G-01 | 18 장 시나리오 통합 시험 | E-01 · F-01 | PLATFORM_TEST_MATRIX 전부 ✅ 또는 미검증 사유 | Planned | — | — |
+| APP-G-01 | 18 장 시나리오 통합 시험 | E-01 · F-01 | PLATFORM_TEST_MATRIX 전부 ✅ 또는 미검증 사유 | Partial | W | 조각 1 ✅ 게임만 구성 `SBX_BUILD_STUDIO` (ADR-0266 — arch_game_only_configure). 남음: 새 설치의 플랫폼 e2e 시나리오 · 표 정리 |
 | APP-G-02 | 프로그램별 시작 시간 · 메모리 · 게임 성능 회귀 | C-02 | 측정 기록 (Release) · 물리 GPU 는 미검증 표기 | Planned | — | — |
 | APP-G-03 | Linux · macOS 빌드 · 실행 | — | CI · 실기 | Blocked | — | 사용자 지시 — 리팩토링 뒤 (IDE-P12-01) |
