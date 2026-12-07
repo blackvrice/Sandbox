@@ -1524,6 +1524,155 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(in.status().starts_with("선택 없음"));
     }
 
+    TEST_CASE("inspector panel (UI-R3-03, ADR-0273): 값 칸 끌기 — 범위가 작으면 슬라이더 · 아니면 끌기 · 놓을 때 한 번, Esc = 그만, Prefab 고르기 메뉴") {
+        using editor::gui::InspectorPanel;
+        // 값 계산 (ImGui 창의 DragScalar · SliderScalar 와 같은 속도 · 범위)
+        editor::FormField speed;
+        speed.kind = editor::FormFieldKind::Number;
+        speed.meta = ecs::FieldMeta::range(0, 64);
+        speed.value = 2.0;
+        CHECK(InspectorPanel::dragValue(speed, 999, 0.25)->get<f64>() == doctest::Approx(16.0)); // 슬라이더 — 자리
+        CHECK(InspectorPanel::dragValue(speed, 0, 1.7)->get<f64>() == doctest::Approx(64.0));    // 칸 밖은 끝
+        editor::FormField far;
+        far.kind = editor::FormFieldKind::Number;
+        far.value = 1.0;
+        CHECK(InspectorPanel::dragValue(far, 20, 0)->get<f64>() == doctest::Approx(2.0)); // 0.05 / 단위
+        editor::FormField turn = far;
+        turn.hint = ecs::Hint::Angle;
+        turn.value = 0.0;
+        CHECK(InspectorPanel::dragValue(turn, 90, 0)->get<f64>() == doctest::Approx(std::numbers::pi / 2)); // 1° / 단위
+        editor::FormField count;
+        count.kind = editor::FormFieldKind::Int;
+        count.value = 5;
+        CHECK(InspectorPanel::dragValue(count, -2.6, 0)->get<i64>() == 2);
+        editor::FormField text;
+        text.kind = editor::FormFieldKind::Text;
+        text.value = "a";
+        CHECK_FALSE(InspectorPanel::dragValue(text, 10, 0.5));
+
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        InspectorPanel& in = f.ws->inspector();
+        ecs::ComponentCatalog catalog;
+        REQUIRE(comp::registerCoreComponents(catalog));
+        const ecs::ComponentInfo* movement = catalog.find(std::string_view("core.movement"));
+        const ecs::ComponentInfo* spawn = catalog.find(std::string_view("game.spawn_point"));
+        REQUIRE(movement != nullptr);
+        REQUIRE(spawn != nullptr);
+        editor::gui::InspectorView v;
+        v.available = true;
+        v.entity = 7;
+        v.selected = 1;
+        v.title = "eco.nest #7";
+        v.editable = true;
+        v.catalog = &catalog;
+        v.prefabs = {"eco.fox", "eco.rabbit", "eco.wolf"};
+        editor::gui::InspectorSection m;
+        m.form = *editor::componentForm(*movement, ecs::Json{{"maxSpeed", 2.0}});
+        v.sections.push_back(std::move(m));
+        editor::gui::InspectorSection sp;
+        sp.form = *editor::componentForm(*spawn, ecs::Json{{"prefab", "eco.rabbit"}, {"count", 3}});
+        v.sections.push_back(std::move(sp));
+        in.setView(std::move(v));
+        f.frame();
+        const auto rowOf = [&](std::string_view name) {
+            for (usize i = 0; i < in.rows().size(); ++i) {
+                if (in.rows()[i].name == name) {
+                    return i;
+                }
+            }
+            FAIL("줄이 없다");
+            return usize{0};
+        };
+        const auto rowBox = [&](usize row) {
+            const gui::DockGroupBox g = groupOf(d, kInspector);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kInspector)->lastLayout()->boxes()) {
+                if (b.component == in.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = in.rowBounds(row);
+            REQUIRE(r);
+            return gui::LayoutRect{g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height};
+        };
+        // maxSpeed (0 ~ 64 — 슬라이더): 값 칸 가운데쯤을 눌러 끌면 그 자리의 값, 놓을 때 한 번 SetField
+        const usize speedRow = rowOf("maxSpeed");
+        const gui::LayoutRect box = rowBox(speedRow);
+        const double split = std::floor(box.width * 0.42);
+        const double cellX = box.x + split, cellW = box.width - split - 6;
+        const auto at = [&](double fraction) {
+            return Vec2{static_cast<f32>(cellX + cellW * fraction), static_cast<f32>(box.y + box.height / 2)};
+        };
+        f.feed(std::vector<PlatformEvent>{MouseMove{at(0.1), {}}, MouseButtonDown{MouseButton::Left, at(0.1), 1}});
+        f.feed(MouseMove{at(0.3), {}});
+        f.feed(MouseMove{at(0.5), {}});
+        CHECK(in.draggingValue());
+        CHECK_FALSE(f.ws->takeIntent()); // 끄는 동안은 보내지 않는다
+        f.feed(MouseButtonUp{MouseButton::Left, at(0.5)});
+        CHECK_FALSE(in.draggingValue());
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::SetField);
+        CHECK(intent->command == "maxSpeed");
+        CHECK(intent->json.get<f64>() == doctest::Approx(32.0).epsilon(0.02));
+        // 조금만 움직이면 누르기 (보내지 않는다)
+        f.feed(std::vector<PlatformEvent>{MouseMove{at(0.5), {}}, MouseButtonDown{MouseButton::Left, at(0.5), 1}});
+        f.feed(MouseMove{Vec2{at(0.5).x + 1, at(0.5).y}, {}});
+        f.feed(MouseButtonUp{MouseButton::Left, Vec2{at(0.5).x + 1, at(0.5).y}});
+        CHECK_FALSE(f.ws->takeIntent());
+        for (int i = 0; i < 25; ++i) { // 두 번 누르기 창 (kDoubleClickFrames) 을 지난다
+            f.frame();
+        }
+        // Esc = 그만
+        f.feed(std::vector<PlatformEvent>{MouseMove{at(0.2), {}}, MouseButtonDown{MouseButton::Left, at(0.2), 1}});
+        f.feed(MouseMove{at(0.9), {}});
+        REQUIRE(in.draggingValue());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(in.draggingValue());
+        f.feed(MouseButtonUp{MouseButton::Left, at(0.9)});
+        CHECK_FALSE(f.ws->takeIntent());
+        for (int i = 0; i < 25; ++i) { // 두 번 누르기 창 (kDoubleClickFrames) 을 지난다
+            f.frame();
+        }
+        // 이름 칸을 끌면 아무것도 (끌기는 값 칸만)
+        const Vec2 name{static_cast<f32>(box.x + 20), static_cast<f32>(box.y + box.height / 2)};
+        f.feed(std::vector<PlatformEvent>{MouseMove{name, {}}, MouseButtonDown{MouseButton::Left, name, 1}});
+        f.feed(MouseMove{Vec2{name.x + 40, name.y}, {}});
+        CHECK_FALSE(in.draggingValue());
+        f.feed(MouseButtonUp{MouseButton::Left, Vec2{name.x + 40, name.y}});
+        CHECK_FALSE(f.ws->takeIntent());
+
+        for (int i = 0; i < 25; ++i) { // 두 번 누르기 창 (kDoubleClickFrames) 을 지난다
+            f.frame();
+        }
+        // PrefabRef — 두 번 누르기 = 고르기 메뉴 (지금 값은 ● · 꺼짐), 고르면 SetField
+        const usize prefabRow = rowOf("prefab");
+        const Vec2 pc = center(rowBox(prefabRow));
+        f.feed(click(pc));
+        f.feed(click(pc));
+        (void)f.ws->takeIntent(); // 작업 공간이 메뉴를 연다
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 3);
+        const auto layer = d.menuLayers()[0];
+        f.feed(click(Vec2{static_cast<f32>(layer.bounds.x + 20), static_cast<f32>(layer.bounds.y + 4 + 28.0 * 2 + 14)})); // eco.wolf
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::SetField);
+        CHECK(intent->component == spawn->stableId);
+        CHECK(intent->command == "prefab");
+        CHECK(intent->json == ecs::Json("eco.wolf"));
+        // Enter 로도 연다 — 지금 값 (eco.rabbit) 은 눌러도 아무 일 없다
+        f.feed(key(Key::Enter));
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        const auto layer2 = d.menuLayers()[0];
+        f.feed(click(Vec2{static_cast<f32>(layer2.bounds.x + 20), static_cast<f32>(layer2.bounds.y + 4 + 28.0 * 1 + 14)}));
+        CHECK_FALSE(f.ws->takeIntent());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(d.menuOpen());
+    }
+
     TEST_CASE("inspector panel (ADR-0201): Prefab 으로 만들기 — 제안 id 를 따라가고, ImGui 창과 같은 검사, MakePrefab 의도") {
         Fixture f;
         DockWorkspace& d = f.dock();

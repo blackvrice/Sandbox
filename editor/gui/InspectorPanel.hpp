@@ -6,7 +6,8 @@
 //          뺀 컴포넌트 · 더할 수 있는 이름 · 카탈로그). 값은 복사 (개체 하나 — ImGui 창도 frame 마다 같은 값을 읽는다)
 //   모양   속성 표 (가상 목록 — 섹션 머리 · 필드 줄 "이름 | 값" · Prefab 에서 뺀 컴포넌트) + 편집 줄 (고른 필드의 글자 칸 · 적용) +
 //          컴포넌트 단추 (빼기 · Prefab 값으로 / 되살리기) + 더하기 (이름 칸 · 더하기). 팝업 · 슬라이더 끌기는 아직 — 글자로 쓴다
-//          (GraphicsUI 에 팝업이 없다 — GUI-UP-03)
+//          (GraphicsUI 에 팝업이 없다 — GUI-UP-03). → 2026-12-07 (ADR-0273): 수 필드는 값 칸 끌기 (범위가 작으면 슬라이더 — 놓을 때
+//          한 번 보낸다, Esc = 그만), PrefabRef 는 두 번 누르기 · Enter = 고르기 메뉴 (패널 메뉴 — ImGui 콤보와 같은 목록)
 //   쓰기   글자 → 종류별 값 (parseFieldText — 각도는 도, 좌표는 "x, y") → DataForm::setFormField 로 검사 · 범위로 자르기 → 의도
 //          SetField (앱이 Editor::setField — 선택한 개체 중 그 컴포넌트가 있는 것 전부, 되돌리기 기록도 거기서). 틀리면 오류 줄
 //   키     ↑↓ = 줄, Enter = 값 칸으로 (머리 = 접기), Space · 두 번 누르기 = 켜기 끄기 (bool), Esc (값 칸) = 되돌림,
@@ -58,6 +59,8 @@ struct InspectorView {
 class InspectorPanel final : public uihost::IUiScreen {
 public:
     static constexpr u64 kDoubleClickFrames = 20; // 목록 패널과 같다 (호스트 frame 차례)
+    static constexpr usize kPickLimit = 40;       // Prefab 고르기 메뉴의 항목 수 (그 밖은 값 칸에 id)
+    static constexpr double kDragThreshold = 3.0; // 값 칸 끌기 — 이보다 적게 움직이면 누르기
 
     explicit InspectorPanel(PanelContext& ctx)
         : m_ctx(ctx), m_value("값", 13.0), m_addName("컴포넌트 더하기 (이름)", 13.0),
@@ -109,6 +112,10 @@ public:
     [[nodiscard]] static Expected<ecs::Json> parseFieldText(const FormField& field, std::string_view text);
     // 필드 종류 · 범위 안내 ("수 · 범위 0 ~ 64" — 인스펙터 · 콘텐츠 패널의 안내 줄)
     [[nodiscard]] static std::string kindText(const FormField& f);
+    // 값 칸 끌기의 값 (UI-R3-03) — dx = 누른 뒤 움직인 UI 단위, fraction = 값 칸 안의 자리 (0 ~ 1). 범위가 1000 이하면 슬라이더 (자리 → 값),
+    // 아니면 끌기 (정수 1 · 실수 0.05 · 각도 1° / 단위 — ImGui 창의 DragScalar 속도). 수가 아니면 nullopt. 범위 자르기는 보낼 때 setFormField
+    [[nodiscard]] static std::optional<ecs::Json> dragValue(const FormField& f, double dx, double fraction);
+    [[nodiscard]] bool draggingValue() const noexcept { return m_drag && m_drag->moving; }
 
 private:
     void rebuild();
@@ -116,6 +123,8 @@ private:
     void selectRow(std::optional<usize> row);
     void loadValue();
     void apply();
+    void submit(const InspectorSection& s, const FormField& f, ecs::Json value); // 검사 (setFormField) → SetField 의도
+    void pickPrefab();                                                           // PrefabRef 고르기 메뉴 (PanelContext::menu)
     void toggleBool();
     void addComponent();
     void makePrefab();
@@ -151,6 +160,13 @@ private:
     gui::LayoutRect m_listBounds;
     std::optional<usize> m_lastClick;
     u64 m_lastClickFrame = 0;
+    struct Drag {
+        usize row = 0;
+        double startX = 0, cellX = 0, cellW = 1; // 호스트 좌표 — 누른 곳 · 값 칸 왼쪽 · 너비
+        bool moving = false;
+        ecs::Json value; // 끄는 동안의 값 (놓을 때 보낸다)
+    };
+    std::optional<Drag> m_drag;
 };
 
 } // namespace sbx::editor::gui

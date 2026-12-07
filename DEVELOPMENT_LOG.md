@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-07 — UI-R3-03: GraphicsUI 인스펙터의 값 칸 끌기 · Prefab 고르기 (ADR-0273)
+
+**무엇을**
+- `InspectorPanel` — Int · Number 값 칸을 누르고 끌면 `dragValue` (범위 폭 1000 이하 · Percent = 슬라이더, 아니면 정수 1 · 실수 0.05 · 각도 1° /
+  단위), 끄는 동안 미리 보기, 놓을 때 한 번 `submit` (setFormField 검사 → SetField). Esc · 취소 = 그만. PrefabRef 는 두 번 누르기 · Enter =
+  패널 메뉴로 Prefab id 고르기 (지금 값 꺼짐, 40 개까지).
+
+**왜**
+- UI-R3-03 의 남은 칸 — ImGui 인스펙터의 DragScalar · SliderScalar · 콤보에 맞춘다. 패널 메뉴 (ADR-0271) · 포인터 쥐기 (ADR-0272) 가 생겨 가능해졌다.
+
+**어떻게 검증했나**
+- `unit_client_dock` "inspector panel (UI-R3-03, ADR-0273)" — dragValue (슬라이더 · 끌기 · 각도 · 정수 · 수 아님), maxSpeed 끌기 → 놓을 때 SetField 한 번,
+  Esc 그만, 움직이지 않은 누르기, spawn_point prefab 메뉴 (3 항목 · 지금 값 꺼짐 · eco.wolf 고르기). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 개체 참조 고르기는 ImGui 도 없다 (읽기만). 키보드 ←→ 로 조금씩 바꾸기는 하지 않았다.
+
 ## 2026-12-07 — UI-R3-10: Studio 작업 공간의 패널 사이 끌어다 놓기 (ADR-0272)
 
 **무엇을**

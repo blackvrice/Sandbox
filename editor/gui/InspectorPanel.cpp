@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <utility>
 
 #include "editor/gui/PanelKit.hpp"
 #include "editor/services/PrefabIds.hpp"
@@ -470,27 +471,92 @@ void InspectorPanel::apply() {
         m_error = std::format("{} — {}", f->name, v.error().message);
         return;
     }
-    if (f->kind == FormFieldKind::PrefabRef && !m_view.prefabs.empty() &&
-        std::ranges::find(m_view.prefabs, v->get<std::string>()) == m_view.prefabs.end()) {
-        m_error = std::format("없는 Prefab '{}'", v->get<std::string>());
+    submit(*s, *f, std::move(*v));
+}
+
+void InspectorPanel::submit(const InspectorSection& s, const FormField& f, ecs::Json value) {
+    if (f.kind == FormFieldKind::PrefabRef && !m_view.prefabs.empty() &&
+        std::ranges::find(m_view.prefabs, value.get<std::string>()) == m_view.prefabs.end()) {
+        m_error = std::format("없는 Prefab '{}'", value.get<std::string>());
         return;
     }
-    // DataForm 으로 검사 · 범위로 자르기 · 정수 반올림 (콘텐츠 창의 Prefab 폼과 같은 규칙) — 통과한 값만 보낸다
-    const ecs::ComponentInfo* info = m_view.catalog != nullptr ? m_view.catalog->find(s->form.stableId) : nullptr;
+    // DataForm 으로 검사 · 범위로 자르기 · 정수 반올림 (콘텐츠 창의 Prefab 폼과 같은 규칙) — 통과한 값만 보낸다 (글 · 끌기 · 고르기 모두)
+    const ecs::ComponentInfo* info = m_view.catalog != nullptr ? m_view.catalog->find(s.form.stableId) : nullptr;
     if (info == nullptr) {
         m_error = "카탈로그에 없는 컴포넌트";
         return;
     }
-    ecs::Json partial = partialFromForm(s->form);
-    if (auto r = setFormField(*info, partial, f->name, *v); !r) {
-        m_error = std::format("{} — {}", f->name, r.error().message);
+    ecs::Json partial = partialFromForm(s.form);
+    if (auto r = setFormField(*info, partial, f.name, std::move(value)); !r) {
+        m_error = std::format("{} — {}", f.name, r.error().message);
         return;
     }
     m_error.clear();
-    WorkspaceIntent i = WorkspaceIntent::of(WorkspaceIntent::Kind::SetField, f->name);
-    i.component = s->form.stableId;
-    i.json = partial[f->name];
+    WorkspaceIntent i = WorkspaceIntent::of(WorkspaceIntent::Kind::SetField, f.name);
+    i.component = s.form.stableId;
+    i.json = partial[f.name];
     m_ctx.intent = std::move(i);
+}
+
+void InspectorPanel::pickPrefab() {
+    const FormField* f = selectedField();
+    const InspectorSection* s = selectedSection();
+    if (f == nullptr || s == nullptr || f->kind != FormFieldKind::PrefabRef || !m_view.editable || m_view.prefabs.empty()) {
+        return;
+    }
+    // ImGui 창의 콤보와 같은 목록 (콘텐츠의 Prefab id) — 패널 메뉴 (작업 공간이 연다). 길면 앞의 kPickLimit 개 + 안내 (그 밖은 값 칸에 id)
+    const std::string current = f->value.is_string() ? f->value.get<std::string>() : std::string();
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    const usize shown = std::min(m_view.prefabs.size(), kPickLimit);
+    for (usize i = 0; i < shown; ++i) {
+        const std::string& id = m_view.prefabs[i];
+        const ecs::StableId component = s->form.stableId;
+        const std::string field = f->name;
+        m.push_back(PanelMenuItem{id == current ? "● " + id : id,
+                                  [this, id, component, field] {
+                                      // 메뉴를 고른 때의 보기에서 다시 찾는다 (그 사이 개체 · 값이 바뀌었을 수 있다)
+                                      for (const InspectorSection& sec : m_view.sections) {
+                                          if (sec.form.stableId != component) {
+                                              continue;
+                                          }
+                                          for (const FormField& ff : sec.form.fields) {
+                                              if (ff.name == field) {
+                                                  submit(sec, ff, ecs::Json(id));
+                                              }
+                                          }
+                                      }
+                                  },
+                                  id != current, false});
+    }
+    if (m_view.prefabs.size() > shown) {
+        m.push_back(PanelMenuItem{{}, {}, true, true});
+        m.push_back(PanelMenuItem{std::format("… 그 밖 {} 개 — 값 칸에 id 를 쓴다", m_view.prefabs.size() - shown), {}, false, false});
+    }
+}
+
+std::optional<ecs::Json> InspectorPanel::dragValue(const FormField& f, double dx, double fraction) {
+    // ImGui 창과 같은 손맛 — 범위가 작으면 슬라이더 (값 칸 너비 = 범위), 아니면 끌기 (정수 1 · 실수 0.05 · 각도 1° / 단위)
+    const ecs::FieldMeta& m = f.meta;
+    const bool slider = m.hasRange && std::isfinite(m.min) && std::isfinite(m.max) && m.max - m.min <= 1000.0;
+    const bool percent = f.hint == ecs::Hint::Percent;
+    if (f.kind == FormFieldKind::Int && f.value.is_number()) {
+        const f64 start = f.value.get<f64>();
+        const f64 x = slider ? m.min + std::clamp(fraction, 0.0, 1.0) * (m.max - m.min) : start + dx;
+        return ecs::Json(static_cast<i64>(std::llround(x)));
+    }
+    if (f.kind == FormFieldKind::Number && f.value.is_number()) {
+        const f64 start = f.value.get<f64>();
+        if (percent || slider) {
+            const f64 lo = percent ? 0.0 : m.min, hi = percent ? 1.0 : m.max;
+            return ecs::Json(lo + std::clamp(fraction, 0.0, 1.0) * (hi - lo));
+        }
+        if (f.hint == ecs::Hint::Angle) {
+            return ecs::Json(start + dx * std::numbers::pi / 180.0);
+        }
+        return ecs::Json(start + dx * 0.05);
+    }
+    return std::nullopt;
 }
 
 void InspectorPanel::toggleBool() {
@@ -553,6 +619,8 @@ void InspectorPanel::clickRow(usize row) {
         const FormField* f = selectedField();
         if (f != nullptr && f->kind == FormFieldKind::Bool) {
             toggleBool();
+        } else if (f != nullptr && f->kind == FormFieldKind::PrefabRef && r.editable && !m_view.prefabs.empty()) {
+            pickPrefab(); // 고르기 메뉴 (ImGui 창의 콤보)
         } else if (r.editable) {
             m_value.focusAll();
         }
@@ -579,12 +647,55 @@ gui::EventReply InspectorPanel::listEvent(const gui::RoutedEvent& ev) {
     if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
         if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
             (void)m_host->input().setFocus(m_listNode);
+            m_drag.reset();
             if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y})) {
-                clickRow(static_cast<usize>(row->key));
+                const usize index = static_cast<usize>(row->key);
+                clickRow(index);
+                // 수 필드의 값 칸을 누르면 끌기 준비 (ImGui 의 DragScalar · SliderScalar) — 놓을 때 한 번 보낸다 (되돌리기 한 번)
+                const FormField* f = selectedField();
+                const double split = std::floor(row->bounds.width * 0.42);
+                const double cellX = m_listBounds.x + row->bounds.x + split;
+                if (f != nullptr && index < m_rows.size() && m_rows[index].editable && m_view.editable && p->x >= cellX &&
+                    (f->kind == FormFieldKind::Int || f->kind == FormFieldKind::Number)) {
+                    m_drag = Drag{index, p->x, cellX, std::max(1.0, row->bounds.width - split - 6), false, {}};
+                    (void)m_host->input().capturePointer(p->pointer, m_listNode);
+                }
             }
             return {true, true};
         }
+        if (p->action == gui::PointerAction::move && m_drag) {
+            const double dx = p->x - m_drag->startX;
+            if (!m_drag->moving && std::abs(dx) < kDragThreshold) {
+                return {true, true};
+            }
+            m_drag->moving = true;
+            m_lastClick.reset(); // 끌기는 두 번 누르기가 아니다
+            if (const FormField* f = selectedField()) {
+                const auto v = dragValue(*f, dx, (p->x - m_drag->cellX) / m_drag->cellW);
+                m_drag->value = v ? *v : ecs::Json();
+            }
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::up && m_drag) {
+            (void)m_host->input().releasePointer(p->pointer);
+            const std::optional<Drag> d = std::exchange(m_drag, std::nullopt);
+            const FormField* f = selectedField();
+            const InspectorSection* s = selectedSection();
+            if (d->moving && f != nullptr && s != nullptr && !d->value.is_null() && m_selRow == d->row) {
+                submit(*s, *f, d->value);
+            }
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::cancel) {
+            m_drag.reset();
+            return {true, true};
+        }
         return {};
+    }
+    if (m_drag && kit::keyDown(ev, gui::escape_key)) { // 끌기 그만 — 보내지 않는다
+        (void)m_host->input().cancelPointers();
+        m_drag.reset();
+        return {true, true};
     }
     // 되돌리기 · 다시 — 툴바 · 단축키와 같은 명령 (Editor 의 기록)
     for (const gui::KeyModifiers mod : {gui::KeyModifiers::control, gui::KeyModifiers::meta}) {
@@ -618,6 +729,8 @@ gui::EventReply InspectorPanel::listEvent(const gui::RoutedEvent& ev) {
             m_lastClick.reset();
         } else if (const FormField* f = selectedField(); f != nullptr && f->kind == FormFieldKind::Bool) {
             toggleBool();
+        } else if (f != nullptr && f->kind == FormFieldKind::PrefabRef && !space && r.editable && !m_view.prefabs.empty()) {
+            pickPrefab();
         } else if (!space && r.editable) {
             m_value.focusAll();
         }
@@ -846,7 +959,16 @@ Expected<void> InspectorPanel::paint(uihost::UiHost& host, const gui::LayoutFram
                 // 필드 — 이름 | 값 (Prefab 과 다른 값은 경고색 — ImGui 창의 오버라이드 색, 읽기만은 흐리게)
                 const double split = std::floor(b.width * 0.42);
                 d.push_back(gui::DrawText{{b.x + 16, b.y + 2, fit(split - 20), 16}, kFont, 12.5, r.name, rc(c.muted)});
-                d.push_back(gui::DrawText{{b.x + split, b.y + 2, fit(b.width - split - 6), 16}, kFont, 12.5, r.value,
+                std::string shownValue = r.value;
+                if (m_drag && m_drag->moving && m_drag->row == index && !m_drag->value.is_null()) {
+                    if (const FormField* f = selectedField()) {
+                        FormField preview = *f;
+                        preview.value = m_drag->value;
+                        shownValue = fieldText(preview); // 끄는 동안의 값 (놓으면 범위로 자른 값을 보낸다)
+                        d.push_back(gui::FillRect{{b.x + split - 4, b.y + 1, fit(b.width - split - 2), fit(b.height - 2)}, rc(c.accent, 60)});
+                    }
+                }
+                d.push_back(gui::DrawText{{b.x + split, b.y + 2, fit(b.width - split - 6), 16}, kFont, 12.5, shownValue,
                                           r.overridden ? rc(c.warning)
                                           : r.editable ? rc(c.text)
                                                        : rc(c.muted)});
