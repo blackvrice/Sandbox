@@ -420,6 +420,7 @@ private:
     std::unique_ptr<services::IdeRunner> m_term;
     std::vector<IdeRow> m_termRows;
     usize m_termRuns = 0;
+    std::filesystem::path m_termDir; // 이 작업 공간 (IDE 창) 만의 터미널 로그 폴더 — 처음 명령 때 만든다
     void termLine(std::string text, IdeTone tone);
     void pumpTerminal();
     void promptTerminal();

@@ -202,7 +202,11 @@ std::optional<int> ChildProcess::poll() {
 
 void ChildProcess::terminate() {
     if (!poll()) {
-        TerminateProcess(m_impl->process, 1);
+        // Job 전체 — 셸 (IDE 터미널의 cmd /c …) 이 띄운 자손까지 지금 끝낸다 (PR #1 리뷰). 프로세스만 끝내면 자손은 이 객체가 사라져
+        // Job 이 닫힐 때까지 (KILL_ON_JOB_CLOSE) 돈다. Job 에 넣지 못했으면 (오래된 OS 의 겹친 Job) 그 프로세스만
+        if (m_impl->job == nullptr || TerminateJobObject(m_impl->job, 1) == FALSE) {
+            TerminateProcess(m_impl->process, 1);
+        }
     }
 }
 
@@ -335,7 +339,10 @@ struct ChildProcess::Impl {
     std::optional<int> exit;
     ~Impl() {
         if (pid > 0 && !exit) {
-            kill(pid, SIGKILL);
+            // 프로세스 그룹 전체 (spawnProcess 가 자식을 자기 그룹의 우두머리로 띄운다 — 셸의 자손까지)
+            if (kill(-pid, SIGKILL) != 0) {
+                kill(pid, SIGKILL);
+            }
             int status = 0;
             waitpid(pid, &status, 0);
         }
@@ -357,7 +364,10 @@ std::optional<int> ChildProcess::poll() {
 
 void ChildProcess::terminate() {
     if (!poll()) {
-        kill(m_impl->pid, SIGTERM);
+        // 그룹 전체 — IDE 터미널의 sh -c … 가 띄운 자손까지 (PR #1 리뷰). 그룹을 만들지 못했으면 그 프로세스만
+        if (kill(-m_impl->pid, SIGTERM) != 0) {
+            kill(m_impl->pid, SIGTERM);
+        }
     }
 }
 
@@ -393,8 +403,14 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
         cargs.push_back(a.data());
     }
     cargs.push_back(nullptr);
+    // 자식을 새 프로세스 그룹의 우두머리로 (pgid = 자식 pid) — terminate · 소멸이 kill(-pid) 로 자손까지 끝낸다
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
     pid_t pid = 0;
-    const int rc = posix_spawnp(&pid, cargs[0], &actions, nullptr, cargs.data(), environ);
+    const int rc = posix_spawnp(&pid, cargs[0], &actions, &attr, cargs.data(), environ);
+    posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) {
         if (rc == ENOENT) {

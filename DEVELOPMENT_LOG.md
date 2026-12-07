@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-12-07 — ide · platform: PR #1 리뷰 — 설정 키 타입 · IDE 창마다 터미널 로그 · 멈출 때 자손까지
+
+**무엇을**
+- `ide/services/IdeSettings`: `textOf` · `flagOf` · `integerOf` — 타입이 틀린 키는 없는 것으로 (기본값). `format` 이 문자열이 아니면 깨진 파일 경로.
+- `ide/gui/IdeWorkspace::runTerminal`: 로그 폴더를 작업 공간 (IDE 창) 마다 `sandbox-ide/term-<무작위>` 로 (`create_directory` 가 새로 만든 때만 — 다른
+  프로세스와도 겹치지 않는다).
+- `platform/process` `ChildProcess::terminate`: Windows = `TerminateJobObject` (Job 전체 — 없거나 실패하면 그 프로세스만), POSIX = 자식을
+  새 프로세스 그룹 우두머리로 띄우고 (`POSIX_SPAWN_SETPGROUP`) `kill(-pid, SIGTERM)` (소멸은 SIGKILL).
+
+**왜**
+- PR #1 의 자동 리뷰 (P2 셋):
+  - `ide.json` 이 `{"format":1}` 이면 nlohmann `value()` 가 type_error 를 던진다. IDE 와 (읽기만 하는) Hub 둘 다 뜨지 못한다.
+  - 두 IDE 창이 같은 `terminal-1.log` 를 비우고 섞어 쓴다.
+  - 터미널 [중지] 가 셸만 끝낸다. Windows 는 IDE 가 닫혀 Job 이 닫힐 때까지, POSIX 는 계속 자손이 돈다.
+
+**어떻게 검증했나**
+- `unit_ide` "ide settings (ADR-0221)": `{"format":1}` → 던지지 않고 `.broken`. 타입이 틀린 키 열 개 → 기본값 (`loadReadOnly` 도).
+- `unit_ide` "ide terminal (ADR-0239)": 한 창은 한 폴더, 다른 작업 공간은 다른 폴더 (둘 다 `terminal-1.log`).
+- `unit_editor` 의 진짜 프로세스 시험: 서버를 띄우고 `terminate` (Job · 그룹 경로) → 끝남 · 종료 코드.
+- Windows MSVC ci-werror · Debug, CTest 139/139, 서버 전용. Linux · macOS 는 PR #1 CI.
+
+**남은 일**
+- 손자 프로세스가 실제로 끝나는지의 자동 시험은 없다 (손자 pid 를 알 길이 없다). 실기에서 IDE 터미널로 `ping -t` 같은 것을 멈춰 본다.
+
+---
+
 ## 2026-12-07 — build · editor · ide · apps: GCC · Clang · Apple libc++ 빌드 고침 (PR #1 CI)
 
 **무엇을**

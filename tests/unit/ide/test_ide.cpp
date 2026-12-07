@@ -904,6 +904,23 @@ TEST_SUITE("ide") {
         s5.setTheme("light");
         REQUIRE(s5.save());
         CHECK(a.read("cfg/ide.json") == newer);
+        // 타입이 틀린 키 (PR #1 리뷰) — 던지지 않는다. format 이 수면 깨진 파일 (옆으로), 다른 키는 기본값
+        a.write("cfg/ide.json", R"({"format": 1})");
+        IdeSettings s6(file);
+        CHECK_NOTHROW(s6.load());
+        CHECK(s6.takeWarnings().size() == 1);
+        CHECK(fs::exists(a.root / "cfg" / "ide.json.broken"));
+        a.write("cfg/ide.json", R"({"format": "sandbox.ide.settings", "version": "x", "theme": 3, "runConfig": [], "toolbar": "no",
+                                    "layoutVersion": -2, "layout": 5,
+                                    "recentProjects": [{"path": ".", "name": 1, "sandbox": "y", "openedAt": {}, "active": 2}]})");
+        IdeSettings s7(file);
+        CHECK_NOTHROW(s7.loadReadOnly());
+        CHECK(s7.theme().empty());
+        CHECK(s7.layoutVersion() == 0);
+        CHECK(s7.toolbar());
+        REQUIRE(s7.recent().size() == 1);
+        CHECK_FALSE(s7.recent()[0].sandbox);
+        CHECK(s7.recent()[0].active.empty());
         // 파일이 없으면 읽지도 쓰지도 않는다
         IdeSettings none;
         none.remember(a.root, "a", true);
@@ -2884,6 +2901,16 @@ TEST_SUITE("ide") {
         r.key(Key::Enter);
         REQUIRE(fake.launched.size() == 3);
         CHECK(fake.launched[2].argv == ideShellArgs("echo hi"));
+        // 같은 창의 로그는 한 폴더, 다른 IDE 창 (작업 공간) 은 다른 폴더 (PR #1 리뷰 — terminal-1.log 를 서로 비우지 않게)
+        CHECK(fake.launched[2].log.parent_path() == fake.launched[0].log.parent_path()); // spec 은 쓰지 않는다 — 더한 뒤 벡터가 옮겼을 수 있다
+        FakeLauncher fake2;
+        Rig r2;
+        r2.ws->setRunner(&fake2, {});
+        REQUIRE(r2.ws->openProject(tp.root));
+        REQUIRE(r2.ws->runTerminal("echo other"));
+        REQUIRE(fake2.launched.size() == 1);
+        CHECK(fake2.launched[0].log.filename() == fake.launched[0].log.filename()); // 둘 다 terminal-1.log
+        CHECK(fake2.launched[0].log.parent_path() != fake.launched[0].log.parent_path());
     }
 
     TEST_CASE("ide terminal (ADR-0239): 진짜 셸 — 프로젝트 폴더 · 한글 출력 (UTF-8) · 종료 코드") {

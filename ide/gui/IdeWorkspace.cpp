@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <random>
 #include <set>
 #include <variant>
 #include <utility>
@@ -2443,12 +2444,27 @@ bool IdeWorkspace::runTerminal(std::string command) {
         return false;
     }
     std::error_code ec;
-    const fs::path dir = fs::temp_directory_path(ec) / "sandbox-ide";
-    fs::create_directories(dir, ec);
+    if (m_termDir.empty()) {
+        // IDE 창마다 따로 (PR #1 리뷰) — 같은 "terminal-1.log" 를 두 창이 비우고 섞어 쓰지 않게. create_directory 는 새로 만든 때만
+        // true 라 다른 프로세스와도 겹치지 않는다
+        const fs::path base = fs::temp_directory_path(ec) / "sandbox-ide";
+        fs::create_directories(base, ec);
+        std::random_device rd;
+        for (int i = 0; i < 16 && m_termDir.empty(); ++i) {
+            const fs::path candidate = base / std::format("term-{:08x}{:08x}", rd(), rd());
+            if (fs::create_directory(candidate, ec) && !ec) {
+                m_termDir = candidate;
+            }
+        }
+        if (m_termDir.empty()) {
+            termLine("터미널 로그 폴더를 만들지 못했다: " + io::displayPath(base), IdeTone::Error);
+            return false;
+        }
+    }
     editor::services::TestLaunch launch;
     launch.label = "터미널";
     launch.argv = services::ideShellArgs(command);
-    launch.log = dir / std::format("terminal-{}.log", ++m_termRuns);
+    launch.log = m_termDir / std::format("terminal-{}.log", ++m_termRuns);
     launch.cwd = m_project->root();
     termLine("> " + command, IdeTone::Accent);
     if (auto r = m_term->start({launch}); !r) {

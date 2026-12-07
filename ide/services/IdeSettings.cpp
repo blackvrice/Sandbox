@@ -4,6 +4,7 @@
 #include <chrono>
 #include <format>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 #include <nlohmann/json.hpp>
@@ -67,6 +68,30 @@ std::vector<std::string> relList(const nlohmann::json& j, std::string_view key, 
         }
     }
     return out;
+}
+
+// 타입이 틀린 키는 없는 것으로 (기본값) — nlohmann 의 value() 는 타입이 다르면 type_error 를 던져 IDE · Hub 가 뜨지 못한다
+std::string textOf(const nlohmann::json& j, std::string_view key, std::string fallback = {}) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : std::move(fallback);
+}
+
+bool flagOf(const nlohmann::json& j, std::string_view key, bool fallback) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_boolean() ? it->get<bool>() : fallback;
+}
+
+template <class T>
+T integerOf(const nlohmann::json& j, std::string_view key, T fallback) {
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_number_integer()) {
+        return fallback;
+    }
+    if constexpr (std::is_unsigned_v<T>) {
+        return it->is_number_unsigned() ? it->get<T>() : fallback; // 음수는 없는 것으로
+    } else {
+        return it->get<T>();
+    }
 }
 
 fs::path pathOf(const std::string& s) {
@@ -148,7 +173,7 @@ void IdeSettings::load() {
     }
     auto text = io::readFile(m_file);
     const nlohmann::json j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
-    if (!text || j.is_discarded() || !j.is_object() || j.value("format", std::string()) != kFormat) {
+    if (!text || j.is_discarded() || !j.is_object() || textOf(j, "format") != kFormat) {
         if (!m_moveBrokenAside) {
             m_warnings.push_back(std::format("IDE 설정 {} 를 읽지 못했다", utf8(m_file)));
             return;
@@ -161,7 +186,7 @@ void IdeSettings::load() {
                                 : std::format("IDE 설정 {} 가 깨져 {} 로 옮기고 기본값으로", utf8(m_file), utf8(aside)));
         return;
     }
-    if (const int v = j.value("version", 0); v > kVersion) {
+    if (const int v = integerOf(j, "version", 0); v > kVersion) {
         m_readOnly = true;
         m_warnings.push_back(std::format("IDE 설정 {} 은 더 새 판 ({}) — 읽기만 하고 덮어쓰지 않는다", utf8(m_file), v));
     }
@@ -172,21 +197,21 @@ void IdeSettings::load() {
             }
             IdeRecent e;
             e.dir = pathOf(r["path"].get<std::string>());
-            e.name = r.value("name", utf8(e.dir.filename()));
-            e.sandbox = r.value("sandbox", false);
-            e.openedAt = r.value("openedAt", std::string());
+            e.name = textOf(r, "name", utf8(e.dir.filename()));
+            e.sandbox = flagOf(r, "sandbox", false);
+            e.openedAt = textOf(r, "openedAt");
             e.missing = !fs::is_directory(e.dir, ec);
             e.files = relList(r, "files", kMaxRecentFiles);
             e.open = relList(r, "open", kMaxOpenFiles);
-            e.active = r.value("active", std::string());
+            e.active = textOf(r, "active");
             if (std::ranges::find(e.open, e.active) == e.open.end()) {
                 e.active.clear();
             }
             m_recent.push_back(std::move(e));
         }
     }
-    m_theme = j.value("theme", std::string());
-    m_runConfig = j.value("runConfig", std::string());
+    m_theme = textOf(j, "theme");
+    m_runConfig = textOf(j, "runConfig");
     if (const auto it = j.find("reopenLast"); it != j.end() && it->is_boolean()) {
         m_reopenLast = it->get<bool>();
     }
@@ -205,8 +230,8 @@ void IdeSettings::load() {
     if (const auto it = j.find("autoClose"); it != j.end() && it->is_boolean()) {
         m_autoClose = it->get<bool>();
     }
-    m_layoutVersion = j.value("layoutVersion", 0U);
-    if (const auto layout = fromHex(j.value("layout", std::string()))) {
+    m_layoutVersion = integerOf(j, "layoutVersion", 0U);
+    if (const auto layout = fromHex(textOf(j, "layout"))) {
         m_layout = *layout;
     } else {
         m_warnings.push_back("IDE 설정의 layout 이 16 진수가 아니다 — 기본 배치");
