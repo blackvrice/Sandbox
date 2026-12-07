@@ -1,20 +1,20 @@
 # 01. 제품 비전 및 범위
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 제품 정의
-Genesyra는 **Genesyra Engine + Genesyra Hub + Genesyra Cloud + Marketplace**를 통합하는 게임 제작·배포 플랫폼이다. 초보자는 시각적 편집과 Feature Bundle로 게임을 만들고, 고급 개발자는 TypeScript 기반 GenesyraScript와 재사용 가능한 Component/System/Asset 패키지를 개발하며, 전문 팀은 저장소·리뷰·빌드·배포·호스팅을 한곳에서 관리한다.
+Sandbox는 **Sandbox Engine + Sandbox Hub + Sandbox Cloud + Marketplace**를 통합하는 게임 제작·배포 플랫폼이다. 초보자는 시각적 편집과 Feature Bundle로 게임을 만들고, 고급 개발자는 TypeScript 기반 SandboxScript와 재사용 가능한 Component/System/Asset 패키지를 개발하며, 전문 팀은 저장소·리뷰·빌드·배포·호스팅을 한곳에서 관리한다.
 
 ## 2. 사용자 그룹과 핵심 과업
 | 사용자 | 핵심 과업 | 기본 진입 경로 |
 | --- | --- | --- |
-| 플레이어 | 게임 검색, 공개·비밀 방 참가, 구매 게임 실행 | Genesyra Play |
-| 비개발자 제작자 | 템플릿·Prefab·폼·Visual Trigger 조합 | Genesyra Editor |
-| 스크립트 개발자 | TypeScript Component/System, 디버깅, 패키지 배포 | Genesyra SDK + Editor |
-| 오픈소스 기여자 | Fork, Issue, Pull Request, Release, 의존성 갱신 | Genesyra Hub |
-| 스튜디오 | 비공개 프로젝트, 리뷰·빌드·배포 승인, 팀 권한 | Genesyra Business |
-| 서버 운영자 | Self-Hosting, 등록·모니터링, 유료 상시 호스팅 | Genesyra Cloud |
+| 플레이어 | 게임 검색, 공개·비밀 방 참가, 구매 게임 실행 | Sandbox Play |
+| 비개발자 제작자 | 템플릿·Prefab·폼·Visual Trigger 조합 | Sandbox Editor |
+| 스크립트 개발자 | TypeScript Component/System, 디버깅, 패키지 배포 | Sandbox SDK + Editor |
+| 오픈소스 기여자 | Fork, Issue, Pull Request, Release, 의존성 갱신 | Sandbox Hub |
+| 스튜디오 | 비공개 프로젝트, 리뷰·빌드·배포 승인, 팀 권한 | Sandbox Business |
+| 서버 운영자 | Self-Hosting, 등록·모니터링, 유료 상시 호스팅 | Sandbox Cloud |
 | 에셋 창작자 | Sprite/모델/음원/Prefab/Script 라이선스 판매 | Marketplace |
 
 ## 3. 제품 원칙
@@ -42,16 +42,16 @@ Genesyra는 **Genesyra Engine + Genesyra Hub + Genesyra Cloud + Marketplace**를
 
 ## 6. 제품 구조
 ```text
-GenesyraEditor / GenesyraClient
+SandboxEditor / SandboxClient
         │
-  GenesyraGamePackage + GenesyraScript SDK
+  SandboxGamePackage + SandboxScript SDK
         │
  ┌──────┴────────┐
- Genesyra Hub    Genesyra Cloud
+ Sandbox Hub    Sandbox Cloud
  Repository     Directory/Room/Match/Hosting
  Package Registry & Marketplace
         │
-     GenesyraServer (C++23, Self-host 또는 관리형)
+     SandboxServer (C++23, Self-host 또는 관리형)
 ```
 
 ## 7. 교차 문서

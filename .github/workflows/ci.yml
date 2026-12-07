@@ -119,8 +119,8 @@ jobs:
           build/server-only/bin/GenesyraServer --world random_walk_1k --port 0 --ticks 60 --exit --log-level warn
           build/server-only/bin/GenesyraServer --world tests/data/projects/minimal --port 0 --ticks 30 --exit
           build/server-only/bin/sbx check tests/data/projects/minimal
-          build/server-only/bin/sandbox server start tests/data/projects/minimal --port 0   # APP-E-03 — 분리된 서버 · 멈춤 파일
-          build/server-only/bin/sandbox server stop
+          build/server-only/bin/genesyra server start tests/data/projects/minimal --port 0   # APP-E-03 — 분리된 서버 · 멈춤 파일
+          build/server-only/bin/genesyra server stop
 
   macos:
     if: false                                # ADR-0279 — macOS 개발은 Windows 개발 완료 · 장비 확보 뒤. 그때 이 줄을 지운다

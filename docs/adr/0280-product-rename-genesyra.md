@@ -29,7 +29,7 @@
    - 코드 접두사 `sbx` · `SBX_` · `sbx_`: 사용자에게 보이지 않는다. 바꾸면 1,200 파일이 흔들린다.
    - 데이터 형식 · 사용자 폴더 (`sandbox.project.json` · `.sandbox/` · `sandbox.lock` · 형식 id `sandbox.*` · 캐시 · 설정 · 보고 폴더 `sandbox`).
      바꾸면 기존 프로젝트 · 패키지 · 설정을 읽지 못한다. 바꾸려면 따로 마이그레이션 (읽기는 둘 다, 쓰기는 새 이름) 을 계획한다. [계획]
-   - 이력 문서: 기존 ADR (ADR 규칙), DEVELOPMENT_LOG 의 옛 항목, docs/releases 의 릴리스 노트.
+   - 이력 문서: 기존 ADR (ADR 규칙), DEVELOPMENT_LOG 의 옛 항목, docs/releases 의 릴리스 노트, 동결 문서 docs/design · docs/platform (docs/README 3장 6).
    - 저장소 · 폴더 경로: GitHub `blackvrice/Sandbox`, 로컬 `D:\Game\Sandbox`. 바꾸는 것은 사용자의 일이다.
    - vendored `external/`.
 3. **명령줄 `sandbox`** (ADR-0245) 와 배포 묶음 이름 (`sandbox-<종류>-<판>-<플랫폼>.zip`) 은 다음 단계에서 `genesyra` 로 바꾼다.
