@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-07 — docs: 개발 순서 — Windows 먼저, Linux · macOS 는 나중 (ADR-0278)
+
+**무엇을**
+- ADR-0278: Windows 를 먼저 끝낸다. Linux · macOS 개발 · 실기 QA 는 Windows 개발 완료 뒤 장비를 갖추고 플랫폼 하나씩 차근차근.
+  그동안 CI 의 Linux · macOS 헤드리스 잡은 유지하고, 새 플랫폼 기능은 다른 OS 에서 "켜도 아무 일 없음" 으로 안전하게 둔다.
+- 반영: 16-ROADMAP 원칙 4, 18-PLATFORM 0장 남은 일, CURRENT_STATUS 차단 요인 ② · B2 · 검증하지 못한 것,
+  graphics-ui-refactor TASK_REGISTRY UI-R1-12 · UI-R3-10 · UI-R8-02 · UI-R8-03.
+
+**왜**
+- 사용자 결정 (2026-12-07): Linux · macOS 는 Windows 쪽 개발 완료 후 장비가 생기면 차근차근 한다. 장비 없이 따라가면 확인할 수 없는
+  코드만 쌓인다.
+
+**어떻게 검증했나**
+- check_docs 0 문제.
+
+**남은 일**
+- Windows 개발 완료 · 장비 확보 뒤: 18-PLATFORM 1.1 · MANUAL-QA Phase 13 · 14 → UI-R8-02 · 03 → [계획] 플랫폼 구현 (XDND · Wayland · Cocoa 파일 놓기 …).
+
+---
+
 ## 2026-12-07 — tests: SandboxTests 에 MSVC /bigobj (RelWithDebInfo C1128)
 
 **무엇을**
