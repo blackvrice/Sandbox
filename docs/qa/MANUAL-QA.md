@@ -655,6 +655,8 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 [ ] (v0.10 NG-18) 창으로 같은 흐름 — 홈 › 새 프로젝트 (board 템플릿) → UI 디자이너로 [기권] 버튼 (on.click 신호) → 콘텐츠 창에서 신호 표 ·
     rules.ts 고치기 → Ctrl+S → F5 테스트 플레이에서 칸을 누르고 [기권] → 패배 화면 → 빌드 창에서 패키지 → 다른 폴더 · 빈 캐시의
     SandboxClient --play 로 같은 결과 (걸린 시간 · 막힌 곳을 QA-EVIDENCE 에)
+[ ] (APP-C-05) 창으로 SandboxClient (인자 없음 · --play <패키지> · --world ecosystem_small) — 진단 창 (시뮬레이션 · 통계 · 네트워크) 이 없고
+    F 키 · 메뉴로도 열리지 않는다, Player 홈 뒤 배경은 고정 색 (색이 흐르는 데모 없음). 자동 시험은 끝 보고 "ImGui 창:" (player_mode)
 [ ] (v0.8 NG-03) 창으로 SandboxClient --play <패키지> — Studio 창 없이 게임 · 제목 "… — Sandbox Player", --player 의 최근 게임 카드 · 빼기,
     망가진 파일의 오류 화면 (제목 · 할 일 · 자세히) · [보고 묶음 만들기] 경로 · [다른 게임 열기]
 [ ] (v0.13 ST-08-2) 창으로 프로젝트를 처음 열면 (studio.json 없음) 목록 · 인스펙터 · 편집 · 콘솔 · 에셋만 — 빌드 · 테스트 · 월드 · 게임 창이 없다,

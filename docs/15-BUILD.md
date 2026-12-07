@@ -502,7 +502,7 @@ sbx_render_tests [--rhi auto|dx12|vulkan] [--warp] [--debug] [--gbv] [--fl11] [-
     GPU 가 있는 Linux 에서 lavapipe 로만: VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json (CTest 가 그렇게 한다)
     Windows 는 GUI 서브시스템 실행 파일이라 PowerShell 에서 실행해도 로그가 안 보인다 → --console (부모 콘솔에 붙는다).
     CLion 실행 창·CTest 처럼 출력이 이미 연결된 곳에서는 그대로 보인다.
-    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "SandboxClient 끝: frames N state Shutdown".
+    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "ImGui 창: <그린 최상위 창 · 로 이음 | 없음>" (APP-C-05 — 시험이 개발 창이 없는지 본다) 과 "SandboxClient 끝: frames N state Shutdown".
     (v0.3 M5-T3) 콘텐츠에 client 스크립트 시스템이 있으면 그 앞에 시스템마다 "클라이언트 스크립트 <id>: 호출 · 트랩 · 예산 · 건너뜀 ·
     연료 합 · 최대 · 시간 · 최대 ms" 와 "클라이언트 스크립트 마지막 프레임 N: 글자 n · 줄 m" · 그 줄들 (19 21 · 22장).
     (v0.3 M5-T4) SandboxServer 끝의 "스크립트 <id>: …" 줄에도 " · 시간 <합> ms · 최대 <호출 하나> ms" (서버의 진단 시계 —

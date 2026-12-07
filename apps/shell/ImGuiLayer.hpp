@@ -14,6 +14,7 @@
 // 사용자 폴더 studio/layouts/ 에 둔다 (v0.8 M6-T6 — ADR-0114).
 
 #include <filesystem>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -59,6 +60,9 @@ public:
     [[nodiscard]] ImGuiPlatformIO& platformIo();
     [[nodiscard]] const std::string& fontName() const noexcept { return m_fontName; }
     [[nodiscard]] bool frameOpen() const noexcept { return m_frameOpen; }
+    // 이 레이어가 처음부터 그린 최상위 창 이름 (Begin 을 부른 창 — "##" 뒤 · 자식 · 툴팁 · 팝업 · 기본 창 빼고). 끝 보고 ·
+    // 시험이 읽는다 — 일반 Client 에 개발 창이 없는지 (APP-C-05)
+    [[nodiscard]] const std::set<std::string>& shownWindows() const noexcept { return m_shownWindows; }
 
     // 레이아웃 (v0.8 M6-T6): ImGui ini 텍스트를 적용한다 — 프레임 밖에서 (beginFrame 전). 빈 텍스트 = 기본 배치 (설정을
     // 지우고 도킹을 풀고, 창들이 코드의 처음 자리 — SetNextWindowPos(FirstUseEver) — 를 다시 받는다). ini 에 없는
@@ -77,6 +81,7 @@ private:
     std::string m_fontName;
     std::string m_clipboard; // GetClipboardText 가 돌려준 문자열을 다음 호출까지 살린다
     bool m_frameOpen = false;
+    std::set<std::string> m_shownWindows;
     bool m_textInputByUs = false; // ImGui 가 글자 입력(IME)을 켰다 — 끝나면 끈다
     bool m_ctrl = false, m_shift = false, m_alt = false, m_super = false;
     u8 m_modDown[8]{}; // 좌우 수정자 키 눌림 (LeftCtrl … RightSuper)

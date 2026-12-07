@@ -517,6 +517,13 @@ int GameLaunch::endRun(int code, const FrameTimings& t, u64 frames, AppState sta
     if (beforeShutdown) {
         beforeShutdown(); // 앱의 끝 보고 (Studio — GraphicsUI 평균)
     }
+    if (m_ui) { // 그린 ImGui 창 (APP-C-05 — 시험이 일반 Client 에 개발 창이 없는지 본다)
+        std::string names;
+        for (const std::string& n : m_ui->shownWindows()) {
+            names += names.empty() ? n : " · " + n;
+        }
+        printText(std::format("ImGui 창: {}\n", names.empty() ? std::string("없음") : names));
+    }
     if (m_renderer && m_ui) {
         m_renderer->detachImGui(m_ui->platformIo()); // ImGui 컨텍스트보다 먼저 UI 텍스처를 놓는다
     }

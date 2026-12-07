@@ -1,6 +1,7 @@
 #include "apps/shell/ImGuiLayer.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <system_error>
 #include <type_traits>
 #include <variant>
@@ -440,6 +441,18 @@ ImDrawData* ImGuiLayer::endFrame(CursorShape appCursor) {
     ImGui::SetCurrentContext(m_ctx);
     if (!m_frameOpen) {
         return nullptr;
+    }
+    // 이 프레임에 Begin 한 최상위 창 (APP-C-05 — 끝 보고 "ImGui 창:"). 기본 창 (Debug##Default) · 자식 · 툴팁 · 팝업은 뺀다
+    constexpr ImGuiWindowFlags kNotTopLevel = ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup;
+    for (const ImGuiWindow* w : m_ctx->Windows) {
+        if (!w->Active || w->IsFallbackWindow || (w->Flags & kNotTopLevel) != 0) {
+            continue;
+        }
+        const std::string_view name(w->Name);
+        const std::string_view shown = name.substr(0, name.find("##"));
+        if (!shown.empty()) {
+            m_shownWindows.emplace(shown);
+        }
     }
     ImGui::Render();
     m_frameOpen = false;

@@ -187,6 +187,24 @@ TEST_SUITE("client") {
         CHECK_FALSE(window.textInputActive());
     }
 
+    TEST_CASE("imgui layer: shown windows = top-level windows that called Begin (APP-C-05)") {
+        HeadlessWindow window;
+        ImGuiLayer layer(window);
+        CHECK(layer.shownWindows().empty());
+        uiFrame(layer, window, [] {
+            ImGui::TextUnformatted("fallback"); // 기본 창 (Debug##Default) 은 세지 않는다
+            ImGui::Begin("통계");
+            ImGui::BeginChild("child");
+            ImGui::EndChild();
+            ImGui::SetTooltip("tip");
+            ImGui::End();
+            ImGui::Begin("Hidden title##panel");
+            ImGui::End();
+        });
+        uiFrame(layer, window, [] { ImGui::Begin("Later"); ImGui::End(); });
+        CHECK(layer.shownWindows() == std::set<std::string>{"Hidden title", "Later", "통계"}); // 처음부터 모은다
+    }
+
     TEST_CASE("app with ui: panels drawn, clicks over a panel do not reach the world (I1), F1 hides panels") {
         HeadlessWindow window;
         NullAudioBackend audio;

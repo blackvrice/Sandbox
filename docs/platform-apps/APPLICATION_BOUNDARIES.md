@@ -26,7 +26,7 @@
 | 게임별 · 그래픽 · 성능 설정 | ◐ | client.json (vsync · 게임 UI 배율 · 로케일 · 키), 게임별 설정은 [계획] |
 | **넣지 않는 것**: 에디터 · Scene · Component · Prefab 편집기 · Script IDE · 배포 관리 · 에셋 변환 · Studio 디버그 UI · 백엔드 관리 | ◐ | **실행 경로**: Player 모드 고정 · 제작 옵션 거절 (ADR-0242, CTest client_rejects_studio_options). **소스 · 링크**: 게임 런타임은 `SandboxClientRuntime` 으로 나뉨 (제작 코드 링크 금지 — ADR-0248). ✅ 실행 파일도 게임 층 `SandboxClientGame` 만 링크 (APP-C-02 — ADR-0262 · 0263, sbx_forbid_link) |
 | 권위 서버 판정 · 싱글플레이 별도 모드 | ✅ | 싱글플레이도 같은 프로세스의 로컬 서버 (LocalServerHost) 에 명령으로 — 판정은 서버 (02 · 08) |
-| 개발용 삼각형 · 테스트 Scene · 임시 통계 · 강제 시뮬레이션이 일반 실행에 안 보임 | ◐ | Player 모드는 진단 · 개발자 창을 끈다 (ADR-0121). 인자 없는 실행 = Player 홈 (ADR-0242). 렌더러의 지우기 색 흐름 (Phase 7A 데모) 이 Player 홈 뒤에 남는지 창 QA [계획] (APP-C-05) |
+| 개발용 삼각형 · 테스트 Scene · 임시 통계 · 강제 시뮬레이션이 일반 실행에 안 보임 | ✅ | 진단 창 (시뮬레이션 · 통계 · 네트워크 · 스크립트 프로파일 · 접속자) 은 Studio 앱 (SandboxStudioApp) 에만 있고 SandboxClient 는 그것을 링크하지 않는다 (sbx_forbid_link · check_includes CLIENT_GAME). 인자 없는 실행 = Player 홈 (ADR-0242). 메뉴 배경은 고정 색 (ClientRenderer kMenuClear — 지우기 색 데모 없음). 시험: player_mode 가 홈 · --world · --play 의 끝 보고 "ImGui 창:" 에 개발 창이 없는지 본다 (APP-C-05). 실제 창 QA 는 수동 (MANUAL-QA) |
 
 ## 3. Sandbox Studio — ◐
 

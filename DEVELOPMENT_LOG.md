@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-07 — APP-C-05: 일반 Client 실행에 개발 화면이 없다 — 끝 보고 "ImGui 창:" 과 시험
+
+**무엇을**
+- AppShell `ImGuiLayer::shownWindows` — 처음부터 Begin 한 최상위 창 이름 (기본 창 · 자식 · 툴팁 · 팝업 · "##" 뒤 빼고).
+- 게임 층 GameLaunch 의 끝 보고에 "ImGui 창: <이름 · 이름 | 없음>" (SandboxClient · SandboxStudio 둘 다 — Studio 는 셸 · 도킹 창).
+- 시험: test_imgui_layer (센다 · 빼는 것), player_mode 가 Player 홈 · --world · --play 에서 개발 · 진단 창 (시뮬레이션 · 통계 · 네트워크 ·
+  스크립트 프로파일 · 접속자 · 콘텐츠 · 인스펙터 · 테스트 · ImGui 데모) 이 없는지 — 홈은 "Sandbox Player" 하나.
+- 문서: PLATFORM_ROADMAP C-05 Done, APPLICATION_BOUNDARIES ✅, MANUAL-QA 에 창 확인 칸.
+
+**왜**
+- C-05 의 남은 칸은 "진단 창 없음 (시험)" 과 창 QA. 진단 창 코드는 C-02 뒤 Studio 앱에만 있어 링크로는 막혀 있었지만, 실행 중에 무엇이 그려지는지
+  본 시험은 없었다. 메뉴 배경은 고정 색 (kMenuClear) — 지우기 색 데모는 남아 있지 않다.
+
+**어떻게 검증했나**
+- 손으로: SandboxClient 홈 "ImGui 창: Sandbox Player", --play · --world "없음", Studio --world "WindowOverViewport_…" (도킹 바탕).
+- CTest player_mode · unit_client · client_* · platform_e2e 통과. 전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 실제 창 QA (MANUAL-QA — 창을 띄우지 않는 작업 환경).
+
 ## 2026-12-07 — APP-G-01 조각 2: 플랫폼 통합 시나리오 platform_e2e · 테스트 세션 고침 · Hub `--launch-append` (ADR-0267, G-01 완료)
 
 **무엇을**
