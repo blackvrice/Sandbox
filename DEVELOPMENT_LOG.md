@@ -46,6 +46,7 @@
 - 그대로 둔 것: 소문자 `sandbox` 데이터 형식 (`sandbox.project.json` · `.sandbox/` · `sandbox.lock` · `sandbox.d.ts` · 형식 id `sandbox.*`),
   `"sandbox"` 스크립트 SDK 모듈, 사용자 폴더 (`%APPDATA%\sandbox` · `~/.config/sandbox` …).
 - 방법: 문맥 규칙 정규식 (CLI 파일 안의 홀로 쓴 `sandbox`, CMake 의 타깃 이름, `sandbox <동사>`, `sandbox-` 묶음 이름) + 경로 뒤 `sandbox${ext}` 손질.
+- CI server-only 잡의 `bin/sandbox server start · stop` → `bin/genesyra` (PR 리뷰 — 처음엔 빠뜨려 CI 가 깨졌다).
 
 **왜**
 - ADR-0280 결정 3 — 제품 이름을 바꾼 다음 단계. 명령줄 이름과 묶음 이름이 제품 이름과 맞아야 한다.
@@ -72,7 +73,7 @@
 - 방법: `git ls-files` 의 글 파일에 정규식 두 번. 대문자로 이어지는 `Sandbox<X>` 와 홀로 쓴 `Sandbox` 를 바꿨다.
   - 앞뒤가 `/` · `\` 인 경로 (`D:/Game/Sandbox` · `blackvrice/Sandbox`) 는 건너뛰었다.
   - 2 차로 경로 뒤의 실행 파일 이름 (`bin/SandboxServer` …) 을 바꿨다.
-  - 제외: external/ · docs/adr/ · docs/releases/ · 이 로그의 옛 항목.
+  - 제외: external/ · docs/adr/ · docs/releases/ · 동결 문서 docs/design/ · docs/platform/ (docs/README 3장 6 — PR 리뷰로 되돌림) · 이 로그의 옛 항목.
 
 **왜**
 - 사용자 결정 (2026-12-07): 제품 이름을 Genesyra 로. 범위는 "제품 이름까지" — 접두사 · 데이터 형식은 그대로, 스크립트 언어는 GenesyraScript.

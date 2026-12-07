@@ -1,14 +1,14 @@
-# 08. Genesyra Hub / GitHub형 개발자 협업 설계
+# 08. Sandbox Hub / GitHub형 개발자 협업 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 목적
-Genesyra Hub는 게임/패키지 중심 개발자 허브다. Repository, 협업, Issue/Discussion, Release, Game-specific Diff, CI/CD, 팀 권한과 배포 내역을 제공한다. **무료 개인 Private Repository를 허용**하고 Pro/Business는 생산성·거버넌스에서 과금한다.
+Sandbox Hub는 게임/패키지 중심 개발자 허브다. Repository, 협업, Issue/Discussion, Release, Game-specific Diff, CI/CD, 팀 권한과 배포 내역을 제공한다. **무료 개인 Private Repository를 허용**하고 Pro/Business는 생산성·거버넌스에서 과금한다.
 
 ## 2. 초기 연동 전략
-- v0.6까지 기존 Git/GitHub를 소스 저장소의 주요 백엔드로 활용(선택 연결). Genesyra는 프로젝트 메타데이터·패키지 Registry·빌드·게임 특화 리뷰를 제공.
-- 이중 진실원천 최소화: 커밋/PR은 Git 제공처가 권위, Package Release·World Diff/Build artifact는 Genesyra가 권위.
+- v0.6까지 기존 Git/GitHub를 소스 저장소의 주요 백엔드로 활용(선택 연결). Sandbox는 프로젝트 메타데이터·패키지 Registry·빌드·게임 특화 리뷰를 제공.
+- 이중 진실원천 최소화: 커밋/PR은 Git 제공처가 권위, Package Release·World Diff/Build artifact는 Sandbox가 권위.
 - 장기적으로 네이티브 Game Repository 서비스를 자체 구현할지는 비용·사용량으로 결정.
 
 ## 3. 주요 도메인

@@ -1,10 +1,10 @@
 # 04. Editor / No-code / GameMode 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 목적
-비개발자가 게임을 만들 수 있도록 Unity식 Component Inspector와 StarCraft UMS식 Trigger/조건·효과를 제공하고, 개발자는 동일 모델을 Script API로 확장한다. 기존 GenesyraEditor의 멀티플레이 편집과 `ICommandSink`는 유지한다.
+비개발자가 게임을 만들 수 있도록 Unity식 Component Inspector와 StarCraft UMS식 Trigger/조건·효과를 제공하고, 개발자는 동일 모델을 Script API로 확장한다. 기존 SandboxEditor의 멀티플레이 편집과 `ICommandSink`는 유지한다.
 
 ## 2. 편집 모드
 - **Authoring**: World, Prefab, Schema, Feature 설치/설정. Inspector/Hierarchy/Asset Browser.
