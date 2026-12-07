@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
+#include <utility>
 
 #include "editor/gui/PanelKit.hpp"
 
@@ -16,6 +18,8 @@ namespace {
 
 constexpr double kLine = 26.0;
 constexpr double kRowH = 22.0;
+constexpr double kTimelineH = 18.0;
+constexpr double kTimelinePad = 6.0; // 막대 양 끝 (손잡이 반)
 
 } // namespace
 
@@ -37,6 +41,80 @@ void WorldPanel::setModel(WorldModel model) {
         m_seek.setValue({});
         m_seekError.clear();
     }
+    if (!replaying() && m_scrub) {
+        m_scrub.reset(); // 재생이 끝났다 — 끌던 것은 버린다
+        if (m_host != nullptr) {
+            (void)m_host->input().cancelPointers();
+        }
+    }
+}
+
+bool WorldPanel::replaying() const noexcept {
+    return m_model.available && m_model.canChange && m_model.mode == 2 && m_model.replayCalls > 0;
+}
+
+u64 WorldPanel::callAt(double x) const {
+    const double span = std::max(1.0, m_timelineBounds.width - 2 * kTimelinePad);
+    const double f = std::clamp((x - m_timelineBounds.x - kTimelinePad) / span, 0.0, 1.0);
+    return static_cast<u64>(std::llround(f * static_cast<double>(m_model.replayCalls)));
+}
+
+gui::EventReply WorldPanel::timelineEvent(const gui::RoutedEvent& ev) {
+    if (ev.phase != gui::EventPhase::target) {
+        return {};
+    }
+    if (const auto* p = std::get_if<gui::PointerEvent>(&ev.input)) {
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::primary) {
+            if (!replaying()) {
+                return {true, true};
+            }
+            (void)m_host->input().setFocus(m_timelineNode);
+            (void)m_host->input().capturePointer(p->pointer, m_timelineNode); // 막대 밖으로 끌어도 놓을 때까지
+            m_scrub = callAt(p->x);
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::move && m_scrub) {
+            m_scrub = callAt(p->x);
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::up && m_scrub) {
+            (void)m_host->input().releasePointer(p->pointer);
+            const u64 call = *std::exchange(m_scrub, std::nullopt);
+            emit(WorldModel::kSeek, m_model.modeName, call); // ImGui 슬라이더처럼 놓을 때 한 번
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::cancel) {
+            m_scrub.reset();
+            return {true, true};
+        }
+        return {};
+    }
+    if (m_scrub && kit::keyDown(ev, gui::escape_key)) { // 그만 — 탐색하지 않는다
+        (void)m_host->input().cancelPointers();
+        m_scrub.reset();
+        return {true, true};
+    }
+    if (!replaying() || m_scrub) {
+        return {};
+    }
+    const u64 now = std::min(m_model.replayCall, m_model.replayCalls);
+    std::optional<u64> to;
+    if (kit::keyDown(ev, gui::left_key)) {
+        to = now == 0 ? 0 : now - 1;
+    } else if (kit::keyDown(ev, gui::right_key)) {
+        to = std::min(now + 1, m_model.replayCalls);
+    } else if (kit::keyDown(ev, gui::home_key)) {
+        to = 0;
+    } else if (kit::keyDown(ev, gui::end_key)) {
+        to = m_model.replayCalls;
+    }
+    if (!to) {
+        return {};
+    }
+    if (*to != now) {
+        emit(WorldModel::kSeek, m_model.modeName, *to);
+    }
+    return {true, true};
 }
 
 std::optional<usize> WorldPanel::selectedRow() const {
@@ -174,19 +252,20 @@ Expected<void> WorldPanel::mount(uihost::UiHost& host) {
     };
     const usize root = add(std::nullopt, 1, 0);
     const usize status = add(root, 2, 1);
-    const usize seekRow = add(root, 3, 2);
+    const usize timeline = add(root, 5, 2); // 재생 타임라인 (ADR-0276) — 목록처럼 포커스 · 처리기를 받는 칸
+    const usize seekRow = add(root, 3, 3);
     const usize seekField = add(seekRow, 6, 1);
     const usize seekBtn = add(seekRow, 4, 2);
     const usize seekLabel = add(seekRow, 2, 3);
-    const usize name = add(root, 6, 3);
-    const usize bar = add(root, 3, 4);
+    const usize name = add(root, 6, 4);
+    const usize bar = add(root, 3, 5);
     const usize save = add(bar, 4, 1);
     const usize record = add(bar, 4, 2);
     const usize refresh = add(bar, 4, 3);
-    const usize test = add(root, 4, 5);
-    const usize list = add(root, 5, 6);
-    const usize open = add(root, 4, 7);
-    const usize message = add(root, 2, 8);
+    const usize test = add(root, 4, 6);
+    const usize list = add(root, 5, 7);
+    const usize open = add(root, 4, 8);
+    const usize message = add(root, 2, 9);
     auto h = kit::commitTree(host, specs);
     if (!h) {
         return std::unexpected(h.error());
@@ -194,6 +273,7 @@ Expected<void> WorldPanel::mount(uihost::UiHost& host) {
     const auto& H = *h;
     m_root = H[root];
     m_status = H[status];
+    m_timelineNode = H[timeline];
     m_seekRow = H[seekRow];
     m_seekNode = H[seekBtn];
     m_seekLabel = H[seekLabel];
@@ -250,6 +330,8 @@ Expected<void> WorldPanel::mount(uihost::UiHost& host) {
     });
     m_open = kit::bindButton(host, m_openNode, [this] { openSelected(); });
     applyEnabled();
+    (void)host.input().setFocusable(m_timelineNode, true);
+    (void)host.input().setHandler(m_timelineNode, [this](const gui::RoutedEvent& ev) { return timelineEvent(ev); });
     (void)host.input().setFocusable(m_listNode, true);
     (void)host.input().setHandler(m_listNode, [this](const gui::RoutedEvent& ev) { return listEvent(ev); });
     (void)host.setWheelHandler(m_listNode, [this](f32, f32 dy) {
@@ -285,6 +367,7 @@ Expected<void> WorldPanel::layout(uihost::UiHost& host, const gui::ComponentSnap
     root.style.gap = kGap;
     out.push_back(root);
     leaf(m_status, inner, 16);
+    leaf(m_timelineNode, inner, kTimelineH);
     row(m_seekRow);
     leaf(m_seek.handle(), 90, kLine);
     leaf(m_seekNode, 56, kLine);
@@ -296,8 +379,8 @@ Expected<void> WorldPanel::layout(uihost::UiHost& host, const gui::ComponentSnap
     leaf(m_recordNode, third, kLine);
     leaf(m_refreshNode, third, kLine);
     leaf(m_testNode, inner, kLine);
-    // 고정 높이: 여백 16 · 글 줄 2 (16) · 칸 줄 5 (26) · 사이 7
-    leaf(m_listNode, inner, fit(vp.height - 16 - 2 * 16 - 5 * kLine - 7 * kGap));
+    // 고정 높이: 여백 16 · 글 줄 2 (16) · 타임라인 (18) · 칸 줄 5 (26) · 사이 8
+    leaf(m_listNode, inner, fit(vp.height - 16 - 2 * 16 - kTimelineH - 5 * kLine - 8 * kGap));
     leaf(m_openNode, inner, kLine);
     leaf(m_message, inner, 16);
     return {};
@@ -324,11 +407,28 @@ Expected<void> WorldPanel::paint(uihost::UiHost& host, const gui::LayoutFrame& f
                     true);
         } else if (box.component == m_seekLabel) {
             const std::string t = !m_seekError.empty() ? m_seekError
+                                  : m_scrub ? std::format("→ call {} / {} (놓으면 탐색 · Esc 그만)", *m_scrub, m_model.replayCalls)
                                   : m_model.mode == 2  ? std::format("/ {} call (지금 {})", m_model.replayCalls, m_model.replayCall)
                                                        : std::string("재생 중에 탐색");
             out.add(box.component,
                     {gui::DrawText{{0, fit((h - 16) / 2), w, 16}, kFont, 12.5, t, m_seekError.empty() ? rc(c.muted) : rc(c.error)}},
                     true);
+        } else if (box.component == m_timelineNode) {
+            // 막대 · 지나온 부분 · 손잡이 (끄는 동안은 그 call) — 재생이 아니면 흐린 막대
+            m_timelineBounds = box.bounds;
+            const bool on = replaying();
+            const u64 total = std::max<u64>(m_model.replayCalls, 1);
+            const u64 at = std::min(m_scrub.value_or(m_model.replayCall), total);
+            const double span = fit(w - 2 * kTimelinePad);
+            const double x = kTimelinePad + span * static_cast<double>(at) / static_cast<double>(total);
+            std::vector<gui::DrawCommand> d;
+            d.push_back(gui::FillRect{{kTimelinePad, fit(h / 2 - 2), span, 4}, rc(c.background)});
+            if (on) {
+                d.push_back(gui::FillRect{{kTimelinePad, fit(h / 2 - 2), fit(x - kTimelinePad), 4}, rc(c.accent)});
+                const bool focused = focus && *focus == m_timelineNode;
+                d.push_back(gui::FillRect{{fit(x - 4), 1, 8, fit(h - 2)}, m_scrub || focused ? rc(c.accent) : rc(c.text)});
+            }
+            out.add(box.component, std::move(d), true);
         } else if (box.component == m_name.handle()) {
             m_name.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_seek.handle()) {

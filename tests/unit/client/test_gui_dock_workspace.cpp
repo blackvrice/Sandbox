@@ -4013,6 +4013,53 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(typed(U"x"));
         f.feed(click(paneCenter(d, kWorld, wp.seekHandle())));
         CHECK_FALSE(f.ws->takeIntent()); // 정수가 아니면 보내지 않는다
+        // 타임라인 (UI-R4-06, ADR-0276) — 누르고 끌면 미리 보기 (보내지 않음), 놓을 때 한 번 탐색, 끝 밖은 자름, Esc = 그만, ← → Home End
+        {
+            const gui::DockGroupBox g = groupOf(d, kWorld);
+            gui::LayoutRect tl{};
+            for (const gui::LayoutBox& b : d.paneHost(kWorld)->lastLayout()->boxes()) {
+                if (b.component == wp.timelineHandle()) {
+                    tl = b.bounds;
+                }
+            }
+            REQUIRE(tl.width > 20);
+            const f32 s = d.scale();
+            const auto px = [&](double fraction, double beyond = 0) {
+                return Vec2{static_cast<f32>((g.content.x + tl.x + 6 + (tl.width - 12) * fraction + beyond) * s),
+                            static_cast<f32>((g.content.y + tl.y + tl.height / 2) * s)};
+            };
+            f.feed({MouseMove{px(0.25), {}}, MouseButtonDown{MouseButton::Left, px(0.25), 1}});
+            REQUIRE(wp.scrub());
+            CHECK(*wp.scrub() == 152u); // 608 × 0.25
+            CHECK_FALSE(f.ws->takeIntent());
+            f.feed(MouseMove{px(0.5), {}});
+            CHECK(*wp.scrub() == 304u);
+            f.feed(MouseMove{px(1.0, 300), {}}); // 막대 밖 (쥔 채) — 끝으로 자른다
+            CHECK(*wp.scrub() == 608u);
+            f.feed(MouseButtonUp{MouseButton::Left, px(1.0, 300)});
+            {
+                const WorkspaceIntent i = takeKind(WorkspaceIntent::Kind::WorldOp);
+                CHECK(i.value == M::kSeek);
+                CHECK(i.command == "run1");
+                CHECK(i.component == 608u);
+            }
+            CHECK_FALSE(wp.scrub());
+            f.feed({MouseMove{px(0.5), {}}, MouseButtonDown{MouseButton::Left, px(0.5), 1}});
+            REQUIRE(wp.scrub());
+            f.feed(key(Key::Escape));
+            CHECK_FALSE(wp.scrub());
+            f.feed(MouseButtonUp{MouseButton::Left, px(0.5)});
+            CHECK_FALSE(f.ws->takeIntent());
+            // 포커스 (누른 뒤) — 키는 곧 탐색 (지금 call 100 기준)
+            f.feed(key(Key::Right));
+            CHECK(takeKind(WorkspaceIntent::Kind::WorldOp).component == 101u);
+            f.feed(key(Key::Left));
+            CHECK(takeKind(WorkspaceIntent::Kind::WorldOp).component == 99u);
+            f.feed(key(Key::Home));
+            CHECK(takeKind(WorkspaceIntent::Kind::WorldOp).component == 0u);
+            f.feed(key(Key::End));
+            CHECK(takeKind(WorkspaceIntent::Kind::WorldOp).component == 608u);
+        }
         f.feed(click(paneCenter(d, kWorld, wp.testHandle())));
         f.feed(click(paneCenter(d, kWorld, wp.recordHandle())));
         CHECK_FALSE(f.ws->takeIntent());
@@ -4026,6 +4073,9 @@ TEST_SUITE("graphics ui dock workspace") {
             CHECK(i.value == M::kRecordStop);
             CHECK(i.command == "rec");
         }
+        f.feed(click(paneCenter(d, kWorld, wp.timelineHandle()))); // 재생이 아니면 타임라인은 아무 일 없다
+        CHECK_FALSE(wp.scrub());
+        CHECK_FALSE(f.ws->takeIntent());
         // 테스트 플레이 중 — 같은 단추가 멈추기 (되돌리기)
         info.mode = 3;
         set();
