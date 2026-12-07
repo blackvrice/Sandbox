@@ -889,6 +889,17 @@ if(TARGET sbx)
                     ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_components.cmake")
         set_tests_properties(release_components PROPERTIES LABELS "content" TIMEOUT 600)
+        # 플랫폼 통합 시나리오 (APP-G-01) — 묶음 여섯을 합친 새 설치 · 빈 사용자 폴더에서 create → Studio · 테스트 세션 → IDE → package →
+        # 분리 서버 · 접속 → 플레이 → Hub 가 띄우고 먼저 끝남, 프로젝트 · 설치 폴더 바이트 그대로
+        if(TARGET SandboxHub AND TARGET SandboxClient AND TARGET SandboxStudio AND TARGET SandboxIDE AND TARGET sandbox)
+            add_test(NAME platform_e2e
+                COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/platform_e2e"
+                        "-DVERSION=${PROJECT_VERSION}" -DPORT=47937 -DHUB=$<TARGET_FILE:SandboxHub>
+                        -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUDIO=$<TARGET_FILE:SandboxStudio> -DIDE=$<TARGET_FILE:SandboxIDE>
+                        -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx> -DCLI=$<TARGET_FILE:sandbox>
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/project/platform_e2e.cmake")
+            set_tests_properties(platform_e2e PROPERTIES LABELS "content;client;net;hub" TIMEOUT 900)
+        endif()
         # Technical Alpha A → B (v0.5 M7-T6) — A 의 프로젝트 (스크립트 + 의존 패키지) 에서 .sbpkg 하나만 B 에게, B 는 배포 묶음 엔진 ·
         # 빈 사용자 폴더 · 다른 작업 폴더로 같은 게임 결과 (WorldHash)
         add_test(NAME tech_alpha_e2e

@@ -7,6 +7,32 @@
 
 ---
 
+## 2026-12-07 — APP-G-01 조각 2: 플랫폼 통합 시나리오 platform_e2e · 테스트 세션 고침 · Hub `--launch-append` (ADR-0267, G-01 완료)
+
+**무엇을**
+- CTest `platform_e2e` (tests/project/platform_e2e.cmake): 묶음 여섯을 합친 새 설치 · 빈 사용자 폴더에서 sandbox version → create (board) ·
+  validate · test → Studio 열기 · 테스트 세션 → IDE → package → 분리 서버 · Client 접속 → --play → Hub 읽기 · 띄우고 먼저 끝남. 프로젝트 ·
+  설치 폴더 바이트 그대로.
+- editor/services/TestService: 클라이언트에 프로젝트 `--content <프로젝트>/content` (있으면), 자동 시험의 서버는 `--stop-file` — 클라이언트가
+  모두 끝나면 poll 이 쓴다 (전에는 `--ticks F/2+300 --exit`).
+- Hub `--launch-append "<인자 …>"` (헤드리스 시험 — 행동이 실제로 따로 띄운다, 명령 끝에 그 인자들).
+- PLATFORM_TEST_MATRIX: 모든 줄이 ✅ 또는 사유. "통합 시나리오" 줄을 더했다.
+
+**왜**
+- G-01 완료 조건. 손으로 흐름을 돌리다 찾은 결함 둘: (1) 테스트 세션 클라이언트가 프로젝트 팩 게임에 접속하지 못했다 ("팩 'ttt' 을 찾을 수
+  없다" — studio_test_session 은 엔진 팩 프로젝트라 몰랐다), (2) 차례 게임은 틱이 가지 않아 자동 테스트 세션의 서버가 끝나지 않았다 (Studio 가
+  영원히 기다림).
+
+**어떻게 검증했나**
+- 손으로 (build/windows-msvc 실행 파일 · 빈 사용자 폴더): 고치기 전 테스트 세션 player-1 로그 "팩 'ttt' 을 찾을 수 없다" · 서버 "tick 0 · 접속 0"
+  반복 → 고친 뒤 player-1 · 2 InWorld · "클라이언트가 모두 끝났다 — 서버를 멈춘다" · 모두 종료 0. Hub 가 띄운 Client 의 보고 묶음이 Hub 가 끝난
+  뒤 2 초 안에 생김.
+- CTest platform_e2e 39 초 (Debug), studio_test_session · unit_editor (멈춤 파일 · content 단위 시험) · unit_hub (`--launch-append`).
+  전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 패키지만 가진 플레이어의 접속에는 아직 `--content <프로젝트>/content` 가 필요하다 (APP-C-04). 실제 창 · Linux · macOS (G-03).
+
 ## 2026-12-07 — APP-G-01 조각 1: 게임만 구성 — `SBX_BUILD_STUDIO` · 제작 화면 라이브러리의 조건 (ADR-0266)
 
 **무엇을**

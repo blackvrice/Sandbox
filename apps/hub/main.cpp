@@ -99,11 +99,18 @@ int main(int argc, char** argv) {
     paths.programDir = self.parent_path();
     paths.exeExt = utf8Of(self.extension());
     // 띄우기 — 창이면 따로 (Hub 가 끝나도 돈다), 헤드리스는 명령만 로그에 (시험이 프로그램 창을 띄우지 않게)
+    // --launch-append (시험): 헤드리스도 실제로 따로 띄운다 — 명령 끝에 그 인자들 (띄운 프로그램도 헤드리스로)
     const bool headless = opts->headless;
-    hub::services::HubLauncher launcher = [headless](const std::vector<std::string>& argv) -> Expected<u64> {
-        if (headless) {
+    hub::services::HubLauncher launcher = [headless, append = opts->launchAppend](const std::vector<std::string>& argv) -> Expected<u64> {
+        if (headless && append.empty()) {
             log::info("hub", "띄우기 (헤드리스 — 띄우지 않는다): {}", apps::displayCommand(argv));
             return u64{0};
+        }
+        if (headless) {
+            std::vector<std::string> full = argv;
+            full.insert(full.end(), append.begin(), append.end());
+            log::info("hub", "띄우기 (헤드리스 — --launch-append): {}", apps::displayCommand(full));
+            return proc::spawnDetached(full);
         }
         log::info("hub", "띄우기: {}", apps::displayCommand(argv));
         return proc::spawnDetached(argv);

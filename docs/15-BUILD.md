@@ -289,7 +289,8 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     SBX_ENABLE_TEST_HOOKS, ADR-0216) --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
     (v0.8 ST-06-9) 프로젝트면 "테스트" 창 · 명령 studio.test-start · studio.test-stop — SandboxServer + SandboxClient 1 ~ 4 를 프로세스로
     (127.0.0.1:<포트>, 저장한 프로젝트, 로그 <임시>/sbx-test-<포트>/). --test-clients <n> (기본 2) · --test-net-sim <글> · --test-port <p>
-    (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 서버도 스스로 끝 — --quit-after-commands 가 기다린다, 실패면 1)
+    (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 클라이언트가 모두 끝나면 서버 멈춤 파일 <로그>/server.stop 으로 서버도 끝 —
+    --quit-after-commands 가 기다린다, 실패면 1). 프로젝트에 content/ 가 있으면 클라이언트에 --content <프로젝트>/content (APP-G-01, ADR-0267)
     (v0.8 M5-T1) --replay <기록 폴더> (start/ + replay.sbxr): 로컬 서버로 재생 — <프로젝트>/worlds/<이름> 이면 그 프로젝트로, 아니면 start/
     세이브로 연다. 헤드리스면 끝 줄 "리플레이 끝: <이름> — 재생 끝 — N call, 해시 K개 일치" 를 쓰고 끝 (기록과 다르거나 다른 콘텐츠면
     "리플레이 실패" · 종료 코드 1, replay.sbxr 가 없으면 2). --world · --connect · --saves · --script 와 같이 쓰지 않는다

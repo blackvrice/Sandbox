@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <sstream>
 #include <system_error>
 
 #include "editor/services/StudioTokens.hpp"
@@ -108,6 +109,18 @@ Expected<HubOptions> parseHubOptions(std::span<const std::string_view> args) {
                 return std::unexpected(n.error());
             }
             opts.frames = *n;
+        } else if (a == "--launch-append") {
+            auto v = value();
+            if (!v) {
+                return std::unexpected(v.error());
+            }
+            std::istringstream words{std::string(*v)};
+            for (std::string w; words >> w;) {
+                opts.launchAppend.push_back(std::move(w));
+            }
+            if (opts.launchAppend.empty()) {
+                return makeError(ErrorCode::InvalidArgument, "--launch-append 에 인자가 없다");
+            }
         } else if (a == "--font") {
             auto v = value();
             if (!v) {
@@ -129,6 +142,9 @@ Expected<HubOptions> parseHubOptions(std::span<const std::string_view> args) {
     }
     if (opts.action && !opts.headless) {
         return makeError(ErrorCode::InvalidArgument, "--action 은 --headless 와 함께 (시험 — 창에서는 단추를 누른다)");
+    }
+    if (!opts.launchAppend.empty() && !opts.headless) {
+        return makeError(ErrorCode::InvalidArgument, "--launch-append 는 --headless 와 함께 (시험 — 창에서는 그대로 띄운다)");
     }
     return opts;
 }
@@ -158,6 +174,8 @@ std::string hubUsage() {
            "      --select <n>        그 갈래의 n 번째 (0 부터) 를 고른다\n"
            "      --action <칸>       (--headless) 행동 단추를 누른다 — 프로그램을 띄우지 않고 명령을 로그에 낸다\n"
            "      --frames <n>        n frame 뒤 끝낸다 (시험)\n"
+           "      --launch-append \"<인자 …>\"  (--headless) 행동이 프로그램을 실제로 따로 띄운다 — 명령 끝에 이 인자들을 더해서\n"
+           "                          (시험 — 띄운 프로그램도 --headless 로)\n"
            "\n"
            "SandboxHub 는 런처다. 프로그램 · 프로젝트 · 게임을 따로 띄우고 (Hub 를 닫아도 돈다), 다른 프로그램의 설정은 읽기만 한다.\n"
            "계정 · 스토어 · 업데이트는 플랫폼 서비스가 없다 (ADR-0246).\n";

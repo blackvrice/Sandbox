@@ -360,6 +360,13 @@ TEST_CASE("hub: 명령줄") {
     CHECK_FALSE(parse({"--nope"}));
     CHECK(parse({"--config-dir", "D:/cfg"})->configDir == "D:/cfg");
     CHECK(hub::hubUsage().find("--config-dir") != std::string::npos);
+    // --launch-append (APP-G-01): 빈칸으로 나눈 인자들, 헤드리스만, 비면 거절
+    auto la = parse({"--headless", "--launch-append", " --headless  --frames 30 "});
+    REQUIRE(la);
+    CHECK(la->launchAppend == std::vector<std::string>{"--headless", "--frames", "30"});
+    CHECK_FALSE(parse({"--launch-append", "--headless"}));
+    CHECK_FALSE(parse({"--headless", "--launch-append", "  "}));
+    CHECK(hub::hubUsage().find("--launch-append") != std::string::npos);
 }
 
 } // TEST_SUITE
