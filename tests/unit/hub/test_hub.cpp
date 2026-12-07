@@ -1,4 +1,4 @@
-// APP-E-01 (ADR-0246): SandboxHub — 서비스 (Studio · IDE 최근 목록 합치기, 게임 라이브러리, 서버 기록, 읽기만 — 깨진 파일을 옮기지
+// APP-E-01 (ADR-0246): GenesyraHub — 서비스 (Studio · IDE 최근 목록 합치기, 게임 라이브러리, 서버 기록, 읽기만 — 깨진 파일을 옮기지
 // 않는다, 띄우기 명령 · 거절), 화면 (갈래 · 목록 · 행동 단추 · 키), 명령줄. 창 · GPU 없이 (UiHost + ApproxTextMeasure).
 #include <doctest/doctest.h>
 
@@ -58,7 +58,7 @@ struct HubRig {
               R"({"schemaVersion": 3, "gameId": "me.a", "name": "게임 A", "version": "1.2.0", "engine": ">=0.7.0 <1.0.0",
                   "content": {"packs": []}, "entryWorld": "worlds/main"})");
         // 프로그램 — 띄우기는 있는지만 본다 (실제로 띄우지 않는다)
-        for (const char* name : {"SandboxClient", "SandboxStudio", "SandboxIDE", "SandboxServer", "sandbox"}) {
+        for (const char* name : {"GenesyraClient", "GenesyraStudio", "GenesyraIDE", "GenesyraServer", "sandbox"}) {
             write(programs / (std::string(name) + ".exe"), "");
         }
     }
@@ -159,8 +159,8 @@ TEST_CASE("hub: 서비스 — 설정 셋 · 서버 기록을 읽고, 아무 파�
     CHECK(s.servers()[0].record.port == 7777);
 
     CHECK(s.programs().size() == apps::platformPrograms().size());
-    CHECK(s.programs()[indexOfProgram(s, "SandboxStudio")].present);
-    CHECK_FALSE(s.programs()[indexOfProgram(s, "SandboxHub")].present); // 이 시험의 프로그램 폴더에는 없다
+    CHECK(s.programs()[indexOfProgram(s, "GenesyraStudio")].present);
+    CHECK_FALSE(s.programs()[indexOfProgram(s, "GenesyraHub")].present); // 이 시험의 프로그램 폴더에는 없다
     CHECK(s.warnings().empty());
 
     CHECK(HubRig::read(rig.config / "studio.json") == studioBefore);
@@ -216,14 +216,14 @@ TEST_CASE("hub: 서비스 — 띄우기 명령은 sandbox open · run 과 같다
     CHECK(s.playGame(1).failed); // 파일 없음
 
     CHECK_FALSE(s.newProject().failed);
-    CHECK(rig.launched.back().size() == 1); // SandboxStudio 만 — 홈
+    CHECK(rig.launched.back().size() == 1); // GenesyraStudio 만 — 홈
     const usize before = rig.launched.size();
-    CHECK(s.launchProgram(indexOfProgram(s, "SandboxServer")).failed); // 창 없는 프로그램
+    CHECK(s.launchProgram(indexOfProgram(s, "GenesyraServer")).failed); // 창 없는 프로그램
     CHECK(s.launchProgram(indexOfProgram(s, "sandbox")).failed);
-    CHECK(s.launchProgram(indexOfProgram(s, "SandboxHub")).failed); // 설치 안 됨 (이 폴더)
+    CHECK(s.launchProgram(indexOfProgram(s, "GenesyraHub")).failed); // 설치 안 됨 (이 폴더)
     CHECK(rig.launched.size() == before);
-    CHECK(s.launchable(indexOfProgram(s, "SandboxIDE")));
-    CHECK_FALSE(s.launchProgram(indexOfProgram(s, "SandboxIDE")).failed);
+    CHECK(s.launchable(indexOfProgram(s, "GenesyraIDE")));
+    CHECK_FALSE(s.launchProgram(indexOfProgram(s, "GenesyraIDE")).failed);
 
     // 서버 멈춤 = 멈춤 파일 (sandbox server stop 과 같은 약속). 끝난 서버는 거절
     usize live = 0;
@@ -237,7 +237,7 @@ TEST_CASE("hub: 서비스 — 띄우기 명령은 sandbox open · run 과 같다
     CHECK_FALSE(fs::exists(apps::serverStopPath(rig.config / "servers", "dead")));
 
     // 실행 파일이 없으면 띄우지 않는다
-    fs::remove(rig.programs / "SandboxClient.exe");
+    fs::remove(rig.programs / "GenesyraClient.exe");
     s.refresh(false);
     const usize n = rig.launched.size();
     CHECK(s.playGame(0).failed);
@@ -277,11 +277,11 @@ TEST_CASE("hub: 화면 — 갈래 · 목록 · 행동 단추 · 키") {
 
     CHECK(screen.section() == HubSection::Programs);
     CHECK(screen.rowCount() == apps::platformPrograms().size());
-    CHECK(screen.selected() == usize{0}); // SandboxHub — 이 폴더에 없다
+    CHECK(screen.selected() == usize{0}); // GenesyraHub — 이 폴더에 없다
     CHECK(screen.actionLabel(0) == "실행");
     CHECK_FALSE(screen.actionEnabled(0));
     key(platform::Key::Down);
-    CHECK(screen.selected() == usize{1}); // SandboxClient
+    CHECK(screen.selected() == usize{1}); // GenesyraClient
     CHECK(screen.actionEnabled(0));
 
     // → 로 갈래 넘기기 (목록에 포커스)

@@ -1,4 +1,4 @@
-# 25. Sandbox Studio 아키텍처 — Shell · Creator Tools · Editor Services · 화면 · 데이터 경계
+# 25. Genesyra Studio 아키텍처 — Shell · Creator Tools · Editor Services · 화면 · 데이터 경계
 
 > **설계 문서** (2026-11-03, master a1307fc). 결정은 [ADR-0089](adr/0089-studio-editor-services-layer-imgui-first.md). 근거는
 > [audit/ENGINE-BENCHMARK](audit/ENGINE-BENCHMARK.md) · [audit/SANDBOX-GAP-MATRIX](audit/SANDBOX-GAP-MATRIX.md) · [audit/ARCHITECTURE-REVIEW](audit/ARCHITECTURE-REVIEW.md).
@@ -13,7 +13,7 @@
 
 ## 0. 한 줄 · 원칙
 
-**Studio 는 새 엔진이 아니라 지금의 SandboxClient + SandboxEditor 위에 "UI 를 모르는 Editor Services" 층을 끼운 것이다.**
+**Studio 는 새 엔진이 아니라 지금의 GenesyraClient + GenesyraEditor 위에 "UI 를 모르는 Editor Services" 층을 끼운 것이다.**
 
 ```text
 S1 월드 편집은 지금처럼 SimCommand 로만 (10 E1 — 서버 권위 · 리플레이 · 동시 편집이 그대로). 파일 편집 (팩 JSON · 스크립트 · UI 문서 ·
@@ -34,8 +34,8 @@ S6 "Core 에 꼭 들어가야 하나?" — 시뮬레이션 · 저장 · 복제�
 
 | 층 | 현행 | 근거 |
 |----|------|------|
-| 실행 파일 | SandboxClient (창 · 렌더 · 클라이언트 · 에디터 · LocalServerHost) · SandboxServer · sbx (CLI) | apps/client/CMakeLists.txt:43 (SandboxEditor 링크), tools/sbx |
-| 에디터 라이브러리 | SandboxEditor — 툴 5 (Select · Move · Place · TerrainBrush · Erase), EditPreview, Undo (받아들여진 명령만), IEditorHost · ICommandSink | editor/Editor.hpp, editor/Undo.hpp, ADR-0028 · 0029 |
+| 실행 파일 | GenesyraClient (창 · 렌더 · 클라이언트 · 에디터 · LocalServerHost) · GenesyraServer · sbx (CLI) | apps/client/CMakeLists.txt:43 (GenesyraEditor 링크), tools/sbx |
+| 에디터 라이브러리 | GenesyraEditor — 툴 5 (Select · Move · Place · TerrainBrush · Erase), EditPreview, Undo (받아들여진 명령만), IEditorHost · ICommandSink | editor/Editor.hpp, editor/Undo.hpp, ADR-0028 · 0029 |
 | 패널 (ImGui) | 편집 · Inspector (리플렉션 자동) · 목록 (Hierarchy) · 콘텐츠 창 (Prefab · Rule · Behavior · 트리거 폼 · 스크립트 여러 줄 편집 + 오류 줄) · 게임 · 행동 · 접속자 · 월드 (세이브 · 리플레이) · 스크립트 프로파일 · 알림 | editor/ui/*, apps/client/ui/* |
 | 도킹 | ImGui 도킹 켬, 레이아웃 저장 ✅ v0.8 M6-T6 (studio/layouts/<이름>.ini — ADR-0114) | apps/client/ui/ImGuiLayer.cpp (applyLayout · layoutText), editor/services/LayoutService |
 | 프로젝트 · 빌드 로직 | createProject · buildPackage · diagnose 는 core 에 있고 CLI 만 부른다 | core/project/GameProject.hpp:149, core/package/GamePackage.hpp:83, core/project/Diagnostics |
@@ -50,14 +50,14 @@ S6 "Core 에 꼭 들어가야 하나?" — 시뮬레이션 · 저장 · 복제�
 ## 2. 목표 계층 (요청의 가설을 소스에 맞춰 고친 것)
 
 ```text
-SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← ADR-0089 1 — Studio 는 ADR-0241 로 SandboxStudio 도 (같은 앱 코드)
+GenesyraClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← ADR-0089 1 — Studio 는 ADR-0241 로 GenesyraStudio 도 (같은 앱 코드)
 │
 ├─ Studio Shell        apps/client/studio/  ✅ 홈 (v0.8 M6-T1 — StudioHome)  ImGui
 │    Home (새 · 열기 · 최근 · 템플릿) · Workspace (레이아웃 프리셋) · Dock · Command Palette · Settings · 알림 (기존)
 ├─ Creator Tools       editor/ui/  (현행 패널 + [계획] 패널)  ImGui
 │    Scene (월드 뷰 · 툴) · Hierarchy · Inspector · Content (기존) · Asset Browser · Script Editor · UI Designer (v0.6) ·
 │    Trigger Graph (v0.6) · Data Editor · Test · Profiler · Build
-├─ Editor Services     editor/services/  ✅ 타깃 SandboxEditorServices (v0.8 ST-06-1, ADR-0108)  UI 없음 — check_includes 대상
+├─ Editor Services     editor/services/  ✅ 타깃 GenesyraEditorServices (v0.8 ST-06-1, ADR-0108)  UI 없음 — check_includes 대상
 │    ProjectService     열기 · 새로 만들기 (core::createProject) · 최근 · 매니페스트 · 진단 (core::diagnose) ✅ 만들기 · 열기 (검사) · 최근 (v0.8 M6-T1, ADR-0111)
 │    ProjectFiles       프로젝트 파일 트리 · 거르기 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 새 스크립트 자리 — 경로 탈출 · 심볼릭 링크 ·
 │                       지킴 거절, 에셋은 AssetRefs (참조 · .meta) ✅ (v0.13 ST-08-3, ADR-0167) — "프로젝트" 창 (editor/ui/ProjectExplorerPanel)
@@ -68,7 +68,7 @@ SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)   
 │    AssetDatabase      core/asset/  (26 — 패키징 · 서버 검사도 쓰므로 Core 쪽, 시뮬레이션 밖)
 │    LanguageService    script/tools/LanguageService  (27 — 프로토타입 있음)
 │    BuildService       core::buildPackage + 누락 검사 + 배포 묶음 (Worker Job) ✅ 검사 · 빌드 · 일꾼 (v0.8 M6-T3, ADR-0112 — 배포 묶음은 [계획])
-│    TestService        로컬 서버 · 클라이언트 실행 (SandboxProcess 재사용) · 지연 모의 설정 ✅ 서버 + 1 ~ 4 · --net-sim (v0.8 ST-06-9, ADR-0115)
+│    TestService        로컬 서버 · 클라이언트 실행 (GenesyraProcess 재사용) · 지연 모의 설정 ✅ 서버 + 1 ~ 4 · --net-sim (v0.8 ST-06-9, ADR-0115)
 │                       클라이언트는 프로젝트 content/ 를 읽는다 · 자동 시험의 서버는 멈춤 파일로 끝 (APP-G-01, ADR-0267)
 │    AutosaveService    편집 상태 주기 저장 · 복구 (7장) ✅ (v0.8 M6-T7, ADR-0113)
 │    LayoutService      창 배치 studio/layouts/<이름>.ini · StudioSettings (studio.json 키마다) (4장) ✅ (v0.8 M6-T6, ADR-0114)
@@ -79,7 +79,7 @@ SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)   
 가설에서 바꾼 것:
 
 ```text
-- "Studio = 별도 애플리케이션" → SandboxClient 의 모드. 플레이 · 테스트 플레이 · 편집이 같은 프로세스 · 같은 ClientWorld 를 써야
+- "Studio = 별도 애플리케이션" → GenesyraClient 의 모드. 플레이 · 테스트 플레이 · 편집이 같은 프로세스 · 같은 ClientWorld 를 써야
   Edit/Play 전환 (ADR-0053) 을 그대로 쓴다. 실행 파일을 나누는 것은 측정 · 배포 이유가 생기면 (서비스 층이 이미 나뉘어 있어 싸다)
 - Asset Database 는 Editor Service 가 아니라 core/asset — 패키지 빌드 · 서버의 콘텐츠 검사 · 런타임 로더가 같은 id 표를 봐야 한다
 - Language Service 는 script/lang — 검사기 · 기호 표를 그대로 쓰고 (27), Studio 는 부르기만
@@ -105,7 +105,7 @@ UndoService
   기록 칸 = { kind: world (기존 Undo 칸 — 받아들여진 명령 · 역명령) | document (DocId · 앞뒤 텍스트 범위) , 이름 }. 월드가 바뀌면 (세대)
   world 칸만 비운다 (10 12D 규칙 그대로)
 TestService
-  playSolo (지금의 테스트 플레이) · playServerClients(n ≤ 4, 지연 · 손실 설정) — 서버 · 클라이언트를 프로세스로 (SandboxProcess),
+  playSolo (지금의 테스트 플레이) · playServerClients(n ≤ 4, 지연 · 손실 설정) — 서버 · 클라이언트를 프로세스로 (GenesyraProcess),
   끝내기 = 모두 닫음 (Roblox End Session 과 같은 사용 모양 — 벤치마크 E2)
 BuildService
   build(project, out) → { 패키지 경로, 누락 · 경고 목록 } — core::buildPackage + 에셋 DB 의 참조 검사 (26 5장) + 진단 (sbx doctor 의 것)
@@ -137,7 +137,7 @@ DPI · 배율  uiScale (현행) · 글꼴 배율, 테마 = 색 표 (어두움 ·
 ```text
 ① Studio Home                         ② 새 프로젝트
 ┌──────────────────────────────────┐  ┌──────────────────────────────────┐
-│ Sandbox Studio            [설정]  │  │ 템플릿: (●) 빈 2D  ( ) 노코드 미니게임│
+│ Genesyra Studio            [설정]  │  │ 템플릿: (●) 빈 2D  ( ) 노코드 미니게임│
 │ [새 프로젝트] [열기…]             │  │        ( ) 스크립트 보드게임 ( ) 생존│
 │ 최근: omok  · rabbit_guard · …    │  │ 이름 [omok        ] id [me.omok   ]│
 │ 예제: stdlib_tour · mana_regen    │  │ 폴더 [D:\Games\omok          ][…]│
@@ -159,7 +159,7 @@ DPI · 배율  uiScale (현행) · 글꼴 배율, 테마 = 색 표 (어두움 ·
 ⑧ Game UI Designer [v0.6] — 왼쪽 요소 라이브러리 · 가운데 미리보기 (해상도 고르기) · 오른쪽 속성 · 바인딩 · 아래 문서 계층 (8장)
 ⑨ Play/Test Workspace — 플레이 화면 크게 · 콘솔 · 프로파일 · 접속자 · [서버 + N] · 지연 · 손실 설정 · "멈추면 편집 상태로" 표시
 ⑩ Build/Publish — 대상 (Windows x64 · …) · 검사 (누락 에셋 · 진단) · [빌드] → .sbpkg · 배포 묶음 · [폴더 열기] · [v0.6 Hub 에 게시]
-흐름   ① → ② → ③ (⑥ 에셋 가져오기 → ③ 배치 → ⑦ 스크립트 → ⑧ UI) → ⑨ 테스트 (멈추면 ③) → ⑩ 빌드 → 다른 PC 에서 SandboxClient
+흐름   ① → ② → ③ (⑥ 에셋 가져오기 → ③ 배치 → ⑦ 스크립트 → ⑧ UI) → ⑨ 테스트 (멈추면 ③) → ⑩ 빌드 → 다른 PC 에서 GenesyraClient
        --world <패키지> (현행 실행 경로)
 ```
 
@@ -221,7 +221,7 @@ UI 애니메이션 [계획 v0.7] — 속성 트랙 (표시만, 클라이언트)
 ## 9. 플러그인 (v0.8 이후 — 지금은 계약 방향만)
 
 ```text
-- 네이티브 (DLL) 플러그인은 받지 않는다 (ADR-0081 의 "네이티브 코드 받지 않음" 을 편집기에도). 플러그인 = SandboxScript 의 editor 도메인
+- 네이티브 (DLL) 플러그인은 받지 않는다 (ADR-0081 의 "네이티브 코드 받지 않음" 을 편집기에도). 플러그인 = GenesyraScript 의 editor 도메인
   [계획] — Capability (22 3.2) 에 EditorRead · EditorCommand · DocumentWrite (자기 폴더만) · Network 없음
 - 플러그인이 하는 일은 CommandService 명령 · 패널 (선언형 UI 문서 — 8장의 런타임) · 검사기 확장 (진단만)
 - 보안 기준은 24 (P5 · P6 — 이번 감사에서 더함)
@@ -259,7 +259,7 @@ UI 애니메이션 [계획 v0.7] — 속성 트랙 (표시만, 클라이언트)
 ## 12. Player 모드 — 받는 사람의 실행 경로 (NG-03, [ADR-0098](adr/0098-distribution-lifecycle-player-savegame-channels-plugin-api.md)) ✅ v0.8 ([ADR-0121](adr/0121-player-mode-client-option-library-error-screen.md) — --play · 경로 하나 · player.json · 오류 화면 · Studio 창 없음. 파일 연결 등록 · 최근 게임의 더블클릭 등록은 설치 프로그램 [계획 PS-13-2])
 
 ```text
-결정    SandboxClient 의 모드 — --play <패키지.sbpkg> · 파일 연결 (더블클릭) · 최근 게임 목록. 별도 실행 파일은 서명 배포 (v0.15) 때 다시
+결정    GenesyraClient 의 모드 — --play <패키지.sbpkg> · 파일 연결 (더블클릭) · 최근 게임 목록. 별도 실행 파일은 서명 배포 (v0.15) 때 다시
 흐름    검증 (digest · 형식 · engine 범위 · Export Profile) → 사용자 캐시 (패키지 digest 폴더) 에 풀기 → 로컬 서버 + 클라이언트 → 플레이
 오류    형식 · 범위 · 손상 · 엔진 낮음마다 문장 화면 + "보고 묶음 만들기" (M1) — 20 7.2 의 클라이언트 오류 화면이 이것
 숨김    편집 · 콘솔 · 개발 패널 (Player 모드에서는 Studio 기능을 켜지 않는다)

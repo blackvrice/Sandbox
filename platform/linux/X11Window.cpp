@@ -273,7 +273,7 @@ Expected<std::unique_ptr<IWindow>> X11Window::create(const WindowDesc& desc) {
     // 창 관리자 힌트: 클래스(작업 표시줄 묶음), 최소 크기, 크기 고정
     XClassHint* cls = XAllocClassHint();
     std::string resName = "sandbox";
-    std::string resClass = "Sandbox";
+    std::string resClass = "Genesyra";
     cls->res_name = resName.data();
     cls->res_class = resClass.data();
     XSetClassHint(dpy, w->m_win, cls);

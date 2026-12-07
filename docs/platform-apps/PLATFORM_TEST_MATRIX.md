@@ -28,5 +28,5 @@
 ## 기준선 (APP-A-05 — 2026-12-02, 커밋 3fd2c65, Windows MSVC Debug)
 
 - 전체 CTest 118 (project_doctor 제외 — 오래 걸림): 117 통과 + ng18_board_flow (고친 뒤 통과). APP-C-03 뒤 119 (arch_headless_configure 더함 — 118 통과 · studio_gui_smoke 는 창 없는 실행에서 건너뜀) — 이 숫자보다 떨어지면 회귀. APP-E-01 뒤 125 (unit_hub · hub_version · hub_rejects_unknown_option · hub_headless · hub_headless_actions 더함). APP-G-01 뒤 139 (version_json_* · version_compat · release_components · arch_game_only_configure · arch_studio_off_needs_tests_off · platform_e2e 등).
-- 시험 실행 파일 SandboxTests 의 스위트 (ide · editor · client · script …) 는 위 CTest 에 포함.
+- 시험 실행 파일 GenesyraTests 의 스위트 (ide · editor · client · script …) 는 위 CTest 에 포함.
 - 성능 기준선은 [14-PERFORMANCE](../14-PERFORMANCE.md) 의 sbx_bench 표 (Release) — 분리 작업이 시뮬레이션 · 렌더 코드를 옮기면 같은 벤치로 다시 잰다.

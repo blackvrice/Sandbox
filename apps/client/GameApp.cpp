@@ -299,7 +299,7 @@ f64 GameApp::secondsSinceStart() const {
 
 std::string GameApp::statusLine(std::string_view worldStatus) const {
     const InputState& in = m_input.raw();
-    std::string s = std::format("Sandbox — {}", appStateName(m_states.state()));
+    std::string s = std::format("Genesyra — {}", appStateName(m_states.state()));
     if (m_states.state() == AppState::InWorld) {
         s += m_states.mode() == WorldMode::Play ? " (Play)" : " (Edit)";
     }

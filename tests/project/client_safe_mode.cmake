@@ -1,10 +1,10 @@
 # 안전 모드 · 사용자 설정 · 새 버전 알림 (v0.5 M1-T3 — docs/20-CREATOR-ALPHA.md 7.5 · 7.6). SBX_CONFIG_DIR 아래에서
-# SandboxClient --headless 를 몇 프레임 돌린다 —
+# GenesyraClient --headless 를 몇 프레임 돌린다 —
 #   uiScale 2           ImGui 배율 줄 "× 2.00" (설정이 적용된다)
 #   --safe-mode         같은 설정 · 깨진 input.json 이어도 "안전 모드" 알림 · 배율 1 · 파일은 그대로 (옮기지 않는다)
 #   깨진 client.json    종료 코드 0 · "깨져 client.json.broken-" 알림 · 파일이 옆으로 · 다음 시작은 조용
 #   피드 (파일)          --update-feed · client.json updateFeed → "새 버전 99.0.0", updateCheck false 면 설정의 피드는 읽지 않는다
-#   cmake -DCLIENT=<SandboxClient> -DOUT=<작업 폴더> -P client_safe_mode.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DOUT=<작업 폴더> -P client_safe_mode.cmake
 foreach(v CLIENT OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")
@@ -19,7 +19,7 @@ function(run_client out)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env "SBX_CONFIG_DIR=${config}"
         "${CLIENT}" --headless --frames 5 --fps 120 --log-level info ${ARGN}
         RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e TIMEOUT 60)
-    message("SandboxClient ${ARGN} → ${rc}\n${o}${e}")
+    message("GenesyraClient ${ARGN} → ${rc}\n${o}${e}")
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "종료 코드 ${rc}")
     endif()

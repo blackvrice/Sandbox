@@ -1,4 +1,4 @@
-# Phase 0 — 기존 Sandbox 그래픽 시스템 성능 기준선 (`BENCHMARK_BASELINE.md`)
+# Phase 0 — 기존 Genesyra 그래픽 시스템 성능 기준선 (`BENCHMARK_BASELINE.md`)
 
 본 문서는 Graphics SDK 리팩토링(Phase 1~10) 전후의 성능 및 안정성을 객관적으로 비교하기 위해 동일한 하드웨어·해상도·빌드 설정에서 실제 측정한 Legacy 백엔드(`render/dx12/`, `render/vulkan/`)의 기준선(Baseline)을 기록합니다.
 
@@ -47,11 +47,11 @@
 
 ---
 
-## 4. `SandboxClient` 실기 시나리오 렌더링 기준선 (`1920×1080`, `--vsync off`)
+## 4. `GenesyraClient` 실기 시나리오 렌더링 기준선 (`1920×1080`, `--vsync off`)
 
 실행 명령:
 ```powershell
-.\build\windows-msvc\bin\RelWithDebInfo\SandboxClient.exe --rhi <dx12|vulkan> --scenario <ecosystem_small|ecosystem_10k> --width 1920 --height 1080 --vsync off --no-audio --frames <3000|2000>
+.\build\windows-msvc\bin\RelWithDebInfo\GenesyraClient.exe --rhi <dx12|vulkan> --scenario <ecosystem_small|ecosystem_10k> --width 1920 --height 1080 --vsync off --no-audio --frames <3000|2000>
 ```
 
 | 시나리오 | 백엔드 | 측정 프레임 (InWorld) | 엔티티 수 | 평균 FPS | 평균 Frame Time (`ms`) | `world` CPU (`ms`) | `extract` CPU (`ms`) | `render` CPU (`ms`) |
@@ -67,11 +67,11 @@
 
 | 지표 항목 | Legacy D3D12 (GTX 1660 SUPER) | Legacy Vulkan (GTX 1660 SUPER) | 측정 출처 / 비고 |
 |---|---|---|---|
-| **평균 FPS (`ecosystem_small`)** | 2843.8 FPS | 3631.9 FPS | `SandboxClient --frames 3000` 실측 |
-| **평균 FPS (`ecosystem_10k`)** | 604.3 FPS | 623.7 FPS | `SandboxClient --frames 2000` 실측 |
-| **1% Low FPS** | 미측정 | 미측정 | 현재 `SandboxClient` 요약 로그는 구간 평균 FPS만 출력 (Phase 6 벤치 하네스에서 프레임별 분포 수집 예정) |
+| **평균 FPS (`ecosystem_small`)** | 2843.8 FPS | 3631.9 FPS | `GenesyraClient --frames 3000` 실측 |
+| **평균 FPS (`ecosystem_10k`)** | 604.3 FPS | 623.7 FPS | `GenesyraClient --frames 2000` 실측 |
+| **1% Low FPS** | 미측정 | 미측정 | 현재 `GenesyraClient` 요약 로그는 구간 평균 FPS만 출력 (Phase 6 벤치 하네스에서 프레임별 분포 수집 예정) |
 | **0.1% Low FPS** | 미측정 | 미측정 | Phase 6 벤치 하네스에서 수집 예정 |
-| **CPU Frame Time (`render`)** | 0.18 ms (`small`) / 0.48 ms (`10k`) | 0.11 ms (`small`) / 0.40 ms (`10k`) | `SandboxClient` 프레임 타이머 실측 |
+| **CPU Frame Time (`render`)** | 0.18 ms (`small`) / 0.48 ms (`10k`) | 0.11 ms (`small`) / 0.40 ms (`10k`) | `GenesyraClient` 프레임 타이머 실측 |
 | **GPU Frame Time (`world passes`)** | 0.004288 ms | 0.004736 ms | `sbx_render_tests` GPU Timestamp Query 실측 |
 | **CPU 사용률** | 미측정 | 미측정 | OS 프로세스 카운터 미수집 |
 | **RAM 사용량** | 미측정 | 미측정 | Phase 6 메모리 프로파일러에서 수집 예정 |

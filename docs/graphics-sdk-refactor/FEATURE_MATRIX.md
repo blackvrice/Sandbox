@@ -1,6 +1,6 @@
 # 기능별 지원 및 검증 매트릭스 (`FEATURE_MATRIX.md`)
 
-본 문서는 Sandbox 그래픽 시스템의 각 세부 기능이 Legacy 백엔드(`SBX_USE_GRAPHICS_SDK=OFF`)와 Graphics SDK 어댑터(`SBX_USE_GRAPHICS_SDK=ON`)에서 어느 수준까지 구현·검증되었는지를 나타냅니다.
+본 문서는 Genesyra 그래픽 시스템의 각 세부 기능이 Legacy 백엔드(`SBX_USE_GRAPHICS_SDK=OFF`)와 Graphics SDK 어댑터(`SBX_USE_GRAPHICS_SDK=ON`)에서 어느 수준까지 구현·검증되었는지를 나타냅니다.
 
 ---
 

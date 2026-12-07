@@ -1,15 +1,15 @@
-# SandboxIDE 의존 계약
+# GenesyraIDE 의존 계약
 
 검사: 링크는 루트 `CMakeLists.txt` 의 `sbx_forbid_link` (구성 단계), include 는 `tools/check_includes.py`.
 
 | 타깃 | 링크해도 되는 것 | 링크하면 안 되는 것 |
 |------|------------------|----------------------|
-| SandboxIDE | SandboxIdeGui · SandboxIdeServices · SandboxAppShell · SandboxPlatform · SandboxRender · sbx_imgui (과도기) | SandboxNetwork · SandboxEditor (ImGui 패널) · SandboxStudioGui · 클라이언트 코드 |
-| SandboxIdeGui | SandboxIdeServices · SandboxGuiKit · SandboxUiHost | SandboxNetwork · SandboxRender · SandboxEditor · SandboxStudioGui · SandboxAppShell · imgui |
-| SandboxIdeServices | SandboxEditorServices (→ Core · Script · Foundation) | SandboxNetwork · SandboxPlatform · SandboxRender · SandboxEditor · SandboxUiHost · GraphicsUI · SandboxGuiKit · SandboxAppShell · imgui |
-| SandboxGuiKit | SandboxEditorServices · SandboxUiHost | SandboxNetwork · SandboxRender · SandboxEditor · SandboxStudioGui · imgui |
-| SandboxAppShell | SandboxPlatform · SandboxUiHost · GraphicsUI · imgui | SandboxCore · SandboxNetwork · SandboxEditor · SandboxEditorServices · SandboxStudioGui · SandboxGuiKit |
-| SandboxServer | (그대로) | 위 다섯 라이브러리 전부 |
+| GenesyraIDE | GenesyraIdeGui · GenesyraIdeServices · GenesyraAppShell · GenesyraPlatform · GenesyraRender · sbx_imgui (과도기) | GenesyraNetwork · GenesyraEditor (ImGui 패널) · GenesyraStudioGui · 클라이언트 코드 |
+| GenesyraIdeGui | GenesyraIdeServices · GenesyraGuiKit · GenesyraUiHost | GenesyraNetwork · GenesyraRender · GenesyraEditor · GenesyraStudioGui · GenesyraAppShell · imgui |
+| GenesyraIdeServices | GenesyraEditorServices (→ Core · Script · Foundation) | GenesyraNetwork · GenesyraPlatform · GenesyraRender · GenesyraEditor · GenesyraUiHost · GraphicsUI · GenesyraGuiKit · GenesyraAppShell · imgui |
+| GenesyraGuiKit | GenesyraEditorServices · GenesyraUiHost | GenesyraNetwork · GenesyraRender · GenesyraEditor · GenesyraStudioGui · imgui |
+| GenesyraAppShell | GenesyraPlatform · GenesyraUiHost · GraphicsUI · imgui | GenesyraCore · GenesyraNetwork · GenesyraEditor · GenesyraEditorServices · GenesyraStudioGui · GenesyraGuiKit |
+| GenesyraServer | (그대로) | 위 다섯 라이브러리 전부 |
 
 | 경로 | include 해도 되는 것 |
 |------|----------------------|

@@ -1,7 +1,7 @@
 #pragma once
 // 게임 UI 한 프레임 (APP-B-02 조각 3 — Application 에서 꺼냄, ADR-0251): 게임 UI 층 (HUD · 메뉴 · 버튼 — v0.7 M3-T3) · 폰트 사슬
 // 글자 덮기 · 게임패드 스틱 방향. 세션 → 층 (원문 · 데이터 · 문자열 · 보이기), 배치, 포인터 · 키보드 · 패드 → 버튼 이벤트를 세션
-// 명령으로, ImGui 배경 목록에 그리기. 게임 층 (SandboxClientGame) — Studio 를 모른다.
+// 명령으로, ImGui 배경 목록에 그리기. 게임 층 (GenesyraClientGame) — Studio 를 모른다.
 
 #include <array>
 #include <optional>

@@ -98,7 +98,7 @@ void mainMenu(ShellState& st, const ShellInputs& in, ShellActions& act) {
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, th::tokens().accent);
-    ImGui::TextUnformatted("Sandbox Studio");
+    ImGui::TextUnformatted("Genesyra Studio");
     ImGui::PopStyleColor();
     ImGui::Dummy(ImVec2(th::space(th::Space::Md, uiScale()), 0.f));
     if (ImGui::BeginMenu("파일")) {
@@ -232,7 +232,7 @@ void mainMenu(ShellState& st, const ShellInputs& in, ShellActions& act) {
             ImGui::MenuItem(v, k, false, false);
         }
         ImGui::Separator();
-        const std::string ver = std::format("Sandbox {}", in.version);
+        const std::string ver = std::format("Genesyra {}", in.version);
         ImGui::MenuItem(ver.c_str(), nullptr, false, false);
         ImGui::EndMenu();
     }

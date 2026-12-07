@@ -82,7 +82,7 @@ struct UiRig {
 void basicWindow() {
     ImGui::SetNextWindowPos({10, 10});
     ImGui::SetNextWindowSize({220, 150});
-    ImGui::Begin("Sandbox 8C", nullptr, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin("Genesyra 8C", nullptr, ImGuiWindowFlags_NoSavedSettings);
     ImGui::TextUnformatted("tick 1234 / 30 TPS");
     static bool check = true;
     ImGui::Checkbox("grid", &check);
@@ -185,7 +185,7 @@ TEST_SUITE("render.gpu") {
 
         bool nativeCallbackInvoked = false;
         submitAndWait(rig.dev, [&](rhi::ICommandList& cl) {
-            // 1) World Pass (Sandbox RHI)
+            // 1) World Pass (Genesyra RHI)
             const rhi::ResourceBarrier toRt{rig.target, rig.targetState, rhi::ResourceState::RenderTarget};
             cl.barrier({&toRt, 1});
             rhi::RenderPassDesc worldPass;

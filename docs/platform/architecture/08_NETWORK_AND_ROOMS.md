@@ -1,6 +1,6 @@
 # 09. Network / Directory / 공개·비밀 방 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 현행과 확장 범위
@@ -8,11 +8,11 @@
 
 ## 2. 서비스 구분
 ```text
-SandboxClient ── TLS ── Sandbox Directory/Identity/Match API
+GenesyraClient ── TLS ── Genesyra Directory/Identity/Match API
        │                             │
        │                   Join Ticket (short lived)
        ▼                             ▼
-SandboxServer ←── Game UDP (auth + encrypted) ── Client
+GenesyraServer ←── Game UDP (auth + encrypted) ── Client
 ```
 - **Game Directory**: 게임 검색과 버전.
 - **Room Directory**: `roomId`, `gameId`, `mapId`, `visibility`, `occupancy`, `serverId`, `region`, `state`.

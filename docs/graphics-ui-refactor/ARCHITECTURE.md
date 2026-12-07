@@ -5,18 +5,18 @@
 
 ## 1. 계층과 의존 방향
 
-요청의 개념 구조 (Foundation → … → GraphicsUI Integration → GraphicsUI → GraphicsSDK) 를 실제 Sandbox 모듈에 맞춘 것:
+요청의 개념 구조 (Foundation → … → GraphicsUI Integration → GraphicsUI → GraphicsSDK) 를 실제 Genesyra 모듈에 맞춘 것:
 
 ```text
-                     apps/client (SandboxClient)                         apps/server (SandboxServer)
+                     apps/client (GenesyraClient)                         apps/server (GenesyraServer)
                      ├─ studio/  StudioHome (ImGui)                                 ← GraphicsUI 를 모른다 (CMake 검사)
                      ├─ ui/      ImGui 패널 · GraphicsUiImGuiBridge (과도기 렌더)
                      └─ presentation/ (ECS → RenderWorld)
                           │            │                 │
              ┌────────────┘            │                 └──────────────┐
              ▼                         ▼                                ▼
-   editor/ (SandboxEditor — ImGui)   uihost/ (SandboxUiHost)          render/ (SandboxRender)
-   editor/gui (SandboxStudioGui —      ├─ UiHost (응용 호스트)            ├─ rhi · renderer · imgui
+   editor/ (GenesyraEditor — ImGui)   uihost/ (GenesyraUiHost)          render/ (GenesyraRender)
+   editor/gui (GenesyraStudioGui —      ├─ UiHost (응용 호스트)            ├─ rhi · renderer · imgui
      GraphicsUI 화면: StudioHomeScreen) │
    editor/services (UI 무관)           │
                                        ├─ InputRouting                  └─ graphics_sdk ─► GraphicsSDK::Core (681f0b33)
@@ -30,10 +30,10 @@
 
 | 모듈 | 링크해도 되는 것 | 안 되는 것 (검사) |
 |---|---|---|
-| `uihost/` (SandboxUiHost) | Foundation · Platform (common 의 이벤트 · 키 타입) · GraphicsUI::Core | Core (ECS) · Network · Render · Editor · EditorServices · ImGui — `sbx_forbid_link` · check_includes (`uihost` 모듈 방향 · 금지 헤더) |
+| `uihost/` (GenesyraUiHost) | Foundation · Platform (common 의 이벤트 · 키 타입) · GraphicsUI::Core | Core (ECS) · Network · Render · Editor · EditorServices · ImGui — `sbx_forbid_link` · check_includes (`uihost` 모듈 방향 · 금지 헤더) |
 | `apps/client` | 전부 (uihost 포함) | — |
-| Foundation · Script · GameUI · Core · Network · Platform · Render · EditorServices · Crash · Process · sbx · net_probe · Server | 그대로 | SandboxUiHost · GraphicsUICore (`sbx_forbid_link`), `<graphics-ui/…>` 헤더 (check_includes `graphics-ui`) |
-| `editor/gui/` (SandboxStudioGui — UI-R2-01, ADR-0175) | Editor Services · uihost · GraphicsUI Core | ImGui · Render · Network · 나머지 editor/ (ImGui 패널) — check_includes 하위 경로 규칙 · sbx_forbid_link |
+| Foundation · Script · GameUI · Core · Network · Platform · Render · EditorServices · Crash · Process · sbx · net_probe · Server | 그대로 | GenesyraUiHost · GraphicsUICore (`sbx_forbid_link`), `<graphics-ui/…>` 헤더 (check_includes `graphics-ui`) |
+| `editor/gui/` (GenesyraStudioGui — UI-R2-01, ADR-0175) | Editor Services · uihost · GraphicsUI Core | ImGui · Render · Network · 나머지 editor/ (ImGui 패널) — check_includes 하위 경로 규칙 · sbx_forbid_link |
 | `editor/` (그 밖 — ImGui 패널) | 그대로 (ImGui) | GraphicsUI 헤더 |
 
 ## 2. 프레임 · 스레드
@@ -64,10 +64,10 @@ Application::frame
 
 | | 과도기 (지금, UI-R1) | 목표 (UI-R1-10 — GUI-UP-01 뒤) [계획] |
 |---|---|---|
-| 그리기 | DisplayList → ImDrawList → render/imgui (UIPass) | DisplayList → GraphicsUI 렌더러 (Sandbox 의 gfx::Device · 큐 공유) |
+| 그리기 | DisplayList → ImDrawList → render/imgui (UIPass) | DisplayList → GraphicsUI 렌더러 (Genesyra 의 gfx::Device · 큐 공유) |
 | 백엔드 | D3D12 · Vulkan · Metal (ImGui 렌더러가 이미 셋) | 같은 셋 (GUI-UP-01 (c)) |
 | 글자 | ImGui 글꼴 아틀라스 (한글 대체 글꼴) — `GuiImGuiTextMeasure` | GraphicsUI 글자 서비스 (GUI-UP-07) |
-| GPU 자원 · 펜스 · 스왑체인 | 새로 만들지 않는다 — ImGui 렌더러 것 | 소유자 = Sandbox 렌더러, GraphicsUI 는 빌린다 (프레임 티켓 · 펜스 계약 — GUI-UP-01 (b)) |
+| GPU 자원 · 펜스 · 스왑체인 | 새로 만들지 않는다 — ImGui 렌더러 것 | 소유자 = Genesyra 렌더러, GraphicsUI 는 빌린다 (프레임 티켓 · 펜스 계약 — GUI-UP-01 (b)) |
 | 장치 손실 | ImGui 렌더러의 복구 (ADR-0173 의 장치 손실 표시) | UI-R1-11 |
 | 차이 | DropShadow 근사 · 그라데이션은 꼭짓점 색 보간 | GraphicsUI D3D12 와 같은 픽셀 (기준 이미지) |
 
@@ -98,7 +98,7 @@ Application::frame
 
 | # | 위험 | 영향 | 대응 |
 |---|---|---|---|
-| W1 | GraphicsUI 가 안정 API 가 아니다 (0.0.1, P10 진행 중 — 작업 중에도 fa1e371 이 들어왔다) | API 변경이 Sandbox 전체로 번진다 | 공개 헤더만 · uihost 에서 흡수 · 갱신은 단독 커밋 (DEPENDENCY_CONTRACT 3장) |
+| W1 | GraphicsUI 가 안정 API 가 아니다 (0.0.1, P10 진행 중 — 작업 중에도 fa1e371 이 들어왔다) | API 변경이 Genesyra 전체로 번진다 | 공개 헤더만 · uihost 에서 흡수 · 갱신은 단독 커밋 (DEPENDENCY_CONTRACT 3장) |
 | W2 | GraphicsSDK 고정 충돌 (9ae01bb7 vs 95967d2e) — **풀림** (2026-12-03, 둘 다 681f0b33 — ADR-0254) | SdkRenderer 를 가져오는 일만 남음 | 과도기 경로 · UI-R1-10 |
 | W3 | P9-06 물리 GPU surface resize 메모리 증가 | 분리 창 · 반복 resize · Viewport | 고정 Viewport 시험으로 대신하지 않는다, UI-R4-05 · R8-05 를 GUI-UP-10 뒤로 |
 | W4 | P9-07 게임 런타임 UI 미진행 | 게임 UI 전환 불가 | UI-R7 Blocked, ui/ 유지 |

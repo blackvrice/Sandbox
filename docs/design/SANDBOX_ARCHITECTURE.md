@@ -1,7 +1,7 @@
-# Sandbox Simulation Maker — 아키텍처 설계서
+# Genesyra Simulation Maker — 아키텍처 설계서
 
 > **상태: 제안 (Proposed).** 아직 구현된 것은 없습니다. 이 문서의 모든 "새 구조"는 **계획**입니다.
-> 작성: 2026-10-05 · 대상 저장소: 신규 (가칭 `Sandbox`) · 참고 저장소: `blackvrice/RTS`
+> 작성: 2026-10-05 · 대상 저장소: 신규 (가칭 `Genesyra`) · 참고 저장소: `blackvrice/RTS`
 
 ---
 
@@ -10,7 +10,7 @@
 ### 0.1 이 문서가 다루는 것
 
 기존 RTS 저장소를 **기술 참고자료로만** 읽고, 그 위에 새 프로젝트
-**Sandbox Simulation Maker**의 전체 아키텍처를 결정합니다.
+**Genesyra Simulation Maker**의 전체 아키텍처를 결정합니다.
 RTS를 리팩터링하지 않습니다. 새 저장소에서 처음부터 다시 만들고, RTS에서는 검증된
 **아이디어**만 가져옵니다.
 
@@ -29,7 +29,7 @@ GitHub      blackvrice/RTS HEAD 8959555 (2026-09-01)
 ### 0.3 한 장 요약
 
 ```text
-                   ┌───────────── SandboxClient ─────────────┐
+                   ┌───────────── GenesyraClient ─────────────┐
                    │ Editor(ImGui) · Presentation · Input     │
                    │        │                                  │
                    │  ClientWorld (복제본 ECS)                 │
@@ -42,7 +42,7 @@ GitHub      blackvrice/RTS HEAD 8959555 (2026-09-01)
                               │  Command ↑        ↓ Snapshot/Delta
                      INetworkTransport (ENet → 교체 가능)
                               │
-                   ┌──────────┴───────── SandboxServer ───────┐
+                   ┌──────────┴───────── GenesyraServer ───────┐
                    │ Session · Permission · Interest          │
                    │ Authoritative SimulationWorld (30 TPS)    │
                    │   ECS(Sparse Set) · Chunk World · Spatial │
@@ -389,7 +389,7 @@ Sparse set의 dense 순서는 swap-and-pop 때문에 **삽입·삭제 이력에 
 }
 ```
 
-`render.*` 컴포넌트는 **SandboxCore에 정의되지 않습니다.** 서버는 모르는 stableId를
+`render.*` 컴포넌트는 **GenesyraCore에 정의되지 않습니다.** 서버는 모르는 stableId를
 "표현 계층 데이터"로 보존만 하고(Inspector·저장·복제 대상) 해석하지 않습니다. 9장·20장.
 
 ### 4.10 기본 컴포넌트 목록
@@ -403,7 +403,7 @@ Sparse set의 dense 순서는 swap-and-pop 때문에 **삽입·삭제 이력에 
 | combat               | Combat, Damage                                                 | 범용 공격/피해                    |
 | net                  | NetIdentity (NetEntityId, owner)                               | 서버가 부여                       |
 | persist              | Persistence (saveId)                                           | 저장 대상 표시 + 영속 id          |
-| render (Client 전용) | SpriteRender, MeshRender, Material, Animation                  | SandboxClient/presentation에 정의 |
+| render (Client 전용) | SpriteRender, MeshRender, Material, Animation                  | GenesyraClient/presentation에 정의 |
 
 ---
 
@@ -760,11 +760,11 @@ Step 모드  에디터의 일시정지 + 1틱 진행 (StepSimulation 명령)
 ### 8.1 구성
 
 ```text
-SandboxClient
+GenesyraClient
  ├─ Application          앱 상태기계: Boot → MainMenu → Connecting → InWorld(Play|Edit) → Shutdown
  ├─ PlatformLayer        IWindow, InputSystem, IAudioBackend
  ├─ ClientSession        INetworkTransport 위의 연결·핸드셰이크·명령 송신·스냅샷 수신
- ├─ ClientWorld          복제본. SandboxCore Registry 를 그대로 쓰되 게임 System 은 돌리지 않는다
+ ├─ ClientWorld          복제본. GenesyraCore Registry 를 그대로 쓰되 게임 System 은 돌리지 않는다
  │    ├─ NetEntityMap    NetEntityId ↔ EntityId (11.2절)
  │    ├─ SnapshotBuffer  최근 스냅샷 N개 (보간용)
  │    └─ ClientTerrain   복제된 청크 지형
@@ -772,7 +772,7 @@ SandboxClient
  │                       Audio Extraction → AudioEvent
  ├─ Editor               ImGui 패널, 툴, 선택, Gizmo → SimCommand 생성
  ├─ Renderer             RenderWorld → RHI
- └─ LocalServerHost      (싱글플레이) 같은 프로세스에서 SandboxServer 라이브러리를 띄움
+ └─ LocalServerHost      (싱글플레이) 같은 프로세스에서 GenesyraServer 라이브러리를 띄움
 ```
 
 ### 8.2 ClientWorld가 Registry를 재사용하는 이유
@@ -810,14 +810,14 @@ RTS식 간접 조작에서 100ms 지연은 허용 범위입니다.
 ## 9. Dedicated Server Architecture
 
 ```text
-SandboxServer --world ecosystem01 [--port 7777] [--tick-rate 30] [--max-clients 16]
+GenesyraServer --world ecosystem01 [--port 7777] [--tick-rate 30] [--max-clients 16]
               [--content content/ecosystem] [--autosave 300] [--record-replay]
 ```
 
 ```text
-SandboxServer (실행 파일, main 만 있음)
- └─ ServerHost (SandboxNetwork 라이브러리의 server/ 모듈)
-     ├─ Simulation 스레드: SimulationWorld (SandboxCore)
+GenesyraServer (실행 파일, main 만 있음)
+ └─ ServerHost (GenesyraNetwork 라이브러리의 server/ 모듈)
+     ├─ Simulation 스레드: SimulationWorld (GenesyraCore)
      ├─ Network IO 스레드: INetworkTransport
      ├─ SessionManager     클라이언트 상태, 인증 토큰, 권한(12.4절)
      ├─ CommandValidator   권한·대상 존재·값 범위 검증 → CommandQueue
@@ -830,8 +830,8 @@ SandboxServer (실행 파일, main 만 있음)
 링크 의존성 (CMake로 강제 — 25장):
 
 ```text
-SandboxServer → SandboxNetwork → SandboxCore → SandboxFoundation
-금지: SandboxPlatform, SandboxRender, SandboxEditor, ImGui, d3d12, vulkan, Metal, 오디오
+GenesyraServer → GenesyraNetwork → GenesyraCore → GenesyraFoundation
+금지: GenesyraPlatform, GenesyraRender, GenesyraEditor, ImGui, d3d12, vulkan, Metal, 오디오
 ```
 
 `render.*` 같은 클라이언트 컴포넌트 데이터는 서버에서 **불투명 바이트(Opaque Component)** 로
@@ -1010,7 +1010,7 @@ pos = lerp(snapshot[a].pos, snapshot[b].pos, alpha)
 ### 12.1 구조
 
 ```text
-Editor (SandboxEditor 라이브러리 — Render/Network 구현을 모름)
+Editor (GenesyraEditor 라이브러리 — Render/Network 구현을 모름)
  ├─ EditorContext       현재 월드 뷰(ClientWorld&), 선택, 툴, 카메라, CommandSink&
  ├─ panels/             Hierarchy, Inspector, Palette(Prefab), Terrain, Rules, Behaviors,
  │                      Simulation(재생/일시정지/스텝/속도), Stats(28.4절 오버레이), Console
@@ -1463,8 +1463,8 @@ shaders/*.hlsl  (HLSL, SM 6.x 부분집합)
 
 | 구분                | 위치                   | 로드 주체         | 서버 필요 | 예                                                      |
 |---------------------|------------------------|-------------------|-----------|---------------------------------------------------------|
-| **Content(데이터)** | SandboxCore `content/` | `ContentDatabase` | ✓        | Prefab, Rule, BehaviorGraph, TerrainMaterial, ActionDef |
-| **Asset(표현)**     | SandboxRender `asset/` | `AssetManager`    | ✗        | Texture, Mesh, Shader, Material, Font, Sound            |
+| **Content(데이터)** | GenesyraCore `content/` | `ContentDatabase` | ✓        | Prefab, Rule, BehaviorGraph, TerrainMaterial, ActionDef |
+| **Asset(표현)**     | GenesyraRender `asset/` | `AssetManager`    | ✗        | Texture, Mesh, Shader, Material, Font, Sound            |
 
 Content Hash(10.1)는 **Content만** 포함합니다. 텍스처를 바꿔도 서버 호환성은 깨지지 않습니다.
 
@@ -1649,13 +1649,13 @@ SimCommand ──▶ [2 ApplyCommands] ──ECB──▶ [3 Structural①] ─�
 
 ```text
                                    ┌──────────────────┐
-                                   │ SandboxFoundation│  타입, 수학, 핸들, 컨테이너, 로그, 해시,
+                                   │ GenesyraFoundation│  타입, 수학, 핸들, 컨테이너, 로그, 해시,
                                    │                  │  시간, 파일 IO, Job System
                                    └───────┬──────────┘
               ┌────────────────────────────┼─────────────────────────────┐
               ▼                            ▼                             ▼
      ┌─────────────────┐          ┌─────────────────┐           ┌─────────────────┐
-     │  SandboxCore    │          │ SandboxPlatform │           │ (third-party)   │
+     │  GenesyraCore    │          │ GenesyraPlatform │           │ (third-party)   │
      │ ecs, simulation,│          │ IWindow, Input, │           │ json, enet, stb,│
      │ world, content, │          │ IAudioBackend   │           │ imgui, D3D12MA, │
      │ command, replay,│          │ + win/linux/mac │           │ VMA, volk ...   │
@@ -1663,34 +1663,34 @@ SimCommand ──▶ [2 ApplyCommands] ──ECB──▶ [3 Structural①] ─�
      └───┬─────────┬───┘                  │
          │         │                      ▼
          │         │             ┌─────────────────┐
-         │         │             │  SandboxRender  │  RHI + dx12|vulkan|metal + renderer + asset
+         │         │             │  GenesyraRender  │  RHI + dx12|vulkan|metal + renderer + asset
          │         │             │  (ECS 를 모름)   │  + ImGui 렌더러
          │         │             └───────┬─────────┘
          ▼         │                     │
  ┌──────────────┐  │                     │
- │SandboxNetwork│  │                     │
+ │GenesyraNetwork│  │                     │
  │ transport,   │  ▼                     ▼
  │ protocol,    │ ┌───────────────────────────┐
- │ session,     │ │      SandboxEditor        │  Core(리플렉션·명령) + Render(ImGui) + Platform(Input)
+ │ session,     │ │      GenesyraEditor        │  Core(리플렉션·명령) + Render(ImGui) + Platform(Input)
  │ replication, │ └────────────┬──────────────┘
  │ interest,    │              │
  │ server host  │              │
  └──┬────────┬──┘              │
     │        │                 ▼
     │        │   ┌───────────────────────────────┐
-    │        └──▶│        SandboxClient          │  presentation(Extraction, Interpolation),
+    │        └──▶│        GenesyraClient          │  presentation(Extraction, Interpolation),
     │            │  (exe)                        │  app, LocalServerHost
     │            └───────────────────────────────┘
     ▼
 ┌──────────────┐
-│SandboxServer │  (exe)  Core + Network 만
+│GenesyraServer │  (exe)  Core + Network 만
 └──────────────┘
 
-SandboxTests  →  Foundation, Core, Network (+ Render 는 별도 sbx_render_tests, GPU 필요)
+GenesyraTests  →  Foundation, Core, Network (+ Render 는 별도 sbx_render_tests, GPU 필요)
 ```
 
-**요구사항 예시와 다른 점:** 예시는 `SandboxCore ← SandboxRender`였지만 **Render는 Core에 의존하지
-않게** 했습니다. ECS → RenderWorld 변환(Extraction)은 `SandboxClient/presentation`에 둡니다.
+**요구사항 예시와 다른 점:** 예시는 `GenesyraCore ← GenesyraRender`였지만 **Render는 Core에 의존하지
+않게** 했습니다. ECS → RenderWorld 변환(Extraction)은 `GenesyraClient/presentation`에 둡니다.
 
 ```text
 이득: "Renderer 코드 변경 없이 Simulation Content 변경"이 링크 수준에서 보장된다.
@@ -1766,31 +1766,31 @@ Sandbox/
 
 ```cmake
 # 요약 — 실제 파일은 Phase 1 에서 작성
-add_library(SandboxFoundation STATIC ...)                       # 의존: 없음
-add_library(SandboxCore       STATIC ...)                       # PUBLIC SandboxFoundation, PRIVATE nlohmann_json
-add_library(SandboxNetwork    STATIC ...)                       # PUBLIC SandboxCore, PRIVATE enet
-add_library(SandboxPlatform   STATIC ...)                       # PUBLIC SandboxFoundation, 플랫폼 소스만
-add_library(SandboxRender     STATIC ...)                       # PUBLIC SandboxPlatform, 백엔드 소스는 옵션
-add_library(SandboxEditor     STATIC ...)                       # PUBLIC SandboxCore SandboxRender, PRIVATE imgui
-add_executable(SandboxClient  ...)                              # Editor Network Render Platform Core
-add_executable(SandboxServer  ...)                              # Network Core  ← 이것만
-add_executable(SandboxTests   ...)                              # doctest, Foundation Core Network
+add_library(GenesyraFoundation STATIC ...)                       # 의존: 없음
+add_library(GenesyraCore       STATIC ...)                       # PUBLIC GenesyraFoundation, PRIVATE nlohmann_json
+add_library(GenesyraNetwork    STATIC ...)                       # PUBLIC GenesyraCore, PRIVATE enet
+add_library(GenesyraPlatform   STATIC ...)                       # PUBLIC GenesyraFoundation, 플랫폼 소스만
+add_library(GenesyraRender     STATIC ...)                       # PUBLIC GenesyraPlatform, 백엔드 소스는 옵션
+add_library(GenesyraEditor     STATIC ...)                       # PUBLIC GenesyraCore GenesyraRender, PRIVATE imgui
+add_executable(GenesyraClient  ...)                              # Editor Network Render Platform Core
+add_executable(GenesyraServer  ...)                              # Network Core  ← 이것만
+add_executable(GenesyraTests   ...)                              # doctest, Foundation Core Network
 add_executable(sbx_sim_check  ...)                              # Core (+ Network 옵션)
 add_executable(sbx_bench      ...)
 
 if(WIN32)
-  target_sources(SandboxPlatform PRIVATE platform/windows/...)
-  target_sources(SandboxRender   PRIVATE render/dx12/...)          # d3d12 dxgi dxguid
+  target_sources(GenesyraPlatform PRIVATE platform/windows/...)
+  target_sources(GenesyraRender   PRIVATE render/dx12/...)          # d3d12 dxgi dxguid
   if(SBX_ENABLE_VULKAN_ON_WINDOWS)                                 # Phase 13 사전 검증용
-    target_sources(SandboxRender PRIVATE render/vulkan/...)
+    target_sources(GenesyraRender PRIVATE render/vulkan/...)
   endif()
 elseif(APPLE)
   enable_language(OBJCXX)
-  target_sources(SandboxPlatform PRIVATE platform/macos/CocoaWindow.mm)
-  target_sources(SandboxRender   PRIVATE render/metal/*.mm)        # -framework Metal QuartzCore AppKit
+  target_sources(GenesyraPlatform PRIVATE platform/macos/CocoaWindow.mm)
+  target_sources(GenesyraRender   PRIVATE render/metal/*.mm)        # -framework Metal QuartzCore AppKit
 elseif(UNIX)
-  target_sources(SandboxPlatform PRIVATE platform/linux/...)
-  target_sources(SandboxRender   PRIVATE render/vulkan/...)
+  target_sources(GenesyraPlatform PRIVATE platform/linux/...)
+  target_sources(GenesyraRender   PRIVATE render/vulkan/...)
 endif()
 ```
 
@@ -1837,15 +1837,15 @@ RTS 저장소는 동결된 참고자료로 남고, RTS의 로드맵(12-ROADMAP)�
 | Phase                     | 산출물                                                                                                                                                                                    | 완료 기준 (전부 자동 검증 가능해야 함)                                                                                                                           |
 |---------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **0 분석·설계**           | 이 문서. 새 저장소의 `docs/ARCHITECTURE.md, ECS.md, SIMULATION.md, RENDERING.md, NETWORK.md, SERIALIZATION.md` 초안 (이 문서를 분할), ADR 0001~0006 (K1~K6)                               | 문서 리뷰 완료. 코드 변경 없음                                                                                                                                   |
-| **1 Skeleton**            | 새 저장소, `CMakePresets.json`(MSVC/Clang), `SandboxFoundation`, `SandboxCore`(빈), `SandboxTests`(doctest), CI(Windows MSVC + Linux Clang, 헤드리스), include 린트                       | 두 OS CI에서 빈 테스트 통과. Server 링크 검사 동작                                                                                                               |
+| **1 Skeleton**            | 새 저장소, `CMakePresets.json`(MSVC/Clang), `GenesyraFoundation`, `GenesyraCore`(빈), `GenesyraTests`(doctest), CI(Windows MSVC + Linux Clang, 헤드리스), include 린트                       | 두 OS CI에서 빈 테스트 통과. Server 링크 검사 동작                                                                                                               |
 | **2 Core ECS**            | `EntityId`, `ComponentPool`(sparse set), `Registry`, `View<Read/Write>`, `EntityCommandBuffer`, 컴포넌트 등록·리플렉션 Visitor                                                            | 단위 테스트 + **무작위 연산 10만 회를 단순 참조 모델과 대조하는 속성 테스트** 통과. 10k 엔티티 view 순회 벤치 기록                                               |
 | **3 Headless Simulation** | `SimulationClock`, `SimulationWorld`, `SystemScheduler`, `SpatialIndex`(해시 그리드), Lifecycle, `SimCommand`/`CommandQueue`, `RandomService`, `WorldHash`, `sbx_sim_check --repeat`      | 1,000 엔티티 무작위 이동 시나리오에서 D1(같은 입력 → 같은 해시) 통과                                                                                             |
 | **4 World**               | `Chunk`, `WorldGrid`, `Terrain`, `queryRadius/AABB/Nearest/Chunk`, Save/Load(JSON + 청크 바이너리), 마이그레이션 프레임워크                                                               | D2(Save→Load→N틱 = 해시 동일) 통과. Spatial 질의를 brute-force와 대조하는 속성 테스트                                                                            |
 | **5 Ecosystem**           | Grass/Rabbit/Wolf Prefab·Rule·FSM, Pathfinding Job(A*), Intent/Resolve, Replay 기록·재생                                                                                                  | 헤드리스로 **10분(18,000틱) 실행 시 세 종이 공존**(개체수가 0이 되지 않는 시드 3개 고정), D3(리플레이 divergence 0), 골든 해시 기록, 10k 엔티티에서 tick < 10 ms |
-| **6 Platform (Windows)**  | `Win32Window`, `InputSystem`, `PlatformEvent`, Null/miniaudio `IAudioBackend`, `SandboxClient` 빈 창                                                                                      | 창 열기·리사이즈·DPI 변경·키/마우스/텍스트 입력 수동 체크리스트 + 입력 단위 테스트                                                                               |
+| **6 Platform (Windows)**  | `Win32Window`, `InputSystem`, `PlatformEvent`, Null/miniaudio `IAudioBackend`, `GenesyraClient` 빈 창                                                                                      | 창 열기·리사이즈·DPI 변경·키/마우스/텍스트 입력 수동 체크리스트 + 입력 단위 테스트                                                                               |
 | **7 DX12 RHI**            | Device/Queue/CommandList/Fence/SwapChain/Buffer/Texture/Pipeline/Shader/BindGroup, FrameContext, 파괴 대기열, 셰이더 빌드 파이프라인(DXC + 리플렉션)                                      | Clear → Triangle → Texture 기준 이미지 테스트(WARP로 CI). Debug Layer 경고 0                                                                                     |
 | **8 Renderer**            | Camera, SpriteBatcher(인스턴싱), TerrainPass, DebugDraw, ImGui(RHI 렌더러), AssetManager, 로컬 시뮬레이션 관찰 (아직 네트워크 없음: Client가 Core를 직접 링크한 임시 경로 `--direct-sim`) | 10k 스프라이트 60 FPS, Draw ≤ 16. Ecosystem이 화면에 보인다                                                                                                      |
-| **9 Network Foundation**  | `INetworkTransport`, ENet/Loopback/Simulated, 핸드셰이크·버전·contentHash, Net IO 스레드, `ServerHost`, `SandboxServer` exe                                                               | Loopback으로 연결·명령 송신·거절 사유 수신 테스트. `SandboxServer --world` 헤드리스 기동                                                                         |
+| **9 Network Foundation**  | `INetworkTransport`, ENet/Loopback/Simulated, 핸드셰이크·버전·contentHash, Net IO 스레드, `ServerHost`, `GenesyraServer` exe                                                               | Loopback으로 연결·명령 송신·거절 사유 수신 테스트. `GenesyraServer --world` 헤드리스 기동                                                                         |
 | **10 Replication**        | `NetEntityId`, Spawn/Despawn, Baseline/Delta, ack, 양자화, SnapshotBuffer, 보간. **`--direct-sim` 제거, 싱글플레이 = LocalServerHost**                                                    | SimulatedTransport(100ms, 5% 손실)에서 클라 복제본이 서버와 수렴(동일 틱 비교 테스트). 대역폭 측정 기록                                                          |
 | **11 Interest**           | 청크 구독, relevant 집합, 히스테리시스, 우선순위·대역폭 예산                                                                                                                              | 50k 월드에서 클라이언트당 전송량이 가시 영역에 비례함을 벤치로 확인                                                                                              |
 | **12 Multiplayer Editor** | Editor 패널·툴, 편집 명령 전체, CommandValidator, 권한, Undo, EditPreview                                                                                                                 | 2클라이언트 동시 편집 통합 테스트(헤드리스 Editor + 가짜 Sink), 권한 거절 테스트                                                                                 |
@@ -1882,9 +1882,9 @@ RTS 저장소는 동결된 참고자료로 남고, RTS의 로드맵(12-ROADMAP)�
 
 | 레벨                 | 대상                                                                                        | 도구                                                  | 언제                    |
 |----------------------|---------------------------------------------------------------------------------------------|-------------------------------------------------------|-------------------------|
-| L1 단위              | Foundation, ECS, 리플렉션, 직렬화, 양자화, BitStream, Rule 매칭, FSM                        | doctest (`SandboxTests`)                              | 매 빌드                 |
+| L1 단위              | Foundation, ECS, 리플렉션, 직렬화, 양자화, BitStream, Rule 매칭, FSM                        | doctest (`GenesyraTests`)                              | 매 빌드                 |
 | L1′ 속성             | Registry vs 참조 모델, Spatial 질의 vs brute-force, Delta 적용 vs 전체 스냅샷               | 자체 시드 고정 무작위 생성기                          | 매 빌드                 |
-| L2 헤드리스 시나리오 | Ecosystem 생존, 편집 명령 적용, 권한 거절, 콘텐츠 검증기                                    | `SandboxTests` + `sbx_sim_check`                      | 매 빌드                 |
+| L2 헤드리스 시나리오 | Ecosystem 생존, 편집 명령 적용, 권한 거절, 콘텐츠 검증기                                    | `GenesyraTests` + `sbx_sim_check`                      | 매 빌드                 |
 | L3 결정론            | D1 반복, D2 Save/Load, D3 Replay, D4 골든 해시                                              | `sbx_sim_check` (RTS `rts_sim_check` 인터페이스 계승) | 매 커밋                 |
 | L3′ 복제 수렴        | 서버 틱 T 상태 == 클라 복제본(틱 T 스냅샷 적용 후) — Replicated 필드 한정, 양자화 오차 허용 | Loopback + SimulatedTransport                         | 매 커밋                 |
 | L4 성능              | 28장 벤치, 예산 초과 시 실패                                                                | `sbx_bench --budget`                                  | 매 커밋(짧은), 야간(긴) |

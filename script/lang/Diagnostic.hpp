@@ -1,8 +1,8 @@
 #pragma once
-// SandboxScript 진단. docs/19-SANDBOXSCRIPT.md 8장.
+// GenesyraScript 진단. docs/19-SANDBOXSCRIPT.md 8장.
 //
 // 메시지 형식: "<파일>:<줄>:<열>: 오류 S201 — <설명>" (줄 · 열은 1 부터, 열은 코드 포인트 단위).
-// 규칙 번호: S1xx 낱말 (렉서), S2xx 문법 (파서), S3xx 부분집합 밖 (TS 는 받지만 SandboxScript 는 받지 않는다).
+// 규칙 번호: S1xx 낱말 (렉서), S2xx 문법 (파서), S3xx 부분집합 밖 (TS 는 받지만 GenesyraScript 는 받지 않는다).
 // 컴파일러는 첫 오류에서 멈추지 않고 모은다 — ContentIssue (core/content) 와 같은 방식이고, core/script 가 그쪽으로
 // 옮긴다.
 

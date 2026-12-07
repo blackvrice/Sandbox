@@ -1,10 +1,10 @@
-# 10. Sandbox Cloud / Self-Hosting 설계
+# 10. Genesyra Cloud / Self-Hosting 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 운영 모델
-- **Self-Hosting**: 개발자가 PC/VPS/기존 클라우드에서 SandboxServer 실행. Directory 등록 무료, 트래픽·운영비 개발자 부담.
+- **Self-Hosting**: 개발자가 PC/VPS/기존 클라우드에서 GenesyraServer 실행. Directory 등록 무료, 트래픽·운영비 개발자 부담.
 - **Free Session Hosting**: 플랫폼이 유휴 세션/할당 가능한 작업자 자원에서 짧은 세션 제공. 시간/동시 접속/월 사용량 한도.
 - **Paid Persistent Hosting**: 월 구독으로 24시간 인스턴스/월드 실행, 디스크·백업·모니터링·가용성 정책.
 - **GCP/AWS 사용**: 초기에는 기존 인프라로 호스팅하고, 대규모 시 컨테이너/Kubernetes/Agones 등의 오케스트레이션 채택 검토. 범용 클라우드 직접 구축은 범위 밖.
@@ -13,10 +13,10 @@
 ```text
 Developer → Hub: Create Server Registration
 Hub → Developer: serverId + one-time enrollment token
-SandboxServer → Hub TLS: exchange token for rotating credentials
+GenesyraServer → Hub TLS: exchange token for rotating credentials
 Server → Directory: Heartbeat (gameId, map, version, region, players)
 Directory → Client: available endpoint + short-lived join ticket
-Client → SandboxServer: authenticated encrypted UDP
+Client → GenesyraServer: authenticated encrypted UDP
 ```
 - Heartbeat에는 서버 운영자가 주장한 값과 플랫폼이 검증한 값 구분.
 - 외부 포트 접근 검증: direct UDP connect 가능 여부. CGNAT일 경우 Relay/다른 네트워크가 필요할 수 있음.
@@ -24,8 +24,8 @@ Client → SandboxServer: authenticated encrypted UDP
 
 ## 3. 실행 명령 (현행 검증 예시)
 ```bash
-SandboxServer --world ecosystem_survival --port 7777 --max-clients 16 --default-role player --saves saves
-SandboxClient --connect 127.0.0.1:7777
+GenesyraServer --world ecosystem_survival --port 7777 --max-clients 16 --default-role player --saves saves
+GenesyraClient --connect 127.0.0.1:7777
 ```
 이 명령들은 현재 로컬/LAN 개발 서버용이며 공개 인터넷 보안이 완성되기 전에는 인터넷 노출 금지. 향후 `--game package.sbpkg --directory-register` 등의 신규 옵션 추가 검토.
 

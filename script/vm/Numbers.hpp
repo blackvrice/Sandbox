@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 의 수 · 문자열 규칙 — JS 와 같은 뜻 (ADR-0056 3, docs/19-SANDBOXSCRIPT.md 5 · 13장).
+// GenesyraScript 의 수 · 문자열 규칙 — JS 와 같은 뜻 (ADR-0056 3, docs/19-SANDBOXSCRIPT.md 5 · 13장).
 // 검사기의 상수 접기와 VM 이 같은 함수를 쓴다 (컴파일 때 값 = 실행 때 값). 같은 바이너리 = 같은 libm (04 4.6).
 
 #include <string>

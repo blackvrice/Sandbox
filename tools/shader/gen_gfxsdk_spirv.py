@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Graphics SDK Vulkan 백엔드(Spirv.hpp 프로파일: SPIR-V 1.3, main, set 0, no GLSL.std.450)용
-Sandbox 내장 셰이더 7종(14개 스테이지) SPIR-V 바이트코드 헤더 생성기.
+Genesyra 내장 셰이더 7종(14개 스테이지) SPIR-V 바이트코드 헤더 생성기.
 
 사용법:
     python tools/shader/gen_gfxsdk_spirv.py --dxc <dxc.exe> --out render/graphics_sdk/GraphicsSdkSpirvData.hpp
@@ -543,7 +543,7 @@ def main() -> None:
         "#pragma once",
         "// 자동 생성 파일 — tools/shader/gen_gfxsdk_spirv.py",
         "// Graphics SDK Vulkan 백엔드(Spirv.hpp 프로파일: SPIR-V 1.3, entry=main, set=0, no GLSL.std.450)용",
-        "// Sandbox 내장 셰이더 7종(14개 스테이지) SPIR-V 바이트코드.",
+        "// Genesyra 내장 셰이더 7종(14개 스테이지) SPIR-V 바이트코드.",
         "#include <array>",
         "#include <cstdint>",
         "#include <string_view>",

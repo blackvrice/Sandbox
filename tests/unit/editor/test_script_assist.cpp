@@ -441,13 +441,13 @@ TEST_SUITE("editor") {
         CHECK_FALSE(scriptIdForFile(db, root / "rpg" / "scripts" / "Bad.ts").has_value()); // id 규칙 밖
         CHECK_FALSE(scriptIdForFile(db, root / "nopack" / "scripts" / "x.ts").has_value());
 
-        // id → SandboxIDE 의 "파일 열기" (ADR-0235) — 프로젝트 기준 '/' 경로, 프로젝트 밖 · 모르는 팩이면 없음
+        // id → GenesyraIDE 의 "파일 열기" (ADR-0235) — 프로젝트 기준 '/' 경로, 프로젝트 밖 · 모르는 팩이면 없음
         const auto q = ideRequestForScript(db, "rpg.ai.wander", root, 7, 3);
         REQUIRE(q.has_value());
         CHECK(q->path == "rpg/scripts/ai/wander.ts");
         CHECK(q->line == 7);
         CHECK(q->column == 3);
-        CHECK(q->from == "SandboxStudio");
+        CHECK(q->from == "GenesyraStudio");
         CHECK(services::sameProjectPath(q->project, root));
         CHECK(ideRequestForScript(db, "rpg.regen", root, 0, 5)->column == 0); // 줄이 없으면 칸도 없다
         CHECK_FALSE(ideRequestForScript(db, "rpg.regen", root / "inv", 1, 1).has_value()); // 프로젝트 밖

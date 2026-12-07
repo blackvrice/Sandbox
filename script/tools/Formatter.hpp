@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 서식 맞추기 (IDE-P7-03, ADR-0234) — 배치를 지키는 포매터. Foundation 만 (언어 서비스 · IDE · Studio 가 쓴다).
+// GenesyraScript 서식 맞추기 (IDE-P7-03, ADR-0234) — 배치를 지키는 포매터. Foundation 만 (언어 서비스 · IDE · Studio 가 쓴다).
 //
 //   지키는 것  낱말 · 줄바꿈 자리 · 주석 글. 낱말을 더하거나 빼지 않는다 (세미콜론 · 쉼표 · 괄호를 넣지 않는다) — 그래서 ASI · 진단 줄이
 //             바뀌지 않는다. 템플릿 문자열 · 블록 주석 안은 손대지 않는다

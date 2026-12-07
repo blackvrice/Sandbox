@@ -11,7 +11,7 @@
 //     명령마다 scissor(클립 사각형 × FramebufferScale) + drawIndexed(vertexOffset — RendererHasVtxOffset).
 // 업로드(복사)는 렌더 패스 밖이어야 하므로 record 가 둘 다 한다: 텍스처 → 패스.
 //
-// imgui.h 를 이 헤더에서 include 하지 않는다 (SandboxRender 를 쓰는 쪽이 ImGui 를 몰라도 되게).
+// imgui.h 를 이 헤더에서 include 하지 않는다 (GenesyraRender 를 쓰는 쪽이 ImGui 를 몰라도 되게).
 
 #include <vector>
 

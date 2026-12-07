@@ -1,4 +1,4 @@
-# Sandbox 문서
+# Genesyra 문서
 
 이 폴더는 프로젝트의 **단일 진실원(single source of truth)** 입니다.
 코드와 문서가 어긋나면 둘 중 하나가 버그입니다 — 어느 쪽인지 판단해서 같은 커밋에서 고칩니다.
@@ -50,7 +50,7 @@
 | 16 | [로드맵 (v0.1 Phase)](16-ROADMAP.md)          | Phase 0~15 이력 · 완료 기준 · 남은 실기 검증, 위험 표                      | 이력 · 계획   |
 | 17 | [소스 지도](17-SOURCE-MAP.md)                 | "이 코드가 어디 있지?"                                                     | 참조          |
 | 18 | [플랫폼 계획](18-PLATFORM.md)                 | **지금 상태 · 다음 태스크**, v0.1~v1.0 버전 · 마일스톤, 게임 프로젝트 계약 | 계획 · 규범   |
-| 19 | [SandboxScript](19-SANDBOXSCRIPT.md)          | 스크립트 언어 · 컴파일러 · VM · Host API · 컴포넌트 · 시스템 (v0.3)        | 규범          |
+| 19 | [GenesyraScript](19-SANDBOXSCRIPT.md)          | 스크립트 언어 · 컴파일러 · VM · Host API · 컴포넌트 · 시스템 (v0.3)        | 규범          |
 | 20 | [Creator Alpha (v0.5)](20-CREATOR-ALPHA.md)   | v0.5 요구 · 게임 UI · 게임플레이 API · 리플레이 뷰어 · 다국어 · 계획 · 완료 기준 | 계획 · 규범   |
 | 21 | [플랫폼 기능 분석](21-PLATFORM-FEATURES.md)   | 구현 상태 (Gap) · 신규 기능 12 종 · v0.5~v1.0 배치                          | 분석          |
 | 22 | [Runtime v2](22-RUNTIME-V2.md)                | 실행 도메인 · 스레드 소유권 · 콜백 · Context · 물리 단계 · 예측 · NetworkModule · 외부 엔진 비교 | 설계 · 계획   |
@@ -65,7 +65,7 @@
 | —  | [로드맵 (roadmap/)](roadmap/README.md)        | **로드맵 정본** — 버전 체계 (v0.10 > v0.9) · 태스크 등록부 · 버전별 목표 · 출시 기준 · 안정화 · RC · GA (ADR-0096 · 0099 · 0100) | 계획 · 규범   |
 | —  | [릴리스 노트](releases/v0.7.0.md)             | 버전마다 들어간 것 · 호환성 번호 · 미룬 것 (0.2.0 ~ 0.7.0)                 | 이력          |
 | —  | [수동 QA 체크리스트](qa/MANUAL-QA.md) · [QA 증거 양식](qa/QA-EVIDENCE.md) · [Studio UX 감사](qa/STUDIO-UX-AUDIT.md)         | 마일스톤 QA (실기 · 창 · GPU)                                              | 절차          |
-| —  | [GraphicsSDK 리팩터링](graphics-sdk-refactor/README.md) · [GraphicsUI 통합 리팩터링](graphics-ui-refactor/README.md) | 렌더 백엔드를 GraphicsSDK 로 (병합됨, ADR-0168 ~ 0173) · UI 를 GraphicsUI 로 (UI-R0 ~ R10 — 브랜치 `refactor/graphics-ui-integration`, ADR-0174). 리팩터링 줄은 제품 태스크 등록부와 따로. [SandboxIDE](ide/README.md) — 독립 개발 환경 (IDE-P0 ~ P15, ADR-0217). [플랫폼 프로그램 분리](platform-apps/README.md) — Hub · Client · Studio · IDE · Server · CLI (APP-A ~ G, ADR-0243) | 계획 · 이력   |
+| —  | [GraphicsSDK 리팩터링](graphics-sdk-refactor/README.md) · [GraphicsUI 통합 리팩터링](graphics-ui-refactor/README.md) | 렌더 백엔드를 GraphicsSDK 로 (병합됨, ADR-0168 ~ 0173) · UI 를 GraphicsUI 로 (UI-R0 ~ R10 — 브랜치 `refactor/graphics-ui-integration`, ADR-0174). 리팩터링 줄은 제품 태스크 등록부와 따로. [GenesyraIDE](ide/README.md) — 독립 개발 환경 (IDE-P0 ~ P15, ADR-0217). [플랫폼 프로그램 분리](platform-apps/README.md) — Hub · Client · Studio · IDE · Server · CLI (APP-A ~ G, ADR-0243) | 계획 · 이력   |
 | —  | [결정 기록 (ADR)](adr/README.md)              | "왜 이렇게 했지?"                                                          | 이력          |
 | —  | [원본 설계서](design/SANDBOX_ARCHITECTURE.md) | RTS 분석 결과, v0.1 설계의 출처                                            | 이력 (동결)   |
 | —  | [플랫폼 설계 초안](platform/START_HERE.md)    | 플랫폼 비전 · v0.1~v1.0 요구사항의 출처 (2026-10-13)                       | 이력 (동결)   |

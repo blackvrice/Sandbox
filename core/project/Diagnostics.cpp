@@ -437,8 +437,8 @@ std::string formatReportBundle(const ReportBundle& b, usize logLines, std::strin
         out +=
             std::format("  폴더 {}/{}\n", f,
                         replay ? std::format(" — 리플레이 기록. 다시 보기: 그 게임 프로젝트의 worlds/ 에 복사해 "
-                                             "SandboxClient --replay <프로젝트>/worlds/<이름> (시나리오 기록이면 "
-                                             "SandboxClient --replay {} 그대로). 거르지 않았다 (세이브 · 명령 · 이름)",
+                                             "GenesyraClient --replay <프로젝트>/worlds/<이름> (시나리오 기록이면 "
+                                             "GenesyraClient --replay {} 그대로). 거르지 않았다 (세이브 · 명령 · 이름)",
                                              io::displayPath(b.dir / f))
                                : std::string());
     }

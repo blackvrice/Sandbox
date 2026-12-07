@@ -50,7 +50,7 @@ Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(r
     // 외부 장치의 어댑터 종류를 그대로 요청한다 (WARP 같은 소프트웨어 어댑터 — 렌더러가 장치와 다르면 wrong_device 로 거절)
     const bool software = shared->caps().softwareAdapter;
     sdk::ExternalDeviceContext context;
-    context.queue = &shared->queue(); // 계약: 정확히 그 장치의 그래픽 큐 — Sandbox 의 그래픽 큐와 같은 큐라 제출 순서가 이어진다
+    context.queue = &shared->queue(); // 계약: 정확히 그 장치의 그래픽 큐 — Genesyra 의 그래픽 큐와 같은 큐라 제출 순서가 이어진다
     context.device = std::move(shared);
     context.submission_owner = sdk::SubmissionOwner::renderer; // 렌더러가 스스로 제출한다 (호스트 콜백 없음)
     sdk::Options options;
@@ -90,7 +90,7 @@ Expected<SdkUiFrame> GraphicsUiSdkRenderer::render(const gui::DisplayList& list,
     if (!receipt) {
         return std::unexpected(toError(receipt.error(), "Renderer::submitExternalFrame"));
     }
-    // 렌더러가 GraphicsSDK 로 직접 전이했다 — Sandbox RHI 의 상태 추적 (다음 배리어의 before) 을 맞춘다
+    // 렌더러가 GraphicsSDK 로 직접 전이했다 — Genesyra RHI 의 상태 추적 (다음 배리어의 before) 을 맞춘다
     (void)rhi::graphics_sdk::noteExternalTextureState(m_impl->device, target, rhi::ResourceState::ShaderRead);
     SdkUiFrame frame;
     frame.width = receipt->width;

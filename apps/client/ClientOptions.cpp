@@ -541,7 +541,7 @@ std::string clientUsage(std::string_view app) {
            "                         eco_lifecycle, random_walk_1k …), 게임 프로젝트 폴더(sandbox.project.json — "
            "v0.2)\n"
            "                         또는 세이브 폴더(world.json)를 돌려 접속 (Phase 10B)\n"
-           "      --connect <h:p>    SandboxServer 에 접속 (포트 기본 7777). 콘텐츠가 다르면 서버 팩을 --content 에서 "
+           "      --connect <h:p>    GenesyraServer 에 접속 (포트 기본 7777). 콘텐츠가 다르면 서버 팩을 --content 에서 "
            "읽는다\n"
            "      --name <이름>      접속 이름 (기본 player, 32 글자까지)\n"
            "      --owner-key <k>    서버의 --owner-key 와 같으면 owner 로 접속 (12C)\n"

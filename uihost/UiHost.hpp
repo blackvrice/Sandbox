@@ -4,7 +4,7 @@
 //   frame(크기)   → 작업자 결과 (StateSender) 적용 → 화면의 배치 설명 → measure · arrange → 그리기 설명 → DisplayList
 // 를 돈다. 화면 (IUiScreen) 이 트리 모양 · 배치 · 그리기를 정하고, 호스트는 수명 · 순서 · 오류만 맡는다.
 //
-// 무엇을 모르나: GPU · OS 창 · ImGui · Sandbox Core (ECS). DisplayList 를 픽셀로 만드는 것은 렌더 어댑터 (지금은 과도기 —
+// 무엇을 모르나: GPU · OS 창 · ImGui · Genesyra Core (ECS). DisplayList 를 픽셀로 만드는 것은 렌더 어댑터 (지금은 과도기 —
 // apps/client/ui/GraphicsUiImGuiBridge, 목표는 GraphicsUI 의 SDK 렌더러 — UPSTREAM GUI-UP-01). 글자 크기는 ITextMeasure.
 // 스레드: GraphicsUI Core 는 만든 스레드에서만 쓴다 — 호스트를 만든 스레드가 feed · frame · 파괴를 부른다. 다른 스레드는
 // sender() 의 StateSender 로 값만 보낸다 (다음 frame 이 순서대로 적용).
@@ -30,7 +30,7 @@ namespace sbx::uihost {
 
 namespace gui = graphics_ui::core;
 
-// GraphicsUI 오류 → Sandbox 오류 (what = 어느 호출이었나)
+// GraphicsUI 오류 → Genesyra 오류 (what = 어느 호출이었나)
 [[nodiscard]] Error toError(gui::ErrorCode code, std::string_view what);
 [[nodiscard]] std::string_view guiErrorName(gui::ErrorCode code) noexcept;
 

@@ -1,5 +1,5 @@
 #pragma once
-// 설치된 플랫폼 프로그램 찾기 (APP-E-01, ADR-0246) — SandboxHub 의 프로그램 화면 · `sandbox version` 이 같이 쓴다. 프로그램은 한 폴더에 있다
+// 설치된 플랫폼 프로그램 찾기 (APP-E-01, ADR-0246) — GenesyraHub 의 프로그램 화면 · `sandbox version` 이 같이 쓴다. 프로그램은 한 폴더에 있다
 // (배포 묶음의 뿌리 · 빌드 폴더 bin/<구성>). 판은 각 프로그램이 스스로 알린 `--version-json` (APP-F-02, ADR-0265 — 없으면 옛 `--version` 의
 // 첫 줄) — 이 코드가 판을 짐작하지 않는다. 형식 판이 다른 프로그램이 섞였는지는 checkCompatibility.
 // 다른 프로그램을 링크하지 않는다: 띄우기는 proc::spawnDetached, 판 묻기는 proc::runProcess.
@@ -74,10 +74,10 @@ struct LaunchCommand {
     std::string program;           // 실행 파일 이름 (확장자 없이)
     std::vector<std::string> args; // 프로그램 뒤의 인자
 };
-[[nodiscard]] LaunchCommand openInStudio(const std::filesystem::path& project); // SandboxStudio --world <폴더>
-[[nodiscard]] LaunchCommand openInIde(const std::filesystem::path& project);    // SandboxIDE --project <폴더>
-[[nodiscard]] LaunchCommand runGame(const std::filesystem::path& target);       // SandboxClient --world <폴더 · .sbpkg>
-[[nodiscard]] LaunchCommand playPackage(const std::filesystem::path& package);  // SandboxClient --play <.sbpkg> (받는 사람의 모드)
+[[nodiscard]] LaunchCommand openInStudio(const std::filesystem::path& project); // GenesyraStudio --world <폴더>
+[[nodiscard]] LaunchCommand openInIde(const std::filesystem::path& project);    // GenesyraIDE --project <폴더>
+[[nodiscard]] LaunchCommand runGame(const std::filesystem::path& target);       // GenesyraClient --world <폴더 · .sbpkg>
+[[nodiscard]] LaunchCommand playPackage(const std::filesystem::path& package);  // GenesyraClient --play <.sbpkg> (받는 사람의 모드)
 // dir 의 실행 파일 + 인자 (argv[0] = 경로)
 [[nodiscard]] std::vector<std::string> commandLine(const std::filesystem::path& dir, std::string_view ext,
                                                    const LaunchCommand& command);

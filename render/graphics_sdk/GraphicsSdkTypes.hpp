@@ -1,6 +1,6 @@
 #pragma once
-// Graphics SDK ↔ Sandbox RHI 값 타입 · 포맷 · 상태 · 오류 변환.
-// 오직 Graphics SDK 공개 헤더(<graphics/Graphics.hpp>)와 Sandbox RHI 헤더만 사용한다.
+// Graphics SDK ↔ Genesyra RHI 값 타입 · 포맷 · 상태 · 오류 변환.
+// 오직 Graphics SDK 공개 헤더(<graphics/Graphics.hpp>)와 Genesyra RHI 헤더만 사용한다.
 
 #include <graphics/Graphics.hpp>
 #include <string>
@@ -12,10 +12,10 @@
 
 namespace sbx::rhi::graphics_sdk {
 
-// Graphics SDK ErrorCode 를 Sandbox ErrorCode 로 명시적 변환한다.
+// Graphics SDK ErrorCode 를 Genesyra ErrorCode 로 명시적 변환한다.
 [[nodiscard]] ErrorCode mapErrorCode(gfx::ErrorCode code) noexcept;
 
-// Graphics SDK Error 를 Sandbox Error 로 변환한다 (원본 코드명 · nativeCode 문맥 보존).
+// Graphics SDK Error 를 Genesyra Error 로 변환한다 (원본 코드명 · nativeCode 문맥 보존).
 [[nodiscard]] Error mapError(const gfx::Error& err, std::string_view context = {});
 
 // BackendType ↔ gfx::Backend

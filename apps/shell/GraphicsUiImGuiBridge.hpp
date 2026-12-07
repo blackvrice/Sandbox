@@ -4,7 +4,7 @@
 // 왜 과도기인가: GraphicsUI 의 GPU 렌더러 (GraphicsUI::SdkRenderer) 를 아직 가져오지 않았다. SDK 고정은 같아졌지만 (둘 다 681f0b33 —
 // ADR-0254, EXTERNAL 모드로 한 프로세스 한 SDK) 렌더러는 D3D12 · DirectWrite 만 있다 (Vulkan · Metal 은 업스트림 v1.1 · 1.2). 가져와
 // 바꿀 때까지 (UI-R1-10 · GUI-UP-01) GraphicsUI 의
-// 그리기 명령을 이미 세 백엔드에서 도는 Sandbox 의 ImGui 렌더러 (render/imgui — 글꼴 아틀라스 · 한글 대체 글꼴 포함) 로 낸다.
+// 그리기 명령을 이미 세 백엔드에서 도는 Genesyra 의 ImGui 렌더러 (render/imgui — 글꼴 아틀라스 · 한글 대체 글꼴 포함) 로 낸다.
 // UI-R10 에서 지운다 (ImGui 와 함께). GPU 자원 · 펜스를 새로 만들지 않는다 — ImGui 렌더러의 것을 그대로 쓴다.
 //
 // 좌표: GraphicsUI · ImGui 모두 논리 단위 (ImGuiLayer — DisplaySize 논리, 프레임버퍼 배율은 렌더러). 색: RenderColor 는 곱하지

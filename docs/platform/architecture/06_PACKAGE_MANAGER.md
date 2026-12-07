@@ -1,6 +1,6 @@
-# 07. Sandbox Package Manager / Registry 설계
+# 07. Genesyra Package Manager / Registry 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 비전
@@ -33,7 +33,7 @@ npm/Cargo 같은 의존성 경험과 게임 콘텐츠에 특화된 설치·편�
 | `sbx remove @owner/pkg` | 의존성 제거, 영향 확인 |
 | `sbx update` | 허용 범위 내 업데이트 제안/검증 |
 | `sbx build` | Lockfile 기반 재현 빌드 |
-| `sbx test` | SandboxScript/콘텐츠/정합성 테스트 |
+| `sbx test` | GenesyraScript/콘텐츠/정합성 테스트 |
 | `sbx publish --dry-run` | 라이선스·의존성·바이트코드·보안 검증 |
 | `sbx publish` | 승인 Registry 배포, 불변 릴리스 |
 
@@ -56,7 +56,7 @@ Search → Select version → Resolve graph → License/Permission Review
 
 ## 6. Registry / GitHub 연동
 - v0.4: 로컬 폴더·Git 태그/커밋 기반 설치, 잠금 파일, 오프라인 캐시.
-- v0.6: Sandbox Registry API (`GET /packages`, `/versions`, `/download`, `POST /publish`).
+- v0.6: Genesyra Registry API (`GET /packages`, `/versions`, `/download`, `POST /publish`).
 - 저장소의 소스 협업은 초기에 GitHub 연동, Registry는 패키지 정체성과 검증·배포 관리.
 - README, changelog, 버전별 API docs, 다운로드, 호환성 Matrix, 이슈 링크 제공.
 

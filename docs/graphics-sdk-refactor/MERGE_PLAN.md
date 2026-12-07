@@ -1,6 +1,6 @@
 # 병렬 개발 동기화 및 병합 계획 (`MERGE_PLAN.md`)
 
-본 문서는 Sandbox의 기존 기능 개발(`master` 브랜치)을 방해하지 않으면서 리팩토링 브랜치(`refactor/graphics-sdk`, Worktree `D:/Game/Sandbox-GraphicsSDK`)를 유지·동기화하고 최종 병합하기 위한 규칙, 전환 검토 결과 및 승인 절차를 정의합니다.
+본 문서는 Genesyra의 기존 기능 개발(`master` 브랜치)을 방해하지 않으면서 리팩토링 브랜치(`refactor/graphics-sdk`, Worktree `D:/Game/Sandbox-GraphicsSDK`)를 유지·동기화하고 최종 병합하기 위한 규칙, 전환 검토 결과 및 승인 절차를 정의합니다.
 
 ---
 
@@ -8,8 +8,8 @@
 
 | 작업 공간 | 로컬 경로 | 브랜치 | 빌드 디렉터리 | 변경 정책 |
 |---|---|---|---|---|
-| **Sandbox (원본)** | `D:/Game/Sandbox` | `master` | `D:/Game/Sandbox/build/` | **절대 수정 금지** (다른 AI/개발자의 기능 개발 보존) |
-| **Sandbox-GraphicsSDK** | `D:/Game/Sandbox-GraphicsSDK` | `refactor/graphics-sdk` | `D:/Game/Sandbox-GraphicsSDK/build/` | 리팩토링 전용 작업 공간 |
+| **Genesyra (원본)** | `D:/Game/Sandbox` | `master` | `D:/Game/Sandbox/build/` | **절대 수정 금지** (다른 AI/개발자의 기능 개발 보존) |
+| **Genesyra-GraphicsSDK** | `D:/Game/Sandbox-GraphicsSDK` | `refactor/graphics-sdk` | `D:/Game/Sandbox-GraphicsSDK/build/` | 리팩토링 전용 작업 공간 |
 | **GraphicsSDK** | `D:/source/GraphicsSDK` | `main` (`9345c181`) | `D:/Game/Sandbox-GraphicsSDK/build/gfx-sdk-build-mc` | out-of-tree 빌드/설치 사용, 기존 미커밋 파일 보존 |
 | **GraphicsUI** | `D:/source/GraphicsUI` | `main` | - | 읽기 전용 조사 완료 (Phase 8 브리지 구축) |
 

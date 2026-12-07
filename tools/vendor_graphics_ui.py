@@ -5,14 +5,14 @@
 
 `git archive <commit>` 로 Core 의 공개 헤더 (include/graphics-ui/core) · 구현 (src/core) · 버전 헤더 틀
 (cmake/GraphicsUIVersion.hpp.in) · LICENSE · Unicode 데이터 라이선스 · GXML 컴파일러의 Core 모드 6 파일 (tools/ — ADR-0175) 을 external/graphics-ui 에 풀고, 그 커밋의 CMakeLists.txt
-에서 GraphicsUICore 의 소스 목록과 project VERSION 을 읽어 CORE_SOURCES.txt · VERSION 에 적는다. Sandbox 는 GraphicsUI 의
+에서 GraphicsUICore 의 소스 목록과 project VERSION 을 읽어 CORE_SOURCES.txt · VERSION 에 적는다. Genesyra 는 GraphicsUI 의
 최상위 CMakeLists 를 add_subdirectory 하지 않는다 (연구 · 예제 · Python 도구 · SDK 스냅숏 검사가 함께 붙는다) —
 cmake/SbxGraphicsUi.cmake 가 이 목록으로 같은 GraphicsUICore 타깃을 만든다.
 
 SDK 렌더러 (GraphicsUI::SdkRenderer — ADR-0256): 공개 헤더 (include/graphics-ui/sdk) 와 Windows 구현 (src/sdk 의 renderer ·
 glyph_atlas (DirectWrite) · vulkan_shaders) 를 함께 풀고, 그 커밋의 add_library(GraphicsUISdkRenderer …) 목록 + Windows 글리프
 소스를 SDK_RENDERER_SOURCES.txt 에, cmake/GraphicsSDKDependency.cmake 의 gui_sdk_required_version (소비자 SDK 패키지 버전) 을
-SDK_REQUIRED_VERSION 에 적는다. Sandbox 는 EXTERNAL 모드로 — 렌더러가 Sandbox 의 GraphicsSDK::Core 와 빌드된다.
+SDK_REQUIRED_VERSION 에 적는다. Genesyra 는 EXTERNAL 모드로 — 렌더러가 Genesyra 의 GraphicsSDK::Core 와 빌드된다.
 
 체크아웃의 작업 트리 · 인덱스는 건드리지 않는다 (커밋 내용만 읽는다 — 사용자가 고치는 중인 파일과 무관). 수정 없이 복사한다 —
 고칠 것은 GraphicsUI 저장소에 고치고 다시 가져온다 (docs/graphics-ui-refactor/UPSTREAM_REQUIREMENTS.md). 갱신은 단독 커밋으로,
@@ -131,7 +131,7 @@ def main() -> int:
     if missing:
         print(f"Core 소스가 복사본에 없다: {missing}", file=sys.stderr)
         return 1
-    # Core 의 비공개 헤더 (src/core/*.hpp · *.inc) 는 구현 안에서만 쓴다 — Sandbox 는 include/graphics-ui/core 만 본다
+    # Core 의 비공개 헤더 (src/core/*.hpp · *.inc) 는 구현 안에서만 쓴다 — Genesyra 는 include/graphics-ui/core 만 본다
     (dest / "CORE_SOURCES.txt").write_text("\n".join(sources) + "\n", encoding="ascii", newline="\n")
     (dest / "VERSION").write_text(version + "\n", encoding="ascii", newline="\n")
     (dest / "SDK_RENDERER_SOURCES.txt").write_text("\n".join(sdk_sources) + "\n", encoding="ascii", newline="\n")

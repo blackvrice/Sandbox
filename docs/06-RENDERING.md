@@ -12,15 +12,15 @@
 > D3D12 shader-visible 힙·루트 시그니처·PSO(5.1), 기준 이미지 Triangle·좌표 규약·컬링·Texture(14장).
 > **Phase 8A 구현** — AssetManager(7.2~7.4 중 PNG 디코드 Worker · 업로드 예산 · Texture2DArray 아틀라스 선반 패킹 · 자리 표시),
 > MaterialLibrary(assets/<팩>/materials.json), Camera2D · RenderWorld · 정렬 키 · SpriteBatcher(8.1 · 8.2 · 8.5), Renderer(Clear +
-> WorldSpritePass, 8.4), 기준 이미지 sprite · batch_1k(14장), SandboxClient 월드 관찰(9장 — 8A 의 --direct-sim, 10B 부터 서버 복제본).
+> WorldSpritePass, 8.4), 기준 이미지 sprite · batch_1k(14장), GenesyraClient 월드 관찰(9장 — 8A 의 --direct-sim, 10B 부터 서버 복제본).
 > **Phase 8B 구현** — TerrainPass(타일 머티리얼 번호 텍스처 + 팔레트, 바뀐 청크만), GridPass · SelectionPass · DebugPass(화면 픽셀
 > 두께 선, DebugDrawList), GPU 타임스탬프(3.2 · 8.4 — 패스별 ms), R16Uint, 기준 이미지 terrain · overlay(14장), 선택(9장).
 > **Phase 8C 구현** — ImGui 1.92.9b docking(벤더링), ImGuiRenderer(10장 — 동적 텍스처 · 업로드 링 · scissor), UIPass 타임스탬프,
 > 기준 이미지 imgui_basic(14장).
-> **Phase 10B** — SandboxClient 가 서버의 복제본(ClientWorld)을 그린다: 보간(renderTick) · 선택 netId · 선택 상세 Inspect (9장).
+> **Phase 10B** — GenesyraClient 가 서버의 복제본(ClientWorld)을 그린다: 보간(renderTick) · 선택 netId · 선택 상세 Inspect (9장).
 > **Phase 13A 구현** — Vulkan 백엔드(5.2 — volk · 타임라인 세마포어 · dynamic rendering · Win32 표면 스왑체인), 백엔드 팩토리
 > (3.2 — `--rhi auto|dx12|vulkan`), lavapipe 기준 이미지(14장 — D3D12 와 같은 기준 · 허용치), 음수 높이 뷰포트(12장).
-> **Phase 13B** — Xlib 표면(5.2 — vkCreateXlibSurfaceKHR): Linux SandboxClient 가 X11 창에 Vulkan 으로 그린다 ([ADR-0033](adr/0033-x11-xlib-evdev-keys-xim-xinput2-raw.md)).
+> **Phase 13B** — Xlib 표면(5.2 — vkCreateXlibSurfaceKHR): Linux GenesyraClient 가 X11 창에 Vulkan 으로 그린다 ([ADR-0033](adr/0033-x11-xlib-evdev-keys-xim-xinput2-raw.md)).
 > **Phase 13C** — Wayland 표면(5.2 — vkCreateWaylandSurfaceKHR): Wayland 데스크톱에서 Xwayland 없이 그린다 ([ADR-0034](adr/0034-wayland-libdecor-xkbcommon-text-input-v3-runtime-select.md)).
 > **Phase 14A** — 셰이더 MSL 경로(6.1 — SPIRV-Cross 호스트 도구 sbx_msl, Metal 번호 규칙, MSL 소스 내장 —
 > [ADR-0035](adr/0035-msl-spirv-cross-tool-metal-indices-runtime-compile.md)).
@@ -39,11 +39,11 @@
 ## 1. 경계
 
 ```text
-ClientWorld ─(Extraction, SandboxClient)─▶ RenderWorld ─▶ Renderer ─▶ RHI ─▶ D3D12 | Vulkan | Metal
+ClientWorld ─(Extraction, GenesyraClient)─▶ RenderWorld ─▶ Renderer ─▶ RHI ─▶ D3D12 | Vulkan | Metal
 ```
 
 ```text
-R1. SandboxRender 는 ECS 를 모른다. 입력은 RenderWorld 뿐이다.
+R1. GenesyraRender 는 ECS 를 모른다. 입력은 RenderWorld 뿐이다.
 R2. Renderer 상위(render/renderer, render/asset)는 RHI 타입만 안다. 그래픽 API 헤더는 render/<backend>/ 안에만.
 R3. Component 에 GPU 핸들·포인터 금지. TextureHandle / MaterialHandle / MeshHandle 등 Handle 을 쓴다.
 R4. Renderer 는 시뮬레이션 데이터를 바꾸지 않는다 (읽기조차 하지 않는다 — RenderWorld 만 본다).
@@ -455,7 +455,7 @@ shaders/<name>.hlsl
 ```
 
 ```cmake
-sbx_add_shader(TARGET SandboxRender NAME basic_color SOURCE shaders/basic_color.hlsl
+sbx_add_shader(TARGET GenesyraRender NAME basic_color SOURCE shaders/basic_color.hlsl
                STAGES vs:VSMain ps:PSMain)
 # → #include "render/generated/BasicColorShader.hpp"   (namespace sbx::render::shaders::basic_color)
 ```
@@ -465,7 +465,7 @@ sbx_add_shader(TARGET SandboxRender NAME basic_color SOURCE shaders/basic_color.
 ```text
 dxc       NuGet Microsoft.Direct3D.DXC 1.9.2609.5 (SHA256 고정). Windows 는 처음 구성 때 <저장소>/.cache/dxc/ 로 내려받는다
           (약 53 MB, 한 번). SBX_DXC=<dxc> 로 바꿀 수 있다 — dxc 옆에 dxil.dll 이 있어야 DXIL 이 서명된다
-옵션      SBX_BUILD_SHADERS (기본 Windows ON · 그 밖 OFF). 켜면 Python 3 필요. 정의 SBX_HAS_SHADERS (SandboxRender PUBLIC)
+옵션      SBX_BUILD_SHADERS (기본 Windows ON · 그 밖 OFF). 켜면 Python 3 필요. 정의 SBX_HAS_SHADERS (GenesyraRender PUBLIC)
 플래그    -T <vs|ps>_6_0 -HV 2021 -Zpc -O3 -Qstrip_debug, DXIL: -Qstrip_reflect, SPIR-V: -spirv -fspv-target-env=vulkan1.3
           -fvk-use-dx-layout -fspv-reflect
 생성      tools/shader/sbx_shader_gen.py: .dxil + .spv → <빌드>/generated/render/generated/<Pascal>Shader.{hpp,cpp} +
@@ -676,7 +676,7 @@ DebugPass       같은 LinePass — 선택한 개체의 감지 반경 · 남은 
 
 8A 구현 (`Renderer::record`): `AssetManager::update`(업로드 · 배리어, 패스 밖) → `SpriteBatcher::build`(컬링 → 정렬 → 묶음)
 → 인스턴스를 업로드 링에 → 패스(Clear → WorldSpritePass: 파이프라인 · 아틀라스 바인드 그룹 · push constant(카메라) ·
-`draw(4, n, 0, first)` 묶음마다). 스왑체인 acquire · 배리어 · 제출 · Present 는 호출자(SandboxClient 의 ClientRenderer).
+`draw(4, n, 0, first)` 묶음마다). 스왑체인 acquire · 배리어 · 제출 · Present 는 호출자(GenesyraClient 의 ClientRenderer).
 
 8B 구현: 타임스탬프 0 → assets · terrain 업로드 → 배치 → 1 → 패스 하나 안에서 Clear → Terrain(2) → WorldSprite(3) →
 Grid(4) → Selection(5) → Debug(6) → 패스 밖 `resolveTimestamps(7)`. 값은 `IRenderDevice::completedTimestamps()` 로
@@ -708,7 +708,7 @@ Window → Clear → Triangle → Texture → Sprite → Camera → Batch → Te
 ```
 
 7A 까지 Clear, 7B 까지 Triangle · Texture (기준 이미지 triangle · texture_linear), 8A 까지 Sprite · Camera · Batch (sprite ·
-batch_1k), 8B 까지 Terrain · Overlay (terrain · overlay), 8C 까지 ImGui (imgui_basic). SandboxClient 는 메뉴(월드 없음)에서 고정 바탕색으로 지우기 (Phase 7B 의 도는 삼각형은 ADR-0216 에서 지웠다 — 같은 셰이더는 test_rhi_draw),
+batch_1k), 8B 까지 Terrain · Overlay (terrain · overlay), 8C 까지 ImGui (imgui_basic). GenesyraClient 는 메뉴(월드 없음)에서 고정 바탕색으로 지우기 (Phase 7B 의 도는 삼각형은 ADR-0216 에서 지웠다 — 같은 셰이더는 test_rhi_draw),
 월드가 있으면(`--world` · `--connect`, 10B — 8A 의 `--direct-sim` 은 지웠다) Renderer 로 월드를 그린다.
 
 ---
@@ -724,7 +724,7 @@ batch_1k), 8B 까지 Terrain · Overlay (terrain · overlay), 8C 까지 ImGui (i
 
 Render 스레드 분리 시 RenderWorld를 이중 버퍼로 두고 포인터만 교환합니다. Dedicated Server에는 이 흐름 전체가 없습니다.
 
-**Phase 8A 구현 (임시 경로):** `SandboxClient --direct-sim <시나리오>` — 클라이언트 프로세스가 SimulationWorld 를 직접
+**Phase 8A 구현 (임시 경로):** `GenesyraClient --direct-sim <시나리오>` — 클라이언트 프로세스가 SimulationWorld 를 직접
 돌린다 (ScenarioRunner, 30 TPS × 속도, 일시정지 · 한 틱은 클라이언트 쪽 진행만). 창에서는 **Simulation 스레드**가 월드를
 소유하고(01 5장 T1), 틱마다 `presentation/SpriteExtraction::capture` 가 transform + persistence 를 읽어 불변
 `WorldSnapshot`(개체마다 직전 · 지금 위치, render.sprite Opaque 는 saveId 별 캐시, 배경 = 월드 경계)을 내놓는다.
@@ -736,8 +736,8 @@ Main 스레드는 프레임마다 `emit` 으로 최신 스냅숏을 보간해 Re
 [ADR-0022](adr/0022-terrain-tile-texture-overlay-passes-gpu-timestamps.md)).
 (위 문단은 8A ~ 8C 의 기록이다. `--direct-sim` 은 10B 에서 지웠다.)
 
-**Phase 10B 구현 (지금):** `SandboxClient --world <시나리오|세이브>` 는 같은 프로세스의 LocalServerHost(ServerHost +
-Loopback — 창에서는 서버의 Simulation · Net IO 스레드), `--connect host:port` 는 원격 SandboxServer 에 접속한다 — 둘 다
+**Phase 10B 구현 (지금):** `GenesyraClient --world <시나리오|세이브>` 는 같은 프로세스의 LocalServerHost(ServerHost +
+Loopback — 창에서는 서버의 Simulation · Net IO 스레드), `--connect host:port` 는 원격 GenesyraServer 에 접속한다 — 둘 다
 `NetworkSession` (apps/client). Main 스레드가 프레임마다 받은 스냅숏을 ClientWorld 에 적용하고(08 6.4), InterpolationClock 의
 renderTick 으로 `SpriteExtraction::capture` 가 ClientWorld 를 읽어 그릴 거리를 만든다 (위 그림의 InterpolationSystem ·
 ExtractionSystem 자리 — 엔티티별 transform 표본 둘을 보간, render.sprite Opaque 는 netId 별 캐시). 지형은 ClientWorld 가
@@ -750,10 +750,10 @@ ExtractionSystem 자리 — 엔티티별 transform 표본 둘을 보간, render.
 ## 10. ImGui 통합
 
 ```text
-SandboxEditor  : ImGui:: 호출만 (패널 코드). 백엔드·native 타입 모름
-SandboxRender  : ImGuiRenderer — ImDrawData → 업로드 링(정점/인덱스) → 파이프라인 1개 → scissor 별 drawIndexed
+GenesyraEditor  : ImGui:: 호출만 (패널 코드). 백엔드·native 타입 모름
+GenesyraRender  : ImGuiRenderer — ImDrawData → 업로드 링(정점/인덱스) → 파이프라인 1개 → scissor 별 drawIndexed
                  폰트 아틀라스 = 일반 Texture 에셋, ImTextureID = TextureHandle 값
-SandboxClient  : InputState → ImGuiIO (마우스, 키, 텍스트, 휠, 포커스), DisplaySize/FramebufferScale
+GenesyraClient  : InputState → ImGuiIO (마우스, 키, 텍스트, 휠, 포커스), DisplaySize/FramebufferScale
 ```
 
 ```text
@@ -773,8 +773,8 @@ apps/client/ui     ImGuiLayer (PlatformEvent → ImGuiIO, I1, IME 켜기, 커서
                    DebugPanels ("시뮬레이션" · "통계", PanelActions 로 돌려준다), F1
 ```
 
-SandboxEditor 는 Phase 12A 부터 있다 ("편집" 패널 · 툴 덧그림은 SelectionPass 선) — 기본 패널(시뮬레이션 · 통계 · 네트워크)은 아직
-SandboxClient 에 있고 옮기는 것은 `[계획]` (12B 는 옮기지 않았다). 폰트 아틀라스는 "일반 텍스처
+GenesyraEditor 는 Phase 12A 부터 있다 ("편집" 패널 · 툴 덧그림은 SelectionPass 선) — 기본 패널(시뮬레이션 · 통계 · 네트워크)은 아직
+GenesyraClient 에 있고 옮기는 것은 `[계획]` (12B 는 옮기지 않았다). 폰트 아틀라스는 "일반 텍스처
 에셋" 이 아니라 ImGui 가 요청하는 텍스처다 (1.92 — 쓰는 글자만 굽는다). UI GPU 시간은 Renderer 의 ui 콜백 뒤 타임스탬프.
 
 ---
@@ -809,7 +809,7 @@ SandboxClient 에 있고 옮기는 것은 `[계획]` (12B 는 옮기지 않았�
 
 ---
 
-## 13. 디버그 옵션 (SandboxClient)
+## 13. 디버그 옵션 (GenesyraClient)
 
 | 옵션                       | 효과                                                      |
 |----------------------------|-----------------------------------------------------------|
@@ -840,7 +840,7 @@ Phase 13A 구현: `sbx_render_tests --rhi auto|dx12|vulkan` — 모든 케이스
 하나로 — `VK_DRIVER_FILES`): 28 케이스 · Validation 0 (`--gbv` 동기화 검증도 0). 셰이더(내장 SPIR-V)는 dxc 가 있는 빌드만 —
 없으면 7A 케이스만. Windows 의 Vulkan 은 MinGW + Wine(winevulkan → lavapipe)으로 확인 (CTest 에는 넣지 않는다 — 드라이버가
 기계마다 다르다, MANUAL-QA). 같이 고친 시험: 상수 버퍼를 16 바이트 변수에서 256 바이트 읽던 것(ASan), 대소문자를 가리는
-파일 시스템의 에셋 이름. SandboxTests `render`: 백엔드 이름 · 빌드에 든 백엔드 · 없는 백엔드는 Unsupported (GPU 없이).
+파일 시스템의 에셋 이름. GenesyraTests `render`: 백엔드 이름 · 빌드에 든 백엔드 · 없는 백엔드는 Unsupported (GPU 없이).
 
 Phase 14C (구현 완료 · macOS 검증 대기): CTest `render_tests_metal` (macOS, `--rhi metal --debug --skip-unsupported`) — 같은
 케이스 · 기준 이미지 · 허용치. Metal 3 디바이스가 없으면 77 로 끝나 건너뛴다 (CI 실행기가 가상 GPU 일 때). 그리기 케이스는
@@ -848,26 +848,26 @@ Phase 14C (구현 완료 · macOS 검증 대기): CTest `render_tests_metal` (ma
 
 Phase 8C 구현 (`tests/render/test_imgui.cpp`): imgui_basic(내장 비트맵 폰트 창 · 체크 · 버튼 · 진행 막대 · 그래프 — 기준 이미지,
 창 밖은 지운 색 그대로) · 폰트 텍스처를 처음에 만들고 같은 UI 면 다시 안 만든다 · 큰 글자에서 아틀라스 갱신 · 화면 밖 창은 Draw 0
-· 끝나면 UI 텍스처가 모두 파괴된다. SandboxTests `client`: 키 · 커서 표, 이벤트 → ImGuiIO · 수정자 · 글자 · 클립보드 · 표시 크기,
+· 끝나면 UI 텍스처가 모두 파괴된다. GenesyraTests `client`: 키 · 커서 표, 이벤트 → ImGuiIO · 수정자 · 글자 · 클립보드 · 표시 크기,
 창 위 가로채기 · 글자 칸 IME 켜고 끄기, 앱(패널 위 클릭은 월드로 안 간다 · F1), 패널 액션.
 
 Phase 8B 구현 (`tests/render/test_world_passes.cpp` · `test_rhi_basic.cpp`): terrain(타일 텍스처 + 팔레트 — 픽셀마다 기대 색과
 비교, 없는 번호 마젠타, 바뀐 청크 하나만 다시 올림, 같은 revision 은 믿음, 다른 월드면 처음부터 — 기준 이미지) · overlay(격자
 청크 선 · 월드 경계 · 선택 상자 · 원 · 화살표, 화면 밖 선 버림 — 기준 이미지) · gpu timings(framesInFlight 뒤 패스별 ms, 합 =
 전체) · timestamps(RHI: 슬롯을 다시 쓸 때 나온다, 순서, 패스 안 쓰기, 잘못된 칸 · 패스 안 resolve 는 오류). 순수 로직은
-SandboxTests `render`(DebugDrawList 도형 · 선 컬링 · TerrainCache), `client`(지형 capture · 버퍼 공유 · 고르기 · 박스 · 앱 입력).
+GenesyraTests `render`(DebugDrawList 도형 · 선 컬링 · TerrainCache), `client`(지형 capture · 버퍼 공유 · 고르기 · 박스 · 앱 입력).
 
 Phase 8A 구현 (`tests/render/test_sprites.cpp`): sprite(아틀라스 텍스처 방향 · 좌우 뒤집기 · 45° 회전 · 색 곱 — 기준 이미지) ·
 camera(worldToScreen 이 예측한 픽셀 · 컬링) · order(레이어 > 제출 순서, 같은 레이어는 depth, 반투명 α 128) · batch_1k(1,000개 ·
 층 3개 · Draw 1 — 기준 이미지. 픽셀 경계 정렬 · 무회전 · 완만한 텍스처라 구현과 무관) · assets(Worker 디코드 · 예산 1 바이트로
-프레임마다 하나 · 없는 파일 마젠타 · 경로 정규화 · 로드 순서 무관 — v0.6 RT-06-12) · materials(JSON · 오류 · 대체 색). 순수 로직은 SandboxTests `render`
+프레임마다 하나 · 없는 파일 마젠타 · 경로 정규화 · 로드 순서 무관 — v0.6 RT-06-12) · materials(JSON · 오류 · 대체 색). 순수 로직은 GenesyraTests `render`
 (Camera2D · 정렬 키 · SpriteBatcher · ShelfPacker · AssetId), 클라이언트 흐름은 `client`(8A DirectSim → 10B NetworkSession · Extraction · 앱 InWorld).
 
 Phase 7B 구현 (`tests/render/test_rhi_draw.cpp`, 셰이더가 내장된 빌드만): triangle(정점 색) · coord_convention(NDC 사분면에
 그린 네 색 == 7A 의 upload_quadrants — 비트 단위) · culling_ccw(CCW 앞면 보임, CW 컬링, FrontFace::Clockwise 는 반대) ·
 push constant + 상수 버퍼(tint 0.5) · drawIndexed(uint16 사각형) · texture(nearest == 사분면 비트 단위, linear 기준 이미지 —
 필터 정밀도가 구현마다 달라 허용 오차 6 단계 · 2%) · 검증 오류 5종(예상 오류로 센다) · 수명(파이프라인 객체 · 디스크립터가
-지연 해제 뒤 원래대로). 끝의 누수 검사에 `livePipelines` · `descriptorsUsed` 를 더했다. SandboxTests `render` 스위트:
+지연 해제 뒤 원래대로). 끝의 누수 검사에 `livePipelines` · `descriptorsUsed` 를 더했다. GenesyraTests `render` 스위트:
 RangeAllocator(무작위 참조 모델) · layoutFromReflection · 파이프라인/바인드 그룹 검사 · 생성 셰이더의 리플렉션·바이트코드 머리.
 CTest `shader_gen_selftest`(손으로 만든 SPIR-V, 모든 OS). 클라우드에서 그리기는 Wine 11(WineHQ devel)의 vkd3d 가 필요하다 —
 Ubuntu 의 Wine 9(vkd3d 1.10)은 DXIL 을 컴파일하지 못한다 (ADR-0019).
@@ -876,4 +876,4 @@ Phase 7A 구현 (`tests/render/`): clear(64×48) · 두 색 첨부 · upload_qua
 region_copy(오프셋 부분 복사) · 버퍼 왕복 + 업로드 링 감기(12프레임) · 수명(기록 중 파괴 → 지연 해제) · 사용 오류 보고.
 끝에 누수 0, Debug Layer 경고 0, 오류 = 예상한 사용 오류 수. CTest `render_tests_warp` (Windows). 클라우드에서는 MinGW +
 Wine(vkd3d) + lavapipe 로 같은 실행 파일을 돌린다 (`tools/wine/`, ADR-0018). 순수 로직(핸들 풀·지연 해제·업로드 링·이미지 비교)은
-SandboxTests 의 `render` 스위트 (모든 OS).
+GenesyraTests 의 `render` 스위트 (모든 OS).

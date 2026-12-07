@@ -4,9 +4,9 @@
 
 ## 원칙
 
-- **Sandbox 의 Scene 렌더러 (render/renderer — ECS → RenderWorld) 를 그대로 쓴다.** GraphicsUI 예제의 독립 Scene 모델을 Sandbox
+- **Genesyra 의 Scene 렌더러 (render/renderer — ECS → RenderWorld) 를 그대로 쓴다.** GraphicsUI 예제의 독립 Scene 모델을 Genesyra
   ECS 대신 쓰지 않는다.
-- GPU 텍스처 · 펜스 · 프레임 티켓 · 스왑체인 · 표면의 소유자는 Sandbox 렌더러 하나. GraphicsUI 는 빌린다 (GUI-UP-01 (b) 계약).
+- GPU 텍스처 · 펜스 · 프레임 티켓 · 스왑체인 · 표면의 소유자는 Genesyra 렌더러 하나. GraphicsUI 는 빌린다 (GUI-UP-01 (b) 계약).
 - 같은 장치 · 같은 큐에서 합성 — GPU→CPU 읽기 · 중복 복사를 하지 않는다.
 
 ## 작업 · 막힘

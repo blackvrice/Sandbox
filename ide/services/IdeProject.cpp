@@ -33,7 +33,7 @@ std::string utf8Of(const fs::path& p) {
 IdeFileType ideFileType(std::string_view name) noexcept {
     const std::string ext = lowerExtension(name);
     if (ext == "ts" || ext == "sbs") {
-        return IdeFileType::SandboxScript;
+        return IdeFileType::GenesyraScript;
     }
     if (ext == "json") {
         return IdeFileType::Json;
@@ -61,8 +61,8 @@ IdeFileType ideFileType(std::string_view name) noexcept {
 
 std::string_view ideFileTypeName(IdeFileType type) noexcept {
     switch (type) {
-    case IdeFileType::SandboxScript:
-        return "SandboxScript";
+    case IdeFileType::GenesyraScript:
+        return "GenesyraScript";
     case IdeFileType::Json:
         return "JSON";
     case IdeFileType::Yaml:
@@ -84,10 +84,10 @@ std::string_view ideFileTypeName(IdeFileType type) noexcept {
 IdeSupport ideSupport(IdeFileType type) noexcept {
     IdeSupport s;
     s.edit = type != IdeFileType::Binary;
-    // 구문 색 — SandboxScript · JSON 은 editor/services/SyntaxTokens, GXML · GCSS 는 GraphicsUI 강조기 (ADR-0236)
-    s.syntax = type == IdeFileType::SandboxScript || type == IdeFileType::Json || type == IdeFileType::Gxml || type == IdeFileType::Gcss;
+    // 구문 색 — GenesyraScript · JSON 은 editor/services/SyntaxTokens, GXML · GCSS 는 GraphicsUI 강조기 (ADR-0236)
+    s.syntax = type == IdeFileType::GenesyraScript || type == IdeFileType::Json || type == IdeFileType::Gxml || type == IdeFileType::Gcss;
     s.validate = type == IdeFileType::Json; // DocumentService 의 .json 검사
-    s.semantic = type == IdeFileType::SandboxScript; // 진단 (팩의 scripts/ 안 파일 — IdeScriptIndex · ADR-0218). 완성 · 정의로는 IDE-P7-02
+    s.semantic = type == IdeFileType::GenesyraScript; // 진단 (팩의 scripts/ 안 파일 — IdeScriptIndex · ADR-0218). 완성 · 정의로는 IDE-P7-02
     return s;
 }
 

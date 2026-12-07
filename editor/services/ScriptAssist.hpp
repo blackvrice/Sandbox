@@ -56,7 +56,7 @@ using ScriptDrafts = std::map<std::string, std::string, std::less<>>;
 // 없는 경로면 nullopt — ImGui 콘텐츠 창 · 작업 공간 콘텐츠 패널이 같이 (정의로 · 참조 · 이름 바꾸기, ADR-0207)
 [[nodiscard]] std::optional<std::string> scriptIdOfWorkspaceFile(const ScriptWorkspace& ws, usize file, std::string_view ownPack);
 
-// 스크립트 오버레이 id → SandboxIDE 에 보낼 "파일 열기" (IDE-P10-01, ADR-0235) — 그 팩 폴더의 파일을 project 기준 '/' 경로로. 팩을 이
+// 스크립트 오버레이 id → GenesyraIDE 에 보낼 "파일 열기" (IDE-P10-01, ADR-0235) — 그 팩 폴더의 파일을 project 기준 '/' 경로로. 팩을 이
 // 컴퓨터에서 읽지 않았거나 (dir 없음) 파일이 project 밖이면 nullopt. line · column 은 1 부터 (0 = 없음)
 [[nodiscard]] std::optional<services::IdeOpenRequest> ideRequestForScript(const content::ContentDatabase& db, std::string_view scriptId,
                                                                           const std::filesystem::path& project, u32 line, u32 column);

@@ -26,7 +26,7 @@ enum class WindowSystem : u8 {
 struct WindowDesc {
     u32 width = 1600; // 논리 단위 (highDpi 면 contentScale 을 곱한 픽셀로 만든다)
     u32 height = 900;
-    std::string title = "Sandbox";
+    std::string title = "Genesyra";
     bool resizable = true;
     bool highDpi = true; // false 면 contentScale 을 1 로 고정한다 (논리 = 픽셀)
     WindowSystem system = WindowSystem::Auto;

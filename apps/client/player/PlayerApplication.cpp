@@ -120,7 +120,7 @@ std::optional<std::string> PlayerApplication::title() {
 }
 
 std::string PlayerApplication::playerTitle() const {
-    constexpr const char* kApp = "Sandbox Player";
+    constexpr const char* kApp = "Genesyra Player";
     if (m_app.state() != AppState::InWorld || m_config.world == nullptr) {
         return kApp;
     }

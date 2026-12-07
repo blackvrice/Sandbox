@@ -9,18 +9,18 @@
 | GraphicsUI | `4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` (2026-12-03 14:31 +0900 커밋 "v1.0.0 (P19-15)" · GraphicsUI 1.0.0 — ADR-0253, 앞은 `1e071e6` · `fa1e371`) | `external/graphics-ui/VENDORED_COMMIT` | Core 만 — `include/graphics-ui/core` · `src/core` · `cmake/GraphicsUIVersion.hpp.in` · `LICENSE` (MIT) · Unicode 라이선스 · GXML 컴파일러 Core 모드 6 파일 (`tools/` — 그 커밋 gxmlc.py 의 컴파일러 입력 목록 (compiler_inputs · 1.0.0 부터 _COMPILER_INPUT_NAMES) 과 같은지 도구가 검사, ADR-0175). `CORE_SOURCES.txt` = 그 커밋의 `add_library(GraphicsUICore …)` 목록, `VERSION` = project VERSION. SDK 렌더러 (ADR-0256) — `include/graphics-ui/sdk` · `src/sdk` 의 Windows 4 파일, `SDK_RENDERER_SOURCES.txt` (그 커밋의 `add_library(GraphicsUISdkRenderer …)` + Windows 글리프) · `SDK_REQUIRED_VERSION` (`gui_sdk_required_version` — external/graphics-sdk 의 project VERSION 과 같아야 구성된다) | `tools/vendor_graphics_ui.py` |
 | GraphicsSDK | `681f0b33a5c4ae866ccc5bf7a89e77639ddccb5d` (0.5.0 — ADR-0254, 앞은 `95967d2e`) | `external/graphics-sdk/VENDORED_COMMIT` | 코어 (ADR-0169) | `tools/vendor_graphics_sdk.py` |
 
-- 2026-12-03 갱신 (ADR-0253): 1e071e6 → 4d54489 (GraphicsUI 1.0.0, Windows GA) — Core 소스 29 → 42 (command_bars · dialog_tooltip · semantic_tree · resources · ide_workspace · workspace_index · build_pipeline · terminal_git · debugger_dap · profiler · package_catalog · designer_engine · game_runtime), 바뀐 공개 헤더는 더하기 · 주석뿐 (Sandbox 코드 그대로). 업스트림의 GraphicsSDK 고정은 0.5.0 `681f0b33` — Sandbox 도 따로 올린다.
+- 2026-12-03 갱신 (ADR-0253): 1e071e6 → 4d54489 (GraphicsUI 1.0.0, Windows GA) — Core 소스 29 → 42 (command_bars · dialog_tooltip · semantic_tree · resources · ide_workspace · workspace_index · build_pipeline · terminal_git · debugger_dap · profiler · package_catalog · designer_engine · game_runtime), 바뀐 공개 헤더는 더하기 · 주석뿐 (Genesyra 코드 그대로). 업스트림의 GraphicsSDK 고정은 0.5.0 `681f0b33` — Genesyra 도 따로 올린다.
 - 2026-11-30 갱신 (ADR-0214): fa1e371 → 1e071e6 — Core 소스 17 → 29 (overlay · drag_drop · code_editor · text_document · syntax · language_service · multi_selection · property_grid · splitter_tabs · node_graph · virtual_canvas · application_host), 공개 헤더는 더하기뿐 (`DrawCommand` 에 `DrawImage` — 과도기 브리지는 그리지 않는다). 업스트림 작업 트리의 커밋하지 않은 code_editor 수정은 들어오지 않았다 (git archive). SDK 렌더러의 GraphicsSDK 고정은 여전히 `9ae01bb7` — 가져오지 않는다.
 - 2026-11-26 조사: GraphicsUI main 은 이 세션 중에 b29d1cd → fa1e371 로 움직였다. 두 커밋의 Core 파일은 같다 (`git diff b29d1cd fa1e371 --
   include/graphics-ui/core src/core` 비어 있음) — 최신 main 으로 고정했다.
 - GraphicsUI 의 로컬 체크아웃에는 사용자가 고치는 중인 파일이 있다 (CMakeLists.txt · docs · examples 등). 도구는 `git archive <커밋>` 로
   커밋 내용만 읽는다 — 작업 트리를 쓰지도 읽지도 않는다.
-- 2026-12-03 (ADR-0254): GraphicsUI 1.0.0 의 GraphicsSDK 고정 (`681f0b33`, 0.5.0) 과 Sandbox 의 고정이 같아졌다 — SdkRenderer 의 EXTERNAL 모드
+- 2026-12-03 (ADR-0254): GraphicsUI 1.0.0 의 GraphicsSDK 고정 (`681f0b33`, 0.5.0) 과 Genesyra 의 고정이 같아졌다 — SdkRenderer 의 EXTERNAL 모드
   (소비자의 정적 `GraphicsSDK::Core`) 로 한 프로세스 한 SDK 가 된다. 같은 날 SdkRenderer 를 가져왔다 (ADR-0256 — `GraphicsUISdkRenderer`, Windows ·
   D3D12, 어댑터 apps/shell/GraphicsUiSdkRenderer, 시험 sbx_render_tests). 창은 아직 과도기 ImGui 브리지 (합성은 UI-R1-10).
-  앞서는 GraphicsUI 의 `9ae01bb7` 과 Sandbox 의 `95967d2e` 가 달라 가져올 수 없었다.
+  앞서는 GraphicsUI 의 `9ae01bb7` 과 Genesyra 의 `95967d2e` 가 달라 가져올 수 없었다.
 
-## 2. Sandbox 가 쓰는 GraphicsUI 공개 API
+## 2. Genesyra 가 쓰는 GraphicsUI 공개 API
 
 `<graphics-ui/core/...>` 만. `src/core/*.hpp` (비공개 — document_validation · layout_geometry · owner_id · paint_geometry · sha256 ·
 utf8) 는 include 하지 않는다.
@@ -53,6 +53,6 @@ GraphicsSDK 갱신은 ADR-0169 의 절차 (그대로). 둘을 한 커밋에 섞�
 
 ## 4. 바이너리 · ABI
 
-- 정적 라이브러리를 Sandbox 와 같은 구성 · 같은 런타임으로 함께 빌드한다 (설치본 · 미리 빌드한 바이너리를 섞지 않는다).
-- 컴파일 옵션: C++23, MSVC `/permissive- /utf-8` (GraphicsUI 자체 빌드와 같다). 경고는 Sandbox 경고 정책 (`sbx_warnings`) 밖 —
+- 정적 라이브러리를 Genesyra 와 같은 구성 · 같은 런타임으로 함께 빌드한다 (설치본 · 미리 빌드한 바이너리를 섞지 않는다).
+- 컴파일 옵션: C++23, MSVC `/permissive- /utf-8` (GraphicsUI 자체 빌드와 같다). 경고는 Genesyra 경고 정책 (`sbx_warnings`) 밖 —
   업스트림 CI 가 본다 (GUI-UP-13 은 기록).

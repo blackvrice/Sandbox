@@ -1,4 +1,4 @@
-// SandboxClient: 앱 상태기계 · 프레임 루프(HeadlessWindow) · 기본 바인딩 · 명령줄. docs/16-ROADMAP.md 6.5.
+// GenesyraClient: 앱 상태기계 · 프레임 루프(HeadlessWindow) · 기본 바인딩 · 명령줄. docs/16-ROADMAP.md 6.5.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -110,7 +110,7 @@ TEST_SUITE("client") {
         CHECK_FALSE(r.app.request(AppState::InWorld).has_value());
         REQUIRE(r.app.frame());
         CHECK(r.app.state() == AppState::MainMenu);
-        CHECK(r.window.title().starts_with("Sandbox — MainMenu"));
+        CHECK(r.window.title().starts_with("Genesyra — MainMenu"));
 
         REQUIRE(r.app.request(AppState::Connecting).has_value());
         CHECK(r.app.state() == AppState::MainMenu); // 아직 적용 전
@@ -122,7 +122,7 @@ TEST_SUITE("client") {
         CHECK(r.app.state() == AppState::InWorld);
         REQUIRE(r.app.setWorldMode(WorldMode::Edit).has_value());
         REQUIRE(r.app.frame());
-        CHECK(r.window.title().starts_with("Sandbox — InWorld (Edit)"));
+        CHECK(r.window.title().starts_with("Genesyra — InWorld (Edit)"));
 
         // Shutdown 은 다른 요청보다 우선하고, 그 뒤 요청은 거절된다
         REQUIRE(r.app.request(AppState::Shutdown).has_value());

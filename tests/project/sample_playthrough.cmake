@@ -1,10 +1,10 @@
 # 데모 미니게임 자동 플레이 (v0.2 M6-T1, ADR-0055): samples/rabbit_guard 를 playthrough.json 으로 끝까지 —
-# 헤드리스 서버 (SandboxServer --script) 와 로컬 플레이 (SandboxClient --headless --script) 의 "게임 결과:" 줄이 같고,
+# 헤드리스 서버 (GenesyraServer --script) 와 로컬 플레이 (GenesyraClient --headless --script) 의 "게임 결과:" 줄이 같고,
 # 둘 다 스크립트의 expect 를 지킨다 (종료 코드 0). 그 다음 같은 샘플을 게임 패키지로 빌드해 (sbx build) 패키지로도 두 호스트가
 # 같은 줄을 쓴다 — v0.2 요구 6 "하나의 GamePackage 를 헤드리스 서버와 로컬 플레이에서" (v0.2 M6-T2).
 # v0.3 M6-T1: 같은 스크립트로 samples/mana_regen (스크립트 데모 — 게임 모드 없이 maxTicks 에서 끝) 도. RESULT_MATCH = 결과 줄이
 # 맞아야 할 정규식 (기본 "게임 Finished"), 서버 · 로컬 플레이 줄에 SERVER_MATCH 줄 (예: 스크립트 시스템 끝 줄) 도 있어야 한다.
-#   cmake -DSERVER=<SandboxServer> -DCLIENT=<SandboxClient> -DSBX=<sbx> -DSAMPLE=<samples/rabbit_guard> -DOUT=<작업 폴더>
+#   cmake -DSERVER=<GenesyraServer> -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DSAMPLE=<samples/rabbit_guard> -DOUT=<작업 폴더>
 #         [-DRESULT_MATCH=<정규식>] [-DSERVER_MATCH=<정규식>] [-DCLIENT_MATCH=<정규식>] -P sample_playthrough.cmake
 foreach(v SERVER CLIENT SBX SAMPLE OUT)
     if(NOT DEFINED ${v})

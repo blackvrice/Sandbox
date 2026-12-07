@@ -7,7 +7,7 @@
 //                 prefabs/*.json       Prefab 하나 또는 배열
 //                 rules/*.json         Rule 배열
 //                 behaviors/*.json     BehaviorGraph 하나
-//                 scripts/**/*.ts      SandboxScript — 로드 0 단계에서 팩마다 컴파일, defineComponent → 콘텐츠의
+//                 scripts/**/*.ts      GenesyraScript — 로드 0 단계에서 팩마다 컴파일, defineComponent → 콘텐츠의
 //                 카탈로그
 //                                      (ContentDatabase::worldCatalog — v0.3 M3-T2, ADR-0059 6)
 //                 presentation/**      클라 전용 — 읽지 않고 contentHash 에서도 뺀다

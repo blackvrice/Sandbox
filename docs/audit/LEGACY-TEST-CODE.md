@@ -81,4 +81,4 @@ IME · 클립보드    정상 경로 (게임 UI 글자 칸 · ImGui · GraphicsU
 | 렌더 시험 (`sbx_render_tests`) | CTest 에 포함 |
 | 훅 꺼진 구성 (`-D SBX_ENABLE_TEST_HOOKS=OFF`) | 2026-11-30 Windows MSVC Debug (`build/hooks-off`): 서버 `--crash-test` · 클라이언트 `--crash-test` · `--abort-after-autosaves` = 종료 코드 2 (모르는 옵션), 도움말에 없음, CTest `server_rejects_crash_test` · `client_rejects_crash_test` · `unit_server` · `unit_client` 통과 |
 | Linux GCC · Clang · macOS | 보류 — 사용자 지시 (리팩토링을 마친 뒤 한꺼번에 확인) |
-| 실제 창의 시작 화면 · GPU 자원 해제 (Debug Layer) | 보류 — 이 세션은 사용자 화면에 창을 띄우지 않는다. 명령: `SandboxClient.exe --rhi-debug --frames 120` (끝날 때 "Debug Layer 경고 0 · 오류 0") |
+| 실제 창의 시작 화면 · GPU 자원 해제 (Debug Layer) | 보류 — 이 세션은 사용자 화면에 창을 띄우지 않는다. 명령: `GenesyraClient.exe --rhi-debug --frames 120` (끝날 때 "Debug Layer 경고 0 · 오류 0") |

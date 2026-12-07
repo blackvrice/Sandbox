@@ -29,8 +29,8 @@
 ```text
 - check_includes (tools/check_includes.py) 는 editor/ 의 허용 의존에 platform · render 를 둔다 — editor/services 를 만들면 그 폴더는
   {foundation, script, core} 만 (imgui · render · platform 금지) 으로 규칙을 더한다 (ADR-0089 3). 지금 위반 0 (VERIFICATION-RESULTS 3장)
-- script/lang/LanguageService (프로토타입) 은 script/api 만 쓴다 — SandboxScript 는 Foundation 만 (ADR-0056) 규칙 그대로
-- Asset DB 를 core/asset 에 두면 render 가 core 를 몰라야 하는 규칙 (SandboxRender 는 ECS 를 모른다) 과 충돌하지 않는다: render 는 id ·
+- script/lang/LanguageService (프로토타입) 은 script/api 만 쓴다 — GenesyraScript 는 Foundation 만 (ADR-0056) 규칙 그대로
+- Asset DB 를 core/asset 에 두면 render 가 core 를 몰라야 하는 규칙 (GenesyraRender 는 ECS 를 모른다) 과 충돌하지 않는다: render 는 id ·
   경로만 받는다 (지금처럼 문자열) — 색인 → 경로 풀기는 클라이언트 (presentation) 에서
 ```
 
@@ -40,7 +40,7 @@
 |-----------------------------|-----------|
 | SimCommand · 서버 권위 편집 · 역할 · Undo (월드) · EditPreview (10) | Editor Services 층 · Command · Document · Undo 통합 (25) |
 | Inspector 리플렉션 · FieldMeta | 콘텐츠 JSON 일반 폼 (26 6장) |
-| 테스트 플레이 (ADR-0053) · LocalServerHost · SandboxProcess · SimulatedTransport | TestService (서버 + N · 지연 모의 UI) |
+| 테스트 플레이 (ADR-0053) · LocalServerHost · GenesyraProcess · SimulatedTransport | TestService (서버 + N · 지연 모의 UI) |
 | createProject · buildPackage · diagnose · 충돌 보고 (M1) | Studio Home · Build 화면 · 자동 저장 · 복구 |
 | 컴파일러 (Lexer · Parser · Checker 기호 표) · Host 표 · d.ts 생성 | 언어 서비스 (자동 완성 · 색인 · 이동), 줄 표 · 재생 디버거, LSP (27) |
 | 선언형 게임 UI 문서 (ADR-0079 — v0.5 M3) | UI Designer (같은 문서 편집 — 25 8장) |

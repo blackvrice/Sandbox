@@ -10,7 +10,7 @@
 
 | 창 (제목) | 코드 | 역할 | 누가 쓰나 |
 |-----------|------|------|-----------|
-| Sandbox Studio (홈) | apps/client/studio/StudioHome | 새 프로젝트 폼 · 열기 (경로 글자) · 최근 (단추 줄) | 제작자 |
+| Genesyra Studio (홈) | apps/client/studio/StudioHome | 새 프로젝트 폼 · 열기 (경로 글자) · 최근 (단추 줄) | 제작자 |
 | 복구 | StudioHome drawRecoveryPrompt | 자동 저장 복구 · 버리기 | 제작자 |
 | 시뮬레이션 | apps/client/ui/DebugPanels | 일시정지 · 한 틱 · 속도 · 격자 · 자세히 · 월드 맞춤 · 선택 줄 · TPS | 섞임 (제작 + 진단) |
 | 통계 · 네트워크 | DebugPanels | 프레임 · CPU · GPU 패스 · 디바이스 / RTT · 스냅숏 · 바이트 | 개발자 |
@@ -51,7 +51,7 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 
 ## 2. 벤치마킹 (공식 문서 — 2026-11 확인)
 
-| 기능 | Roblox Studio | Unity | Godot | Unreal | Sandbox 판정 |
+| 기능 | Roblox Studio | Unity | Godot | Unreal | Genesyra 판정 |
 |------|---------------|-------|-------|--------|--------------|
 | 시작 화면 | 템플릿 · 최근 | Hub (별도 앱) | Project Manager (첫 창) | Project Browser | **Adapt** — 앱 안 홈 (Godot 처럼 첫 화면), 카드 · 검색 |
 | 메뉴 + 작업별 툴바 | 탭 리본 (Home · Model · Script …) · 왼쪽 테스트 단추 | 메뉴 + 툴바 (Play) | 메뉴 + 작업 공간 단추 + 플레이 | 메뉴 + 메인 툴바 (저장 · 모드 · 플레이) | **Adapt** — 메뉴 한 줄 + 툴바 한 줄 (툴 · 플레이 · 저장 · 빌드). 리본은 Reject (기능 수에 비해 크다) |
@@ -102,7 +102,7 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 ## 4. 정보 구조 · 셸 (apps/client/studio/StudioShell)
 
 ```text
-홈 (월드 없음)        상단 막대 (Sandbox Studio · 파일 · 보기 · 도움말 · 엔진 판) │ 사이드바 (프로젝트 · 새 프로젝트 · 예제) │ 페이지
+홈 (월드 없음)        상단 막대 (Genesyra Studio · 파일 · 보기 · 도움말 · 엔진 판) │ 사이드바 (프로젝트 · 새 프로젝트 · 예제) │ 페이지
 워크스페이스 (월드)   메뉴 막대  파일 (저장 Ctrl+S · 홈으로는 [계획] · 끝내기) · 편집 (되돌리기 · 다시 · 선택 해제) · 보기 (창 켜기 · 끄기 ·
                                  배치 셋 · 밀도 · 테마 · 개발자 창 · 격자 · 자세히 · 월드 맞춤) · 프로젝트 (검사 · 빌드 · 서버 + N · 테스트 끝)
                                  · 도움말 (명령 팔레트 Ctrl+Shift+P · 단축키 표 · 충돌 · 판)

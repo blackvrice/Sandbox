@@ -13,17 +13,17 @@
 ## 해 보기
 
 ```text
-SandboxClient --world samples/rabbit_guard              싱글플레이 — "게임" 패널의 시작 → Q · E
-SandboxClient --world samples/rabbit_guard --locale en  HUD 를 영어로 (presentation/strings/en.json — v0.7, 기본은 OS 로케일)
-SandboxServer --world samples/rabbit_guard              서버 (Lobby — admin 이 "게임" 패널에서 시작)
+GenesyraClient --world samples/rabbit_guard              싱글플레이 — "게임" 패널의 시작 → Q · E
+GenesyraClient --world samples/rabbit_guard --locale en  HUD 를 영어로 (presentation/strings/en.json — v0.7, 기본은 OS 로케일)
+GenesyraServer --world samples/rabbit_guard              서버 (Lobby — admin 이 "게임" 패널에서 시작)
 sbx build samples/rabbit_guard                          게임 패키지 (samples/rabbit_guard/build/…sbpkg)
 ```
 
 ## 자동 플레이 (사람 없이 끝까지)
 
 ```text
-SandboxServer --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json --port 0
-SandboxClient --headless --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json
+GenesyraServer --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json --port 0
+GenesyraClient --headless --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json
 ```
 
 둘 다 마지막에 같은 한 줄을 쓴다 (헤드리스 서버 = 로컬 플레이 — CTest `sample_playthrough`):

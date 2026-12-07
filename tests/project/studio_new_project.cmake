@@ -1,7 +1,7 @@
 # Studio 홈의 새 프로젝트 (v0.8 M6-T1 — docs/28-CREATOR-UX-GATES.md 3장 G1, ADR-0111):
-#   헤드리스 SandboxClient --new-project → 홈의 명령 studio.new-project → 프로젝트 → 그 프로젝트로 들어감 (InWorld) → sbx check 오류 0 · 경고 0,
+#   헤드리스 GenesyraClient --new-project → 홈의 명령 studio.new-project → 프로젝트 → 그 프로젝트로 들어감 (InWorld) → sbx check 오류 0 · 경고 0,
 #   최근 목록 (설정 폴더 studio.json) 에 남는다, 같은 폴더에 다시 하면 실패 (덮어쓰지 않는다 — 종료 코드 1), 모르는 템플릿도 실패.
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_new_project.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_new_project.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

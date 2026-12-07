@@ -1,6 +1,6 @@
 #pragma once
 // 프레임마다 다시 채우는 그릴 거리 목록. docs/06-RENDERING.md 8.1, ADR-0020.
-// Renderer 의 유일한 입력이다 (R1 — SandboxRender 는 ECS 를 모른다). 채우는 쪽은 SandboxClient/presentation 의
+// Renderer 의 유일한 입력이다 (R1 — GenesyraRender 는 ECS 를 모른다). 채우는 쪽은 GenesyraClient/presentation 의
 // Extraction. 지속 상태(텍스처 · 아틀라스)는 AssetManager 에 있다.
 //
 // Phase 8A: 카메라 · 배경색 · 스프라이트. 8B: 지형(TerrainView) · 선택 외곽선 · DebugDraw · 격자. [계획] UI(8C).

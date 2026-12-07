@@ -152,7 +152,7 @@ TEST_SUITE("client") {
         for (int i = 0; i < 8; ++i) {
             REQUIRE(app.frame());
         }
-        CHECK(window.title().find("— Sandbox Studio") != std::string::npos);
+        CHECK(window.title().find("— Genesyra Studio") != std::string::npos);
         CHECK(window.title().find(" | ") == std::string::npos);
         // 개발자 창은 숨김 (지우지 않았다 — 보기 › 개발자 창)
         CHECK_FALSE(active("통계"));
@@ -166,7 +166,7 @@ TEST_SUITE("client") {
         for (int i = 0; i < 8; ++i) {
             REQUIRE(app.frame());
         }
-        CHECK(window.title().starts_with("Sandbox — InWorld")); // 개발자 창이면 진단 줄
+        CHECK(window.title().starts_with("Genesyra — InWorld")); // 개발자 창이면 진단 줄
         app.shell().developerPanels = false;
         REQUIRE(app.frame());
         REQUIRE(app.frame());
@@ -348,7 +348,7 @@ TEST_SUITE("client") {
             REQUIRE(app.frame());
         }
         CHECK(app.state() == AppState::MainMenu);
-        const ImGuiWindow* home = ImGui::FindWindowByName("Sandbox Studio");
+        const ImGuiWindow* home = ImGui::FindWindowByName("Genesyra Studio");
         REQUIRE(home != nullptr);
         CHECK(home->WasActive);
         const ImGuiViewport* vp = ImGui::GetMainViewport();

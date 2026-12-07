@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 명령줄 (IDE-P2-03, ADR-0217). 구현된 옵션만 — 받지 않는 것은 "모르는 옵션" 오류다.
+// GenesyraIDE 명령줄 (IDE-P2-03, ADR-0217). 구현된 옵션만 — 받지 않는 것은 "모르는 옵션" 오류다.
 
 #include <optional>
 #include <span>

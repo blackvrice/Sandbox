@@ -1,11 +1,11 @@
 # Player 모드 (v0.8 NG-03 — docs/25-STUDIO-ARCHITECTURE.md 12장, ADR-0121): 받는 사람의 길
 #   1. sbx new + sbx build → .sbpkg
-#   2. SandboxClient --headless --play <패키지> → "Player 모드" · 월드에 들어감 · player.json 최근 게임
+#   2. GenesyraClient --headless --play <패키지> → "Player 모드" · 월드에 들어감 · player.json 최근 게임
 #   3. .sbpkg 경로 하나만 (파일 연결 · 더블클릭) = --play 와 같다
 #   4. 열지 못하는 파일 — 손상 · 패키지 아님 · 없음 — 마다 사람의 말 ("게임 파일이 손상됐다" …) · 종료 코드 2
 #   5. --play 와 편집 옵션 (--record) 은 같이 쓰지 않는다 (2)
 #   (APP-C-05) 홈 · --world · --play 의 끝 보고 "ImGui 창:" 에 개발 · 진단 창 (시뮬레이션 · 통계 · 네트워크 …) 이 없다
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P player_mode.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P player_mode.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")
@@ -47,7 +47,7 @@ endfunction()
 
 # 1b. Player 홈 (인자 없이)
 run(0 "Player 홈" "${CLIENT}" --headless --frames 30)
-if(NOT last MATCHES "ImGui 창: Sandbox Player")
+if(NOT last MATCHES "ImGui 창: Genesyra Player")
     message(FATAL_ERROR "Player 홈 화면이 아니다")
 endif()
 no_dev_windows("Player 홈" "${last}")

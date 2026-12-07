@@ -35,5 +35,5 @@
 
 ---
 
-## 3. 서버 전용 빌드(`SandboxServer`) 격리
-- 모든 플랫폼(Windows, Linux, macOS)에서 `SandboxServer`는 `SandboxRender`, `SandboxPlatform`, `GraphicsSDK::Core` 중 어느 것도 링크하지 않습니다 (`arch_link_boundary_selftest`로 매 빌드 자동 검사).
+## 3. 서버 전용 빌드(`GenesyraServer`) 격리
+- 모든 플랫폼(Windows, Linux, macOS)에서 `GenesyraServer`는 `GenesyraRender`, `GenesyraPlatform`, `GraphicsSDK::Core` 중 어느 것도 링크하지 않습니다 (`arch_link_boundary_selftest`로 매 빌드 자동 검사).

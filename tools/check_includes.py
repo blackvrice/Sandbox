@@ -31,8 +31,8 @@ ALL = {"foundation", "script", "ui", "theme", "core", "network", "platform", "re
 # 모듈 → include 해도 되는 모듈 (docs/01-ARCHITECTURE.md 2장 의존 방향)
 ALLOWED_MODULES = {
     "foundation": {"foundation"},
-    "script": {"foundation", "script"},  # SandboxScript — ECS 를 모른다 (ADR-0056 9)
-    "ui": {"foundation", "ui"},  # SandboxGameUI — core · render · ImGui 를 모른다 (v0.7 M3-T1, ADR-0079)
+    "script": {"foundation", "script"},  # GenesyraScript — ECS 를 모른다 (ADR-0056 9)
+    "ui": {"foundation", "ui"},  # GenesyraGameUI — core · render · ImGui 를 모른다 (v0.7 M3-T1, ADR-0079)
     # 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 디자인 토큰 (Foundation 만) · ImGui 테마 · 위젯 (하위 경로 규칙)
     "theme": {"foundation", "theme"},
     "core": {"foundation", "script", "ui", "core"},  # ui = 프로젝트 검사가 게임 UI 문서를 본다
@@ -43,11 +43,11 @@ ALLOWED_MODULES = {
     "uihost": {"foundation", "platform", "uihost"},
     # ui = Game UI Designer (ADR-0145), uihost = GraphicsUI Studio 화면 (editor/gui 만 — 하위 경로 규칙, ADR-0175)
     "editor": {"foundation", "script", "ui", "theme", "core", "platform", "render", "uihost", "editor"},
-    # SandboxIDE 라이브러리 (ADR-0217) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
+    # GenesyraIDE 라이브러리 (ADR-0217) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
     "ide": {"foundation", "script", "theme", "core", "editor", "uihost", "platform", "ide"},
     # 프로그램들이 같이 쓰는 UI 없는 서비스 (APP-E-01, ADR-0246) — Core · 프로세스 띄우기 (platform/process) 만
     "appservices": {"foundation", "script", "core", "platform", "appservices"},
-    # SandboxHub 라이브러리 (ADR-0246) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
+    # GenesyraHub 라이브러리 (ADR-0246) — 하위 경로 규칙이 서비스 · 화면을 더 좁힌다
     "hub": {"foundation", "script", "theme", "core", "editor", "ide", "uihost", "platform", "appservices", "hub"},
     "apps": ALL,
     "tests": ALL,
@@ -55,13 +55,13 @@ ALLOWED_MODULES = {
     "tools": ALL,
 }
 
-# 게임 런타임 (SandboxClientRuntime — APP-B-01, ADR-0248): SandboxClient · SandboxStudio 가 같이 쓰는 apps/client 의 게임 쪽 파일.
+# 게임 런타임 (GenesyraClientRuntime — APP-B-01, ADR-0248): GenesyraClient · GenesyraStudio 가 같이 쓰는 apps/client 의 게임 쪽 파일.
 # 제작 코드 (editor/ · Studio 화면) · 앱의 ImGui 패널 · Studio 쪽 파일을 모른다
 CLIENT_RUNTIME = ("apps/client/AppStates", "apps/client/WorldControls", "apps/client/WorldStep", "apps/client/GameWorldFrame", "apps/client/WorldSession", "apps/client/NetworkSession", "apps/client/SessionFormat", "apps/client/DefaultInput",
                   "apps/client/PlayKeys", "apps/client/UserSettings", "apps/client/ReleaseFeed", "apps/client/ReplayViewer",
                   "apps/client/presentation/")
 CLIENT_RUNTIME_ALLOWED = ("foundation/", "script/", "ui/", "core/", "network/", "platform/", "render/") + CLIENT_RUNTIME
-# 게임 앱 층 (SandboxClientGame — APP-B-02, ADR-0250): 런타임 위의 게임 화면. 런타임 · 앱 셸 · 테마 · 공통 서비스는 되고 (ImGui 도),
+# 게임 앱 층 (GenesyraClientGame — APP-B-02, ADR-0250): 런타임 위의 게임 화면. 런타임 · 앱 셸 · 테마 · 공통 서비스는 되고 (ImGui 도),
 # 제작 코드 (editor/ · Studio 화면) · Studio 쪽 파일 · 앱의 다른 패널을 모른다
 CLIENT_GAME = ("apps/client/FrameRenderer", "apps/client/ClientRenderer", "apps/client/player/", "apps/client/ui/GameUiImGui",
                "apps/client/ui/FontFallback", "apps/client/ui/KeysPanel", "apps/client/ui/GameUiFrame",
@@ -95,7 +95,7 @@ SUBPATH_ALLOWED = [
     ("theme/imgui/", ("foundation/", "theme/")),
 ]
 
-# 스크립트 언어 도구 (SandboxScriptTools — APP-B-03, ADR-0268): 언어 서비스 · 색인 · 서식은 제작 프로그램 쪽. 게임 런타임 (Core · Network ·
+# 스크립트 언어 도구 (GenesyraScriptTools — APP-B-03, ADR-0268): 언어 서비스 · 색인 · 서식은 제작 프로그램 쪽. 게임 런타임 (Core · Network ·
 # 게임 UI · 공통 서비스 · Server · Client 의 런타임 · 게임 층) 과 컴파일러 · VM (script/ 의 나머지) 은 include 하지 않는다
 SCRIPT_TOOLS = "script/tools/"
 SCRIPT_TOOLS_FORBIDDEN_IN = ("script/", "core/", "network/", "ui/", "appservices/", "apps/server/") + CLIENT_RUNTIME + CLIENT_GAME

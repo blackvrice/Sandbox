@@ -184,7 +184,7 @@ TEST_SUITE("client") {
         CHECK_FALSE(isUrlFeed("C:/feeds/feed.json"));
         CHECK_FALSE(isUrlFeed("feed.json"));
 
-        const auto args = curlArguments("https://api.github.com/repos/o/r/releases", "SandboxClient/0.5.0");
+        const auto args = curlArguments("https://api.github.com/repos/o/r/releases", "GenesyraClient/0.5.0");
         REQUIRE(args.has_value());
         CHECK(args->front() == "curl");
         CHECK(args->back() == "https://api.github.com/repos/o/r/releases");
@@ -201,7 +201,7 @@ TEST_SUITE("client") {
         CHECK(has("--proto-redir", "=https"));
         CHECK(has("--max-time", std::to_string(kFeedTimeoutSeconds)));
         CHECK(has("--max-filesize", std::to_string(kMaxFeedBytes)));
-        CHECK(has("-A", "SandboxClient/0.5.0"));
+        CHECK(has("-A", "GenesyraClient/0.5.0"));
 
         CHECK_FALSE(curlArguments("http://example.invalid/r", "ua").has_value()); // 평문 HTTP 거절
         CHECK_FALSE(curlArguments("ftp://example.invalid/r", "ua").has_value());

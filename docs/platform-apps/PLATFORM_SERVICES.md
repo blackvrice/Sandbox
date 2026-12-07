@@ -5,7 +5,7 @@
 
 ## 1. 게임 서버 ↔ 플랫폼 서비스
 
-- **Sandbox Server** = 게임 하나의 실행 · 시뮬레이션 (있다 — apps/server).
+- **Genesyra Server** = 게임 하나의 실행 · 시뮬레이션 (있다 — apps/server).
 - **Platform Services** = 계정 · 카탈로그 · 배포 · 방 · 할당 · 라이브러리 · 개발자 · 신고 · 원격 측정 (없다 — 트랙 C, v0.14 부터).
 
 ## 2. 서비스 영역 — 지금 · 계획

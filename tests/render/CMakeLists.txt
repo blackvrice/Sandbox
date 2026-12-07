@@ -8,12 +8,12 @@ add_executable(sbx_render_tests
 if(SBX_BUILD_SHADERS)
     target_sources(sbx_render_tests PRIVATE test_rhi_draw.cpp test_sprites.cpp test_world_passes.cpp test_imgui.cpp)
 endif()
-target_link_libraries(sbx_render_tests PRIVATE SandboxRender SandboxPlatform sbx_imgui sbx_doctest sbx_warnings)
+target_link_libraries(sbx_render_tests PRIVATE GenesyraRender GenesyraPlatform sbx_imgui sbx_doctest sbx_warnings)
 target_link_libraries(sbx_render_tests PRIVATE GraphicsSDK::Core) # Graphics UI 브리지 시험 (render/ 가 찾은 SDK — ADR-0169)
 # GraphicsUI SDK 렌더러 (GUI-UP-01, ADR-0256) — Windows 빌드에만 있다 (cmake/SbxGraphicsUiSdk.cmake). 앱 셸의 어댑터를 시험한다
-if(TARGET GraphicsUISdkRenderer AND TARGET SandboxAppShell)
+if(TARGET GraphicsUISdkRenderer AND TARGET GenesyraAppShell)
     target_sources(sbx_render_tests PRIVATE test_graphics_ui_sdk.cpp)
-    target_link_libraries(sbx_render_tests PRIVATE SandboxAppShell)
+    target_link_libraries(sbx_render_tests PRIVATE GenesyraAppShell)
 endif()
 target_compile_definitions(sbx_render_tests PRIVATE SBX_RENDER_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/references")
 
@@ -39,7 +39,7 @@ if(SBX_ENABLE_VULKAN AND NOT WIN32)
         set_tests_properties(render_tests_lavapipe PROPERTIES
             ENVIRONMENT "VK_DRIVER_FILES=${SBX_LAVAPIPE_ICD};VK_ICD_FILENAMES=${SBX_LAVAPIPE_ICD}")
     else()
-        message(STATUS "Sandbox: lavapipe ICD 를 찾지 못했다 — render_tests_lavapipe 는 로더가 고른 CPU 드라이버를 쓴다 "
+        message(STATUS "Genesyra: lavapipe ICD 를 찾지 못했다 — render_tests_lavapipe 는 로더가 고른 CPU 드라이버를 쓴다 "
                        "(Debian/Ubuntu: mesa-vulkan-drivers)")
     endif()
 endif()

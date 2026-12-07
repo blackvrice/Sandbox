@@ -60,8 +60,8 @@ bool commandShift(gui::KeyModifiers m) noexcept {
 
 std::optional<editor::SyntaxLanguage> syntaxOf(IdeFileType t) {
     switch (t) {
-    case IdeFileType::SandboxScript:
-        return editor::SyntaxLanguage::SandboxScript;
+    case IdeFileType::GenesyraScript:
+        return editor::SyntaxLanguage::GenesyraScript;
     case IdeFileType::Json:
         return editor::SyntaxLanguage::Json;
     default:
@@ -89,12 +89,12 @@ std::string fileName(std::string_view rel) {
 // 시작 글 — 프로젝트가 없을 때 · 문서가 없을 때 (읽기 전용)
 std::string welcome(const services::IdeProject* project) {
     if (project == nullptr) {
-        return "Sandbox IDE\n\n"
+        return "Genesyra IDE\n\n"
                "열린 프로젝트가 없다. 왼쪽 시작 목록에서 고른다:\n\n"
                "  폴더 열기…       프로젝트 (sandbox.project.json) 또는 아무 폴더 — 경로를 적는다\n"
-               "  새 프로젝트…     빈 Sandbox 프로젝트를 만들고 연다 (sbx new 와 같다)\n"
+               "  새 프로젝트…     빈 Genesyra 프로젝트를 만들고 연다 (sbx new 와 같다)\n"
                "  최근 프로젝트    누르면 연다 (오른쪽 누르기 = 목록에서 빼기)\n\n"
-               "  SandboxIDE --project <폴더>     명령줄로 열기\n\n"
+               "  GenesyraIDE --project <폴더>     명령줄로 열기\n\n"
                "이 IDE 는 게임 월드 · 서버를 띄우지 않는다 — 스크립트 · 데이터 파일을 고친다.\n"
                "[계획] OS 폴더 고르기 대화 상자 (IDE-UP-02)\n";
     }
@@ -102,7 +102,7 @@ std::string welcome(const services::IdeProject* project) {
                        "  Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서\n"
                        "  Ctrl+F 찾기 · Ctrl+H 바꾸기 · Ctrl+Shift+[ ] 접기 · 펴기\n"
                        "  팩 스크립트: Ctrl+Space 완성 · F12 정의로 · Shift+F12 참조 · F2 이름 바꾸기 · Ctrl+. 빠른 수정\n",
-                       project->sandboxProject() ? "Sandbox 프로젝트: " + project->name() : "폴더: " + project->name());
+                       project->sandboxProject() ? "Genesyra 프로젝트: " + project->name() : "폴더: " + project->name());
 }
 
 } // namespace
@@ -119,7 +119,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     auto output = std::make_unique<IdeListPanel>(*ws->m_ctx, "출력");
     auto problems = std::make_unique<IdeListPanel>(*ws->m_ctx, "문제 없음");
     auto references = std::make_unique<IdeListPanel>(*ws->m_ctx, "찾기 결과 없음 — 스크립트의 이름 위에서 Shift+F12");
-    auto debugger = std::make_unique<editor::gui::DebuggerPanel>(ws->m_ctx->theme); // Studio 와 같은 패널 (SandboxGuiKit — ADR-0223)
+    auto debugger = std::make_unique<editor::gui::DebuggerPanel>(ws->m_ctx->theme); // Studio 와 같은 패널 (GenesyraGuiKit — ADR-0223)
     auto changes = std::make_unique<IdeListPanel>(*ws->m_ctx, "Git — 프로젝트를 열면 바뀐 파일"); // ADR-0237
     auto terminal = std::make_unique<IdeListPanel>(*ws->m_ctx, "터미널 — Enter · Ctrl+` 로 명령 (프로젝트 폴더에서)"); // ADR-0239
     ws->m_explorer = explorer.get();
@@ -256,7 +256,7 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     ws->refreshExplorer();
     ws->loadActive();
     ws->refreshMenu();
-    ws->log("SandboxIDE 시작 — 게임 월드 · 서버 없이 (프로젝트 · 파일 편집)");
+    ws->log("GenesyraIDE 시작 — 게임 월드 · 서버 없이 (프로젝트 · 파일 편집)");
     return ws;
 }
 
@@ -492,7 +492,7 @@ Expected<void> IdeWorkspace::openProject(const fs::path& dir) {
     refreshExplorer();
     restoreSession();
     loadActive();
-    log(std::format("{} 열기: {} (파일 · 폴더 {})", m_project->sandboxProject() ? "Sandbox 프로젝트" : "폴더",
+    log(std::format("{} 열기: {} (파일 · 폴더 {})", m_project->sandboxProject() ? "Genesyra 프로젝트" : "폴더",
                     m_project->root().generic_string(), m_project->files().size()));
     if (m_autosave) {
         m_autosave->begin(m_project->root(), m_now); // 깨끗이 끝나지 않은 복구본이 있으면 제안
@@ -543,7 +543,7 @@ void IdeWorkspace::refreshExplorer() {
             }
             rows.push_back(std::move(r));
         }
-        m_explorer->setHeader(std::format("{} — {}", m_project->name(), m_project->sandboxProject() ? "Sandbox 프로젝트" : "폴더"));
+        m_explorer->setHeader(std::format("{} — {}", m_project->name(), m_project->sandboxProject() ? "Genesyra 프로젝트" : "폴더"));
     } else {
         // 시작 화면 — 폴더 열기 · 새 프로젝트 · 최근 프로젝트
         m_startRows.clear();
@@ -1325,7 +1325,7 @@ void IdeWorkspace::warnUnsaved(std::string_view what) {
 
 std::optional<editor::services::BuildReport> IdeWorkspace::checkProject() {
     if (!canBuild()) {
-        log("검사 — Sandbox 프로젝트 (sandbox.project.json) 를 연 때만");
+        log("검사 — Genesyra 프로젝트 (sandbox.project.json) 를 연 때만");
         return std::nullopt;
     }
     if (building()) {
@@ -1345,7 +1345,7 @@ std::optional<editor::services::BuildReport> IdeWorkspace::checkProject() {
 
 bool IdeWorkspace::buildProject() {
     if (!canBuild()) {
-        log("빌드 — Sandbox 프로젝트 (sandbox.project.json) 를 연 때만");
+        log("빌드 — Genesyra 프로젝트 (sandbox.project.json) 를 연 때만");
         return false;
     }
     if (!m_build) {
@@ -1425,7 +1425,7 @@ void IdeWorkspace::showBuildReport(const editor::services::BuildReport& r) {
 
 Expected<void> IdeWorkspace::runProject(services::IdeRunKind kind) {
     if (!canBuild()) {
-        return makeError(ErrorCode::InvalidArgument, "실행 — Sandbox 프로젝트를 연 때만");
+        return makeError(ErrorCode::InvalidArgument, "실행 — Genesyra 프로젝트를 연 때만");
     }
     if (!m_runner) {
         return makeError(ErrorCode::Unsupported, "실행 — 프로세스 런처가 없다");
@@ -2588,8 +2588,8 @@ void IdeWorkspace::pollIdeLink() {
 // ---- 서식 맞추기 (IDE-P7-03, ADR-0234) ----
 
 bool IdeWorkspace::formatActive() {
-    if (!m_active || !m_docs.isOpen(*m_active) || m_docs.type(*m_active) != IdeFileType::SandboxScript) {
-        log("서식 맞추기는 SandboxScript (.ts) 문서만 된다");
+    if (!m_active || !m_docs.isOpen(*m_active) || m_docs.type(*m_active) != IdeFileType::GenesyraScript) {
+        log("서식 맞추기는 GenesyraScript (.ts) 문서만 된다");
         return false;
     }
     editor::gui::CodeEditor& ed = m_editor->editor();
@@ -2943,7 +2943,7 @@ void IdeWorkspace::run(Command c) {
         openPalette();
         break;
     case Command::About:
-        log("SandboxIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
+        log("GenesyraIDE — 스크립트 · 코드 개발 환경 (ADR-0217). 렌더: 과도기 경로 (GraphicsUI → ImGui 그리기 — GUI-UP-01 뒤 직접 렌더)");
         break;
     }
 }
@@ -2967,7 +2967,7 @@ void IdeWorkspace::refreshMenu() {
     const bool proj = m_project.has_value();
     const bool script = doc && m_editor->assist().enabled();
     const bool writable = script && !m_editor->editor().readOnly();
-    const bool formattable = doc && m_docs.isOpen(*m_active) && m_docs.type(*m_active) == IdeFileType::SandboxScript && !m_editor->editor().readOnly();
+    const bool formattable = doc && m_docs.isOpen(*m_active) && m_docs.type(*m_active) == IdeFileType::GenesyraScript && !m_editor->editor().readOnly();
     std::vector<gui::MenuBarItem> menus;
     const auto menu = [&](std::string label, std::vector<MenuItem> items) {
         gui::MenuBarItem m;
@@ -3199,7 +3199,7 @@ Expected<const editor::gui::WorkspaceDraw*> IdeWorkspace::frame(gui::LayoutSize 
 }
 
 std::string IdeWorkspace::title() const {
-    std::string t = "SandboxIDE";
+    std::string t = "GenesyraIDE";
     if (m_project) {
         t += " — " + m_project->name();
     }

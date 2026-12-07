@@ -10,7 +10,7 @@
 **대규모 ECS 시뮬레이션 + 샌드박스 에디터 + 멀티플레이 + 네이티브 그래픽 API를 하나의 일관된 구조로
 갖춘, 장르에 종속되지 않는 시뮬레이션 메이커.**
 
-v0.1 (Phase 0~15) 이후 이 시뮬레이션 메이커는 **게임 제작 · 배포 플랫폼(Sandbox Platform)의 Engine · Editor 층**이 됩니다:
+v0.1 (Phase 0~15) 이후 이 시뮬레이션 메이커는 **게임 제작 · 배포 플랫폼(Genesyra Platform)의 Engine · Editor 층**이 됩니다:
 비개발자의 게임 제작(v0.2) → 스크립트 SDK(v0.3) → 패키지(v0.4) → 공유 · Hub · 방 · 호스팅 · 마켓(v0.5~v1.0).
 범위와 버전 줄은 [ADR-0039](adr/0039-platform-scope-version-line-after-phase-15.md), 계획과 현황은 [18-PLATFORM](18-PLATFORM.md).
 아래 원칙(서버 권위 · 30 TPS · 결정론 · 경계)은 플랫폼에서도 그대로입니다.
@@ -45,8 +45,8 @@ Rule, Pathfinding, Lifecycle, Save/Load, Rendering, Networking을 동시에 검�
 |----|----------------------------------------------------------------|------------------------------------------------------|
 | G1 | 엔진 코드 수정 없이 콘텐츠 데이터만으로 새 시뮬레이션을 만든다 | Ecosystem 외 두 번째 콘텐츠 팩을 C++ 변경 0줄로 추가 |
 | G2 | Simulation 코드 변경 없이 Renderer 백엔드를 교체한다           | DX12 / Vulkan / Metal에서 같은 기준 이미지           |
-| G3 | Network 코드 변경 없이 헤드리스 Dedicated Server를 실행한다    | `SandboxServer`가 창·GPU 없는 CI에서 실행            |
-| G4 | Renderer 코드 변경 없이 Simulation Content를 바꾼다            | SandboxRender가 SandboxCore에 링크 의존이 없음       |
+| G3 | Network 코드 변경 없이 헤드리스 Dedicated Server를 실행한다    | `GenesyraServer`가 창·GPU 없는 CI에서 실행            |
+| G4 | Renderer 코드 변경 없이 Simulation Content를 바꾼다            | GenesyraRender가 GenesyraCore에 링크 의존이 없음       |
 | G5 | 여러 사용자가 같은 월드를 동시에 편집한다                      | 2클라이언트 동시 편집 통합 테스트                    |
 | G6 | 같은 세이브 + 같은 명령 로그 → 같은 결과                       | 리플레이 divergence 0                                |
 

@@ -1,13 +1,13 @@
 #pragma once
-// sandbox — 플랫폼 명령줄 (APP-E-03, ADR-0245). 게임 프로젝트 도구 sbx 의 명령을 그대로 받고 (같은 구현 — SandboxCliCore),
+// sandbox — 플랫폼 명령줄 (APP-E-03, ADR-0245). 게임 프로젝트 도구 sbx 의 명령을 그대로 받고 (같은 구현 — GenesyraCliCore),
 // 플랫폼 동사를 더한다: create · validate · package (= sbx new · check · build), open (Studio · IDE), run (Client),
-// server start · stop · list (분리된 SandboxServer — 멈춤 파일로 깨끗이), version (설치된 프로그램마다 --version), publish (서비스 없음).
+// server start · stop · list (분리된 GenesyraServer — 멈춤 파일로 깨끗이), version (설치된 프로그램마다 --version), publish (서비스 없음).
 //
 //   sandbox create <폴더> --id <gameId> …       sbx new 와 같다
 //   sandbox validate <폴더 | 파일.sbpkg>         sbx check
 //   sandbox package <폴더> [--out …]            sbx build
-//   sandbox open <폴더> [--ide] [--dry-run] [-- <인자>…]          SandboxStudio --world <폴더> (--ide: SandboxIDE --project <폴더>)
-//   sandbox run <폴더 | 파일.sbpkg> [--dry-run] [-- <인자>…]      SandboxClient --world <…>
+//   sandbox open <폴더> [--ide] [--dry-run] [-- <인자>…]          GenesyraStudio --world <폴더> (--ide: GenesyraIDE --project <폴더>)
+//   sandbox run <폴더 | 파일.sbpkg> [--dry-run] [-- <인자>…]      GenesyraClient --world <…>
 //   sandbox server start <폴더 | 파일.sbpkg> [--name <n>] [--port <p>] [--dry-run] [-- <인자>…]
 //   sandbox server stop [<n>] · sandbox server list
 //   sandbox version                              이 판 + 같은 폴더의 프로그램마다 --version 첫 줄
@@ -25,7 +25,7 @@ namespace sbx::tool {
 
 inline constexpr int kExitNoService = 3; // 플랫폼 서비스 (계정 · 스토어 · 게시) 가 아직 없다
 
-enum class SandboxVerb : u8 {
+enum class GenesyraVerb : u8 {
     Help,
     Version,     // 이 판 + 같은 폴더의 프로그램 판 · 호환 검사 (--json 이면 JSON)
     VersionJson, // --version-json — 이 프로그램만 (APP-F-02, ADR-0265)
@@ -38,10 +38,10 @@ enum class SandboxVerb : u8 {
     Forward      // sbx 명령 (forward 에 인자)
 };
 
-inline constexpr u16 kSandboxDefaultPort = 7777; // SandboxServer 의 기본값과 같다
+inline constexpr u16 kSandboxDefaultPort = 7777; // GenesyraServer 의 기본값과 같다
 
-struct SandboxCliOptions {
-    SandboxVerb verb = SandboxVerb::Help;
+struct GenesyraCliOptions {
+    GenesyraVerb verb = GenesyraVerb::Help;
     std::vector<std::string> forward; // Forward: sbx 에 넘길 인자 (create · validate · package 는 이름을 바꿔서)
     std::string target;               // open · run · server start: 프로젝트 폴더 · .sbpkg
     bool ide = false;                 // open --ide
@@ -52,7 +52,7 @@ struct SandboxCliOptions {
     std::vector<std::string> extra;   // `--` 뒤: 띄우는 프로그램에 그대로
 };
 
-[[nodiscard]] Expected<SandboxCliOptions> parseSandboxCli(std::span<const std::string_view> args);
+[[nodiscard]] Expected<GenesyraCliOptions> parseGenesyraCli(std::span<const std::string_view> args);
 [[nodiscard]] bool isValidServerName(std::string_view name);
 [[nodiscard]] std::string sandboxUsage();
 

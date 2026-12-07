@@ -1,4 +1,4 @@
-// SandboxClient 렌더러 (IFrameRenderer). docs/06-RENDERING.md 8장, ADR-0020.
+// GenesyraClient 렌더러 (IFrameRenderer). docs/06-RENDERING.md 8장, ADR-0020.
 //   RenderWorld 가 오면(InWorld) render::Renderer 로 — AssetManager 아틀라스 스프라이트 (Phase 8A)
 //   없으면(홈 · 메뉴 · 오류 화면) 고정 바탕색으로 지우고 UI 만 (ADR-0216)
 #include <chrono>

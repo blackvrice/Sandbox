@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 의 스크립트 작업 공간 (IDE-P1-05 · P7-01, ADR-0218) — 게임 월드 · 콘텐츠 로더 없이 프로젝트 파일에서 SandboxScript 검사기의 입력을
+// GenesyraIDE 의 스크립트 작업 공간 (IDE-P1-05 · P7-01, ADR-0218) — 게임 월드 · 콘텐츠 로더 없이 프로젝트 파일에서 GenesyraScript 검사기의 입력을
 // 만든다. Studio 콘텐츠 패널의 진단 (editor::scriptWorkspace — 읽은 ContentDatabase 가 필요하다) 과 같은 입력 모양:
 //
 //   팩          프로젝트 안의 pack.json 마다 (id · requires) — 그 폴더가 팩 폴더

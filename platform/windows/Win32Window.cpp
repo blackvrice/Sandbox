@@ -23,7 +23,7 @@
 namespace sbx::platform {
 namespace {
 
-constexpr wchar_t kClassName[] = L"SandboxWindowClass";
+constexpr wchar_t kClassName[] = L"GenesyraWindowClass";
 constexpr f32 kWheelStep = 120.f; // WHEEL_DELTA
 
 Extent2D logicalOf(Extent2D px, f32 scale) {
@@ -37,7 +37,7 @@ void ensureDpiAwareness() {
         return;
     }
     done = true;
-    // 매니페스트(apps/client/SandboxClient.manifest)가 이미 정했으면 같은 값이다. MinGW 빌드처럼 매니페스트가 없을 때
+    // 매니페스트(apps/client/GenesyraClient.manifest)가 이미 정했으면 같은 값이다. MinGW 빌드처럼 매니페스트가 없을 때
     // 보강.
     if (!AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
         if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {

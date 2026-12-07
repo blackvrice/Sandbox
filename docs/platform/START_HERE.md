@@ -1,10 +1,10 @@
-# Sandbox Platform 설계 문서 인덱스
+# Genesyra Platform 설계 문서 인덱스
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 문서 집합 목적
-이 자료는 2026-10-13 기준 Sandbox C++23 저장소 상태와 지금까지 논의된 **UGC Game Platform + GitHub형 Developer Hub + Package Manager + Cloud + Marketplace** 제품 비전을 통합한 *신규 아키텍처 설계 초안*이다. 프로젝트 원본 소스 또는 기존 규범 문서를 수정하지 않고 독립 문서로 만든다.
+이 자료는 2026-10-13 기준 Genesyra C++23 저장소 상태와 지금까지 논의된 **UGC Game Platform + GitHub형 Developer Hub + Package Manager + Cloud + Marketplace** 제품 비전을 통합한 *신규 아키텍처 설계 초안*이다. 프로젝트 원본 소스 또는 기존 규범 문서를 수정하지 않고 독립 문서로 만든다.
 
 ## 먼저 읽을 순서
 1. `planning/01_VISION_AND_SCOPE.md` — 제품 목적, 고객, 비목표.

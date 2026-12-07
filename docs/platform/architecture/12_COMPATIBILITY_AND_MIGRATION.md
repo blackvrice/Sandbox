@@ -1,6 +1,6 @@
 # 13. 버전·호환성·마이그레이션 정책
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 > **현행 계획 (2026-11-02)**: 이 초안 위의 실행 구조 · 콜백 · 보안 출시 기준은 [22-RUNTIME-V2](../../22-RUNTIME-V2.md) ·
@@ -9,7 +9,7 @@
 ## 1. 버전 번호는 여러 축
 | 구분 | 목적 | 호환성 규칙 |
 | --- | --- | --- |
-| Product Version | Sandbox 앱 릴리스 | UI/기능 마일스톤 |
+| Product Version | Genesyra 앱 릴리스 | UI/기능 마일스톤 |
 | Engine Version | C++ Native ECS/Render/Server | 바이너리·기능 호환 |
 | Script API Version | `ctx`, SDK, Native host ABI | 강제된 API 버전 범위 |
 | Bytecode Version | `.sbc` Instruction Set | Verifier/Loader 엄격 검사 |

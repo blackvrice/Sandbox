@@ -52,6 +52,6 @@ Phase 6에서 멀티스레드 병렬 커맨드 기록(`R0.25`) 및 전용 Copy Q
 | 항목 | Legacy 빌드 (`build/windows-msvc`) | Graphics SDK 빌드 (`build/windows-msvc-gfxsdk`) | 변화 |
 |---|---|---|---|
 | **전체 CTest 통과율** | 99/99 통과 (1 Skipped: `studio_gui_smoke`) | **99/99 통과** (1 Skipped: `studio_gui_smoke`, `render_tests_warp` 33/33 포함) | **100% 동일** |
-| **단위 테스트 (`SandboxTests --test-suite=render`)** | 32 test cases 통과 | **33 test cases 통과** | **+1 테스트 추가 통과** |
+| **단위 테스트 (`GenesyraTests --test-suite=render`)** | 32 test cases 통과 | **33 test cases 통과** | **+1 테스트 추가 통과** |
 | **결정론 (`det_*` 16개 테스트 골든 해시)** | 16/16 통과 | **16/16 통과** (WorldHash 100% 일치) | **결정론 100% 보존** |
 | **아키텍처 경계 (`arch_*` 3개 테스트)** | 3/3 통과 | **3/3 통과** | **경계 100% 준수** |

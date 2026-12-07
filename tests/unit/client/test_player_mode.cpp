@@ -95,7 +95,7 @@ TEST_SUITE("client") {
     TEST_CASE("player (v0.8 NG-03): 열지 못한 이유의 사람 말 · 옵션") {
         CHECK(describePlayError(Error{ErrorCode::NotFound, "x", "p"}).title == "게임 파일을 찾을 수 없다");
         CHECK(describePlayError(Error{ErrorCode::VersionMismatch, "패키지 형식 9", ""}).title ==
-              "이 Sandbox 와 맞지 않는 게임이다");
+              "이 Genesyra 와 맞지 않는 게임이다");
         CHECK(describePlayError(Error{ErrorCode::ValidationFailed, "digest 가 다르다", ""}).title ==
               "게임 파일이 손상됐다");
         CHECK(describePlayError(
@@ -141,12 +141,12 @@ TEST_SUITE("client") {
             for (int i = 0; i < 4; ++i) {
                 REQUIRE(app.frame());
             }
-            CHECK(active("Sandbox Player"));
-            CHECK_FALSE(active("Sandbox Studio")); // Studio 홈이 아니다
+            CHECK(active("Genesyra Player"));
+            CHECK_FALSE(active("Genesyra Studio")); // Studio 홈이 아니다
             CHECK_FALSE(active("##studio-toolbar"));
             CHECK_FALSE(active("시뮬레이션"));
             CHECK_FALSE(active("목록"));
-            CHECK(window.title() == "Sandbox Player");
+            CHECK(window.title() == "Genesyra Player");
         }
         // 오류 화면
         cfg.playError = describePlayError(Error{ErrorCode::ValidationFailed, "digest 가 다르다", "g.sbpkg"});
@@ -156,8 +156,8 @@ TEST_SUITE("client") {
         for (int i = 0; i < 4; ++i) {
             REQUIRE(app2.frame());
         }
-        CHECK(active("Sandbox Player — 오류"));
-        CHECK_FALSE(active("Sandbox Player"));
+        CHECK(active("Genesyra Player — 오류"));
+        CHECK_FALSE(active("Genesyra Player"));
         std::error_code ec;
         fs::remove_all(root, ec);
     }
@@ -222,7 +222,7 @@ TEST_SUITE("client") {
         CHECK(app.world() == nullptr);
         REQUIRE(app.frame());
         REQUIRE(app.frame()); // WasActive = 지난 프레임
-        CHECK(active("Sandbox Player — 오류"));
+        CHECK(active("Genesyra Player — 오류"));
 
         app.openGame(root / "good.sbpkg");
         CHECK(asked == 2);
@@ -232,10 +232,10 @@ TEST_SUITE("client") {
         }
         REQUIRE(app.state() == AppState::InWorld);
         REQUIRE(app.frame());
-        CHECK(window.title() == "초원 — me.grass 0.1.0 — Sandbox Player");
+        CHECK(window.title() == "초원 — me.grass 0.1.0 — Genesyra Player");
         REQUIRE_FALSE(lib.recent().empty());
         CHECK(lib.recent().front().path == root / "good.sbpkg");
-        CHECK_FALSE(active("Sandbox Player")); // 월드 안 — 홈 없음
+        CHECK_FALSE(active("Genesyra Player")); // 월드 안 — 홈 없음
         std::error_code ec;
         fs::remove_all(root, ec);
     }

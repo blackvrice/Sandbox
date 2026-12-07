@@ -70,15 +70,15 @@ std::optional<int> GameLaunch::parse(int argc, char** argv) {
     if (m_app.studio) {
         if (opts && opts->player) {
             opts = makeError(ErrorCode::InvalidArgument,
-                             "SandboxStudio 는 제작 도구다 — 게임 열기 (--play · --player · .sbpkg) 는 SandboxClient 로");
+                             "GenesyraStudio 는 제작 도구다 — 게임 열기 (--play · --player · .sbpkg) 는 GenesyraClient 로");
         }
-    } else if (opts && !opts->studioOnly.empty()) { // SandboxClient 는 게임 (IDE-P14-01, ADR-0242)
+    } else if (opts && !opts->studioOnly.empty()) { // GenesyraClient 는 게임 (IDE-P14-01, ADR-0242)
         std::string flags;
         for (const std::string& f : opts->studioOnly) {
             flags += (flags.empty() ? "" : " · ") + f;
         }
         opts = makeError(ErrorCode::InvalidArgument,
-                         std::format("SandboxClient 는 게임이다 — 제작 옵션 ({}) 은 SandboxStudio 로", flags));
+                         std::format("GenesyraClient 는 게임이다 — 제작 옵션 ({}) 은 GenesyraStudio 로", flags));
     }
     if (!opts) {
         platform::attachConsole();

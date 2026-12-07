@@ -538,7 +538,7 @@ Expected<void> ScenePanel::paint(uihost::UiHost& host, const gui::LayoutFrame& f
 std::vector<std::string> InfoPanel::lines() const {
     const auto& v = graphics_ui::core::version;
     return {
-        "Sandbox Studio — GraphicsUI 작업 공간 (미리보기 · UI-R2-05)",
+        "Genesyra Studio — GraphicsUI 작업 공간 (미리보기 · UI-R2-05)",
         std::format("엔진 {} · GraphicsUI Core {}.{}.{} · 테마 {} · 간격 {} · 배율 {:.2f}", m_version, v.major, v.minor,
                     v.patch, services::studioThemeName(m_ctx.theme), m_ctx.compact ? "촘촘" : "보통", m_ctx.scale),
         "탭을 끌어 옮긴다 — 탭 줄 = 그 탭 앞 · 뒤, 칸 가장자리 = 위 · 아래 · 왼쪽 · 오른쪽으로 나누기, 가운데 = 그 칸의 탭",

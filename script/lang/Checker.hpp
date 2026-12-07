@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 이름 · 타입 검사기. docs/19-SANDBOXSCRIPT.md 5 · 10 · 11장, ADR-0056.
+// GenesyraScript 이름 · 타입 검사기. docs/19-SANDBOXSCRIPT.md 5 · 10 · 11장, ADR-0056.
 //
 // 입력은 팩 하나의 스크립트 파일 전부 (경로 = 팩 기준 상대 "scripts/a.ts"). 차례:
 //   1 파일마다 파싱 (경로 정렬 순 — 04 4.5)

@@ -16,11 +16,11 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr std::array<ProgramInfo, 7> kPrograms{{
-    {"SandboxHub", "런처 — 프로그램 · 프로젝트 · 게임 라이브러리"},
-    {"SandboxClient", "게임 — 플레이 · 접속"},
-    {"SandboxStudio", "제작 — 월드 · 콘텐츠 · 테스트 플레이"},
-    {"SandboxIDE", "개발 — 스크립트 · 데이터 · 디버그"},
-    {"SandboxServer", "서버 — 헤드리스 · 전용"},
+    {"GenesyraHub", "런처 — 프로그램 · 프로젝트 · 게임 라이브러리"},
+    {"GenesyraClient", "게임 — 플레이 · 접속"},
+    {"GenesyraStudio", "제작 — 월드 · 콘텐츠 · 테스트 플레이"},
+    {"GenesyraIDE", "개발 — 스크립트 · 데이터 · 디버그"},
+    {"GenesyraServer", "서버 — 헤드리스 · 전용"},
     {"sandbox", "명령줄 — 만들기 · 검사 · 패키지 · 서버"},
     {"sbx", "프로젝트 도구 (sandbox 와 같은 명령 — 호환)"},
 }};
@@ -70,19 +70,19 @@ std::string programVersionLine(const fs::path& exe) {
 }
 
 LaunchCommand openInStudio(const fs::path& project) {
-    return {"SandboxStudio", {"--world", utf8Of(project)}};
+    return {"GenesyraStudio", {"--world", utf8Of(project)}};
 }
 
 LaunchCommand openInIde(const fs::path& project) {
-    return {"SandboxIDE", {"--project", utf8Of(project)}};
+    return {"GenesyraIDE", {"--project", utf8Of(project)}};
 }
 
 LaunchCommand runGame(const fs::path& target) {
-    return {"SandboxClient", {"--world", utf8Of(target)}};
+    return {"GenesyraClient", {"--world", utf8Of(target)}};
 }
 
 LaunchCommand playPackage(const fs::path& package) {
-    return {"SandboxClient", {"--play", utf8Of(package)}};
+    return {"GenesyraClient", {"--play", utf8Of(package)}};
 }
 
 std::vector<std::string> commandLine(const fs::path& dir, std::string_view ext, const LaunchCommand& command) {

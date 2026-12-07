@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | v0.1 | Engine Foundation — ECS · 결정론 시뮬레이션 · 청크 월드 · 네트워크 · 에디터 · 세 렌더 백엔드 (Phase 0 ~ 15) | 집계 불가 | 🟡 구현 끝 · 실기 검증 대기 | [16-ROADMAP](../16-ROADMAP.md) · [18-PLATFORM](../18-PLATFORM.md) 1.1 — Windows · Linux · macOS 실기 QA, 50k 성능 판정이 남았다 (RH-23-7 이 받는다) |
 | v0.2 | Game Creator — 게임 프로젝트 · GameMode · 플레이어 행동 · Visual Trigger · 테스트 플레이 · .sbpkg | 집계 불가 | ✅ 완료 (0.2.0) | [릴리스 노트](../releases/v0.2.0.md) · 18-PLATFORM 5장 |
-| v0.3 | SandboxScript — 컴파일러 · 바이트코드 VM · 스크립트 컴포넌트 · 시스템 | 집계 불가 | ✅ 완료 (0.3.0) | [릴리스 노트](../releases/v0.3.0.md) · 18-PLATFORM 6.2 |
+| v0.3 | GenesyraScript — 컴파일러 · 바이트코드 VM · 스크립트 컴포넌트 · 시스템 | 집계 불가 | ✅ 완료 (0.3.0) | [릴리스 노트](../releases/v0.3.0.md) · 18-PLATFORM 6.2 |
 | v0.4 | Package Manager — 의존 해석 · 잠금 파일 · 트랜잭션 설치 · 팩 사이 import | 집계 불가 | ✅ 완료 (0.4.0) | [릴리스 노트](../releases/v0.4.0.md) · 18-PLATFORM 6.4 |
 
 <!-- GENERATED:BEGIN — tools/gen_roadmap.py 가 쓴다. 이 구간을 손으로 고치지 않는다 (정본: task-registry · releases) -->

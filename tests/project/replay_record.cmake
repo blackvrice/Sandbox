@@ -1,11 +1,11 @@
 # 기록 · 보고 묶음 (v0.8 M5-T3 — docs/20-CREATOR-ALPHA.md 4장 "기록" · 7.1, ADR-0119):
 #   예제 rabbit_guard 를 복사한 프로젝트에서
-#   1. SandboxServer --world <프로젝트> --script playthrough.json --record srv → worlds/srv/replay.sbxr → SandboxClient --replay = 기록과 같다
-#   2. SandboxClient --headless --world <프로젝트> --script playthrough.json --record cli --report-on-exit → worlds/cli · 보고 묶음에 replay/ →
+#   1. GenesyraServer --world <프로젝트> --script playthrough.json --record srv → worlds/srv/replay.sbxr → GenesyraClient --replay = 기록과 같다
+#   2. GenesyraClient --headless --world <프로젝트> --script playthrough.json --record cli --report-on-exit → worlds/cli · 보고 묶음에 replay/ →
 #      sbx report 가 리플레이 폴더를 알린다 → 묶음의 replay/ 를 프로젝트 worlds/ 에 넣고 --replay = 기록과 같다
 #   3. 다른 게임 (sbx new) 의 worlds/ 에 넣은 기록 = "다른 게임" 으로 재생하지 않는다 (게임 결속 — 종료 코드 1)
 #   4. 이미 있는 이름으로 --record = 서버가 시작하지 않는다
-#   cmake -DCLIENT=<SandboxClient> -DSERVER=<SandboxServer> -DSBX=<sbx> -DSAMPLES=<samples> -DOUT=<작업 폴더> -P replay_record.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSERVER=<GenesyraServer> -DSBX=<sbx> -DSAMPLES=<samples> -DOUT=<작업 폴더> -P replay_record.cmake
 foreach(v CLIENT SERVER SBX SAMPLES OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

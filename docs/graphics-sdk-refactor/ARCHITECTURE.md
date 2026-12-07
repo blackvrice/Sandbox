@@ -1,6 +1,6 @@
 # Graphics SDK 기반 RHI 아키텍처 설계서
 
-본 문서는 Sandbox의 자체 그래픽 백엔드(`render/dx12/`, `render/vulkan/`, `render/metal/`)를 독립적인 **Graphics SDK**(`GraphicsSDK::Core`, 네임스페이스 `gfx`) 기반으로 전환하기 위한 아키텍처 설계를 정의합니다.
+본 문서는 Genesyra의 자체 그래픽 백엔드(`render/dx12/`, `render/vulkan/`, `render/metal/`)를 독립적인 **Graphics SDK**(`GraphicsSDK::Core`, 네임스페이스 `gfx`) 기반으로 전환하기 위한 아키텍처 설계를 정의합니다.
 
 ---
 
@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart TD
-    App["SandboxClient / Studio"]
+    App["GenesyraClient / Studio"]
     Renderer["render/renderer/ + render/imgui/"]
     RHI["render/rhi/ (IRenderDevice · ICommandList · ICommandQueue · ISwapChain)"]
     DX12["render/dx12/ (자체 D3D12)"]
@@ -30,7 +30,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    App["SandboxClient / Studio / sbx_render_tests"]
+    App["GenesyraClient / Studio / sbx_render_tests"]
     Renderer["render/renderer/ · render/imgui/"]
     RHI["render/rhi/ (IRenderDevice Interface)"]
     Legacy["Legacy Backends (render/dx12 · vulkan · metal)\n[SBX_USE_GRAPHICS_SDK=OFF]"]
@@ -54,9 +54,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    App["SandboxClient / Studio"]
-    GameRenderer["Sandbox Game Renderer (SpriteBatcher · TerrainPass · DebugDraw)"]
-    RhiAdapter["render/graphics_sdk/ (Sandbox RHI Adapter)"]
+    App["GenesyraClient / Studio"]
+    GameRenderer["Genesyra Game Renderer (SpriteBatcher · TerrainPass · DebugDraw)"]
+    RhiAdapter["render/graphics_sdk/ (Genesyra RHI Adapter)"]
     GfxUI["Graphics UI Framework"]
     SDK["GraphicsSDK::Core (gfx 공개 API)"]
     DX12["D3D12"]
@@ -79,13 +79,13 @@ flowchart TD
 
 [../01-ARCHITECTURE.md](../01-ARCHITECTURE.md) 및 `AGENTS.md` 4장의 경계 규칙을 엄격히 준수합니다.
 
-1. **`GraphicsSDK::Core`는 `SandboxRender` 내부(`PRIVATE`)에만 링크**:
+1. **`GraphicsSDK::Core`는 `GenesyraRender` 내부(`PRIVATE`)에만 링크**:
    - `<graphics/Graphics.hpp>` 헤더는 `render/graphics_sdk/` 내부에서만 include 합니다.
-   - `foundation/`, `script/`, `ui/`, `core/`, `network/`, `editor/services/`, `SandboxServer`는 `GraphicsSDK`의 존재를 전혀 모릅니다.
+   - `foundation/`, `script/`, `ui/`, `core/`, `network/`, `editor/services/`, `GenesyraServer`는 `GraphicsSDK`의 존재를 전혀 모릅니다.
 2. **네이티브 그래픽/OS 헤더 차단 (`tools/check_includes.py`)**:
    - `render/graphics_sdk/`는 `RESTRICTED` 경로에 `set()`(허용된 네이티브 헤더 없음)으로 등록되어 `d3d12.h`, `dxgi.h`, `vulkan.h`, `Metal.h`, `windows.h`, `X11/*`, `imgui.h`를 일절 include 하지 않습니다.
-3. **`SandboxServer` 무의존 보장**:
-   - `SandboxServer`는 `SandboxRender`를 링크하지 않으므로 `SBX_USE_GRAPHICS_SDK=ON`일 때도 GUI/그래픽 라이브러리에 의존하지 않습니다 (`arch_link_boundary_selftest` 통과).
+3. **`GenesyraServer` 무의존 보장**:
+   - `GenesyraServer`는 `GenesyraRender`를 링크하지 않으므로 `SBX_USE_GRAPHICS_SDK=ON`일 때도 GUI/그래픽 라이브러리에 의존하지 않습니다 (`arch_link_boundary_selftest` 통과).
 
 ---
 
@@ -109,7 +109,7 @@ render/graphics_sdk/
 
 ### 4.1 Stage-Before-Record 업로드 동기화 (`observedVersion` 계약 준수)
 
-- **배경**: Sandbox의 `IRenderDevice::allocateUpload()`와 `map(RhiBuffer)`는 지속적인 raw CPU 포인터(`std::byte*`)를 반환하며, 호출자(`AssetManager`, `TerrainPass`, `ImGuiRenderer`, `test_rhi_basic`)는 커맨드 리스트 기록(`copyBuffer*`, `setVertexBuffer`) 전후에 자유롭게 CPU 메모리를 채웁니다. 반면 `GraphicsSDK::Core`는 `gfx::CommandList`가 버퍼를 참조할 때 버퍼의 `observedVersion`을 스냅샷하며, 기록 이후 `submit()` 이전에 `gfx::Buffer::write()`가 호출되면 `InvalidState ("Resource changed after recording")`로 제출을 거부합니다.
+- **배경**: Genesyra의 `IRenderDevice::allocateUpload()`와 `map(RhiBuffer)`는 지속적인 raw CPU 포인터(`std::byte*`)를 반환하며, 호출자(`AssetManager`, `TerrainPass`, `ImGuiRenderer`, `test_rhi_basic`)는 커맨드 리스트 기록(`copyBuffer*`, `setVertexBuffer`) 전후에 자유롭게 CPU 메모리를 채웁니다. 반면 `GraphicsSDK::Core`는 `gfx::CommandList`가 버퍼를 참조할 때 버퍼의 `observedVersion`을 스냅샷하며, 기록 이후 `submit()` 이전에 `gfx::Buffer::write()`가 호출되면 `InvalidState ("Resource changed after recording")`로 제출을 거부합니다.
 - **해결**:
   1. `GraphicsSdkBuffer`(Upload/Readback)와 슬롯별 `UploadRing`은 CPU 섀도 버퍼(`cpuShadow` / `m_ringCpuShadow`)를 유지하고 `map()` 및 `allocateUpload()`에 해당 포인터를 즉시 반환합니다.
   2. `GraphicsSdkCommandList`는 기록 시점에 가벼운 명령 구조체(`RecordedOp` variant)를 배열에 적재합니다.
@@ -124,10 +124,10 @@ render/graphics_sdk/
 
 ### 4.3 Generational Handle 및 Deferred Destruction
 
-- Sandbox의 `HandlePool<Tag, T>`과 `DeferredDestructionQueue<GraphicsSdkGarbage>`를 그대로 사용하여 핸들 파괴 즉시 `alive(handle) == false` 및 세대(generation) 불일치 검증을 보장합니다.
+- Genesyra의 `HandlePool<Tag, T>`과 `DeferredDestructionQueue<GraphicsSdkGarbage>`를 그대로 사용하여 핸들 파괴 즉시 `alive(handle) == false` 및 세대(generation) 불일치 검증을 보장합니다.
 - 실제 `gfx::BufferPtr`, `gfx::TexturePtr`, `gfx::GraphicsPipelinePtr` 및 디스크립터 사용량(`m_descriptorsUsed`) 차감은 GPU 타임라인 펜스가 해당 프레임을 지나간 뒤(`beginFrame` / `endFrame`의 `m_garbage.collect(done)`) 또는 `waitIdle()`에서 안전하게 수행됩니다.
 
 ### 4.4 Timestamp QueryScope 변환
 
-- Sandbox의 인덱스 기반 타임스탬프(`writeTimestamp(idx)`, `resolveTimestamps(count)`)를 Graphics SDK의 구간 기반 타임스탬프(`beginTimestampScope`, `endTimestampScope`, `resolveTimestampScopes`, `timestampScopes()`)로 변환합니다.
+- Genesyra의 인덱스 기반 타임스탬프(`writeTimestamp(idx)`, `resolveTimestamps(count)`)를 Graphics SDK의 구간 기반 타임스탬프(`beginTimestampScope`, `endTimestampScope`, `resolveTimestampScopes`, `timestampScopes()`)로 변환합니다.
 - 수거된 구간별 `gpuMilliseconds`를 `1,000,000,000 Hz` (1 ns = 1 tick) 기준 누적 tick 배열(`TimestampReadback`)로 환산하여 `ts.millis(beginIdx, endIdx)`와 `Renderer::gpuTimings()`가 기존과 동일한 인터페이스로 동작하도록 보장합니다.

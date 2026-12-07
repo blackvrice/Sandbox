@@ -1,6 +1,6 @@
-// SandboxHub 진입점 (APP-E-01, ADR-0246) — 플랫폼 런처. 설치된 프로그램 · 판, 최근 프로젝트 (Studio · IDE), 게임 라이브러리 (Player),
+// GenesyraHub 진입점 (APP-E-01, ADR-0246) — 플랫폼 런처. 설치된 프로그램 · 판, 최근 프로젝트 (Studio · IDE), 게임 라이브러리 (Player),
 // 띄운 서버를 보이고, 고른 것을 다른 프로그램으로 따로 띄운다 (proc::spawnDetached — Hub 를 닫아도 돈다). 다른 프로그램을 링크하지 않는다:
-// SandboxNetwork · SandboxEditor · SandboxStudioGui · SandboxIdeGui · SandboxStudioApp · SandboxClientGame 은 루트의 sbx_forbid_link 가 막는다.
+// GenesyraNetwork · GenesyraEditor · GenesyraStudioGui · GenesyraIdeGui · GenesyraStudioApp · GenesyraClientGame 은 루트의 sbx_forbid_link 가 막는다.
 //
 // frame: 창 이벤트 → ImGui (글꼴 · IME — 앱 셸) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 그리기 명령을 ImDrawList 로 (과도기 경로,
 // IDE 와 같다) → 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 — 띄우기는 명령을 로그에만 낸다.
@@ -76,11 +76,11 @@ int main(int argc, char** argv) {
         return kExitOk;
     }
     if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
-        printText(version::programVersionJson("SandboxHub") + "\n");
+        printText(version::programVersionJson("GenesyraHub") + "\n");
         return kExitOk;
     }
     if (opts->showVersion) {
-        printText(std::format("SandboxHub {} (commit {}, {}, {})\nwindow {}\n", build::kVersionString, build::kGitCommit,
+        printText(std::format("GenesyraHub {} (commit {}, {}, {})\nwindow {}\n", build::kVersionString, build::kGitCommit,
                               build::kSystemName, build::kCompilerId, platform::windowBackendName()));
         return kExitOk;
     }
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     };
     hub::services::HubService service(paths, std::move(launcher));
     service.refresh(!opts->noProbe);
-    log::info("hub", "SandboxHub {} — 설정 {} · 프로그램 {} · 프로젝트 {} · 게임 {} · 서버 {}", build::kVersionString,
+    log::info("hub", "GenesyraHub {} — 설정 {} · 프로그램 {} · 프로젝트 {} · 게임 {} · 서버 {}", build::kVersionString,
               paths.configDir.empty() ? std::string("없음") : paths.configDir.generic_string(), service.programs().size(),
               service.projects().size(), service.games().size(), service.servers().size());
     for (const apps::InstalledProgram& p : service.programs()) {
@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     platform::WindowDesc desc;
     desc.width = opts->width;
     desc.height = opts->height;
-    desc.title = "Sandbox Hub";
+    desc.title = "Genesyra Hub";
     std::unique_ptr<platform::IWindow> window;
     if (opts->headless) {
         window = std::make_unique<platform::HeadlessWindow>(desc);
@@ -252,7 +252,7 @@ int main(int argc, char** argv) {
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
     }
-    log::info("hub", "SandboxHub 끝: frames {} · 갈래 {} · 결과 \"{}\"", frames, hub::services::sectionTitle(screen.section()),
+    log::info("hub", "GenesyraHub 끝: frames {} · 갈래 {} · 결과 \"{}\"", frames, hub::services::sectionTitle(screen.section()),
               screen.status());
     (void)(*host)->setScreen(nullptr);
     if (renderer) {

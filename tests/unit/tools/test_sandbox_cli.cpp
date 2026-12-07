@@ -7,7 +7,7 @@
 #include "appservices/ServerRegistry.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
-#include "tools/sandbox/SandboxCliOptions.hpp"
+#include "tools/sandbox/GenesyraCliOptions.hpp"
 
 using namespace sbx;
 using namespace sbx::tool;
@@ -16,85 +16,85 @@ namespace fs = std::filesystem;
 
 TEST_SUITE("tools") {
     TEST_CASE("sandbox cli: 도움말 · 판 · 게시 (서비스 없음)") {
-        CHECK(parseSandboxCli({})->verb == SandboxVerb::Help);
+        CHECK(parseGenesyraCli({})->verb == GenesyraVerb::Help);
         constexpr std::array<std::string_view, 1> help{"help"};
-        CHECK(parseSandboxCli(help)->verb == SandboxVerb::Help);
+        CHECK(parseGenesyraCli(help)->verb == GenesyraVerb::Help);
         constexpr std::array<std::string_view, 1> version{"version"};
-        CHECK(parseSandboxCli(version)->verb == SandboxVerb::Version);
+        CHECK(parseGenesyraCli(version)->verb == GenesyraVerb::Version);
         constexpr std::array<std::string_view, 1> dashVersion{"--version"};
-        CHECK(parseSandboxCli(dashVersion)->verb == SandboxVerb::Version);
+        CHECK(parseGenesyraCli(dashVersion)->verb == GenesyraVerb::Version);
         constexpr std::array<std::string_view, 2> versionExtra{"version", "x"};
-        CHECK_FALSE(parseSandboxCli(versionExtra).has_value());
+        CHECK_FALSE(parseGenesyraCli(versionExtra).has_value());
         constexpr std::array<std::string_view, 3> publish{"publish", "MyGame", "--store"};
-        CHECK(parseSandboxCli(publish)->verb == SandboxVerb::Publish);
+        CHECK(parseGenesyraCli(publish)->verb == GenesyraVerb::Publish);
         CHECK(sandboxUsage().find("server start") != std::string::npos);
     }
 
     TEST_CASE("sandbox cli: 플랫폼 이름은 sbx 명령으로 — create · validate · package, 그 밖은 그대로") {
         constexpr std::array<std::string_view, 4> create{"create", "MyGame", "--id", "studio.my"};
-        const auto c = parseSandboxCli(create);
+        const auto c = parseGenesyraCli(create);
         REQUIRE(c.has_value());
-        CHECK(c->verb == SandboxVerb::Forward);
+        CHECK(c->verb == GenesyraVerb::Forward);
         REQUIRE(c->forward.size() == 4);
         CHECK(c->forward[0] == "new");
         CHECK(c->forward[3] == "studio.my");
         constexpr std::array<std::string_view, 2> validate{"validate", "MyGame"};
-        CHECK(parseSandboxCli(validate)->forward[0] == "check");
+        CHECK(parseGenesyraCli(validate)->forward[0] == "check");
         constexpr std::array<std::string_view, 4> package{"package", "MyGame", "--out", "a.sbpkg"};
-        const auto p = parseSandboxCli(package);
+        const auto p = parseGenesyraCli(package);
         CHECK(p->forward[0] == "build");
         CHECK(p->forward[2] == "--out");
         constexpr std::array<std::string_view, 2> doctor{"doctor", "MyGame"};
-        CHECK(parseSandboxCli(doctor)->forward[0] == "doctor");
+        CHECK(parseGenesyraCli(doctor)->forward[0] == "doctor");
         constexpr std::array<std::string_view, 1> helpSbx{"help-sbx"};
-        CHECK(parseSandboxCli(helpSbx)->forward[0] == "--help");
+        CHECK(parseGenesyraCli(helpSbx)->forward[0] == "--help");
     }
 
     TEST_CASE("sandbox cli: open · run — 대상 하나, --ide 는 open 만, -- 뒤는 그대로") {
         constexpr std::array<std::string_view, 3> open{"open", "MyGame", "--ide"};
-        const auto o = parseSandboxCli(open);
+        const auto o = parseGenesyraCli(open);
         REQUIRE(o.has_value());
-        CHECK(o->verb == SandboxVerb::Open);
+        CHECK(o->verb == GenesyraVerb::Open);
         CHECK(o->target == "MyGame");
         CHECK(o->ide);
         constexpr std::array<std::string_view, 3> runIde{"run", "MyGame", "--ide"};
-        CHECK_FALSE(parseSandboxCli(runIde).has_value());
+        CHECK_FALSE(parseGenesyraCli(runIde).has_value());
         constexpr std::array<std::string_view, 6> run{"run", "g.sbpkg", "--dry-run", "--", "--name", "Ann"};
-        const auto r = parseSandboxCli(run);
+        const auto r = parseGenesyraCli(run);
         REQUIRE(r.has_value());
-        CHECK(r->verb == SandboxVerb::Run);
+        CHECK(r->verb == GenesyraVerb::Run);
         CHECK(r->dryRun);
         REQUIRE(r->extra.size() == 2);
         CHECK(r->extra[0] == "--name");
         constexpr std::array<std::string_view, 1> noTarget{"run"};
-        CHECK_FALSE(parseSandboxCli(noTarget).has_value());
+        CHECK_FALSE(parseGenesyraCli(noTarget).has_value());
         constexpr std::array<std::string_view, 3> twoTargets{"open", "a", "b"};
-        CHECK_FALSE(parseSandboxCli(twoTargets).has_value());
+        CHECK_FALSE(parseGenesyraCli(twoTargets).has_value());
     }
 
     TEST_CASE("sandbox cli: server start · stop · list") {
         constexpr std::array<std::string_view, 7> start{"server", "start", "MyGame", "--name", "dev-1", "--port", "0"};
-        const auto s = parseSandboxCli(start);
+        const auto s = parseGenesyraCli(start);
         REQUIRE(s.has_value());
-        CHECK(s->verb == SandboxVerb::ServerStart);
+        CHECK(s->verb == GenesyraVerb::ServerStart);
         CHECK(s->name == "dev-1");
         CHECK(s->port == 0);
         constexpr std::array<std::string_view, 3> defaults{"server", "start", "MyGame"};
-        const auto d = parseSandboxCli(defaults);
+        const auto d = parseGenesyraCli(defaults);
         CHECK(d->name == "default");
         CHECK(d->port == kSandboxDefaultPort);
         constexpr std::array<std::string_view, 5> badName{"server", "start", "MyGame", "--name", "../x"};
-        CHECK_FALSE(parseSandboxCli(badName).has_value());
+        CHECK_FALSE(parseGenesyraCli(badName).has_value());
         constexpr std::array<std::string_view, 5> badPort{"server", "start", "MyGame", "--port", "70000"};
-        CHECK_FALSE(parseSandboxCli(badPort).has_value());
+        CHECK_FALSE(parseGenesyraCli(badPort).has_value());
         constexpr std::array<std::string_view, 3> stop{"server", "stop", "dev-1"};
-        CHECK(parseSandboxCli(stop)->name == "dev-1");
+        CHECK(parseGenesyraCli(stop)->name == "dev-1");
         constexpr std::array<std::string_view, 2> stopDefault{"server", "stop"};
-        CHECK(parseSandboxCli(stopDefault)->name == "default");
+        CHECK(parseGenesyraCli(stopDefault)->name == "default");
         constexpr std::array<std::string_view, 2> list{"server", "list"};
-        CHECK(parseSandboxCli(list)->verb == SandboxVerb::ServerList);
+        CHECK(parseGenesyraCli(list)->verb == GenesyraVerb::ServerList);
         constexpr std::array<std::string_view, 2> unknown{"server", "restart"};
-        CHECK_FALSE(parseSandboxCli(unknown).has_value());
+        CHECK_FALSE(parseGenesyraCli(unknown).has_value());
         CHECK(isValidServerName("a_B-9"));
         CHECK_FALSE(isValidServerName(""));
         CHECK_FALSE(isValidServerName("a b"));

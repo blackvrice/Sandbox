@@ -186,10 +186,10 @@ TEST_SUITE("project") {
 
     TEST_CASE("report bundle: 읽기 · 목록 · 보기 (콜스택 · 덤프 알림 · 버전 차이) · 더 새 형식") {
         TempDir t("bundle");
-        auto dir = diag::createReportDir(t.path, "SandboxServer");
+        auto dir = diag::createReportDir(t.path, "GenesyraServer");
         REQUIRE(dir.has_value());
         std::ofstream(*dir / "crash.dmp", std::ios::binary) << "MDMP";
-        diag::ReportInfo info{"SandboxServer",
+        diag::ReportInfo info{"GenesyraServer",
                               "exception 0xC0000005 (access violation)",
                               {"--world", "w"},
                               {{"world", "w"}, {"packs", "eco"}},
@@ -201,7 +201,7 @@ TEST_SUITE("project") {
         const auto b = readReportBundle(*dir);
         REQUIRE(b.has_value());
         CHECK(b->format == diag::kReportFormat);
-        CHECK(b->app == "SandboxServer");
+        CHECK(b->app == "GenesyraServer");
         CHECK(b->stack.size() == 2);
         CHECK(b->context.size() == 2);
         CHECK(b->logLines == lines);
@@ -219,7 +219,7 @@ TEST_SUITE("project") {
 
         // 목록 — 새것부터, report.json 이 없는 폴더는 뺀다
         fs::create_directories(t.path / "not-a-bundle");
-        auto second = diag::createReportDir(t.path, "SandboxServer");
+        auto second = diag::createReportDir(t.path, "GenesyraServer");
         REQUIRE(second.has_value());
         REQUIRE(diag::writeReport(*second, info, lines, {}).has_value());
         const auto list = listReportBundles(t.path);
@@ -240,13 +240,13 @@ TEST_SUITE("project") {
         fs::create_directories(rec / "start");
         std::ofstream(rec / "replay.sbxr", std::ios::binary) << "{}";
         std::ofstream(rec / "start" / "world.json", std::ios::binary) << "{}";
-        auto dir = diag::createReportDir(t.path / "reports", "SandboxClient");
+        auto dir = diag::createReportDir(t.path / "reports", "GenesyraClient");
         REQUIRE(dir.has_value());
         REQUIRE(diag::copyIntoReport(*dir, rec, "replay").has_value());
         CHECK(fs::exists(*dir / "replay" / "start" / "world.json"));
         CHECK(diag::copyIntoReport(*dir, rec, "replay").error().code == ErrorCode::AlreadyExists);
         CHECK(diag::copyIntoReport(*dir, t.path / "nothing", "x").error().code == ErrorCode::NotFound);
-        diag::ReportInfo info{"SandboxClient", "사용자 보고", {}, {}, {}};
+        diag::ReportInfo info{"GenesyraClient", "사용자 보고", {}, {}, {}};
         const std::vector<std::string> extra{"replay"};
         REQUIRE(diag::writeReport(*dir, info, std::vector<std::string>{"l"}, {}, extra).has_value());
         const auto b = readReportBundle(*dir);

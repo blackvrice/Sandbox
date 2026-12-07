@@ -1,7 +1,7 @@
 # 게임 모드가 있는 프로젝트 (v0.2 M2-T3, ADR-0045): sbx new --from ecosystem_small → 팩에 modes/quick.json 을 더하고 매니페스트를
-# schemaVersion 2 + gameMode 로 → sbx check 가 모드를 보이고 오류 0 → SandboxServer --start-game 이 Lobby 에서 바로 시작해
+# schemaVersion 2 + gameMode 로 → sbx check 가 모드를 보이고 오류 0 → GenesyraServer --start-game 이 Lobby 에서 바로 시작해
 # --ticks 까지 간다 (--start-game 이 없으면 Lobby 에 멈춰 틱이 오르지 않는다 — 그래서 CI 는 이 옵션을 쓴다).
-#   cmake -DSBX=<sbx> -DSERVER=<SandboxServer> -DOUT=<새 프로젝트 폴더> -DTICKS=<n> -P project_game.cmake
+#   cmake -DSBX=<sbx> -DSERVER=<GenesyraServer> -DOUT=<새 프로젝트 폴더> -DTICKS=<n> -P project_game.cmake
 foreach(v SBX SERVER OUT TICKS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

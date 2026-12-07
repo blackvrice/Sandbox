@@ -1,5 +1,5 @@
-// sandbox — Sandbox 플랫폼 명령줄 (APP-E-03, ADR-0245). 그래픽 · 창 · 네트워크 · 시뮬레이션을 링크하지 않는다 — 프로젝트 명령은 sbx 와
-// 같은 구현 (SandboxCliCore), 프로그램 실행은 같은 폴더의 실행 파일을 따로 띄운다 (proc::spawnDetached — sandbox 가 끝나도 돈다).
+// sandbox — Genesyra 플랫폼 명령줄 (APP-E-03, ADR-0245). 그래픽 · 창 · 네트워크 · 시뮬레이션을 링크하지 않는다 — 프로젝트 명령은 sbx 와
+// 같은 구현 (GenesyraCliCore), 프로그램 실행은 같은 폴더의 실행 파일을 따로 띄운다 (proc::spawnDetached — sandbox 가 끝나도 돈다).
 //
 //   sandbox create MyGame --id studio.mygame      (= sbx new)
 //   sandbox server start MyGame --port 7777       서버를 띄우고 준비 파일을 기다린다 → 기록 <사용자 설정>/servers/default.json
@@ -23,7 +23,7 @@
 #include "foundation/io/Console.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
-#include "tools/sandbox/SandboxCliOptions.hpp"
+#include "tools/sandbox/GenesyraCliOptions.hpp"
 #include "tools/sbx/SbxCli.hpp"
 #include "tools/sbx/SbxOptions.hpp"
 
@@ -69,7 +69,7 @@ Expected<fs::path> resolveTarget(const std::string& target) {
 }
 
 // 띄우기 명령은 Hub 와 같다 (apps::openInStudio · openInIde · runGame) — 실행 파일은 이 프로그램 옆
-int launchDetached(const SandboxCliOptions& o, const LaunchCommand& command) {
+int launchDetached(const GenesyraCliOptions& o, const LaunchCommand& command) {
     const fs::path self = io::executablePath();
     std::vector<std::string> argv = commandLine(self.parent_path(), utf8Of(self.extension()), command);
     argv.insert(argv.end(), o.extra.begin(), o.extra.end());
@@ -91,7 +91,7 @@ int launchDetached(const SandboxCliOptions& o, const LaunchCommand& command) {
     return kExitOk;
 }
 
-int runOpen(const SandboxCliOptions& o) {
+int runOpen(const GenesyraCliOptions& o) {
     auto target = resolveTarget(o.target);
     if (!target) {
         printErr(target.error().describe());
@@ -103,7 +103,7 @@ int runOpen(const SandboxCliOptions& o) {
     return launchDetached(o, openInStudio(*target));
 }
 
-int runGameVerb(const SandboxCliOptions& o) {
+int runGameVerb(const GenesyraCliOptions& o) {
     auto target = resolveTarget(o.target);
     if (!target) {
         printErr(target.error().describe());
@@ -112,7 +112,7 @@ int runGameVerb(const SandboxCliOptions& o) {
     return launchDetached(o, runGame(*target));
 }
 
-int serverStart(const SandboxCliOptions& o) {
+int serverStart(const GenesyraCliOptions& o) {
     auto target = resolveTarget(o.target);
     if (!target) {
         printErr(target.error().describe());
@@ -121,7 +121,7 @@ int serverStart(const SandboxCliOptions& o) {
     const fs::path dir = serverStateDir();
     const fs::path ready = serverReadyPath(dir, o.name);
     const fs::path stop = serverStopPath(dir, o.name);
-    const fs::path exe = siblingProgram("SandboxServer");
+    const fs::path exe = siblingProgram("GenesyraServer");
     std::vector<std::string> argv{utf8Of(exe),          "--world",      utf8Of(*target), "--port",
                                   std::to_string(o.port), "--ready-file", utf8Of(ready),   "--stop-file",
                                   utf8Of(stop)};
@@ -140,7 +140,7 @@ int serverStart(const SandboxCliOptions& o) {
     removeServerFiles(dir, o.name); // 끝난 서버의 기록 · 남은 준비 / 멈춤 파일
     std::error_code ec;
     if (!fs::is_regular_file(exe, ec)) {
-        printErr(std::format("SandboxServer 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", utf8Of(exe)));
+        printErr(std::format("GenesyraServer 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", utf8Of(exe)));
         return kExitError;
     }
     if (auto made = io::createDirectories(dir); !made) {
@@ -179,7 +179,7 @@ int serverStart(const SandboxCliOptions& o) {
     return kExitError;
 }
 
-int serverStop(const SandboxCliOptions& o) {
+int serverStop(const GenesyraCliOptions& o) {
     const fs::path dir = serverStateDir();
     auto rec = readServerRecord(dir, o.name);
     if (!rec) {
@@ -290,37 +290,37 @@ int main(int argc, char** argv) {
     console::useUtf8Output();
     const std::vector<std::string> argStore = console::utf8Arguments(argc, argv);
     const std::vector<std::string_view> args(argStore.begin() + (argStore.empty() ? 0 : 1), argStore.end());
-    const auto parsed = parseSandboxCli(args);
+    const auto parsed = parseGenesyraCli(args);
     if (!parsed) {
         printErr(parsed.error().describe());
         std::fputs(sandboxUsage().c_str(), stderr);
         return kExitError;
     }
-    const SandboxCliOptions& o = *parsed;
+    const GenesyraCliOptions& o = *parsed;
     switch (o.verb) {
-    case SandboxVerb::Help:
+    case GenesyraVerb::Help:
         std::fputs(sandboxUsage().c_str(), stdout);
         return kExitOk;
-    case SandboxVerb::Version:
+    case GenesyraVerb::Version:
         return runVersion(o.json);
-    case SandboxVerb::VersionJson:
+    case GenesyraVerb::VersionJson:
         std::printf("%s\n", version::programVersionJson("sandbox").c_str());
         return kExitOk;
-    case SandboxVerb::Open:
+    case GenesyraVerb::Open:
         return runOpen(o);
-    case SandboxVerb::Run:
+    case GenesyraVerb::Run:
         return runGameVerb(o);
-    case SandboxVerb::ServerStart:
+    case GenesyraVerb::ServerStart:
         return serverStart(o);
-    case SandboxVerb::ServerStop:
+    case GenesyraVerb::ServerStop:
         return serverStop(o);
-    case SandboxVerb::ServerList:
+    case GenesyraVerb::ServerList:
         return serverList();
-    case SandboxVerb::Publish:
+    case GenesyraVerb::Publish:
         // 플랫폼 서비스 (계정 · 스토어 · 게시 — PS-12) 가 생기기 전에는 없다 (가짜 성공을 만들지 않는다 — ADR-0243 6)
         printErr("플랫폼 서비스 없음 — 게시 (계정 · 스토어) 는 아직 없다. 게임 패키지는 sandbox package <폴더> 로 만든다");
         return kExitNoService;
-    case SandboxVerb::Forward: {
+    case GenesyraVerb::Forward: {
         const std::vector<std::string_view> fwd(o.forward.begin(), o.forward.end());
         return runSbxCli(fwd, "sandbox");
     }

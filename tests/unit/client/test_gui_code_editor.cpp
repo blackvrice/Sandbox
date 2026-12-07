@@ -430,11 +430,11 @@ TEST_SUITE("client") {
         CHECK(f.host->stats().commands < 400);
     }
 
-    TEST_CASE("syntax tokens (ADR-0203): SandboxScript 줄 훑기 — 주석 · 문자열 · 템플릿 끼움 · 타입, 줄을 넘는 상태, JSON") {
+    TEST_CASE("syntax tokens (ADR-0203): GenesyraScript 줄 훑기 — 주석 · 문자열 · 템플릿 끼움 · 타입, 줄을 넘는 상태, JSON") {
         using editor::SyntaxClass;
         using editor::SyntaxLanguage;
         const std::string src = "// hi\nconst x: number = 1; /* a\nb */ let s = \"//no\";\nFoo";
-        const auto t = editor::syntaxTokens(SyntaxLanguage::SandboxScript, src);
+        const auto t = editor::syntaxTokens(SyntaxLanguage::GenesyraScript, src);
         const auto text = [&](const editor::SyntaxToken& k) { return src.substr(k.begin, k.end - k.begin); };
         REQUIRE(t.size() == 16);
         CHECK(t[0].cls == SyntaxClass::Comment);
@@ -459,7 +459,7 @@ TEST_SUITE("client") {
 
         // 템플릿 — 끼움 안은 코드 (그 안의 { } 깊이를 따라간다), 줄을 넘는 템플릿
         const std::string tpl = "let m = `a ${ {k: 1}.k } b\nc ${n}`; done";
-        const auto u = editor::syntaxTokens(SyntaxLanguage::SandboxScript, tpl);
+        const auto u = editor::syntaxTokens(SyntaxLanguage::GenesyraScript, tpl);
         const auto utext = [&](const editor::SyntaxToken& k) { return tpl.substr(k.begin, k.end - k.begin); };
         std::vector<std::string> strings;
         for (const auto& k : u) {
@@ -472,10 +472,10 @@ TEST_SUITE("client") {
         CHECK(u.back().cls == SyntaxClass::Name);
         // 줄 끝 상태
         editor::SyntaxState st;
-        editor::syntaxLine(SyntaxLanguage::SandboxScript, "x = `open ${ f(", st, nullptr);
+        editor::syntaxLine(SyntaxLanguage::GenesyraScript, "x = `open ${ f(", st, nullptr);
         CHECK(st.mode == editor::SyntaxState::Mode::Code);
         CHECK(st.braces == std::vector<u16>{0});
-        editor::syntaxLine(SyntaxLanguage::SandboxScript, ") } still", st, nullptr);
+        editor::syntaxLine(SyntaxLanguage::GenesyraScript, ") } still", st, nullptr);
         CHECK(st.mode == editor::SyntaxState::Mode::Template);
         CHECK(st.braces.empty());
 
@@ -1202,9 +1202,9 @@ TEST_SUITE("client") {
         f.type(U"(");
         CHECK(line(1) == "(a");
 
-        // SandboxScript — 짝 · 줄 주석
+        // GenesyraScript — 짝 · 줄 주석
         ed.setText("");
-        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::GenesyraScript));
         CHECK(ed.editing().lineComment == "//");
         f.type(U"f");
         f.type(U"(");
@@ -1282,7 +1282,7 @@ TEST_SUITE("client") {
         CHECK(ed.text() == "(\"");
 
         // 보기만 — 줄 옮기기 · 주석은 하지 않는다
-        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::GenesyraScript));
         ed.setText("a\nb");
         ed.setReadOnly(true);
         f.key(Key::Down, Modifiers::kAlt);
@@ -1547,7 +1547,7 @@ TEST_SUITE("client") {
         f.type(U"v");
         CHECK(ed.text() == "v x = v + v");
         // 짝 자동 닫기는 커서 하나일 때만
-        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+        ed.setEditing(editor::gui::codeEditingFor(editor::SyntaxLanguage::GenesyraScript));
         ed.setText("a\nb");
         f.key(Key::End);
         f.key(Key::Down, Modifiers::kCtrl | Modifiers::kAlt);

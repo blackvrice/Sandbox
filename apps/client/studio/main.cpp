@@ -1,4 +1,4 @@
-// SandboxStudio 진입점 (APP-C-02 조각 2, ADR-0263 — 제작 도구, ADR-0241). 준비 · 끝 보고는 게임 층 GameLaunch (SandboxClient 와 같은 차례),
+// GenesyraStudio 진입점 (APP-C-02 조각 2, ADR-0263 — 제작 도구, ADR-0241). 준비 · 끝 보고는 게임 층 GameLaunch (GenesyraClient 와 같은 차례),
 // 그 위에 Studio 서비스 (studio.json · 프로젝트 · 자동 저장 · 레이아웃 · 테스트 세션 · 빌드) 와 StudioApplication.
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console. WinMain 대신 main (07 6.1).
 #include <cstdio>
@@ -33,7 +33,7 @@ std::filesystem::path utf8Path(const std::string& s) {
 int main(int argc, char** argv) {
     using namespace sbx;
     using namespace sbx::client;
-    GameLaunch launch({"SandboxStudio", "SandboxStudio", true});
+    GameLaunch launch({"GenesyraStudio", "GenesyraStudio", true});
     if (const auto code = launch.parse(argc, argv)) {
         return *code;
     }
@@ -100,10 +100,10 @@ int main(int argc, char** argv) {
     cfg.studioTitle = !opts.console; // --console (진단) 이면 진단 줄 제목 그대로
     {
         editor::services::TestPlan& tp = cfg.testPlan;
-        // 테스트 세션의 클라이언트 — 옆의 SandboxClient (ADR-0241)
+        // 테스트 세션의 클라이언트 — 옆의 GenesyraClient (ADR-0241)
         const std::filesystem::path self = io::executablePath();
-        tp.clientExe = self.parent_path() / ("SandboxClient" + self.extension().string());
-        tp.serverExe = self.parent_path() / ("SandboxServer" + self.extension().string());
+        tp.clientExe = self.parent_path() / ("GenesyraClient" + self.extension().string());
+        tp.serverExe = self.parent_path() / ("GenesyraServer" + self.extension().string());
         std::error_code ec;
         tp.logDir = std::filesystem::temp_directory_path(ec) / std::format("sbx-test-{}", opts.testPort);
         tp.clients = opts.testClients;

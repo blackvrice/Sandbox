@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 의 패널 (IDE-P3, ADR-0217) — 공용 GraphicsUI 컨트롤 (SandboxGuiKit) 위. 패널마다 IUiScreen 하나 (DockWorkspace 의 탭).
+// GenesyraIDE 의 패널 (IDE-P3, ADR-0217) — 공용 GraphicsUI 컨트롤 (GenesyraGuiKit) 위. 패널마다 IUiScreen 하나 (DockWorkspace 의 탭).
 //
 //   IdeListPanel    한 줄 머리글 + 줄 목록 (들여쓰기 · 보조 글 · 색). 누르기 · Enter = 그 줄 (activate), ↑ ↓ = 고르기, 휠 = 스크롤.
 //                   오른쪽 누르기 · Shift+F10 = 맥락 (setContext — 그 줄을 고르고, 빈 곳이면 nullopt). 패널 키 (setKeys — F2 · Delete 같은 것).

@@ -1,5 +1,5 @@
 # sandbox (플랫폼 명령줄 — APP-E-03, ADR-0245): version → create · validate · package (sbx 와 같은 구현) → publish (서비스 없음) →
-# run --dry-run → server start (분리된 SandboxServer · 준비 파일) · list · 두 번 start 거절 · stop (멈춤 파일) · 끝난 뒤 list → 프로젝트가
+# run --dry-run → server start (분리된 GenesyraServer · 준비 파일) · list · 두 번 start 거절 · stop (멈춤 파일) · 끝난 뒤 list → 프로젝트가
 # 아닌 폴더의 start 는 "준비되기 전에 끝났다".
 #   cmake -DSANDBOX=<sandbox> -DOUT=<작업 폴더> -P sandbox_cli.cmake
 # 사용자 설정 폴더는 OUT/config (SBX_CONFIG_DIR — 사용자의 servers/ 를 건드리지 않는다). 창을 띄우지 않는다 (open · run 은 --dry-run).
@@ -25,7 +25,7 @@ macro(run_sandbox)
 endmacro()
 
 run_sandbox(version)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "^sandbox [0-9]+\\.[0-9]+\\.[0-9]+" OR NOT out MATCHES "SandboxServer +SandboxServer [0-9]")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "^sandbox [0-9]+\\.[0-9]+\\.[0-9]+" OR NOT out MATCHES "GenesyraServer +GenesyraServer [0-9]")
     message(FATAL_ERROR "sandbox version — 이 판과 같은 폴더 서버의 --version 줄이 없다")
 endif()
 
@@ -56,11 +56,11 @@ if(NOT rc EQUAL 3 OR NOT err MATCHES "플랫폼 서비스 없음")
 endif()
 
 run_sandbox(run "${OUT}/game.sbpkg" --dry-run -- --name Ann)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "명령: [^\n]*SandboxClient[^\n]* --world [^\n]*game\\.sbpkg --name Ann")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "명령: [^\n]*GenesyraClient[^\n]* --world [^\n]*game\\.sbpkg --name Ann")
     message(FATAL_ERROR "sandbox run --dry-run 의 명령줄이 다르다")
 endif()
 run_sandbox(open "${proj}" --ide --dry-run)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "명령: [^\n]*SandboxIDE[^\n]* --project ")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "명령: [^\n]*GenesyraIDE[^\n]* --project ")
     message(FATAL_ERROR "sandbox open --ide --dry-run 의 명령줄이 다르다")
 endif()
 

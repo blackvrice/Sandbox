@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 언어 서비스 (docs/27-SCRIPT-IDE.md 2 · 3장, ADR-0091 · ADR-0129). Studio 스크립트 편집기와 [계획] sbx
+// GenesyraScript 언어 서비스 (docs/27-SCRIPT-IDE.md 2 · 3장, ADR-0091 · ADR-0129). Studio 스크립트 편집기와 [계획] sbx
 // lsp 가 같이 쓴다. 위치는 바이트 offset (텍스트 위치 계약 — NG-05).
 //
 // complete — 커서의 후보. 식 뒤 '.' 이면 그 식의 타입 (검사기) 의 멤버: 구조체 · 컴포넌트 데이터 필드, Host 멤버 (ctx ·

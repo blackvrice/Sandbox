@@ -83,7 +83,7 @@ GuiBridgeStats drawCommands(std::span<const gui::RenderCommand> commands, ImDraw
                     ++st.texts;
                 } else if constexpr (std::is_same_v<T, gui::DrawImage>) {
                     // GraphicsUI 1e071e6 의 논리 이미지 (ImageHandle — resolver 가 자원을 가진다). 과도기 ImDrawList 경로에는 resolver 가
-                    // 없어 그리지 않는다 — Sandbox 화면은 아직 이미지를 내지 않는다 (썸네일은 R1-10 의 렌더러 뒤 · R3-04)
+                    // 없어 그리지 않는다 — Genesyra 화면은 아직 이미지를 내지 않는다 (썸네일은 R1-10 의 렌더러 뒤 · R3-04)
                 }
             },
             cmd);

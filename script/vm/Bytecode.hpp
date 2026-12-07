@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 바이트코드 (.sbc). ADR-0058, docs/19-SANDBOXSCRIPT.md 12장.
+// GenesyraScript 바이트코드 (.sbc). ADR-0058, docs/19-SANDBOXSCRIPT.md 12장.
 //
 // 레지스터 기계: 함수마다 레지스터 표 (레지스터마다 타입) 와 8 바이트 고정 명령열. 값은 8 바이트 칸 하나 — 타입 해석은
 // 검증기 (Verifier) 가 레지스터 타입으로 보장한다. 모든 레지스터는 프레임 시작에 0 (null · false · 0).

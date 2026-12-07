@@ -11,7 +11,7 @@
 //              Welcome 에 싣는다). 모두 뮤텍스 + vector 교환 (배치마다 락 한 번, 01 5.3).
 //
 // 진행 방식 (두 가지 — LocalServerHost 도 같다, ADR-0026)
-//   Threaded  start() 가 Simulation 스레드와 Net IO 스레드를 띄운다. SandboxServer.
+//   Threaded  start() 가 Simulation 스레드와 Net IO 스레드를 띄운다. GenesyraServer.
 //   Inline    update(dt) 가 그 자리에서 Net → 틱(밀린 만큼, 최대 kMaxCatchUpTicks) → Net 을 돈다. 단위 테스트 — 시간을
 //             손으로 넣으므로 결정적이다.
 //

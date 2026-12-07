@@ -1,5 +1,5 @@
 #pragma once
-// SandboxClient 명령줄. 전체 목록(계획)은 docs/15-BUILD.md 7장.
+// GenesyraClient 명령줄. 전체 목록(계획)은 docs/15-BUILD.md 7장.
 // Phase 6: 빈 창 + 앱 상태기계. Phase 7A: --rhi-* · --vsync · --frames-in-flight. Phase 8A: --seed · --threads ·
 // --content · --assets. Phase 8C: --font · --no-ui. Phase 10B: --world · --connect · --name (--direct-sim 은 지웠다).
 // Phase 12C: --owner-key. Phase 12D: --saves. Phase 13A: --rhi <auto|dx12|vulkan> (14C: metal). Phase 13C: --platform.
@@ -51,7 +51,7 @@ struct ClientOptions {
 
     // 월드 (Phase 10B — 8A 의 --direct-sim 을 대신한다)
     std::optional<std::string> world;   // --world <시나리오|세이브 폴더>: 같은 프로세스의 서버(LocalServerHost)
-    std::optional<std::string> connect; // --connect host:port: 원격 SandboxServer
+    std::optional<std::string> connect; // --connect host:port: 원격 GenesyraServer
     std::string name = "player";        // --name: 접속 이름
     std::string ownerKey;               // --owner-key: 서버 열쇠와 같으면 owner (12C, --connect 만)
     std::optional<std::string> saves;   // --saves: 싱글플레이 세이브 · 리플레이 폴더 (12D, 기본 saves)
@@ -91,7 +91,7 @@ struct ClientOptions {
     // 받는 사람으로 연다 (편집 · 개발 창 없음), --player = 최근 게임 화면. 열지 못하면 오류 화면 (헤드리스면 종료 코드
     // 2)
     bool player = false;
-    // 제작 옵션 (IDE-P14-01, ADR-0242) — 받은 차례로. SandboxClient (게임) 는 이것이 있으면 거절하고 SandboxStudio 로 안내한다
+    // 제작 옵션 (IDE-P14-01, ADR-0242) — 받은 차례로. GenesyraClient (게임) 는 이것이 있으면 거절하고 GenesyraStudio 로 안내한다
     std::vector<std::string> studioOnly;
     bool reportOnExit = false;
     // --net-sim <글>: --connect 의 보내는 쪽 지연 · 손실 흉내 (v0.8 ST-06-9 — Studio 테스트 세션)
@@ -118,7 +118,7 @@ struct ClientOptions {
 
 [[nodiscard]] Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> args);
 
-[[nodiscard]] std::string clientUsage(std::string_view app = "SandboxClient"); // app = 실행 파일 이름 (SandboxStudio — ADR-0241)
+[[nodiscard]] std::string clientUsage(std::string_view app = "GenesyraClient"); // app = 실행 파일 이름 (GenesyraStudio — ADR-0241)
 
 // 싱글플레이(--world)의 세이브 폴더 · Ctrl+S 기본 이름 (v0.2 M1-T5, ADR-0044). --saves 가 있으면 그것, 게임 프로젝트면
 // <프로젝트>/worlds 와 시작 월드 이름(entryWorld 가 worlds/<이름> 일 때), 아니면 saves · quicksave

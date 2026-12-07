@@ -32,7 +32,7 @@ struct BuildRequest {
     std::string profile;       // Export Profile 이름 (export/<이름>.json — 비면 없이)
 };
 
-// 검사 문제 하나 (자리가 있는 모양 — SandboxIDE 의 문제 패널이 그 파일 · 줄로 간다, ADR-0222). errors · warnings 의 글과 같은 차례
+// 검사 문제 하나 (자리가 있는 모양 — GenesyraIDE 의 문제 패널이 그 파일 · 줄로 간다, ADR-0222). errors · warnings 의 글과 같은 차례
 struct BuildIssue {
     bool error = true;
     std::string file;    // 프로젝트 기준 ("content/eco/prefabs/rabbit.json" · "content/eco/scripts/a.ts")

@@ -9,7 +9,7 @@
 | 명령줄 인자 | 실행 · 열 프로젝트 · 파일 · 줄 · 접속 · 테스트 세션 | ✅ Client (`--play` `--world` `--connect`), Studio (같은 인자 + 제작 옵션), IDE (`--project --open --line --column`), Server (`--world --port --ticks`), sbx | 15-BUILD 7 장 · ADR-0241 · 0242 · 0235 |
 | 자식 프로세스 (기다림 · 로그 파일) | Studio · IDE 테스트 세션 · F5 (서버 + 클라이언트) | ✅ `proc::spawnProcess` (Windows Job — 부모와 같이 끝) | ADR-0115 · 0222 |
 | 분리 프로세스 (놓기) | Studio → IDE 띄우기, sandbox → Studio · IDE · Client · Server, (Hub → 모든 프로그램) | ✅ `proc::spawnDetached` (Windows: Job 밖 · 콘솔 창 없음) · `proc::processAlive` | ADR-0235 · 0245 |
-| 준비 · 멈춤 파일 | sandbox server start · stop ↔ 분리된 SandboxServer | ✅ `--ready-file` (듣기 시작 — 실제 포트 · 월드, 원자적) · `--stop-file` (생기면 Ctrl+C 처럼 멈추고 지운다 — 창 없는 프로세스엔 신호를 못 보낸다), 기록 `<사용자 설정>/servers/` | ADR-0245 |
+| 준비 · 멈춤 파일 | sandbox server start · stop ↔ 분리된 GenesyraServer | ✅ `--ready-file` (듣기 시작 — 실제 포트 · 월드, 원자적) · `--stop-file` (생기면 Ctrl+C 처럼 멈추고 지운다 — 창 없는 프로세스엔 신호를 못 보낸다), 기록 `<사용자 설정>/servers/` | ADR-0245 |
 | 로컬 우편함 IPC | Studio → IDE 파일 · 줄 열기 | ✅ 사용자 설정 폴더의 ipc/ (IDE 기록 · heartbeat · 받은 편지함 · 원자적 파일) | ADR-0235 — `editor/services/IdeLink` |
 | 게임 네트워크 프로토콜 | Client ↔ Server | ✅ ENet · 프로토콜 22 · 차분 스냅숏 · 명령 | 08 · `network/protocol` |
 | Debug Protocol | IDE ↔ Client · Server (중단점 · 단계 · 변수) | ❌ 지금은 기록 재생 (리플레이를 IDE 안 VM 으로 다시) | APP-D-06 |

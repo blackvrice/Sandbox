@@ -13,7 +13,7 @@
    기본값을 `OFF`로 유지하여 Legacy 백엔드 빌드에 전혀 영향을 주지 않습니다.
 2. **`render/CMakeLists.txt`**:
    - `SBX_USE_GRAPHICS_SDK=ON`일 때 `find_package(GraphicsSDK CONFIG REQUIRED)`를 호출하고 `render/graphics_sdk/*.cpp`를 컴파일합니다.
-   - `SandboxRender`에 `SBX_HAS_GRAPHICS_SDK=1`(`PUBLIC`)을 정의하고 `GraphicsSDK::Core`를 `PRIVATE`으로만 링크하여, 상위 모듈(`SandboxClient`, `SandboxEditor`, `SandboxTests`)로 SDK 헤더가 누출되지 않도록 격리했습니다.
+   - `GenesyraRender`에 `SBX_HAS_GRAPHICS_SDK=1`(`PUBLIC`)을 정의하고 `GraphicsSDK::Core`를 `PRIVATE`으로만 링크하여, 상위 모듈(`GenesyraClient`, `GenesyraEditor`, `GenesyraTests`)로 SDK 헤더가 누출되지 않도록 격리했습니다.
    - `SBX_USE_GRAPHICS_SDK=OFF`일 때는 기존 `render/dx12/`, `render/vulkan/`, `render/metal/` 소스를 그대로 컴파일합니다.
 3. **`tools/check_includes.py`**:
    - `RESTRICTED` 목록에 `("render/graphics_sdk/", set())`을 추가하여 어댑터 내부에서 네이티브 그래픽/OS 헤더(`d3d12.h`, `vulkan.h`, `Metal.h`, `windows.h`, `imgui.h`)를 직접 include 하는 것을 금지하고 오직 `<graphics/Graphics.hpp>` 공개 API만 사용하도록 강제했습니다.
@@ -37,7 +37,7 @@
 
 ## 3. 검증 요약
 
-- `SandboxTests --test-suite=render`: **33/33 PASS**
+- `GenesyraTests --test-suite=render`: **33/33 PASS**
 - `sbx_render_tests` (D3D12 WARP, D3D12 GTX 1660 SUPER, Vulkan GTX 1660 SUPER): **10/10 코어 RHI 테스트 케이스 PASS**, 리소스 누수 `0`, Debug Layer / VVL 경고 `0`
 - 전체 `ctest` (`build/windows-msvc-gfxsdk`): **99/99 실행 테스트 100% PASS**
 

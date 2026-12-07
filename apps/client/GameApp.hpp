@@ -1,5 +1,5 @@
 #pragma once
-// 게임 앱 — 게임 프레임 루프 (APP-B-02 조각 7 — Application 에서 꺼냄, ADR-0259). 게임 앱 층 (SandboxClientGame): 제작 코드를 모른다.
+// 게임 앱 — 게임 프레임 루프 (APP-B-02 조각 7 — Application 에서 꺼냄, ADR-0259). 게임 앱 층 (GenesyraClientGame): 제작 코드를 모른다.
 //
 //   창 이벤트 → 입력 (패드) → ImGui 입력 · 게임 UI 길 · 캡처 · 게임 UI 글자 입력 → 키 다시 묶기 · 엔진 키 → 종료 키 → 오디오
 //   → 월드 (Connecting 진행 · InWorld: 뷰포트 · 월드 입력 · 듣는 자리 · 진행 · 오버레이) → UI (호스트 화면 · 쥔 행동 정리 · 게임 UI ·
@@ -62,8 +62,8 @@ struct GameConfig {
     f32 gameUiScale = 1.f; // 게임 UI 배율 (v0.7 M4-T4 — 0.75 ~ 2, main 이 --game-ui-scale → client.json 으로 정한다)
     // 게임패드 (v0.7 NG-06 (4) — ADR-0107): 프레임마다 묻는다 (앱보다 오래 산다). 없으면 패드 없음
     platform::IGamepadSource* gamepads = nullptr;
-    // 실행 파일 이름 (보고 묶음 — SandboxClient · SandboxStudio, ADR-0241) · 엔진 판 (홈 · 도움말)
-    std::string appName = "SandboxClient";
+    // 실행 파일 이름 (보고 묶음 — GenesyraClient · GenesyraStudio, ADR-0241) · 엔진 판 (홈 · 도움말)
+    std::string appName = "GenesyraClient";
     std::string engineVersion;
     // 시작할 때의 알림 (v0.5 M1-T3 — 안전 모드 · 깨진 설정을 옮김 · 새 버전). UI 가 있으면 호스트가 "알림" 창
     std::vector<std::string> notices;

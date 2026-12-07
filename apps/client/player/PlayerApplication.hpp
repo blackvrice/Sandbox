@@ -1,11 +1,11 @@
 #pragma once
 // Player 앱 (APP-C-02 조각 1, ADR-0262 — v0.8 NG-03 · ADR-0121 · 0242 의 Player 모드를 Studio 앱에서 꺼냄): 게임 앱 GameApp 위의 받는
-// 사람 화면. 게임 앱 층 (SandboxClientGame) — 제작 코드 (Editor · Studio 서비스 · 화면) 를 모른다. SandboxClient 가 쓴다.
+// 사람 화면. 게임 앱 층 (GenesyraClientGame) — 제작 코드 (Editor · Studio 서비스 · 화면) 를 모른다. GenesyraClient 가 쓴다.
 //
 //   월드 없음 (MainMenu)  최근 게임 (PlayerLibrary) · 게임 파일 열기 → openWorld (main 의 세션 길) · 오류 화면 (PlayError) · 보고 묶음
 //   늘                    "알림" 창 (안전 모드 · 깨진 설정 · 새 버전 — 늦은 피드도)
 //   월드 안               게임만 — 클릭은 게임의 박스 선택, 편집 · 진단 · Studio 창 · 명령 없음 (게임 UI · 스크립트 글자는 GameApp)
-//   제목                  "Sandbox Player" · "<게임> — Sandbox Player" (playerTitle 이 아니면 진단 줄 — --console)
+//   제목                  "Genesyra Player" · "<게임> — Genesyra Player" (playerTitle 이 아니면 진단 줄 — --console)
 //
 // ImGui 테마는 Studio 와 같은 위젯 테마 (theme/ — 어두움 · 보통 간격). Studio 설정 (studio.json) 은 읽지 않는다.
 

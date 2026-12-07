@@ -2,7 +2,7 @@
 // 에디터 ↔ 클라이언트 경계 (Phase 12A, docs/10-EDITOR.md 1 · 2장, ADR-0028).
 //
 //   ICommandSink  편집 결과를 명령(SimCommand payload)으로 내보내는 곳 (E1 · E2 — 에디터는 Network 를 모른다).
-//                 SandboxClient 의 NetworkSession 이 ClientSession 으로 서버에 보낸다 (싱글플레이도 같은 길).
+//                 GenesyraClient 의 NetworkSession 이 ClientSession 으로 서버에 보낸다 (싱글플레이도 같은 길).
 //   IEditorHost   에디터가 보는 월드: 복제 월드의 콘텐츠 · 지형, 그린 개체 고르기, 선택(클라이언트 로컬 — E3),
 //                 EditPreview(서버가 확정할 때까지 옮겨 그리기), 보낸 명령의 결과.
 //                 12B: 컴포넌트 값(Inspector · Undo 의 이전 값 — 복제 값 + 선택한 개체의 서버 전용 값), 개체

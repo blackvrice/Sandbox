@@ -1,6 +1,6 @@
-# SandboxEditorServices — UI 를 모르는 Studio 서비스 (v0.8 ST-06-1 — docs/25-STUDIO-ARCHITECTURE.md 2 · 3장, ADR-0089 3 · ADR-0108).
+# GenesyraEditorServices — UI 를 모르는 Studio 서비스 (v0.8 ST-06-1 — docs/25-STUDIO-ARCHITECTURE.md 2 · 3장, ADR-0089 3 · ADR-0108).
 # Core 만 (+ Foundation · Script) — render · platform · ImGui · Network 를 모른다 (루트의 링크 경계 · tools/check_includes 가 검사한다).
-add_library(SandboxEditorServices STATIC
+add_library(GenesyraEditorServices STATIC
     services/CommandService.hpp
     services/CommandService.cpp
     services/UndoService.hpp
@@ -43,18 +43,18 @@ add_library(SandboxEditorServices STATIC
     services/ProjectHome.cpp
     services/StudioTokens.hpp # → theme/DesignTokens (옛 이름 — ADR-0249)
 )
-add_library(Sandbox::EditorServices ALIAS SandboxEditorServices)
-# SandboxScriptTools — 스크립트 도움 (ScriptAssist — 완성 · 서식 · 색인, ADR-0268). 게임 런타임은 이것을 모른다
-target_link_libraries(SandboxEditorServices PUBLIC SandboxCore SandboxScriptTools SandboxDesignTokens PRIVATE sbx_warnings)
+add_library(Genesyra::EditorServices ALIAS GenesyraEditorServices)
+# GenesyraScriptTools — 스크립트 도움 (ScriptAssist — 완성 · 서식 · 색인, ADR-0268). 게임 런타임은 이것을 모른다
+target_link_libraries(GenesyraEditorServices PUBLIC GenesyraCore GenesyraScriptTools GenesyraDesignTokens PRIVATE sbx_warnings)
 
 # 아래 (GraphicsUI 컨트롤 · Studio 화면 · ImGui 편집기) 는 제작 화면 스택이 있을 때만 — 서버 · 도구 전용 구성 (APP-C-03) 과 게임만 구성
 # (APP-G-01, ADR-0266) 은 Editor Services 만
 if(SBX_BUILD_AUTHORING_GUI)
-# SandboxStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
+# GenesyraStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
 # uihost (GraphicsUI 호스트 · 입력) 위. ImGui · Render · 나머지 editor/ (ImGui 패널) 를 모른다 — check_includes · sbx_forbid_link.
-# SandboxGuiKit — Studio 화면 · SandboxIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
+# GenesyraGuiKit — Studio 화면 · GenesyraIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
 # 코드 편집 컨트롤 · 구문 색 · 한 줄 글 칸 · 패널 도우미 · 스크립트 편집 도움 (ScriptCodeAssist — ADR-0219) · 스크립트 디버거 패널 (DebuggerPanel — ADR-0223) · 명령 팔레트 (CommandPalette — ADR-0227). 파일은 editor/gui 그대로 (Studio 패널을 include 하지 않는다)
-add_library(SandboxGuiKit STATIC
+add_library(GenesyraGuiKit STATIC
     gui/PanelKit.hpp
     gui/TextField.hpp
     gui/TextField.cpp
@@ -79,10 +79,10 @@ add_library(SandboxGuiKit STATIC
     gui/Toolbar.hpp
     gui/Toolbar.cpp
 )
-add_library(Sandbox::GuiKit ALIAS SandboxGuiKit)
-target_link_libraries(SandboxGuiKit PUBLIC SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
+add_library(Genesyra::GuiKit ALIAS GenesyraGuiKit)
+target_link_libraries(GenesyraGuiKit PUBLIC GenesyraEditorServices GenesyraUiHost PRIVATE sbx_warnings)
 
-add_library(SandboxStudioGui STATIC
+add_library(GenesyraStudioGui STATIC
     gui/StudioHomeScreen.hpp
     gui/StudioHomeScreen.cpp
     gui/StudioSettingsScreen.hpp
@@ -115,18 +115,18 @@ add_library(SandboxStudioGui STATIC
     gui/WorldPanel.cpp
     gui/StudioWorkspace.cpp
 )
-add_library(Sandbox::StudioGui ALIAS SandboxStudioGui)
-target_link_libraries(SandboxStudioGui PUBLIC SandboxGuiKit SandboxEditorServices SandboxUiHost PRIVATE sbx_warnings)
+add_library(Genesyra::StudioGui ALIAS GenesyraStudioGui)
+target_link_libraries(GenesyraStudioGui PUBLIC GenesyraGuiKit GenesyraEditorServices GenesyraUiHost PRIVATE sbx_warnings)
 # GXML · GCSS 화면 → 빌드 때 C++ (UI-R2-02, ADR-0175 — cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 빠진다 (create → Unsupported)
-sbx_gxml_core(SandboxStudioGui NAME studio_settings
+sbx_gxml_core(GenesyraStudioGui NAME studio_settings
     MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/gui/gxml/studio_settings.gxml"
     STYLE "${CMAKE_CURRENT_SOURCE_DIR}/gui/gxml/studio_settings.gcss"
     MODEL "${CMAKE_CURRENT_SOURCE_DIR}/gui/gxml/studio_settings.model.json"
     THEMES) # 테마마다 변형 — 색은 theme/design_tokens.json 의 토큰 (UI-R2-03, ADR-0176)
 
-# SandboxEditor — 툴 · 선택 · 패널 · 편집 명령 빌더 (Phase 12, docs/10-EDITOR.md, ADR-0028).
+# GenesyraEditor — 툴 · 선택 · 패널 · 편집 명령 빌더 (Phase 12, docs/10-EDITOR.md, ADR-0028).
 # Core + Render 위. Network 를 모른다 (ICommandSink · IEditorHost 로 분리 — 경계 규칙이 검사한다).
-add_library(SandboxEditor STATIC
+add_library(GenesyraEditor STATIC
     SpriteDrop.hpp
     PrefabFromEntity.hpp
     PrefabFromEntity.cpp
@@ -173,5 +173,5 @@ add_library(SandboxEditor STATIC
     ui/CommandPalette.hpp
     ui/CommandPalette.cpp
 )
-target_link_libraries(SandboxEditor PUBLIC SandboxCore SandboxRender SandboxEditorServices SandboxImGuiTheme PRIVATE sbx_imgui sbx_warnings)
+target_link_libraries(GenesyraEditor PUBLIC GenesyraCore GenesyraRender GenesyraEditorServices GenesyraImGuiTheme PRIVATE sbx_imgui sbx_warnings)
 endif() # SBX_BUILD_AUTHORING_GUI

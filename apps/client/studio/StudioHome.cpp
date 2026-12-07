@@ -66,7 +66,7 @@ void topBar(StudioHomeState& state, const StudioHomeView& view, std::optional<St
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, th::tokens().accent);
-    ImGui::TextUnformatted("Sandbox Studio");
+    ImGui::TextUnformatted("Genesyra Studio");
     ImGui::PopStyleColor();
     ImGui::Dummy(ImVec2(th::space(th::Space::Md, sc()), 0.f));
     if (ImGui::BeginMenu("파일")) {
@@ -93,7 +93,7 @@ void topBar(StudioHomeState& state, const StudioHomeView& view, std::optional<St
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("도움말")) {
-        const std::string ver = std::format("Sandbox {}", view.version);
+        const std::string ver = std::format("Genesyra {}", view.version);
         ImGui::MenuItem(ver.c_str(), nullptr, false, false);
         ImGui::MenuItem("프로젝트 = sandbox.project.json 이 있는 폴더", nullptr, false, false);
         ImGui::MenuItem("설정 · 최근 목록 = 사용자 설정 폴더 studio.json", nullptr, false, false);
@@ -518,7 +518,7 @@ std::optional<StudioHomeAction> drawStudioHome(StudioHomeState& state, const Stu
     ImGui::PushStyleColor(ImGuiCol_WindowBg, th::tokens().background);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-    if (ImGui::Begin("Sandbox Studio", nullptr, flags)) {
+    if (ImGui::Begin("Genesyra Studio", nullptr, flags)) {
         topBar(state, view, action);
         const float s = sc();
         const float sideW = 200.f * s;

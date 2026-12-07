@@ -1,6 +1,6 @@
 #pragma once
-// GraphicsUI 구문 강조 어댑터 (IDE-P6-01, ADR-0236) — GraphicsUI 의 TextDocument + SyntaxHighlighter (GXML · GCSS · C++) 를 Sandbox 코드
-// 편집 컨트롤의 ICodeHighlighter 로. Sandbox 의 SyntaxHighlighter (SandboxScript · JSON — editor/services/SyntaxTokens) 와 같은 자리에 꽂힌다.
+// GraphicsUI 구문 강조 어댑터 (IDE-P6-01, ADR-0236) — GraphicsUI 의 TextDocument + SyntaxHighlighter (GXML · GCSS · C++) 를 Genesyra 코드
+// 편집 컨트롤의 ICodeHighlighter 로. Genesyra 의 SyntaxHighlighter (GenesyraScript · JSON — editor/services/SyntaxTokens) 와 같은 자리에 꽂힌다.
 //
 //   맞추기  버퍼의 편집 번호가 바뀌면 처음 칠하는 줄에서 한 번: 바뀐 첫 줄 (CodeBuffer::firstChangedSince) 부터 문서 끝까지를 TextDocument 에
 //           한 편집으로 바꾸고 SyntaxHighlighter::applyEdit (GraphicsUI 가 영향 줄만 다시 훑는다). 기록 밖이면 처음부터 (sync)

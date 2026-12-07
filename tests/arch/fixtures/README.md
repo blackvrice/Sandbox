@@ -13,8 +13,8 @@
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
-| `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — SandboxScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
-| `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — SandboxGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
+| `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — GenesyraScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
+| `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — GenesyraGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
 | `editor/services/BadService.hpp` | banned-header(imgui) + subpath-direction(editor/Editor.hpp · render) = 3 — Studio 서비스는 UI · render 를 모른다 (v0.8 ST-06-1) |
 | `editor/services/ServiceOk.hpp` | 0 — foundation · script · core · editor/services |
 | `editor/ToolOk.cpp` | 0 — editor/ (툴 · 패널) 는 ImGui · render · services 를 쓴다 |

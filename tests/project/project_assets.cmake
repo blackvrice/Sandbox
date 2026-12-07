@@ -3,7 +3,7 @@
 # 내용을 고치면 sbx check 오류 A3 (고르지 않음) → sbx asset newid 로 고침 → 경고 · 오류 0.
 # v0.6 NG-02: 가져온 뒤 어디서도 부르지 않는 에셋 = A8 경고 → assets/groups.json 그룹에 넣으면 경고 0 · 그룹 줄, 패키지에는 그룹을 싣지
 # 않는다 (그 검사는 그룹 · A8 을 보지 않는다)
-#   cmake -DSBX=<sbx> -DSERVER=<SandboxServer> -DOUT=<작업 폴더> -P project_assets.cmake
+#   cmake -DSBX=<sbx> -DSERVER=<GenesyraServer> -DOUT=<작업 폴더> -P project_assets.cmake
 foreach(v SBX SERVER OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

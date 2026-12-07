@@ -1,5 +1,5 @@
 #pragma once
-// SandboxHub 의 GraphicsUI 화면 (APP-E-01, ADR-0246). 데이터 · 행동은 hub::services::HubService — 화면은 보이고 고르고 부른다.
+// GenesyraHub 의 GraphicsUI 화면 (APP-E-01, ADR-0246). 데이터 · 행동은 hub::services::HubService — 화면은 보이고 고르고 부른다.
 //
 // 화면: 제목 · 판 | 갈래 탭 (프로그램 · 프로젝트 · 게임 · 서버 · 계정 · 스토어) | 목록 (ListView — 휠 · ↑↓ · Home · End · Enter = 첫 행동 ·
 // F5 = 새로 고침 · 클릭 · 같은 행 두 번 = 첫 행동) | 갈래의 행동 단추 (최대 셋) · 새로 고침 · 종료 | 결과 줄 | 경고 줄.

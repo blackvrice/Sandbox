@@ -165,7 +165,7 @@ std::optional<gui::ComponentHandle> StudioHomeScreen::handleOf(Part part) const 
 std::string StudioHomeScreen::textOf(const Node& n) const {
     switch (n.role) {
     case Role::Title:
-        return "Sandbox Studio";
+        return "Genesyra Studio";
     case Role::Version:
         return m_model.version.empty() ? std::string("GraphicsUI 미리보기")
                                        : std::format("엔진 {} · GraphicsUI 미리보기", m_model.version);

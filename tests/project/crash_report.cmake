@@ -3,7 +3,7 @@
 # 소유자 열쇠 · 사용자 폴더가 묶음 어디에도 없다. 종료 코드는 0 이 아니어야 한다.
 # v0.5 M1-T2: 콜스택 (Windows Debug — 기호 crashForTest), CONTEXT 의 문맥 키, SBX 를 주면 sbx report 목록 · 보기
 # (요약 · 콜스택 · 마지막 로그 · 덤프 알림).
-#   cmake -DEXE=<SandboxServer | SandboxClient> -DAPP=<이름> -DOUT=<작업 폴더> "-DARGS=a;b;…" [-DSBX=<sbx>]
+#   cmake -DEXE=<GenesyraServer | GenesyraClient> -DAPP=<이름> -DOUT=<작업 폴더> "-DARGS=a;b;…" [-DSBX=<sbx>]
 #         ["-DCONTEXT=키;…"] -P crash_report.cmake
 foreach(v EXE APP OUT)
     if(NOT DEFINED ${v})

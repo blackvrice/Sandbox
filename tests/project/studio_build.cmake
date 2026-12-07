@@ -1,8 +1,8 @@
 # Studio 빌드 (v0.8 M6-T3 — docs/28-CREATOR-UX-GATES.md 3장 G8, ADR-0112):
-#   sbx new (ecosystem_small) + 에셋 하나 (가져옴 — 어디서도 부르지 않음) → 헤드리스 SandboxClient --world <프로젝트> --run-command studio.build
+#   sbx new (ecosystem_small) + 에셋 하나 (가져옴 — 어디서도 부르지 않음) → 헤드리스 GenesyraClient --world <프로젝트> --run-command studio.build
 #   --quit-after-commands → "빌드를 끝냈다" · A8 경고 → 빈 패키지 캐시 (임시 폴더를 새로) 에서 sbx check <패키지> 오류 0 · 에셋 id 1 →
 #   누락 에셋 (팩 materials.json 이 없는 파일을 부른다 — A6 오류) 이면 프로젝트가 열리지 않는다 (종료 코드 2) · 패키지를 쓰지 않는다.
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_build.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_build.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

@@ -4,7 +4,7 @@
 # 준비 (Ubuntu 24.04):  apt install wine64 mesa-vulkan-drivers libvulkan1 libvulkan-dev xvfb
 #                       gcc -shared -fPIC -O2 -o tools/wine/libsbx_subpixel.so tools/wine/sbx_subpixel_layer.c
 # 사용:                 xvfb-run -a tools/wine/run.sh <빌드>/bin/sbx_render_tests.exe --fl11
-#                       xvfb-run -a tools/wine/run.sh <빌드>/bin/SandboxClient.exe --rhi-fl11 --frames 300
+#                       xvfb-run -a tools/wine/run.sh <빌드>/bin/GenesyraClient.exe --rhi-fl11 --frames 300
 #
 # Phase 7B 그리기(DXIL 셰이더)에는 DXIL 을 받는 vkd3d 가 필요하다. Ubuntu 24.04 의 wine 9.0(vkd3d 1.10)은 PSO 생성에서
 # "Failed to compile shader" 로 거절한다 → WineHQ 의 wine-devel(11.x 에서 확인) 을 WINE=<경로>/bin/wine 으로 준다.

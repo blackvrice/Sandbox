@@ -1,5 +1,5 @@
-// GUI-UP-01 (ADR-0256) GPU 시험: GraphicsUI 의 SdkRenderer 가 Sandbox 의 렌더 장치 (GraphicsSDK — EXTERNAL 모드, 한 프로세스 한 SDK)
-// 위에서 DisplayList 를 Sandbox 가 만든 RGBA8 텍스처에 그린다 — 채운 사각형 · 글자 · 배율 · 지우기 색, 그 뒤 Sandbox RHI 가 같은 텍스처를
+// GUI-UP-01 (ADR-0256) GPU 시험: GraphicsUI 의 SdkRenderer 가 Genesyra 의 렌더 장치 (GraphicsSDK — EXTERNAL 모드, 한 프로세스 한 SDK)
+// 위에서 DisplayList 를 Genesyra 가 만든 RGBA8 텍스처에 그린다 — 채운 사각형 · 글자 · 배율 · 지우기 색, 그 뒤 Genesyra RHI 가 같은 텍스처를
 // 읽는다 (상태 추적 · 같은 큐 순서). D3D12 (WARP) 에서만 — 다른 백엔드는 create 가 Unsupported 인지 본다.
 #include <doctest/doctest.h>
 
@@ -63,7 +63,7 @@ bool near(const u8* px, gui::RenderColor c, int tol = 3) {
 
 TEST_SUITE("render.gpu") {
 
-    TEST_CASE("graphics-ui sdk: SdkRenderer draws a DisplayList into a Sandbox texture on the shared GraphicsSDK device (GUI-UP-01)") {
+    TEST_CASE("graphics-ui sdk: SdkRenderer draws a DisplayList into a Genesyra texture on the shared GraphicsSDK device (GUI-UP-01)") {
         rhi::IRenderDevice& dev = device();
         auto made = appshell::GraphicsUiSdkRenderer::create(dev);
         if (dev.caps().backend != rhi::BackendType::D3D12) {
@@ -102,7 +102,7 @@ TEST_SUITE("render.gpu") {
         CHECK(frame->height == kH);
         CHECK(frame->drawCalls >= 1);
         CHECK(frame->submissions >= 1);
-        render::Image img = readback(dev, target, rhi::ResourceState::ShaderRead); // 렌더러가 남긴 상태 = Sandbox 추적 상태
+        render::Image img = readback(dev, target, rhi::ResourceState::ShaderRead); // 렌더러가 남긴 상태 = Genesyra 추적 상태
         CHECK(near(img.pixel(5, 5), kPanel));
         CHECK(near(img.pixel(40, 35), kInner));
         CHECK(near(img.pixel(300, 180), kClear)); // 패널 밖 = 지우기 색

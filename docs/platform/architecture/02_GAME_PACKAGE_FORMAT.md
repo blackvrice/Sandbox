@@ -1,6 +1,6 @@
 # 03. GameProject / GamePackage / World / Save 설계
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 ## 1. 네 가지 분리
@@ -14,7 +14,7 @@
 MyGame/
   sandbox.project.json
   sandbox.lock
-  src/server/          # 서버 SandboxScript
+  src/server/          # 서버 GenesyraScript
   src/client/          # UI·카메라·연출
   src/shared/          # 타입·공용 유틸
   worlds/              # 맵, GameMode 설정

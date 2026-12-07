@@ -21,12 +21,12 @@
 ```text
 1. editor/gui/gxml/<이름>.gxml · .gcss · .model.json (필드 · 명령 — DocumentSession 이 등록과 대조한다)
    쓸 수 있는 노드: Window · Panel · StackPanel · Grid · FlexPanel · TextBlock · TextBox · Button (+ Component · Template · Use)
-2. editor/CMakeLists.txt: sbx_gxml_core(SandboxStudioGui NAME <이름> MARKUP … STYLE … MODEL …) — 빌드 때
+2. editor/CMakeLists.txt: sbx_gxml_core(GenesyraStudioGui NAME <이름> MARKUP … STYLE … MODEL …) — 빌드 때
    <빌드>/generated/gxml/sandbox/gxml/<이름>.hpp (graphics_ui::generated::document_<루트 id>())
 3. 화면 클래스: #if defined(SBX_HAS_GXML) 로 그 헤더 → uihost::DocumentView::create(document, setup)
    setup = 모델과 같은 필드 (StateStore::define) · 명령 (Invoke = 단추, Edit = 글자 칸 — **처리기가 값을 transact 로 게시한다**)
 4. 의도만 돌려주고 Application 이 기존 명령으로 처리 (editor/gui/StudioSettingsScreen 이 예)
-5. 시험: tests/data/gxml 의 문서를 SandboxTests 에 sbx_gxml_core 로 — DocumentView 에 입력 주입 (tests/unit/uihost/test_document_view.cpp)
+5. 시험: tests/data/gxml 의 문서를 GenesyraTests 에 sbx_gxml_core 로 — DocumentView 에 입력 주입 (tests/unit/uihost/test_document_view.cpp)
 ```
 
 GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립보드 (창의 것 — `DocumentView::setClipboard`) · IME 캐럿 자리는 된다. 휠은 스크롤 오프셋만

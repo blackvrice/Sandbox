@@ -1,5 +1,5 @@
 #pragma once
-// SandboxHub 명령줄 (APP-E-01, ADR-0246). 구현된 옵션만 — 받지 않는 것은 "모르는 옵션" 오류다.
+// GenesyraHub 명령줄 (APP-E-01, ADR-0246). 구현된 옵션만 — 받지 않는 것은 "모르는 옵션" 오류다.
 
 #include <optional>
 #include <span>

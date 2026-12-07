@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- SandboxIDE 매니페스트 (클라이언트와 같은 설정 — ADR-0217). Per-Monitor DPI v2 (docs/07-PLATFORM.md 6.1), Windows 10/11. -->
+<!-- GenesyraClient 매니페스트. Per-Monitor DPI v2 (docs/07-PLATFORM.md 6.1), Windows 10/11. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>

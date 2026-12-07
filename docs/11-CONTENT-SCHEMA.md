@@ -95,7 +95,7 @@ content/<pack>/
   actions.json            PlayerAction 정의 (선택)
   signals.json            PlayerSignal 정의 (선택 — v0.5 M2-T5 (3), 6.1장)
   triggers/*.json         Trigger 1파일 1개 (선택 — v0.2 M4-T1, 10장)
-  scripts/**/*.ts         SandboxScript (선택 — v0.3 M3-T2, 11장 · 19-SANDBOXSCRIPT). 팩 하나 = 프로그램 하나
+  scripts/**/*.ts         GenesyraScript (선택 — v0.3 M3-T2, 11장 · 19-SANDBOXSCRIPT). 팩 하나 = 프로그램 하나
   presentation/           클라이언트 전용: sounds.json(이벤트→사운드), 아이콘 등  ← contentHash 제외
     ui/<이름>.json        게임 UI 문서 (v0.7 M3-T1 — 20 2.3, ADR-0079): {"id": "<팩>.<이름>", "layer": hud | menu | modal,
                           "visible"?, "root": 노드}. 노드 {"kind": panel | text | image | button | progress | list, "id"?, "anchor"?

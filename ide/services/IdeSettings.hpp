@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 사용자 설정 (IDE-P3-07 · P3-08, ADR-0221) — 사용자 설정 폴더의 ide.json (io::userConfigDir — 클라이언트 · Studio 와 같은
+// GenesyraIDE 사용자 설정 (IDE-P3-07 · P3-08, ADR-0221) — 사용자 설정 폴더의 ide.json (io::userConfigDir — 클라이언트 · Studio 와 같은
 // 폴더, 파일은 따로). 게임 프로젝트 데이터는 쓰지 않는다.
 //
 //   {"format": "sandbox.ide.settings", "version": 1,
@@ -52,7 +52,7 @@ public:
     explicit IdeSettings(std::filesystem::path file) : m_file(std::move(file)) {}
 
     void load(); // 경고는 takeWarnings
-    // 읽기만 — 깨진 파일을 옆으로 옮기지 않는다 (다른 프로그램 — SandboxHub, APP-E-01 · ADR-0246). 경고는 같다
+    // 읽기만 — 깨진 파일을 옆으로 옮기지 않는다 (다른 프로그램 — GenesyraHub, APP-E-01 · ADR-0246). 경고는 같다
     void loadReadOnly();
     Expected<void> save() const;
     [[nodiscard]] const std::filesystem::path& file() const noexcept { return m_file; }
@@ -124,7 +124,7 @@ private:
     std::vector<std::string> m_warnings;
 };
 
-// 새 Sandbox 프로젝트 (IDE-P3-07) — sbx new 와 같은 core::createProject (빈 월드 · 엔진 컴포넌트 카탈로그 · 이 빌드의 엔진 판).
+// 새 Genesyra 프로젝트 (IDE-P3-07) — sbx new 와 같은 core::createProject (빈 월드 · 엔진 컴포넌트 카탈로그 · 이 빌드의 엔진 판).
 // dir 은 없거나 비어 있어야 한다 (덮어쓰지 않는다). name 이 비면 gameId 의 마지막 마디
 [[nodiscard]] Expected<void> createSandboxProject(const std::filesystem::path& dir, std::string_view gameId, std::string_view name = {});
 

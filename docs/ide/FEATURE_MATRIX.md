@@ -1,6 +1,6 @@
-# SandboxIDE 기능 표
+# GenesyraIDE 기능 표
 
-| 기능 | SandboxIDE | 클라이언트 안 Studio (콘텐츠 패널) | 비고 |
+| 기능 | GenesyraIDE | 클라이언트 안 Studio (콘텐츠 패널) | 비고 |
 |------|-----------|------------------------------------|------|
 | 혼자 실행 (월드 · 서버 없이) | ✅ | — | ADR-0217 |
 | 프로젝트 / 폴더 열기 · 최근 · 새 프로젝트 | ✅ (시작 화면 · 파일 메뉴 · `--project` — ADR-0221) | ✅ (홈) | IDE 는 경로를 적는다 (OS 대화 상자 — IDE-UP-02). 최근 목록은 따로 (ide.json · studio.json) |
@@ -10,7 +10,7 @@
 | 여러 문서 탭 | ✅ | 한 문서 + drafts | |
 | 최근 파일 · 파일로 가기 · 다시 열면 그 탭 | ✅ (ADR-0230 — 파일 › 최근 파일 · Ctrl+P · ide.json 의 프로젝트 항목) | ❌ | 다시 실행했을 때의 캐럿 · 스크롤은 [계획] |
 | 문서마다 되돌리기 · 캐럿 · 스크롤 · 접기 | ✅ (ADR-0231 — 탭을 오가도 그대로, 바깥 변경은 한 되돌리기 단계) | 문서 하나 | 찾기 줄은 편집기 하나의 것 |
-| 구문 색 (SandboxScript · JSON) · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME | ✅ | ✅ | 같은 컨트롤 (SandboxGuiKit) |
+| 구문 색 (GenesyraScript · JSON) · 접기 · 찾기 · 바꾸기 · 되돌리기 · IME | ✅ | ✅ | 같은 컨트롤 (GenesyraGuiKit) |
 | 원자적 저장 · 바깥 변경 거절 · JSON 검사 | ✅ | ✅ | 같은 DocumentService |
 | 바깥 변경 살피기 · 다시 읽기 · 고르기 | ✅ (ADR-0232 — 1 초 · 창 포커스, 고치지 않은 문서는 곧 다시 읽기) | ❌ (저장 때 거절만) | diff 보기는 [계획] |
 | 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 | ✅ (ADR-0233 — Alt+↑↓ · Shift+Alt+↑↓ · Ctrl+/, 설정 autoClose) | ✅ (같은 CodeEditor — 콘텐츠 패널, 설정 칸은 [계획]) | 다중 커서 · 분할 편집 · 블록 주석은 [계획] |
@@ -20,8 +20,8 @@
 | Git 상태 (가지 · 바뀐 파일) | ✅ (ADR-0237 — 변경 패널 · 탐색기 글자 · 상태 표시줄, 읽기만) | ❌ | stage · commit · diff · 터미널은 [계획] |
 | 여러 커서 | ✅ (ADR-0238 — Alt+누르기 · Ctrl+Alt+↑↓ · Ctrl+D · Ctrl+Shift+L) | ✅ (같은 CodeEditor — 콘텐츠 패널) | 분할 편집 · 커서마다 이어 치기 합치기는 [계획] |
 | Git 스테이지 · 커밋 · 터미널 | ✅ (ADR-0239 — 한 줄 명령, 대화형 아님) | ❌ | PTY · 되돌리기 · diff · push 는 [계획] |
-| 배포 묶음 | ✅ (ADR-0240 — SandboxIDE 포함) | ✅ (SandboxClient) | 설치 프로그램은 [계획] |
-| 실행 파일 | SandboxIDE | SandboxStudio (ADR-0241 — 제작) · SandboxClient (ADR-0242 — 게임만) | 제작 코드를 링크하지 않는 작은 클라이언트는 [계획] |
+| 배포 묶음 | ✅ (ADR-0240 — GenesyraIDE 포함) | ✅ (GenesyraClient) | 설치 프로그램은 [계획] |
+| 실행 파일 | GenesyraIDE | GenesyraStudio (ADR-0241 — 제작) · GenesyraClient (ADR-0242 — 게임만) | 제작 코드를 링크하지 않는 작은 클라이언트는 [계획] |
 | 끝내기 전 확인 · 비정상 종료 뒤 복구 | ✅ (ADR-0225 — 문서) | ✅ (월드 · 문서) | 같은 AutosaveService — 복구본 폴더는 따로 |
 | 실시간 진단 · 밑줄 · 문제 목록 | ✅ (월드 없이 — ADR-0218) | ✅ (월드가 있을 때) | 같은 analyzeScript |
 | 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 | ✅ (월드 없이 — ADR-0219) | ✅ (월드가 있을 때) | 같은 키 · 같은 언어 서비스. IDE 의 다른 파일 이름 바꾸기 = 고친 채 연 문서, Studio = drafts |
@@ -41,7 +41,7 @@
 
 | 형식 | 편집 | 구문 색 | 저장 전 검사 | 의미 분석 |
 |------|------|---------|--------------|-----------|
-| SandboxScript `.ts` | ✅ | ✅ | — | 진단 ✅ (팩 scripts/ — ADR-0218) · 완성 · hover · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 ✅ (ADR-0219) |
+| GenesyraScript `.ts` | ✅ | ✅ | — | 진단 ✅ (팩 scripts/ — ADR-0218) · 완성 · hover · 정의로 · 참조 · 이름 바꾸기 · 빠른 수정 ✅ (ADR-0219) |
 | JSON | ✅ | ✅ | ✅ (JSON 으로 읽혀야) | ❌ |
 | YAML · Markdown · GXML · GCSS · 텍스트 | ✅ | ❌ | ❌ | ❌ |
 | 이진 (png · wav · ttf · sbpkg …) | 열지 않는다 | — | — | — |

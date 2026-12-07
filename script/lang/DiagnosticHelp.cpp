@@ -24,7 +24,7 @@ constexpr std::array kTable{
     DiagnosticHelp{"S203", "대입할 수 없는 대상", "이름 · 필드 (a.b) · 원소 (a[i]) 에만 대입한다"},
     DiagnosticHelp{"S204", "중첩이 너무 깊다", "식 · 블록을 함수 · 변수로 나눈다"},
     DiagnosticHelp{"S299", "오류가 너무 많다", "앞의 오류부터 고친 뒤 다시 검사한다"},
-    // 부분집합 밖 (TS 는 받지만 SandboxScript 에 없다 — 19 4장)
+    // 부분집합 밖 (TS 는 받지만 GenesyraScript 에 없다 — 19 4장)
     DiagnosticHelp{"S301", "class 는 없다",
                    "interface 로 모양을, 최상위 function 으로 동작을, 틱을 넘는 상태는 컴포넌트에 둔다"},
     DiagnosticHelp{"S302", "try · catch · throw 는 없다",
@@ -86,7 +86,7 @@ constexpr std::array kTable{
     DiagnosticHelp{"S412", "반환이 맞지 않다",
                    "모든 길에 같은 타입의 return 을 두고, void 함수는 값을 돌려주지 않는다"},
     DiagnosticHelp{
-        "S413", "SandboxScript 에 없는 전역 · 타입",
+        "S413", "GenesyraScript 에 없는 전역 · 타입",
         "진단 문장의 대안을 쓴다 — any · unknown 은 실제 타입, console 은 ctx.log, Math.random 은 ctx.random"},
     DiagnosticHelp{"S414", "타입을 적어야 한다",
                    "매개변수 · 빈 배열 · null 초기값에 타입을 붙인다 (let xs: i32[] = [])"},

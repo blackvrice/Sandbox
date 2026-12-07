@@ -1,8 +1,8 @@
 # 판이 섞인 설치 (APP-F-02, ADR-0265): 프로그램을 빈 폴더에 모아 sandbox version (· --json) 과 Hub 가 형식 판을 비교하는지.
-#   same     sandbox · SandboxServer · SandboxClient (+ Hub) — 진짜 프로그램 → "호환: 형식 판이 같다", 종료 0, --json 의 compatible true
-#   mixed    진짜 SandboxClient (protocol N) + 가짜 SandboxServer (sbx_version_stub — 진짜 서버의 JSON 에서 protocol 을 N+1, 판 0.0.1) →
+#   same     sandbox · GenesyraServer · GenesyraClient (+ Hub) — 진짜 프로그램 → "호환: 형식 판이 같다", 종료 0, --json 의 compatible true
+#   mixed    진짜 GenesyraClient (protocol N) + 가짜 GenesyraServer (sbx_version_stub — 진짜 서버의 JSON 에서 protocol 을 N+1, 판 0.0.1) →
 #            "호환 안 됨: 형식 판이 다르다 — protocol", 판이 섞였다는 참고, 종료 1. Hub 헤드리스 로그에 "프로그램 호환 안 됨"
-#   old      가짜 SandboxServer 에 JSON 이 없다 (옛 빌드) → --version 첫 줄을 보이고 "형식 판을 알 수 없다" 참고, 종료 0
+#   old      가짜 GenesyraServer 에 JSON 이 없다 (옛 빌드) → --version 첫 줄을 보이고 "형식 판을 알 수 없다" 참고, 종료 0
 #   cmake -DSANDBOX=<exe> -DSERVER=<exe> -DCLIENT=<exe> -DSTUB=<exe> [-DHUB=<exe>] -DOUT=<폴더> -P version_compat.cmake
 cmake_minimum_required(VERSION 3.28)
 foreach(v SANDBOX SERVER CLIENT STUB OUT)
@@ -30,16 +30,16 @@ execute_process(COMMAND "${SERVER}" --version-json RESULT_VARIABLE rc OUTPUT_VAR
 string(STRIP "${serverJson}" serverJson)
 string(JSON protocol GET "${serverJson}" formats protocol)
 if(NOT rc EQUAL 0 OR NOT protocol MATCHES "^[0-9]+$")
-    message(FATAL_ERROR "SandboxServer --version-json 에 protocol 이 없다: ${serverJson}")
+    message(FATAL_ERROR "GenesyraServer --version-json 에 protocol 이 없다: ${serverJson}")
 endif()
 
 # same — 진짜 프로그램끼리
 set(d "${OUT}/same")
 place("${d}" "${SANDBOX}" sandbox)
-place("${d}" "${SERVER}" SandboxServer)
-place("${d}" "${CLIENT}" SandboxClient)
+place("${d}" "${SERVER}" GenesyraServer)
+place("${d}" "${CLIENT}" GenesyraClient)
 if(DEFINED HUB AND NOT HUB STREQUAL "")
-    place("${d}" "${HUB}" SandboxHub)
+    place("${d}" "${HUB}" GenesyraHub)
 endif()
 run(out rc "${d}" "${d}/sandbox${ext}" version)
 if(NOT rc EQUAL 0 OR NOT out MATCHES "호환: 형식 판이 같다" OR out MATCHES "호환 안 됨")
@@ -60,14 +60,14 @@ string(JSON fakeJson SET "${fakeJson}" version "\"0.0.1\"")
 string(REGEX REPLACE "\n[ \t]*" "" fakeJson "${fakeJson}") # string(JSON) 은 여러 줄로 쓴다 — --version-json 은 한 줄
 set(d "${OUT}/mixed")
 place("${d}" "${SANDBOX}" sandbox)
-place("${d}" "${CLIENT}" SandboxClient)
-place("${d}" "${STUB}" SandboxServer)
-file(WRITE "${d}/SandboxServer.json" "${fakeJson}\n")
+place("${d}" "${CLIENT}" GenesyraClient)
+place("${d}" "${STUB}" GenesyraServer)
+file(WRITE "${d}/GenesyraServer.json" "${fakeJson}\n")
 if(DEFINED HUB AND NOT HUB STREQUAL "")
-    place("${d}" "${HUB}" SandboxHub)
+    place("${d}" "${HUB}" GenesyraHub)
 endif()
 run(out rc "${d}" "${d}/sandbox${ext}" version)
-if(NOT rc EQUAL 1 OR NOT out MATCHES "호환 안 됨: 형식 판이 다르다 — protocol: ${protocol} \\(SandboxClient\\) · ${otherProtocol} \\(SandboxServer\\)"
+if(NOT rc EQUAL 1 OR NOT out MATCHES "호환 안 됨: 형식 판이 다르다 — protocol: ${protocol} \\(GenesyraClient\\) · ${otherProtocol} \\(GenesyraServer\\)"
    OR NOT out MATCHES "참고: 판이 섞였다")
     message(FATAL_ERROR "프로토콜이 다른 서버를 알아채지 못했다 (종료 ${rc})")
 endif()
@@ -78,7 +78,7 @@ if(NOT rc EQUAL 1 OR NOT compatible STREQUAL "OFF" OR NOT nErrors EQUAL 1)
     message(FATAL_ERROR "version --json 이 섞인 설치를 호환이라고 했다")
 endif()
 if(DEFINED HUB AND NOT HUB STREQUAL "")
-    run(out rc "${d}" "${d}/SandboxHub${ext}" --headless --frames 3 --log-level info)
+    run(out rc "${d}" "${d}/GenesyraHub${ext}" --headless --frames 3 --log-level info)
     if(NOT rc EQUAL 0 OR NOT out MATCHES "프로그램 호환 안 됨: 형식 판이 다르다 — protocol")
         message(FATAL_ERROR "Hub 가 섞인 설치를 알리지 않았다")
     endif()
@@ -87,10 +87,10 @@ endif()
 # old — --version-json 이 없는 옛 서버
 set(d "${OUT}/old")
 place("${d}" "${SANDBOX}" sandbox)
-place("${d}" "${STUB}" SandboxServer)
+place("${d}" "${STUB}" GenesyraServer)
 run(out rc "${d}" "${d}/sandbox${ext}" version)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "SandboxServer +SandboxServer 0\\.0\\.1 \\(stub\\)"
-   OR NOT out MATCHES "참고: SandboxServer 의 형식 판을 알 수 없다")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "GenesyraServer +GenesyraServer 0\\.0\\.1 \\(stub\\)"
+   OR NOT out MATCHES "참고: GenesyraServer 의 형식 판을 알 수 없다")
     message(FATAL_ERROR "옛 빌드 (--version-json 없음) 를 다루지 못했다 (종료 ${rc})")
 endif()
 file(REMOVE_RECURSE "${OUT}")

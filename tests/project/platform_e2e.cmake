@@ -41,7 +41,7 @@ foreach(c hub client server studio ide sdk)
     endif()
 endforeach()
 set(bin "${OUT}/install/${name}")
-foreach(p SandboxHub SandboxClient SandboxStudio SandboxIDE SandboxServer sbx sandbox)
+foreach(p GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx sandbox)
     if(NOT EXISTS "${bin}/${p}${ext}")
         message(FATAL_ERROR "합친 설치에 ${p} 가 없다")
     endif()
@@ -118,7 +118,7 @@ endfunction()
 # ---- 1. 판 ----
 run(version 0 out "${bin}/sandbox${ext}" version)
 expect(version "${out}" "호환: 형식 판이 같다 \\(7 프로그램\\)")
-foreach(p SandboxHub SandboxClient SandboxStudio SandboxIDE SandboxServer sbx)
+foreach(p GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx)
     expect(version "${out}" "${p} +${p} ${VERSION}")
 endforeach()
 
@@ -132,9 +132,9 @@ expect(test "${out}" "시험: 통과 1 · 실패 0")
 tree_digest("${proj}" project0)
 
 # ---- 3. Studio — 열기 · 테스트 세션 (묶음의 Server · Client 를 따로) ----
-run(studio 0 out "${bin}/SandboxStudio${ext}" --headless --world "${proj}" --frames 30 --autosave-seconds 0)
-expect(studio "${out}" "SandboxStudio 끝: frames 30")
-run(test-session 0 out "${bin}/SandboxStudio${ext}" --headless --world "${proj}" --autosave-seconds 0 --run-command studio.test-start
+run(studio 0 out "${bin}/GenesyraStudio${ext}" --headless --world "${proj}" --frames 30 --autosave-seconds 0)
+expect(studio "${out}" "GenesyraStudio 끝: frames 30")
+run(test-session 0 out "${bin}/GenesyraStudio${ext}" --headless --world "${proj}" --autosave-seconds 0 --run-command studio.test-start
     --test-clients 2 --test-headless-frames 120 --test-port ${PORT} --quit-after-commands)
 expect(test-session "${out}" "클라이언트가 모두 끝났다 — 서버를 멈춘다")
 expect(test-session "${out}" "테스트 세션 끝: 모두 종료 코드 0")
@@ -144,8 +144,8 @@ foreach(p player-1 player-2)
 endforeach()
 
 # ---- 4. IDE — 스크립트 진단 ----
-run(ide 0 out "${bin}/SandboxIDE${ext}" --headless --project "${proj}" --open content/ttt/scripts/rules.ts --frames 30 --log-level info)
-expect(ide "${out}" "SandboxIDE 끝: frames 30 · 문서 1 [^\n]* 진단 오류 0")
+run(ide 0 out "${bin}/GenesyraIDE${ext}" --headless --project "${proj}" --open content/ttt/scripts/rules.ts --frames 30 --log-level info)
+expect(ide "${out}" "GenesyraIDE 끝: frames 30 · 문서 1 [^\n]* 진단 오류 0")
 
 # ---- 5. 패키지 ----
 run(package 0 out "${bin}/sandbox${ext}" package "${proj}" --out "${pkg}")
@@ -160,10 +160,10 @@ if(NOT out MATCHES "서버 e2e 시작 — pid [0-9]+ · 포트 ([0-9]+)")
 endif()
 set(port "${CMAKE_MATCH_1}")
 # 게임의 팩은 프로젝트의 content/ 에 — 패키지만 가진 플레이어의 접속은 APP-C-04 (Client / Server 패키지 분리)
-run(client-connect 0 out "${bin}/SandboxClient${ext}" --headless --connect "127.0.0.1:${port}" --content "${proj}/content"
+run(client-connect 0 out "${bin}/GenesyraClient${ext}" --headless --connect "127.0.0.1:${port}" --content "${proj}/content"
     --frames 120 --fps 60 --log-level info)
 expect(client-connect "${out}" "Connecting → InWorld")
-expect(client-connect "${out}" "SandboxClient 끝: frames 120")
+expect(client-connect "${out}" "GenesyraClient 끝: frames 120")
 run(server-stop 0 out "${bin}/sandbox${ext}" server stop e2e)
 set(serverUp FALSE)
 expect(server-stop "${out}" "서버 e2e 멈춤")
@@ -171,25 +171,25 @@ run(server-list 0 out "${bin}/sandbox${ext}" server list)
 expect(server-list "${out}" "띄운 서버 없음")
 
 # ---- 7. 플레이 (받는 사람) ----
-run(play 0 out "${bin}/SandboxClient${ext}" --headless --play "${pkg}" --frames 60 --log-level info)
-expect(play "${out}" "SandboxClient 끝: frames 60")
+run(play 0 out "${bin}/GenesyraClient${ext}" --headless --play "${pkg}" --frames 60 --log-level info)
+expect(play "${out}" "GenesyraClient 끝: frames 60")
 file(READ "${cfg}/player.json" playerJson)
 expect(player-json "${playerJson}" "\"gameId\": \"e2e\\.game\"")
 
 # ---- 8. Hub — 읽기 · 호환 · 띄우고 먼저 끝나기 ----
-run(hub 0 out "${bin}/SandboxHub${ext}" --headless --frames 5 --log-level info --config-dir "${cfg}")
+run(hub 0 out "${bin}/GenesyraHub${ext}" --headless --frames 5 --log-level info --config-dir "${cfg}")
 expect(hub "${out}" "프로그램 7 · 프로젝트 [0-9]+ · 게임 1 · 서버 0")
 if(out MATCHES "호환 안 됨")
     message(FATAL_ERROR "[hub] 같은 설치를 호환이 아니라고 했다")
 endif()
-run(hub-play 0 out "${bin}/SandboxHub${ext}" --headless --frames 5 --log-level info --config-dir "${cfg}" --section games --select 0
+run(hub-play 0 out "${bin}/GenesyraHub${ext}" --headless --frames 5 --log-level info --config-dir "${cfg}" --section games --select 0
     --action 0 --launch-append "--headless --frames 30 --report-on-exit")
-expect(hub-play "${out}" "띄우기 \\(헤드리스 — --launch-append\\): [^\n]*SandboxClient[^\n]* --play [^\n]*MyGame\\.sbpkg")
-expect(hub-play "${out}" "SandboxClient 시작 — pid [0-9]+")
+expect(hub-play "${out}" "띄우기 \\(헤드리스 — --launch-append\\): [^\n]*GenesyraClient[^\n]* --play [^\n]*MyGame\\.sbpkg")
+expect(hub-play "${out}" "GenesyraClient 시작 — pid [0-9]+")
 # Hub 는 끝났다 — 띄운 Client 가 끝까지 돌면 보고 묶음 (--report-on-exit) 을 남긴다
 set(report "")
 foreach(i RANGE 120)
-    file(GLOB found "${reports}/*-SandboxClient/report.json")
+    file(GLOB found "${reports}/*-GenesyraClient/report.json")
     if(found)
         list(GET found 0 report)
         break()

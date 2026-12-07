@@ -7,6 +7,36 @@
 
 ---
 
+## 2026-12-07 — 전체: 제품 이름 Sandbox → Genesyra (ADR-0280)
+
+**무엇을**
+- 실행 파일 · CMake 타깃 · 별칭: `Sandbox<이름>` → `Genesyra<이름>` (GenesyraClient · GenesyraServer · GenesyraStudio · GenesyraIDE ·
+  GenesyraHub · GenesyraTests · 라이브러리 29 개, `Genesyra::<이름>`), `project(Genesyra …)`.
+- 이름에 Sandbox 가 든 파일: `apps/*/Genesyra*.manifest`, `tools/sandbox/GenesyraCliOptions.*` (+ `parseGenesyraCli`).
+- 화면 · 로그의 제품 이름: "Genesyra Studio" · "Genesyra Player" · "Genesyra Hub" · "Genesyra 0.7.0" …
+- 스크립트 언어 SandboxScript → GenesyraScript. 문서 파일 `19-SANDBOXSCRIPT.md` 는 이름 그대로 두었다.
+- 살아 있는 문서 (README · AGENTS · docs/ — ADR · 릴리스 노트 제외) 와 시험 기대값 · CI · 도구 스크립트.
+- 방법: `git ls-files` 의 글 파일에 정규식 두 번. 대문자로 이어지는 `Sandbox<X>` 와 홀로 쓴 `Sandbox` 를 바꿨다.
+  - 앞뒤가 `/` · `\` 인 경로 (`D:/Game/Sandbox` · `blackvrice/Sandbox`) 는 건너뛰었다.
+  - 2 차로 경로 뒤의 실행 파일 이름 (`bin/SandboxServer` …) 을 바꿨다.
+  - 제외: external/ · docs/adr/ · docs/releases/ · 이 로그의 옛 항목.
+
+**왜**
+- 사용자 결정 (2026-12-07): 제품 이름을 Genesyra 로. 범위는 "제품 이름까지" — 접두사 · 데이터 형식은 그대로, 스크립트 언어는 GenesyraScript.
+
+**어떻게 검증했나**
+- Windows MSVC 다시 구성 → ci-werror (/WX) · Debug 전체 빌드, CTest 전체, 서버 전용 구성 · 빌드.
+- check_includes · check_docs, gen_roadmap.
+- 시뮬레이션 · 직렬화는 바뀌지 않았다 (골든 WorldHash 시험 통과).
+
+**남은 일**
+- 명령줄 `sandbox` → `genesyra`, 배포 묶음 이름 `sandbox-*.zip` → `genesyra-*.zip` (ADR-0280 결정 3).
+- 데이터 형식 · 사용자 폴더 (`sandbox.*` · `.sandbox/` · `%APPDATA%\sandbox`) 이름 바꾸기는 마이그레이션 계획부터 [계획].
+- 내부 함수 이름의 sandbox (`generateSandboxDts` · `createSandboxProject` — `sandbox.d.ts` · `sandbox.project.json` 형식을 만든다) 는 형식과 함께 둔다.
+- GitHub 저장소 · 로컬 폴더 이름은 사용자가 바꾼다.
+
+---
+
 ## 2026-12-07 — tests: CI 에서만 깨지던 IDE 시험 둘 — 8.3 짧은 TEMP 경로 · 저장소에 설치해 둔 패키지
 
 **무엇을**

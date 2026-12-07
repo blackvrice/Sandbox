@@ -153,7 +153,7 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
 }
 
 std::string ideUsage() {
-    return "사용법: SandboxIDE [옵션]\n"
+    return "사용법: GenesyraIDE [옵션]\n"
            "  -h, --help             이 도움말\n"
            "      --version          버전과 빌드 정보\n"
            "      --version-json     버전 · 형식 판을 JSON 한 줄로\n"
@@ -172,7 +172,7 @@ std::string ideUsage() {
            "      --headless         OS 창 · GPU 없이 (CI · 자동 시험)\n"
            "      --frames <n>       n frame 뒤 끝낸다 (시험)\n"
            "\n"
-           "SandboxIDE 는 게임 월드 · 서버를 띄우지 않는다. 스크립트 · 데이터 파일을 열고 고치고 저장한다 (ADR-0217).\n";
+           "GenesyraIDE 는 게임 월드 · 서버를 띄우지 않는다. 스크립트 · 데이터 파일을 열고 고치고 저장한다 (ADR-0217).\n";
 }
 
 } // namespace sbx::ide

@@ -1,5 +1,5 @@
 #pragma once
-// 여러 줄 코드 편집 컨트롤 (UI-R5-01, ADR-0202) — GraphicsUI 에 아직 없다 (GUI-UP-04). Sandbox Custom Control: 글은 CodeBuffer
+// 여러 줄 코드 편집 컨트롤 (UI-R5-01, ADR-0202) — GraphicsUI 에 아직 없다 (GUI-UP-04). Genesyra Custom Control: 글은 CodeBuffer
 // (줄 버퍼 · 그래핌 경계 — TextInput 과 같은 분절), 이 클래스는 컴포넌트 하나에 거는 입력 · 그리기. TextField 처럼 화면이 소유한다.
 //
 //   그리기   보이는 줄만 (가상 — 10 만 줄도 frame 마다 화면 높이만큼): 줄 번호 칸 (중단점 · 지금 줄 표시), 캐럿 줄 바탕, 선택, 글

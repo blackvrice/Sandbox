@@ -41,7 +41,7 @@
 | 게임 UI · HUD | Missing | 게임 화면의 것은 ImGui 디버그 · 게임 패널 (apps/client/ui — GamePanel 점수 줄 · ActionPanel) 과 클라이언트 스크립트의 label · print (19 21장) 뿐 | 게임 제작자가 만드는 UI 문서 · 배치 · 바인딩 · 이벤트 |
 | 에디터 UI | Implemented (도구용) | editor/ui (ImGui — 편집 · 인스펙터 · 콘텐츠 · 트리거 폼 · 팩별 목록), unit_editor, 10 | 게임 UI 편집기 (게임 UI 가 없다) |
 | 다국어 · 접근성 | Missing | 문자열이 코드 · 콘텐츠에 한국어로 박혀 있다. 폰트 malgun.ttf (Windows) · ImGui FontScaleDpi (배율 — DPI 만) | 문자열 표 · 로케일 · 폰트 대체 · UI 배율 설정 · 키 설정 |
-| SandboxScript 컴파일러 · VM | Implemented | script/ (렉서 · 파서 · 검사기 · 코드 생성 · .sbc 형식 14 (줄 표 — v0.9 M6-T4, 지역 이름 표 — v0.9 ST-06-7, client onLateUpdate — v0.10 RT-06-7, onAction — RT-06-8) · 검증기 · 인터프리터 — 내장 INTR · Func · LOADFN · Map · Set · Coll), unit_script (test_stdlib_* 포함) · 보호 시험 · 퍼즈, 19 | JIT/AOT (ADR-0081 — 측정 뒤 v1.x), 함수별 프로파일 · 트랩 줄 (v0.5 M6-T4) |
+| GenesyraScript 컴파일러 · VM | Implemented | script/ (렉서 · 파서 · 검사기 · 코드 생성 · .sbc 형식 14 (줄 표 — v0.9 M6-T4, 지역 이름 표 — v0.9 ST-06-7, client onLateUpdate — v0.10 RT-06-7, onAction — RT-06-8) · 검증기 · 인터프리터 — 내장 INTR · Func · LOADFN · Map · Set · Coll), unit_script (test_stdlib_* 포함) · 보호 시험 · 퍼즈, 19 | JIT/AOT (ADR-0081 — 측정 뒤 v1.x), 함수별 프로파일 · 트랩 줄 (v0.5 M6-T4) |
 | Host API | Partial | script/api/HostApi (kHostApiVersion 1, 지문 0x128b3513e1ca4c25 — v0.12 RT-06-15 client.playSoundAt · stopSound · setVolume 뒤): v0.3 ctx.tick · log · read · has · query · write + v0.5 M2 엔진 컴포넌트 접근 표 · 쓰기 · spawn · destroy · add · remove · random · randomInt · near · nearWith · time + M8 nearest · kNearest · inBox · requestPath · pathState · pathPoints · cancelPath · raycast · overlap, client.tick · frame · dt · read · has · query · label · print, 19 16 · 25장 | 플레이어 이름 · 클라이언트 쪽 표 ([계획]) — action · signal 이벤트 · 플레이어 표 · ctx.setOwner 는 ✅ M2-T5, ctx.ui (M3-T4), 단계별 Capability 실행 검사 (22 3.2 — [계획 v0.6], 표 · 열은 ✅ M2-T7) |
 | 스크립트 표준 라이브러리 | Implemented | v0.5 M8 (ADR-0085): script/vm/Intrinsics (Array · 콜백 메서드 · Map · Set · Stack · Queue · Deque · PriorityQueue · Heap · BitSet · 알고리즘 · 수학 · vec2 · Graph), unit_script test_stdlib_* · test_script_engine_queries, samples/stdlib_tour (CTest sample_stdlib_tour), 벤치 script.stdlib (14 7.15), 19 25장 | 19 25장의 [계획] 줄 (예: 틱을 넘는 컬렉션 — 상태는 ECS, 22 9장) |
 | 물리 · 충돌 | Partial | MovementSystem (단계 9) · CollisionSystem (16 — 원 분리), core.collider { radius ≤ 2 · layer · mask }, 스크립트 질의 raycast · overlap (M8-T8), 03 2장 | layer · mask 거르기 · Enter/Exit 이벤트 · ShapeCast · 힘 · 충격 명령 (v0.6) · Substep · CCD · 재질 (v0.8) — 22 5장 |
@@ -51,7 +51,7 @@
 | GameProject · GamePackage | Implemented (CLI) | core/project · core/package (.sbpkg 형식 2 · 라이선스 요약), sbx new · check · build · test, 09 9장 | 에디터 안의 새 프로젝트 · 빌드 마법사, 압축 |
 | 패키지 관리자 | Implemented | core/package (Resolve · Lockfile · Install · GitSource · PackTemplate), sbx add · remove · update · install, ADR-0071~0077 | 레지스트리 · 서명 (v0.6) |
 | 템플릿 | Partial | sbx new --from <시나리오> · --mode (빈 월드 · ecosystem_small · eco.protect 데모), samples (rabbit_guard · mana_regen · stash) | 초안의 "템플릿 3종" (미니게임 · RTS · 생존) 으로 고른 틀, 에디터 안 고르기 |
-| 오류 보고 · 충돌 로그 | Implemented | v0.5 M1-T1 · T2: foundation/diag (로그 고리 · 민감정보 제거 · 보고 묶음) · 새 타깃 SandboxCrash (SEH 미니덤프 · terminate · POSIX 시그널 · 콜스택 · 문맥), sbx report, CTest crash_report_server · crash_report_client | GPU 정보 · 오류 화면 (20 7.2 [계획]), 보고 보내기 (계획 없음 — 로컬 묶음만) |
+| 오류 보고 · 충돌 로그 | Implemented | v0.5 M1-T1 · T2: foundation/diag (로그 고리 · 민감정보 제거 · 보고 묶음) · 새 타깃 GenesyraCrash (SEH 미니덤프 · terminate · POSIX 시그널 · 콜스택 · 문맥), sbx report, CTest crash_report_server · crash_report_client | GPU 정보 · 오류 화면 (20 7.2 [계획]), 보고 보내기 (계획 없음 — 로컬 묶음만) |
 | 진단 (호환성) | Implemented | sbx check (P1~P8 · V1~V12 · S 진단), v0.5 M1-T2 sbx doctor (엔진 범위 · 패키지 · 의존 · 설치 · 콘텐츠 · 환경), CTest project_doctor | 드라이버 · GPU 진단 · 클라이언트 안의 진단 화면 (20 7.2 [계획]) |
 | 자동 업데이트 · 복구 | Partial | v0.5 M1-T3 · T4: 사용자 설정 · 안전 모드 (--safe-mode) · 새 버전 알림 (릴리스 피드 — 시스템 curl, ADR-0084) · 배포 묶음 sbx_release, CTest client_safe_mode · release_bundle | 받기 · 바꾸기 · 되돌리기 (서명 — v0.9) |
 | 시험 · 벤치 | Implemented | Windows MSVC Debug ctest 74/74 (render_tests_warp 포함 — 2026-11-02 M8-T8 (2) 로컬), sbx_bench (50k · script.regen · script.stdlib), CI 다섯 잡 (Linux GCC 13 · Clang 19 · Clang 19 ASan · Windows MSVC · macOS) 녹색 — 11e11fe · de65518 (Actions run 41420046654 · 41425715934), 13 · 14 | Linux · macOS 실기 (창 · GPU — CI 는 헤드리스), 50k 판정 (14 7.12) |
@@ -106,7 +106,7 @@ API         20 5장 (계약)
 
 ```text
 겹침        replay.sbxr 기록 · 재생 (서버), 해시 비교, "월드" 패널, observer 역할 (LAN 관전), 자동 플레이 (playthrough)
-신규        v0.5: 혼자 여는 뷰어 (SandboxClient --replay <폴더> — 로컬 서버로 재생), 재생 · 멈춤 · 속도 · 되감기 (처음 세이브부터
+신규        v0.5: 혼자 여는 뷰어 (GenesyraClient --replay <폴더> — 로컬 서버로 재생), 재생 · 멈춤 · 속도 · 되감기 (처음 세이브부터
             다시 — 결정적이라 같은 자리), 타임라인 UI, 자동 플레이 · 테스트 플레이를 기록으로 남기기. v0.7: 인증된 원격 관전 ·
             관전 지연 · 관전 권한 (방 설정)
 가치        버그 재현 · 공유 (A 가 겪은 문제를 B 가 같은 화면으로), 토너먼트 다시 보기

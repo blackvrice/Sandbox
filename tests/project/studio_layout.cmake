@@ -1,9 +1,9 @@
 # Studio 레이아웃 · 설정 (v0.8 M6-T6 — docs/25-STUDIO-ARCHITECTURE.md 4장, docs/28-CREATOR-UX-GATES.md 3장, ADR-0114):
-#   설정 폴더 studio/layouts/qa.ini 에 "편집" 창 자리 (Pos=123,45) → 헤드리스 SandboxClient --world <프로젝트> --layout qa
+#   설정 폴더 studio/layouts/qa.ini 에 "편집" 창 자리 (Pos=123,45) → 헤드리스 GenesyraClient --world <프로젝트> --layout qa
 #   --run-command studio.save-layout → qa.ini 에 같은 자리 (ImGui 가 적용하고 다시 꺼냈다) + 실제로 그린 창 ("콘솔") · studio.json
 #   layout = qa (최근 목록 · autosaveSeconds 는 그대로) → --layout 없이 다시 열면 qa (기억) → studio.reset-layout 곧바로 끝내도 기본 배치가 남는다 →
 #   깨진 qa.ini 는 qa.ini.broken 으로 옮기고 기본 배치 (종료 코드 0) → 틀린 이름은 종료 코드 2 → 안전 모드는 아무 파일도 쓰지 않는다.
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_layout.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_layout.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

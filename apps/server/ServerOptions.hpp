@@ -1,5 +1,5 @@
 #pragma once
-// SandboxServer 명령줄. 전체 목록은 docs/15-BUILD.md 7장.
+// GenesyraServer 명령줄. 전체 목록은 docs/15-BUILD.md 7장.
 // Phase 1: --help / --version / --log-level.  Phase 3: --scenario / --ticks / --seed / --realtime (헤드리스 실행).
 // Phase 9: --world / --port / --bind / --max-clients / --default-role / --threads / --ticks N --exit (네트워크 서버).
 // Phase 12C: --owner-key (그 열쇠로 접속한 사람이 Owner). Phase 12D: --saves (세이브 · 리플레이 폴더).

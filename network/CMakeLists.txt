@@ -1,6 +1,6 @@
-# SandboxNetwork — Transport · Protocol · ServerHost · ClientSession (docs/08-NETWORK.md, ADR-0024).
-# 의존: Core (+ Foundation). Platform · Render · Editor 를 모른다 — SandboxServer 가 이것과 Core 만으로 돈다.
-add_library(SandboxNetwork STATIC
+# GenesyraNetwork — Transport · Protocol · ServerHost · ClientSession (docs/08-NETWORK.md, ADR-0024).
+# 의존: Core (+ Foundation). Platform · Render · Editor 를 모른다 — GenesyraServer 가 이것과 Core 만으로 돈다.
+add_library(GenesyraNetwork STATIC
     transport/Transport.hpp
     transport/Transport.cpp
     transport/LoopbackTransport.hpp
@@ -36,9 +36,9 @@ add_library(SandboxNetwork STATIC
     replication/Inspect.hpp
     replication/Inspect.cpp
 )
-add_library(Sandbox::Network ALIAS SandboxNetwork)
-target_link_libraries(SandboxNetwork
-    PUBLIC  SandboxCore
+add_library(Genesyra::Network ALIAS GenesyraNetwork)
+target_link_libraries(GenesyraNetwork
+    PUBLIC  GenesyraCore
     PRIVATE sbx_enet                  # enet.h 는 transport/EnetTransport.cpp 안에서만 (check_includes.py)
             sbx_warnings
             sbx_strict_conversions)

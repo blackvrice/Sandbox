@@ -1,11 +1,11 @@
 #pragma once
-// SandboxClient 의 월드 = 서버의 복제본 (Phase 10B, docs/08-NETWORK.md 4 · 6.4 · 9장, docs/16-ROADMAP.md 10.5,
+// GenesyraClient 의 월드 = 서버의 복제본 (Phase 10B, docs/08-NETWORK.md 4 · 6.4 · 9장, docs/16-ROADMAP.md 10.5,
 // ADR-0026). --direct-sim(클라이언트가 Core 를 직접 돌리는 임시 경로, ADR-0020 · 0021)을 대신한다.
 //
 //   Local   --world <시나리오|세이브 폴더>: 같은 프로세스의 LocalServerHost(ServerHost + Loopback)에 접속한다.
 //           창 실행은 서버가 자기 스레드(Simulation · Net IO)에서 돈다. 헤드리스 · 시험은 inlineServer — update(dt) 가
 //           그 자리에서 서버를 돌린다 (같은 dt 열이면 같은 결과).
-//   Remote  --connect host:port: ENet 으로 SandboxServer 에 접속한다. 콘텐츠가 다르다고 거절되면 서버가 알려 준 팩을
+//   Remote  --connect host:port: ENet 으로 GenesyraServer 에 접속한다. 콘텐츠가 다르다고 거절되면 서버가 알려 준 팩을
 //           --content 루트에서 읽어 한 번 다시 접속한다 (sbx_net_probe 와 같은 규칙). 네트워크가 끊기면(시간 초과)
 //           같은 세션 토큰으로 2 초마다 다시 접속한다 (60 초까지, 11.4) — 그동안 옛 복제본을 그린다.
 //

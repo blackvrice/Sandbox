@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 렉서. docs/19-SANDBOXSCRIPT.md 2장.
+// GenesyraScript 렉서. docs/19-SANDBOXSCRIPT.md 2장.
 //
 // 소스 전체를 한 번에 낱말로 자른다. 템플릿 문자열의 ${ … } 는 중괄호 깊이 스택으로 따라간다 (끼운 식 안의 { } 와
 // 템플릿을 닫는 } 를 가른다). 정규식 리터럴은 없다 — '/' 는 언제나 나눗셈이다 (부분집합이 정규식을 받지 않는다).

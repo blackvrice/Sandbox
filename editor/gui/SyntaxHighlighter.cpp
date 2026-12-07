@@ -30,7 +30,7 @@ CodeTokenKind kindOf(SyntaxClass c) noexcept {
 
 CodeEditing codeEditingFor(SyntaxLanguage language) {
     switch (language) {
-    case SyntaxLanguage::SandboxScript:
+    case SyntaxLanguage::GenesyraScript:
         return {"//", "()[]{}\"\"''``"};
     case SyntaxLanguage::Json:
         return {"", "[]{}\"\""}; // JSON 은 주석이 없다

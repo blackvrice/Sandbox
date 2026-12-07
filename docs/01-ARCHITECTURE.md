@@ -9,7 +9,7 @@
 > 지웠다 ([ADR-0026](adr/0026-network-session-local-server-inspect.md)). 클라이언트는 Main 스레드에서 스냅숏을 받아 ClientWorld 에
 > 적용하고 그린다. 클라이언트의 Main·Render 분리와 클라이언트 Network IO 스레드(디코드 · 적용)는 `[계획]`.
 > v0.2: 게임 프로젝트 · 패키지 · 게임 규칙 · 트리거는 Core 안 (core/project · package · game · trigger) — 타깃 경계는 그대로.
-> v0.3: 타깃 SandboxScript (컴파일러 · 검증기 · VM · Host 표 — Foundation 만, ADR-0056 9) 를 SandboxCore 가 링크하고, 스크립트는
+> v0.3: 타깃 GenesyraScript (컴파일러 · 검증기 · VM · Host 표 — Foundation 만, ADR-0056 9) 를 GenesyraCore 가 링크하고, 스크립트는
 > 시뮬레이션 단계 16b · 17d 에서 Simulation 스레드가 부른다 (03 2장, 19).
 
 ---
@@ -17,7 +17,7 @@
 ## 1. 큰 그림
 
 ```text
-                   ┌───────────── SandboxClient ─────────────┐
+                   ┌───────────── GenesyraClient ─────────────┐
                    │ Editor(ImGui) · Presentation · Input     │
                    │        │                                  │
                    │  ClientWorld (복제본 Registry)            │
@@ -30,7 +30,7 @@
                               │  SimCommand ↑      ↓ Snapshot / Delta
                      INetworkTransport (ENet | Loopback | Simulated)
                               │
-                   ┌──────────┴──────── SandboxServer ────────┐
+                   ┌──────────┴──────── GenesyraServer ────────┐
                    │ Session · Permission · Interest          │
                    │ Authoritative SimulationWorld (30 TPS)    │
                    │   ECS · Chunk World · Spatial · Behavior  │
@@ -51,58 +51,58 @@ A3. 아래 계층은 위 계층을 모른다. 의존은 2장의 방향으로만.
 ## 2. CMake 타깃과 의존 방향
 
 ```text
-                                SandboxFoundation
+                                GenesyraFoundation
                  ┌──────────────────┼──────────────────┐
                  ▼                  ▼                  │
-           SandboxCore        SandboxPlatform          │
+           GenesyraCore        GenesyraPlatform          │
            │        │               │                  │
            ▼        │               ▼                  │
-     SandboxNetwork │         SandboxRender ◀──────────┘
+     GenesyraNetwork │         GenesyraRender ◀──────────┘
         │     │     │               │
         │     │     ▼               ▼
-        │     │   SandboxEditor ◀───┘   (Core + Render + Platform)
+        │     │   GenesyraEditor ◀───┘   (Core + Render + Platform)
         │     │         │
         │     ▼         ▼
-        │   SandboxClient (exe)   = Editor + Network + Render + Platform + Core
+        │   GenesyraClient (exe)   = Editor + Network + Render + Platform + Core
         ▼
-   SandboxServer (exe)            = Network + Core   ← 이것만
+   GenesyraServer (exe)            = Network + Core   ← 이것만
 
-   SandboxTests (exe)             = Foundation + Script + Core + Network
+   GenesyraTests (exe)             = Foundation + Script + Core + Network
    sbx_render_tests (exe)         = Render + Platform  (GPU 필요)
    sbx_sim_check / sbx_bench      = Core (+ Network)
-   SandboxScript (v0.3)           = Foundation 만 — 스크립트 컴파일러 · VM · Host 표. Core 가 링크한다 (core/script — 바인딩 · 시스템)
-   SandboxGameUI (v0.7)           = Foundation 만 — 게임 UI 문서 모델 · 검사 (ui/). Core 가 링크한다 (프로젝트 검사 — ADR-0101)
+   GenesyraScript (v0.3)           = Foundation 만 — 스크립트 컴파일러 · VM · Host 표. Core 가 링크한다 (core/script — 바인딩 · 시스템)
+   GenesyraGameUI (v0.7)           = Foundation 만 — 게임 UI 문서 모델 · 검사 (ui/). Core 가 링크한다 (프로젝트 검사 — ADR-0101)
    sbx (exe)                      = Core (+ Script) — 게임 프로젝트 도구 (v0.2)
-   SandboxUiHost (UI-R1)          = Foundation + Platform (common 타입) + GraphicsUI::Core — GraphicsUI 통합 계층 (uihost/).
+   GenesyraUiHost (UI-R1)          = Foundation + Platform (common 타입) + GraphicsUI::Core — GraphicsUI 통합 계층 (uihost/).
                                     Client · 시험만 링크한다 (ADR-0174)
 ```
 
 | 타깃              | 종류   | 책임                                                                           | 의존 (PUBLIC)                           | 절대 의존 금지                                    |
 |-------------------|--------|--------------------------------------------------------------------------------|-----------------------------------------|---------------------------------------------------|
-| SandboxFoundation | static | 기본 타입, 수학, 핸들, 컨테이너, 로그, 해시, 파일 IO, Job System, UTF-8, SemVer | 없음                                    | 그 외 전부                                        |
-| SandboxScript     | static | SandboxScript 컴파일러 (렉서 · 파서 · 검사기 · 코드 생성) · 바이트코드 검증기 · VM · Host 표 · SDK 생성 (v0.3) | Foundation                              | Core, Network, Platform, Render, Editor, 그래픽/OS 헤더 |
-| SandboxGameUI     | static | 게임 UI (HUD · 메뉴 · 버튼) 문서 모델 · 검사 U1 ~ U8 · 배치 · 그리기 명령 · 포인터 라우팅 (v0.7 M3-T1 ~ T3 — ADR-0079 · 0101). 바인딩 · 문자열은 [계획] M3-T4 ~ M4 | Foundation                              | Core, Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
-| SandboxDesignTokens | static | 디자인 토큰 — 색의 정본 (theme/ — UI 기술과 무관, Studio · IDE · Hub · Client 가 같이 — APP-B-02, ADR-0249) | Foundation | Core 이상, Platform, Render, ImGui, GraphicsUI |
-| SandboxCore       | static | ECS, Simulation, World, Content, Command, Serialization, Replay, Random, 게임 · 트리거 · 프로젝트 · 패키지, 스크립트 Host 바인딩 · 시스템 (core/script) | Foundation, Script (+ GameUI — PRIVATE, 프로젝트 검사) | Platform, Render, Editor, Network, 그래픽/OS 헤더 |
-| SandboxNetwork    | static | Transport, Protocol, Session, Snapshot, Replication, Interest, ServerHost      | Core                                    | Platform, Render, Editor                          |
-| SandboxPlatform   | static | IWindow, Input, IAudioBackend, 플랫폼 구현                                     | Foundation                              | Core, Render, Network                             |
-| SandboxCrash      | static | 충돌 처리기 (SEH 미니덤프 · POSIX 시그널 → 보고 묶음, v0.5 M1-T1 — platform/crash) | Foundation                              | Core, Network, Platform, Render, Editor, ImGui    |
-| SandboxProcess    | static | 셸 없는 프로세스 실행 (sbx 의 git · 클라이언트의 curl, v0.5 M1-T4 — platform/process, ADR-0084) | Foundation                              | Core, Network, Platform, Render, Editor, ImGui    |
-| SandboxRender     | static | RHI + 백엔드, Renderer, Shader, Asset, ImGui 렌더러                            | Platform                                | **Core**, Network, Editor                         |
-| SandboxEditorServices | static | UI 를 모르는 Studio 서비스 (editor/services — v0.8 ST-06-1, ADR-0089 · 0108): 명령 표 (CommandService) · 파일 문서 (DocumentService) · 하나의 되돌리기 줄 (UndoService — Editor 가 World 참여자, ADR-0110) · Game UI Designer 모델 (UiDesignService — ui/ 의 문서 모델 · 배치를 쓴다, v0.10 ST-06-4, ADR-0145) | Core                                    | Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
-| SandboxUiHost     | static | GraphicsUI 통합 계층 (uihost/ — UI-R1, ADR-0174): GraphicsUI Core 의 트리 · 상태 · 입력을 소유하는 응용 호스트 · PlatformEvent → GraphicsUI 입력 · 글자 측정 계약 | Foundation, Platform, GraphicsUI::Core (external/graphics-ui) | Core, Network, Render, Editor, EditorServices, ImGui |
-| SandboxStudioGui  | static | GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175): 홈 (StudioHomeScreen) | EditorServices, UiHost (GraphicsUI::Core) | Network, Render, Editor, ImGui |
-| SandboxImGuiTheme | static | ImGui 테마 (토큰 → ImGuiStyle) · 공통 위젯 (theme/imgui — Studio 패널 · Client 의 Player 화면, ADR-0249) | DesignTokens, ImGui | Core 이상, Platform, Render, Editor, Studio 서비스 · 화면 |
-| SandboxEditor     | static | 패널, 툴, 선택, Inspector, 편집 명령 빌더                                      | Core, Render, EditorServices            | Network (ICommandSink로 분리)                     |
-| SandboxClient     | exe    | 앱 상태기계, Presentation(Extraction/Interpolation), LocalServerHost           | Editor, Network, Render, Platform, Core, Crash, Process | —                                          |
-| SandboxServer     | exe    | 인자 파싱 → ServerHost                                                         | Network, Core, Crash                    | Platform, Render, Editor, ImGui, UiHost · GraphicsUI |
+| GenesyraFoundation | static | 기본 타입, 수학, 핸들, 컨테이너, 로그, 해시, 파일 IO, Job System, UTF-8, SemVer | 없음                                    | 그 외 전부                                        |
+| GenesyraScript     | static | GenesyraScript 컴파일러 (렉서 · 파서 · 검사기 · 코드 생성) · 바이트코드 검증기 · VM · Host 표 · SDK 생성 (v0.3) | Foundation                              | Core, Network, Platform, Render, Editor, 그래픽/OS 헤더 |
+| GenesyraGameUI     | static | 게임 UI (HUD · 메뉴 · 버튼) 문서 모델 · 검사 U1 ~ U8 · 배치 · 그리기 명령 · 포인터 라우팅 (v0.7 M3-T1 ~ T3 — ADR-0079 · 0101). 바인딩 · 문자열은 [계획] M3-T4 ~ M4 | Foundation                              | Core, Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
+| GenesyraDesignTokens | static | 디자인 토큰 — 색의 정본 (theme/ — UI 기술과 무관, Studio · IDE · Hub · Client 가 같이 — APP-B-02, ADR-0249) | Foundation | Core 이상, Platform, Render, ImGui, GraphicsUI |
+| GenesyraCore       | static | ECS, Simulation, World, Content, Command, Serialization, Replay, Random, 게임 · 트리거 · 프로젝트 · 패키지, 스크립트 Host 바인딩 · 시스템 (core/script) | Foundation, Script (+ GameUI — PRIVATE, 프로젝트 검사) | Platform, Render, Editor, Network, 그래픽/OS 헤더 |
+| GenesyraNetwork    | static | Transport, Protocol, Session, Snapshot, Replication, Interest, ServerHost      | Core                                    | Platform, Render, Editor                          |
+| GenesyraPlatform   | static | IWindow, Input, IAudioBackend, 플랫폼 구현                                     | Foundation                              | Core, Render, Network                             |
+| GenesyraCrash      | static | 충돌 처리기 (SEH 미니덤프 · POSIX 시그널 → 보고 묶음, v0.5 M1-T1 — platform/crash) | Foundation                              | Core, Network, Platform, Render, Editor, ImGui    |
+| GenesyraProcess    | static | 셸 없는 프로세스 실행 (sbx 의 git · 클라이언트의 curl, v0.5 M1-T4 — platform/process, ADR-0084) | Foundation                              | Core, Network, Platform, Render, Editor, ImGui    |
+| GenesyraRender     | static | RHI + 백엔드, Renderer, Shader, Asset, ImGui 렌더러                            | Platform                                | **Core**, Network, Editor                         |
+| GenesyraEditorServices | static | UI 를 모르는 Studio 서비스 (editor/services — v0.8 ST-06-1, ADR-0089 · 0108): 명령 표 (CommandService) · 파일 문서 (DocumentService) · 하나의 되돌리기 줄 (UndoService — Editor 가 World 참여자, ADR-0110) · Game UI Designer 모델 (UiDesignService — ui/ 의 문서 모델 · 배치를 쓴다, v0.10 ST-06-4, ADR-0145) | Core                                    | Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
+| GenesyraUiHost     | static | GraphicsUI 통합 계층 (uihost/ — UI-R1, ADR-0174): GraphicsUI Core 의 트리 · 상태 · 입력을 소유하는 응용 호스트 · PlatformEvent → GraphicsUI 입력 · 글자 측정 계약 | Foundation, Platform, GraphicsUI::Core (external/graphics-ui) | Core, Network, Render, Editor, EditorServices, ImGui |
+| GenesyraStudioGui  | static | GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175): 홈 (StudioHomeScreen) | EditorServices, UiHost (GraphicsUI::Core) | Network, Render, Editor, ImGui |
+| GenesyraImGuiTheme | static | ImGui 테마 (토큰 → ImGuiStyle) · 공통 위젯 (theme/imgui — Studio 패널 · Client 의 Player 화면, ADR-0249) | DesignTokens, ImGui | Core 이상, Platform, Render, Editor, Studio 서비스 · 화면 |
+| GenesyraEditor     | static | 패널, 툴, 선택, Inspector, 편집 명령 빌더                                      | Core, Render, EditorServices            | Network (ICommandSink로 분리)                     |
+| GenesyraClient     | exe    | 앱 상태기계, Presentation(Extraction/Interpolation), LocalServerHost           | Editor, Network, Render, Platform, Core, Crash, Process | —                                          |
+| GenesyraServer     | exe    | 인자 파싱 → ServerHost                                                         | Network, Core, Crash                    | Platform, Render, Editor, ImGui, UiHost · GraphicsUI |
 
 ### 2.1 원본 요구와 다른 점: Render는 Core를 모른다
 
-요구사항 예시는 `SandboxCore ← SandboxRender`였습니다. 이 프로젝트는 **Render가 Core에 의존하지 않게** 합니다.
+요구사항 예시는 `GenesyraCore ← GenesyraRender`였습니다. 이 프로젝트는 **Render가 Core에 의존하지 않게** 합니다.
 
 ```text
-ECS → RenderWorld 변환(Extraction)은 SandboxClient/presentation 에 둔다.
+ECS → RenderWorld 변환(Extraction)은 GenesyraClient/presentation 에 둔다.
 이득: "Renderer 코드 변경 없이 Simulation Content 변경"(G4)이 링크 수준에서 보장된다.
       Render 단위 테스트가 ECS 없이 돈다. Render 를 다른 도구(에셋 뷰어)에 재사용할 수 있다.
 비용: Extraction 코드가 Client 에 있다. 작다.
@@ -119,11 +119,11 @@ include 루트가 저장소 루트라 링크하지 않은 모듈의 헤더도 �
 | 규칙                                                                        | 수단                                                     | 실패 시       |
 |-----------------------------------------------------------------------------|----------------------------------------------------------|---------------|
 | Server가 Platform/Render/Editor를 링크하지 않음                             | CMake 구성 시 링크 그래프 재귀 검사                      | `FATAL_ERROR` |
-| Script(SandboxScript)가 Core 이상을 링크 · include 하지 않음 (v0.3, ADR-0056 9) | 같은 검사 + `check_includes.py` (script/ → foundation · script) | `FATAL_ERROR` · 테스트 실패 |
-| GameUI(SandboxGameUI)가 Core · Render · ImGui 를 include 하지 않음 (v0.7, ADR-0079 3) | `check_includes.py` (ui/ → foundation · ui, ui/ 아래 그래픽 · ImGui 헤더 금지) | 테스트 실패                 |
+| Script(GenesyraScript)가 Core 이상을 링크 · include 하지 않음 (v0.3, ADR-0056 9) | 같은 검사 + `check_includes.py` (script/ → foundation · script) | `FATAL_ERROR` · 테스트 실패 |
+| GameUI(GenesyraGameUI)가 Core · Render · ImGui 를 include 하지 않음 (v0.7, ADR-0079 3) | `check_includes.py` (ui/ → foundation · ui, ui/ 아래 그래픽 · ImGui 헤더 금지) | 테스트 실패                 |
 | EditorServices 가 Render · Platform · ImGui · 나머지 editor/ 를 모름 (v0.8 ST-06-1, ADR-0108) | 링크 경계 (sbx_forbid_link) + `check_includes.py` 하위 경로 규칙 (editor/services/ → foundation · script · ui · core · editor/services — ui 는 v0.10 ADR-0145) | 구성 오류 · 테스트 실패 |
 | Render가 Core를 링크하지 않음                                               | 같은 검사                                                | `FATAL_ERROR` |
-| GraphicsUI (`<graphics-ui/…>` · SandboxUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만 — 아래 계층 · 서비스 · Render · Server 금지, uihost 는 Render · ImGui · Core 를 모름 (UI-R1, ADR-0174) | 링크 경계 (sbx_forbid_link — 같은 타깃의 규칙은 더한다) + `check_includes.py` (graphics-ui 규칙 · uihost 모듈 방향) | 구성 오류 · 테스트 실패 |
+| GraphicsUI (`<graphics-ui/…>` · GenesyraUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만 — 아래 계층 · 서비스 · Render · Server 금지, uihost 는 Render · ImGui · Core 를 모름 (UI-R1, ADR-0174) | 링크 경계 (sbx_forbid_link — 같은 타깃의 규칙은 더한다) + `check_includes.py` (graphics-ui 규칙 · uihost 모듈 방향) | 구성 오류 · 테스트 실패 |
 | foundation/script/core/network 및 render/rhi·render/renderer에 그래픽·OS 헤더 없음 | `tools/check_includes.py` (CTest 라벨 `arch`)            | 테스트 실패   |
 | 플랫폼 소스가 다른 OS에서 컴파일되지 않음                                   | CMake `if(WIN32)/APPLE/UNIX` + 백엔드 헤더 `#error` 가드 | 컴파일 에러   |
 
@@ -135,11 +135,11 @@ windows.h X11/*.h wayland-*.h xcb/*.h imgui*.h miniaudio.h enet/*.h`(enet은 net
 ## 3. Client 구성
 
 ```text
-SandboxClient
+GenesyraClient
  ├─ Application          상태기계: Boot → MainMenu → Connecting → InWorld(Play|Edit) → Shutdown
  ├─ PlatformLayer        IWindow, InputSystem, IAudioBackend                       → 07-PLATFORM
  ├─ ClientSession        연결·핸드셰이크·명령 송신·스냅샷 수신                      → 08-NETWORK
- ├─ ClientWorld          SandboxCore Registry 재사용. 게임 System 은 돌지 않는다
+ ├─ ClientWorld          GenesyraCore Registry 재사용. 게임 System 은 돌지 않는다
  │    ├─ NetEntityMap    NetEntityId ↔ EntityId
  │    ├─ SnapshotBuffer  보간용 최근 스냅샷
  │    └─ ClientTerrain   복제된 청크 지형
@@ -168,14 +168,14 @@ Renderer.render(RenderWorld, ImGui DrawData) → Present
 ## 4. Dedicated Server 구성
 
 ```text
-SandboxServer --world ecosystem01 [--port 7777] [--tick-rate 30] [--max-clients 16]
+GenesyraServer --world ecosystem01 [--port 7777] [--tick-rate 30] [--max-clients 16]
               [--content content/ecosystem] [--autosave 300] [--record-replay]
               [--ticks N --exit]          # CI·벤치용: N틱 후 종료, 최종 WorldHash 출력
 ```
 
 ```text
-ServerHost (SandboxNetwork/server)
- ├─ Simulation 스레드   SimulationWorld (SandboxCore)
+ServerHost (GenesyraNetwork/server)
+ ├─ Simulation 스레드   SimulationWorld (GenesyraCore)
  ├─ Network IO 스레드   INetworkTransport
  ├─ SessionManager      클라이언트 상태, 토큰, 역할
  ├─ CommandValidator    권한·대상·값 검증 → CommandQueue

@@ -11,7 +11,7 @@
 ## 1. 경계
 
 ```text
-SandboxPlatform 은 Foundation 에만 의존한다. ECS·Renderer·Network 를 모른다.
+GenesyraPlatform 은 Foundation 에만 의존한다. ECS·Renderer·Network 를 모른다.
   (서드파티: nlohmann/json 을 ActionMap 파싱에만 PRIVATE 로. Windows: user32 · imm32. Linux: libX11 (+ libXi) — 13B,
    libwayland-client · wayland-cursor · xkbcommon · libdecor-0 — 13C. macOS: AppKit · QuartzCore · CoreGraphics — 14B)
 플랫폼 헤더(windows.h, X11/*, wayland-*, Cocoa)는 platform/<os>/ 의 .cpp/.mm 안에만.
@@ -23,7 +23,7 @@ SandboxPlatform 은 Foundation 에만 의존한다. ECS·Renderer·Network 를 �
 ```cpp
 struct WindowDesc {
     std::uint32_t width = 1600, height = 900;
-    std::string   title = "Sandbox";
+    std::string   title = "Genesyra";
     bool resizable = true, highDpi = true;
     WindowSystem system = WindowSystem::Auto;   // Linux: Auto · X11 · Wayland (13C, 6.2). 다른 OS 는 무시
 };
@@ -63,7 +63,7 @@ Expected<std::unique_ptr<IWindow>> createWindow(const WindowDesc&);   // platfor
 
 **HeadlessWindow** (`platform/common/HeadlessWindow`, ADR-0017): OS 창 없이 IWindow 를 흉내 냅니다. `inject()` 한 이벤트가
 다음 `pollEvents` 에서 나오고, Resized · ContentScaleChanged · Focus* · CloseRequested 는 창 상태에도 반영됩니다.
-`SandboxClient --headless`, 클라이언트 단위 테스트, 창이 아직 없는 OS 가 씁니다.
+`GenesyraClient --headless`, 클라이언트 단위 테스트, 창이 아직 없는 OS 가 씁니다.
 
 ## 3. NativeWindowHandle
 
@@ -136,7 +136,7 @@ WASD 가 게임으로). 글자 칸이 활성이면 창의 글자 입력(IME)을 
   누른 프레임은 **눌린 순간의 수정자**, 계속 누르는 동안은 지금 수정자로 본다 — 한 프레임 안의 Ctrl↓ Q↓ Ctrl↑ 도 "Ctrl+Q".
 - ActionState: pressed = 켜짐 && (지난 프레임 꺼짐 || 바인딩 키가 이번 프레임에 새로 눌림), released = 꺼짐 && 지난 프레임 켜짐.
 - 같은 바인딩이 두 액션에 있으면 conflicts() 가 보고한다 (로드는 성공 — 앱이 경고).
-- 기본 바인딩은 SandboxClient 실행 파일 안 (apps/client/DefaultInput). --input <file> 이 액션 단위로 덮어쓴다 (빈 배열 = 해제).
+- 기본 바인딩은 GenesyraClient 실행 파일 안 (apps/client/DefaultInput). --input <file> 이 액션 단위로 덮어쓴다 (빈 배열 = 해제).
 - 게임 키 (v0.2 M3-T3, ADR-0049): 콘텐츠 팩의 presentation/input.json 이 play.* 만 준다 (다른 이름은 무시 · 경고). 팩 로드
   순서로 합치고 --input 의 play.* 가 마지막에 이긴다. 엔진 키와 따로 둔 ActionMap (apps/client/PlayKeys — withPrefix 로 고른다),
   엔진 키와 같은 바인딩은 경고만.
@@ -183,7 +183,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 구현 세부 (Phase 6):
 
 ```text
-- DPI: 매니페스트(apps/client/SandboxClient.manifest, MSVC) + 런타임 SetProcessDpiAwarenessContext(v2 → 안 되면 v1).
+- DPI: 매니페스트(apps/client/GenesyraClient.manifest, MSVC) + 런타임 SetProcessDpiAwarenessContext(v2 → 안 되면 v1).
   창은 96 DPI 크기로 만든 뒤 GetDpiForWindow · AdjustWindowRectExForDpi 로 다시 맞춘다. highDpi=false 면 배율 1 고정.
 - 키: 스캔 코드(+확장 비트) → Win32KeyMap. 가상 키가 이기는 키: VK_HANGUL(Lang1) · VK_HANJA(Lang2) · Pause · NumLock.
   AltGr 의 가짜 왼쪽 Ctrl 은 버린다. 두 Shift 중 하나를 떼면 실제로 떼어진 쪽만 KeyUp. PrintScreen 은 KEYUP 만 와서 둘 다 만든다.
@@ -204,7 +204,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 13B X11: Xlib 창 + XInput2(마우스) + XKB(키) + XIM(텍스트), Vulkan 표면은 VK_KHR_xlib_surface
 13C Wayland: wl_compositor + libdecor(xdg-shell · 창 장식) + wl_seat + xkbcommon + text-input-v3, 표면 VK_KHR_wayland_surface
 (13A 는 창 없이 Vulkan 백엔드 · 헤드리스 시험 — 06 5.2, ADR-0032)
-런타임 선택: WindowDesc.system = Auto · X11 · Wayland (SandboxClient --platform auto|x11|wayland).
+런타임 선택: WindowDesc.system = Auto · X11 · Wayland (GenesyraClient --platform auto|x11|wayland).
              Auto = X 서버 (DISPLAY — Xwayland 포함) 가 있으면 X11, 없는 Wayland 세션이면 Wayland (ADR-0170 — 렌더러는 X11 창의
              XCB 표면에만 그린다, Wayland 창은 렌더러 없이). 강제한 쪽은 대신하지 않는다.
              IWindow::backendName() = 실제로 고른 것 ("창 Wayland" 로그), --version = 빌드에 든 것 ("window Wayland · X11")
@@ -319,7 +319,7 @@ public:
 
 코드: `platform/common/Audio.hpp`. `SoundHandle`·`VoiceId`는 세대 핸들 — 끝나거나 멈춘 목소리의 옛 id 는 무효입니다.
 목소리 상한(`AudioDesc.maxVoices`)을 넘거나 pitch ≤ 0 이면 무효 VoiceId. 버스 볼륨은 0..1 로 자르고 NaN 은 0.
-`NullAudioBackend`(`platform/audio/`)는 소리를 내지 않지만 이 규칙의 기준 구현입니다 (SandboxClient 가 지금 씁니다).
+`NullAudioBackend`(`platform/audio/`)는 소리를 내지 않지만 이 규칙의 기준 구현입니다 (GenesyraClient 가 지금 씁니다).
 
 ```text
 구현: NullAudioBackend (Phase 6 — 소리 없음, 헤드리스 · CI · 장치 없음) · MixerAudioBackend (v0.11 NG-17 — ADR-0153)
@@ -347,8 +347,8 @@ SFML Audio · miniaudio 는 쓰지 않는다 (ADR-0153 — 외부 의존 없이)
 | 콘솔               | `platform::attachConsole()`              | Phase 6 구현 (Windows GUI 실행 파일)                                                                       |
 | 파일 대화상자      | `IFileDialog` `[후속]`                   | 초기에는 ImGui 내부 파일 브라우저                                                                          |
 | 사용자 데이터 경로 | `platformPaths()` `[계획]` Phase 8       | Windows `%APPDATA%/Sandbox`, Linux `$XDG_DATA_HOME/sandbox`, macOS `~/Library/Application Support/Sandbox` |
-| 사용자 설정 폴더 | `io::userConfigDir()` (foundation/io/AppPaths — ADR-0221, 처음은 클라이언트의 `defaultConfigRoot` v0.5 M1-T3) | 구현: `SBX_CONFIG_DIR`, Windows `%APPDATA%\sandbox`, macOS `~/Library/Application Support/sandbox`, 그 밖 `$XDG_CONFIG_HOME/sandbox` · `~/.config/sandbox`. client.json · input.json (20 7.5) · studio.json · ide.json (SandboxIDE). 보고 묶음 (`%LOCALAPPDATA%` — 7.1) · 패키지 캐시 (09 12장) 와 따로 |
-| 크래시 덤프 · 보고 | `crash::install` (SandboxCrash — platform/crash) | v0.5 M1-T1 구현: Windows SEH → MiniDumpWriteDump (crash.dmp) · std::terminate · SIGABRT, POSIX 시그널 (대체 스택). M1-T2: 콜스택 (Windows StackWalk64 + PDB 기호 · POSIX backtrace) · 문맥 `crash::setContext`. 보고 묶음 · 민감정보 제거는 foundation/diag (docs/20-CREATOR-ALPHA.md 7.1). SandboxPlatform 과 따로 — 서버도 링크한다 |
+| 사용자 설정 폴더 | `io::userConfigDir()` (foundation/io/AppPaths — ADR-0221, 처음은 클라이언트의 `defaultConfigRoot` v0.5 M1-T3) | 구현: `SBX_CONFIG_DIR`, Windows `%APPDATA%\sandbox`, macOS `~/Library/Application Support/sandbox`, 그 밖 `$XDG_CONFIG_HOME/sandbox` · `~/.config/sandbox`. client.json · input.json (20 7.5) · studio.json · ide.json (GenesyraIDE). 보고 묶음 (`%LOCALAPPDATA%` — 7.1) · 패키지 캐시 (09 12장) 와 따로 |
+| 크래시 덤프 · 보고 | `crash::install` (GenesyraCrash — platform/crash) | v0.5 M1-T1 구현: Windows SEH → MiniDumpWriteDump (crash.dmp) · std::terminate · SIGABRT, POSIX 시그널 (대체 스택). M1-T2: 콜스택 (Windows StackWalk64 + PDB 기호 · POSIX backtrace) · 문맥 `crash::setContext`. 보고 묶음 · 민감정보 제거는 foundation/diag (docs/20-CREATOR-ALPHA.md 7.1). GenesyraPlatform 과 따로 — 서버도 링크한다 |
 
 ## 9. 필수 테스트
 
@@ -362,7 +362,7 @@ SFML Audio · miniaudio 는 쓰지 않는다 (ADR-0153 — 외부 의존 없이)
 HeadlessWindow, ActionMap(형식 오류 위치·정확 일치·눌린 순간 수정자·병합·충돌·가장자리), NullAudioBackend.
 `tests/unit/client/` — 앱 상태기계, HeadlessWindow 로 돈 프레임 루프. 수동 체크리스트는 [qa/MANUAL-QA](qa/MANUAL-QA.md) Phase 6.
 
-구현된 것 (Phase 13B): X11 키 표(전 키 왕복 · evdev + 8 · 한/영 · 한자 — 모든 OS 의 `platform` 스위트), SandboxTests 스위트
+구현된 것 (Phase 13B): X11 키 표(전 키 왕복 · evdev + 8 · 한/영 · 한자 — 모든 OS 의 `platform` 스위트), GenesyraTests 스위트
 `x11`(`tests/unit/platform/test_x11_window.cpp` — 실제 X 서버에 창을 만들고 XSendEvent 합성 이벤트: 닫기 요청 · 키 · 자동 반복 ·
 수정자 · 텍스트 입력 켬/끔 · 버튼 · 더블클릭 · 휠 · X1 · 이동 · 크기 바꾸기 · 포커스 · 클립보드 · UTF-8 제목 · 커서 · 캡처).
 CTest `platform_x11` · `client_x11_world_smoke` (xvfb-run 이 있으면 가상 화면, 없으면 DISPLAY — 없으면 케이스가 건너뛴다).

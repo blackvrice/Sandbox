@@ -40,7 +40,7 @@ std::optional<services::IdeOpenRequest> ideRequestForScript(const content::Conte
         q.path = std::string(r.begin(), r.end());
         q.line = line;
         q.column = line > 0 ? column : 0;
-        q.from = "SandboxStudio";
+        q.from = "GenesyraStudio";
         return q;
     }
     return std::nullopt;

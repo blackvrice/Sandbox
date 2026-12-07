@@ -1,6 +1,6 @@
 #pragma once
-// 실행 파일의 준비 · 끝 (APP-C-02 조각 2, ADR-0263 — 옛 main.cpp 의 공용 부분). 게임 앱 층 (SandboxClientGame): 제작 코드를 모른다.
-// SandboxClient main (Player — PlayerApplication) · SandboxStudio main (Studio — StudioApplication) 이 같은 차례로 쓴다:
+// 실행 파일의 준비 · 끝 (APP-C-02 조각 2, ADR-0263 — 옛 main.cpp 의 공용 부분). 게임 앱 층 (GenesyraClientGame): 제작 코드를 모른다.
+// GenesyraClient main (Player — PlayerApplication) · GenesyraStudio main (Studio — StudioApplication) 이 같은 차례로 쓴다:
 //
 //   parse   UTF-8 명령줄 → 옵션 · 앱마다의 거절 (Client: 제작 옵션, Studio: 게임 열기 — ADR-0241 · 0242) · 콘솔 · 도움말 · 판 · 로그 단계 ·
 //           충돌 보고 (v0.5 M1-T1) · 시험 훅 --crash-test
@@ -43,8 +43,8 @@ inline constexpr int kExitError = 1;
 inline constexpr int kExitBadArgs = 2;
 
 struct LaunchApp {
-    const char* name = "SandboxClient"; // 실행 파일 이름 (로그 · 충돌 보고 · 보고 묶음 · 끝 줄)
-    const char* windowTitle = "Sandbox";
+    const char* name = "GenesyraClient"; // 실행 파일 이름 (로그 · 충돌 보고 · 보고 묶음 · 끝 줄)
+    const char* windowTitle = "Genesyra";
     bool studio = false; // 제작 도구 — 게임 열기 (--play · --player · .sbpkg) 를 거절. 아니면 제작 옵션을 거절
 };
 

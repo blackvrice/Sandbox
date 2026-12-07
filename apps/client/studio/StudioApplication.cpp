@@ -627,7 +627,7 @@ void StudioApplication::registerStudioCommands() {
     add({"studio.test-start", "서버 + 클라이언트 테스트", "", "global",
          [this] { return m_config.tests != nullptr && !m_projectDir.empty() && !m_config.tests->running(); },
          [this] { testStart(); }});
-    // SandboxIDE (IDE-P10-01, ADR-0235) — 프로젝트에 들어가 있을 때
+    // GenesyraIDE (IDE-P10-01, ADR-0235) — 프로젝트에 들어가 있을 때
     add({"studio.open-in-ide", "IDE 에서 열기", "", "global", [this] { return !m_projectDir.empty(); }, [this] { openInIde(); }});
     add({"studio.test-stop", "테스트 모두 끝내기", "", "global",
          [this] { return m_config.tests != nullptr && m_config.tests->running(); },
@@ -743,7 +743,7 @@ void StudioApplication::openInIde() {
     svc::IdeOpenRequest request;
     std::error_code ec;
     request.project = std::filesystem::weakly_canonical(m_projectDir, ec);
-    request.from = "SandboxStudio";
+    request.from = "GenesyraStudio";
     // 고른 스크립트와 캐럿 — GraphicsUI 작업 공간의 콘텐츠 패널이 먼저, 없으면 ImGui 콘텐츠 창
     std::string id;
     u32 line = 0;
@@ -775,9 +775,9 @@ void StudioApplication::openInIde() {
             log::warn("studio", "IDE 에서 열기: 스크립트 {} 의 파일이 이 프로젝트 안에 없다 — 프로젝트만 연다", id);
         }
     }
-    // 새 IDE 는 이 실행 파일 옆의 SandboxIDE — 분리해 띄운다 (Studio 가 끝나도 남는다)
+    // 새 IDE 는 이 실행 파일 옆의 GenesyraIDE — 분리해 띄운다 (Studio 가 끝나도 남는다)
     const std::filesystem::path self = io::executablePath();
-    const std::filesystem::path ide = self.parent_path() / ("SandboxIDE" + self.extension().string());
+    const std::filesystem::path ide = self.parent_path() / ("GenesyraIDE" + self.extension().string());
     svc::IdeLauncher launch;
     if (!self.empty() && std::filesystem::exists(ide, ec)) {
         launch = [ide](const std::vector<std::string>& args) -> Expected<void> {
@@ -802,13 +802,13 @@ void StudioApplication::openInIde() {
     }
     switch (*r) {
     case svc::IdeOpenResult::Sent:
-        log::info("studio", "IDE 에서 열기: 열린 SandboxIDE 에 보냈다 — {}", what);
+        log::info("studio", "IDE 에서 열기: 열린 GenesyraIDE 에 보냈다 — {}", what);
         break;
     case svc::IdeOpenResult::Launched:
-        log::info("studio", "IDE 에서 열기: SandboxIDE 를 띄웠다 — {}", what);
+        log::info("studio", "IDE 에서 열기: GenesyraIDE 를 띄웠다 — {}", what);
         break;
     case svc::IdeOpenResult::AlreadyOpen:
-        log::info("studio", "IDE 에서 열기: 이 프로젝트는 SandboxIDE 에 이미 열려 있다");
+        log::info("studio", "IDE 에서 열기: 이 프로젝트는 GenesyraIDE 에 이미 열려 있다");
         break;
     }
 }
@@ -1562,7 +1562,7 @@ void StudioApplication::saveOpenWindows() {
 }
 
 std::string StudioApplication::studioTitle() const {
-    const char* app = "Sandbox Studio";
+    const char* app = "Genesyra Studio";
     if (m_app.state() != AppState::InWorld || m_config.world == nullptr) {
         return app;
     }

@@ -3,7 +3,7 @@
 // 정하고 ImGuiStyle 로 옮긴다. 패널은 색을 하드코딩하지 않고 여기 토큰 (status · tokens()) 을 쓴다 — 새 창도 같은
 // 모양이 된다.
 //
-// 프로그램들이 같이 쓴다 (Studio 패널 · Client 의 Player 화면 — SandboxImGuiTheme, APP-B-02 · ADR-0249).
+// 프로그램들이 같이 쓴다 (Studio 패널 · Client 의 Player 화면 — GenesyraImGuiTheme, APP-B-02 · ADR-0249).
 // 색 값의 정본은 theme/design_tokens.json (UI-R2-03, ADR-0176 — ImGui 와 GraphicsUI 화면이 같은 표). 대비는 WCAG 공식으로
 // 계산해 29 3장에 적었다. 간격은 4 단위 × 배율 (uiScale × DPI — 부르는 쪽이 넘긴다).
 

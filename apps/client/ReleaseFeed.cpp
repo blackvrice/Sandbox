@@ -106,7 +106,7 @@ FeedCheck checkReleaseFeed(std::string_view feed, const SemVer& current) {
     FeedCheck out;
     std::string text;
     if (isUrlFeed(feed)) {
-        auto args = curlArguments(feed, "SandboxClient/" + current.toString());
+        auto args = curlArguments(feed, "GenesyraClient/" + current.toString());
         if (!args) {
             out.detail = std::format("릴리스 피드 {}: {}", feed, args.error().message);
             return out;

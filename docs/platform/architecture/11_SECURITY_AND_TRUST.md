@@ -1,6 +1,6 @@
 # 12. 보안·신뢰·권한·운영 정책
 
-> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Sandbox C++23 기반 게임 제작·배포 플랫폼
+> **문서 상태:** 설계 초안 v0.1 | **기준일:** 2026-10-13 | **대상:** Genesyra C++23 기반 게임 제작·배포 플랫폼
 > **범례:** [현행] GitHub `blackvrice/Sandbox`에서 확인한 구현, [신규] 새로 설계·구현할 기능, [결정 필요] 제품 정책 확정 전
 
 > **현행 계획 (2026-11-02)**: 이 초안 위의 실행 구조 · 콜백 · 보안 출시 기준은 [22-RUNTIME-V2](../../22-RUNTIME-V2.md) ·
@@ -9,9 +9,9 @@
 ## 1. 신뢰 경계
 | 경계 | 신뢰 수준 | 핵심 통제 |
 | --- | --- | --- |
-| SandboxScript/외부 패키지 | 불신 | Bytecode 검증·Fuel·Capability·격리 |
+| GenesyraScript/외부 패키지 | 불신 | Bytecode 검증·Fuel·Capability·격리 |
 | Game Server ↔ Client | 불신 | 서버 권위, 인증·암호화, 메시지 검증 |
-| Self-host ↔ Sandbox Cloud | 부분 신뢰 | 서버 등록 인증·Heartbeat 검증·폐기 |
+| Self-host ↔ Genesyra Cloud | 부분 신뢰 | 서버 등록 인증·Heartbeat 검증·폐기 |
 | Marketplace 업로드 | 불신 | 악성 콘텐츠/라이선스 검사·검역 |
 | 개발자 팀 | 역할·조직별 | 저장소 ACL, 승인·감사·비밀 관리 |
 | 호스팅 Worker | 분리된 임차인 | 프로세스/컨테이너 격리, 자원 한도 |

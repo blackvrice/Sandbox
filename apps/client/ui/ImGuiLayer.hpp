@@ -1,5 +1,5 @@
 #pragma once
-// 옮긴 자리: apps/shell/ImGuiLayer.hpp (SandboxAppShell — 클라이언트 · SandboxIDE 가 같이 쓰는 앱 셸, ADR-0217). 클라이언트 코드 · 시험은 예전
+// 옮긴 자리: apps/shell/ImGuiLayer.hpp (GenesyraAppShell — 클라이언트 · GenesyraIDE 가 같이 쓰는 앱 셸, ADR-0217). 클라이언트 코드 · 시험은 예전
 // 이름 (sbx::client::…) 그대로 — 이 헤더가 이름만 넘긴다.
 
 #include "apps/shell/ImGuiLayer.hpp"

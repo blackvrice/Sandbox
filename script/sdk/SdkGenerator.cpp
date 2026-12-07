@@ -51,7 +51,7 @@ std::string_view tsType(api::AbiType t) {
 std::string generateSandboxDts() {
     std::string out;
     out +=
-        "// SandboxScript SDK — 생성된 파일 (sbx sdk). 손으로 고치지 않는다 — script/api 의 표를 고치고 다시 만든다.\n";
+        "// GenesyraScript SDK — 생성된 파일 (sbx sdk). 손으로 고치지 않는다 — script/api 의 표를 고치고 다시 만든다.\n";
     out += std::format("// Host API {} · 지문 {:016x} — docs/19-SANDBOXSCRIPT.md\n", api::kHostApiVersion,
                        api::hostApiFingerprint());
     out += "declare module \"sandbox\" {\n";

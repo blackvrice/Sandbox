@@ -17,7 +17,7 @@
 //            않는다
 //            ("0x…" 문자열 하나면 모든 툴체인)
 //
-// 같은 월드 + 같은 스크립트 = 같은 결과: 헤드리스 서버 (SandboxServer --script) 와 로컬 플레이 (SandboxClient --script)
+// 같은 월드 + 같은 스크립트 = 같은 결과: 헤드리스 서버 (GenesyraServer --script) 와 로컬 플레이 (GenesyraClient --script)
 // 는 같은 ScenarioRunner 를 같은 순서로 단계 짓는다 (스크립트가 ScenarioRunner 의 시나리오로 들어간다).
 
 #include <filesystem>

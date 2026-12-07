@@ -1,5 +1,5 @@
 #pragma once
-// Studio 앱 (APP-B-02 조각 8 — SandboxStudioApp, ADR-0260): 게임 앱 GameApp 위의 Studio (셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 ·
+// Studio 앱 (APP-B-02 조각 8 — GenesyraStudioApp, ADR-0260): 게임 앱 GameApp 위의 Studio (셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 ·
 // 자동 저장 · GraphicsUI 작업 공간). 옛 이름 Application · apps/client/Application.hpp 는 별칭. docs/01-ARCHITECTURE.md 3장, docs/07-PLATFORM.md.
 //
 //   Boot → MainMenu → Connecting → InWorld(Play|Edit) → Shutdown
@@ -22,7 +22,7 @@
 // (GameUiFrame — 게임 층) 은 꺼냈다. 조각 4 (ADR-0252): 월드 입력 — 카메라 · 박스 선택 · 게임 키 (WorldControls — 런타임). 조각 5
 // (ADR-0257): 월드 진행 · 세션 흐름 (WorldStep). 조각 6 (ADR-0258): 그 상태 · 게임 엔진 키 · 월드 입력 차례를 GameWorldFrame (런타임) 한 곳에 —
 // Application 은 Studio 키 (에디터 툴 · 되돌리기 · 초점 · 빠른 저장 · 패널) 와 에디터 훅만. 조각 8 (ADR-0260): 이 클래스가 StudioApplication
-// (Studio 앱 라이브러리 SandboxStudioApp) — 게임 층 · 런타임은 이것을 링크하지 않는다.
+// (Studio 앱 라이브러리 GenesyraStudioApp) — 게임 층 · 런타임은 이것을 링크하지 않는다.
 
 #include <array>
 #include <chrono>
@@ -94,7 +94,7 @@ using editor::gui::StudioSettingsScreen;
 using editor::gui::StudioWorkspace;
 
 // 게임 프레임의 칸 (maxFrames · renderer · world · ui · fixedDt · 키 · 게임 UI · 패드 · 알림 · 리플레이 …) 은 GameConfig (GameApp.hpp —
-// ADR-0259 · 0262). Player (SandboxClient) 는 PlayerApplication (게임 층) — Studio 에 Player 모드는 없다 (ADR-0262)
+// ADR-0259 · 0262). Player (GenesyraClient) 는 PlayerApplication (게임 층) — Studio 에 Player 모드는 없다 (ADR-0262)
 struct AppConfig : GameConfig {
     // Studio 홈을 GraphicsUI 로 (UI-R1 — --ui graphicsui, ADR-0174). 프로젝트 안 (셸 · 패널) · Player 는 그대로 ImGui.
     // 그리기는 과도기 경로 (GraphicsUiImGuiBridge — ImGui 렌더러) 라 ui 가 있어야 한다
@@ -127,7 +127,7 @@ struct AppConfig : GameConfig {
     // 켜진 창 (v0.13 ST-08-2 — studio.json "windows"). 없으면 ShellView 기본값 (scene 배치의 적은 창)
     std::optional<std::vector<std::string>> windows;
     std::filesystem::path studioSettingsFile;
-    // 창 제목 (v0.8 UI-3): true = "<프로젝트> — Sandbox Studio" (개발자 창이면 진단 줄 그대로), false = 진단 줄 (시험 ·
+    // 창 제목 (v0.8 UI-3): true = "<프로젝트> — Genesyra Studio" (개발자 창이면 진단 줄 그대로), false = 진단 줄 (시험 ·
     // --console)
     bool studioTitle = false;
     // 테스트 세션 (v0.8 ST-06-9 — ADR-0115): 서비스 (Application 보다 오래 산다 — 없으면 끔), 계획의 기본 (실행 파일 ·
@@ -283,7 +283,7 @@ private:
     bool saveLayout(bool announce);
     void testStart(); // 테스트 세션 (v0.8 ST-06-9) — 지금 프로젝트 · 창의 값으로
     // "IDE 에서 열기" (IDE-P10-01, ADR-0235) — 고른 스크립트 (GraphicsUI 콘텐츠 패널 → ImGui 콘텐츠 창) 의 캐럿 자리를 이 프로젝트를 연
-    // SandboxIDE 로 (살아 있으면 요청, 없으면 띄운다 — 스크립트가 없으면 프로젝트만)
+    // GenesyraIDE 로 (살아 있으면 요청, 없으면 띄운다 — 스크립트가 없으면 프로젝트만)
     void openInIde();
     // Studio 셸 (v0.8 UI-1): 입력 모으기 · 고른 일 적용 · 테마 (밀도)
     [[nodiscard]] ShellInputs shellInputs(bool inWorld) const;
@@ -291,7 +291,7 @@ private:
     void applyTheme();
     void saveOpenWindows(); // 켜진 창이 바뀌었으면 studio.json "windows" (v0.13 ST-08-2)
     void dispatchShortcuts();                      // 명령 표의 단축키 (v0.8 ST-06-2 — 글자 칸에 쓰는 중이 아닐 때)
-    [[nodiscard]] std::string studioTitle() const; // "<프로젝트> — Sandbox Studio"
+    [[nodiscard]] std::string studioTitle() const; // "<프로젝트> — Genesyra Studio"
     [[nodiscard]] f64 appSeconds() const;
     void logBuildReport(const editor::services::BuildReport& r);
     void handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt);

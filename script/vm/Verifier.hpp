@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 바이트코드 검증기. ADR-0058 5, docs/19-SANDBOXSCRIPT.md 12장.
+// GenesyraScript 바이트코드 검증기. ADR-0058 5, docs/19-SANDBOXSCRIPT.md 12장.
 //
 // VM 의 메모리 안전은 여기서 정한다: 검증을 통과한 모듈만 VM 이 돌린다. 함수마다 한 번 훑기 (흐름 분석 없음 —
 // 레지스터마다 타입이 고정이고 모두 0 으로 시작한다). 실행 중에만 알 수 있는 것 (null · 범위 밖 첨자 · 0 나머지 · 연료

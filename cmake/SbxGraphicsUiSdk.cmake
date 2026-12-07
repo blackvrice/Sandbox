@@ -1,5 +1,5 @@
 # GraphicsUI SDK 렌더러 (GraphicsUI::SdkRenderer — ADR-0256, GUI-UP-01). GraphicsUI 의 DisplayList 를 GPU 로 그리는 렌더러를
-# Sandbox 의 GraphicsSDK::Core (external/graphics-sdk) 와 함께 빌드한다 — 업스트림의 EXTERNAL 모드 (한 프로세스 한 SDK).
+# Genesyra 의 GraphicsSDK::Core (external/graphics-sdk) 와 함께 빌드한다 — 업스트림의 EXTERNAL 모드 (한 프로세스 한 SDK).
 #
 #   소스        external/graphics-ui 의 SDK_RENDERER_SOURCES.txt (그 커밋의 add_library(GraphicsUISdkRenderer …) + Windows 글리프 —
 #               tools/vendor_graphics_ui.py)
@@ -9,11 +9,11 @@
 #               다른 OS 는 타깃을 만들지 않고 과도기 ImGui 브리지를 쓴다
 #   설치본 SDK  SBX_SYSTEM_GRAPHICS_SDK=ON 이면 만들지 않는다 (설치본의 버전 변수가 render/ 범위라 같은 판정을 할 수 없다)
 #
-# render/ (GraphicsSDK::Core 를 만드는 곳) 뒤에 include 한다. 쓰는 곳: SandboxAppShell (apps/shell/GraphicsUiSdkRenderer) · GPU 시험.
+# render/ (GraphicsSDK::Core 를 만드는 곳) 뒤에 include 한다. 쓰는 곳: GenesyraAppShell (apps/shell/GraphicsUiSdkRenderer) · GPU 시험.
 include_guard(GLOBAL)
 
 if(NOT WIN32 OR SBX_SYSTEM_GRAPHICS_SDK OR NOT TARGET GraphicsSDK::Core OR NOT TARGET GraphicsUICore)
-    message(STATUS "Sandbox: GraphicsUI SDK 렌더러 — 없음 (Windows · 함께 빌드한 GraphicsSDK 만, ADR-0256)")
+    message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — 없음 (Windows · 함께 빌드한 GraphicsSDK 만, ADR-0256)")
     return()
 endif()
 
@@ -52,4 +52,4 @@ if(MSVC)
     target_compile_definitions(GraphicsUISdkRenderer PRIVATE NOMINMAX)
 endif()
 
-message(STATUS "Sandbox: GraphicsUI SDK 렌더러 — EXTERNAL (GraphicsSDK ${_sbx_gfx_version}, D3D12)")
+message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — EXTERNAL (GraphicsSDK ${_sbx_gfx_version}, D3D12)")

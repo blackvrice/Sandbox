@@ -18,14 +18,14 @@ UI 가 그려지지 않는 경로다 (헤드리스는 렌더러가 없다) — U
 
 | 시나리오 | 결과 (3 회) | 명령 |
 |---|---|---|
-| 홈 300 프레임 | 3/3 `SandboxClient 끝: frames 300 state Shutdown` | `SandboxClient --headless --frames 300 --fps 0` |
-| 월드 random_walk_1k 300 프레임 | 평균 1,164.9 · 1,210.3 · 953.1 fps, 1 % Low 135.8 · 166.9 · 114.7 fps, 월드 0.43 ~ 0.51 ms · 추출 0.09 ~ 0.12 ms | `SandboxClient --headless --world random_walk_1k --frames 300 --fps 0` |
+| 홈 300 프레임 | 3/3 `GenesyraClient 끝: frames 300 state Shutdown` | `GenesyraClient --headless --frames 300 --fps 0` |
+| 월드 random_walk_1k 300 프레임 | 평균 1,164.9 · 1,210.3 · 953.1 fps, 1 % Low 135.8 · 166.9 · 114.7 fps, 월드 0.43 ~ 0.51 ms · 추출 0.09 ~ 0.12 ms | `GenesyraClient --headless --world random_walk_1k --frames 300 --fps 0` |
 
 ## 3. GraphicsUI 홈 (이 브랜치 — UI-R1)
 
 | 항목 | 결과 | 명령 · 출처 |
 |---|---|---|
-| 첫 프레임 | 컴포넌트 13 · 그리기 명령 32 (사각형 8 · 글자 14 · clip 5) · 최근 4 · 배치 0.76 ~ 0.84 ms · 그리기 명령 0.025 ~ 0.032 ms (Release, 3 회) | `SandboxClient --headless --ui graphicsui --frames 300 --fps 0 --console` 의 "GraphicsUI 홈:" 줄 |
+| 첫 프레임 | 컴포넌트 13 · 그리기 명령 32 (사각형 8 · 글자 14 · clip 5) · 최근 4 · 배치 0.76 ~ 0.84 ms · 그리기 명령 0.025 ~ 0.032 ms (Release, 3 회) | `GenesyraClient --headless --ui graphicsui --frames 300 --fps 0 --console` 의 "GraphicsUI 홈:" 줄 |
 | 정상 상태 (599 프레임 평균) | 배치 0.008 ms · 그리기 명령 0.008 ~ 0.010 ms · 가장 긴 배치 0.75 ~ 1.00 ms (= 첫 프레임 — 글꼴 측정 · 측정 캐시가 차갑다) · 버린 입력 0 · 작업자 오류 0 (Release, 3 회) | `--frames 600` 의 "GraphicsUI 평균" 줄 |
 | Debug 첫 프레임 | 배치 2.70 ms · 그리기 명령 0.37 ms | 같은 명령 (Debug) |
 
@@ -37,7 +37,7 @@ UI 가 그려지지 않는 경로다 (헤드리스는 렌더러가 없다) — U
 
 | 항목 | 결과 | 명령 |
 |---|---|---|
-| 첫 프레임 (Debug) | 컴포넌트 36 · 그리기 명령 87 (사각형 32 · 글자 35 · clip 10) · 최근 4 · 템플릿 15 (‹ › 넘기기) · 예제 칸 포함 · 배치 1.51 ms · 그리기 명령 0.41 ms | `SandboxClient --headless --ui graphicsui --frames 30 --console` |
+| 첫 프레임 (Debug) | 컴포넌트 36 · 그리기 명령 87 (사각형 32 · 글자 35 · clip 10) · 최근 4 · 템플릿 15 (‹ › 넘기기) · 예제 칸 포함 · 배치 1.51 ms · 그리기 명령 0.41 ms | `GenesyraClient --headless --ui graphicsui --frames 30 --console` |
 | 평균 (Debug, 29 프레임) | 배치 0.19 ms · 그리기 명령 0.37 ms | 같은 명령 |
 
 화면이 커져 (13 → 36 컴포넌트) 그리기 명령 비용이 늘었다 — 매 프레임 글자 칸의 캐럿 · 선택 폭을 잰다. Release 수치와 변화 없는 프레임 건너뛰기는

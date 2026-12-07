@@ -178,7 +178,7 @@ struct Fixture {
     Fixture() {
         REQUIRE(commands.add(command("file.save", "저장", "Ctrl+S", saved)));
         REQUIRE(commands.add(command("view.reset-zoom", "보기 배율 되돌리기", "", other)));
-        REQUIRE(commands.add(command("help.about", "Sandbox 정보", "F1", other)));
+        REQUIRE(commands.add(command("help.about", "Genesyra 정보", "F1", other)));
         auto made = StudioWorkspace::create(text, commands, "0.9.0");
         REQUIRE(made);
         ws = std::move(*made);
@@ -2532,7 +2532,7 @@ TEST_SUITE("graphics ui dock workspace") {
         view();
         REQUIRE(cp.codeMode());
         REQUIRE(cp.code().text() == source);
-        CHECK(cp.syntax().language() == editor::SyntaxLanguage::SandboxScript);
+        CHECK(cp.syntax().language() == editor::SyntaxLanguage::GenesyraScript);
         // 처음 — 기다리지 않고 묻는다
         auto req = cp.scriptAnalysisDue(10.0);
         REQUIRE(req);

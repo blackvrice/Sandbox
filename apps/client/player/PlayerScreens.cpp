@@ -68,9 +68,9 @@ void endPage(bool open) {
 std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const apps::PlayerLibrary& library,
                                            std::string_view version) {
     std::optional<PlayerAction> action;
-    const bool open = beginPage("Sandbox Player");
+    const bool open = beginPage("Genesyra Player");
     if (open) {
-        ui::pageTitle("Sandbox Player", std::format("게임 파일 (.sbpkg) 을 연다 — Sandbox {}", version));
+        ui::pageTitle("Genesyra Player", std::format("게임 파일 (.sbpkg) 을 연다 — Genesyra {}", version));
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 120.f * sc());
         ImGui::InputTextWithHint("##path", "게임 파일 경로 (예: D:\\Games\\omok-1.0.0.sbpkg)", state.openPath.data(),
                                  state.openPath.size());
@@ -120,7 +120,7 @@ std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const apps::P
 
 std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const apps::PlayError& error) {
     std::optional<PlayerAction> action;
-    const bool open = beginPage("Sandbox Player — 오류");
+    const bool open = beginPage("Genesyra Player — 오류");
     if (open) {
         ui::pageTitle(error.title, error.advice);
         ui::sectionHeader("자세히");
@@ -131,7 +131,7 @@ std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const apps::Pl
         if (ui::secondaryButton("보고 묶음 만들기", !state.reportPath.empty())) {
             action = PlayerAction{PlayerAction::Kind::MakeReport, {}};
         }
-        ui::tooltip("로그와 이 오류를 보고 폴더에 묶는다 — 만든 사람 · Sandbox 에 보낸다 (sbx report 로 볼 수 있다)");
+        ui::tooltip("로그와 이 오류를 보고 폴더에 묶는다 — 만든 사람 · Genesyra 에 보낸다 (sbx report 로 볼 수 있다)");
         ImGui::SameLine();
         if (ui::secondaryButton("다른 게임 열기")) {
             action = PlayerAction{PlayerAction::Kind::Back, {}};

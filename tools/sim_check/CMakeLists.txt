@@ -4,6 +4,6 @@ add_executable(sbx_sim_check
     SimCheckOptions.hpp
     SimCheckOptions.cpp
 )
-target_link_libraries(sbx_sim_check PRIVATE SandboxCore sbx_warnings)
+target_link_libraries(sbx_sim_check PRIVATE GenesyraCore sbx_warnings)
 # 기본 콘텐츠 루트 = 저장소의 content/ (개발용. --content-root 로 바꾼다)
 target_compile_definitions(sbx_sim_check PRIVATE SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")

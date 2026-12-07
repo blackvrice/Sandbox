@@ -150,14 +150,14 @@ PlayError describePlayError(const Error& error) {
         e.advice = "파일이 옮겨졌거나 지워졌다 — 경로를 확인하거나 다시 받는다";
         break;
     case ErrorCode::VersionMismatch:
-        e.title = "이 Sandbox 와 맞지 않는 게임이다";
-        e.advice = "게임이 더 새 Sandbox 를 요구한다 — Sandbox 를 새 버전으로 올린다 (또는 만든 사람에게 판을 묻는다)";
+        e.title = "이 Genesyra 와 맞지 않는 게임이다";
+        e.advice = "게임이 더 새 Genesyra 를 요구한다 — Genesyra 를 새 버전으로 올린다 (또는 만든 사람에게 판을 묻는다)";
         break;
     case ErrorCode::ValidationFailed:
     case ErrorCode::ParseError:
         if (m.find("패키지(.sbpkg)가 아니다") != std::string::npos) {
             e.title = "게임 파일 (.sbpkg) 이 아니다";
-            e.advice = "Sandbox 게임 패키지를 연다 — 만든 사람이 Studio 의 빌드로 만든 .sbpkg";
+            e.advice = "Genesyra 게임 패키지를 연다 — 만든 사람이 Studio 의 빌드로 만든 .sbpkg";
         } else {
             e.title = "게임 파일이 손상됐다";
             e.advice = "받는 중에 깨졌을 수 있다 — 받은 곳에서 다시 받는다";
@@ -165,11 +165,11 @@ PlayError describePlayError(const Error& error) {
         break;
     case ErrorCode::OutOfRange:
         e.title = "게임 파일이 너무 크다";
-        e.advice = "이 Sandbox 가 여는 크기를 넘는다 — 만든 사람에게 알린다";
+        e.advice = "이 Genesyra 가 여는 크기를 넘는다 — 만든 사람에게 알린다";
         break;
     default:
         e.title = "게임을 열 수 없다";
-        e.advice = "보고 묶음을 만들어 만든 사람 · Sandbox 에 보낸다";
+        e.advice = "보고 묶음을 만들어 만든 사람 · Genesyra 에 보낸다";
         break;
     }
     return e;

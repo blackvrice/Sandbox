@@ -20,9 +20,9 @@ set(_sbx_gxml_compiler_inputs gxmlc.py gxml_schema.py gxml_core.py gcss_syntax.p
 set(SBX_GXML_AVAILABLE OFF)
 if(Python3_Interpreter_FOUND AND EXISTS "${_sbx_gxml_tools}/gxmlc.py")
     set(SBX_GXML_AVAILABLE ON)
-    message(STATUS "Sandbox: GXML AOT — Python ${Python3_VERSION} (${Python3_EXECUTABLE})")
+    message(STATUS "Genesyra: GXML AOT — Python ${Python3_VERSION} (${Python3_EXECUTABLE})")
 else()
-    message(STATUS "Sandbox: GXML AOT 꺼짐 — Python ≥ 3.11 이 없다 (GXML 화면 없이 빌드한다 — ADR-0175)")
+    message(STATUS "Genesyra: GXML AOT 꺼짐 — Python ≥ 3.11 이 없다 (GXML 화면 없이 빌드한다 — ADR-0175)")
 endif()
 
 function(sbx_gxml_core target)

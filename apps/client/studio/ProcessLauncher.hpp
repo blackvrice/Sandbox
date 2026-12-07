@@ -1,6 +1,6 @@
 #pragma once
 // Studio 테스트 세션의 프로세스 런처 (v0.8 ST-06-9 — ADR-0115). TestService (editor/services — 프로세스를 모른다) 의
-// IProcessLauncher 를 SandboxProcess 의 spawnProcess 로. 출력은 계획의 로그 파일로, 런처가 없어지면 남은 자식을 끝낸다
+// IProcessLauncher 를 GenesyraProcess 의 spawnProcess 로. 출력은 계획의 로그 파일로, 런처가 없어지면 남은 자식을 끝낸다
 // (ChildProcess 소멸자 — Windows 는 Job 객체로 앱이 충돌해도).
 
 #include <map>

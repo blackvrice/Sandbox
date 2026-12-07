@@ -27,9 +27,9 @@ struct ServiceArea {
 };
 constexpr std::array<ServiceArea, 5> kServiceAreas{{
     {"계정", "로그인 · 프로필 — 플랫폼 서비스 없음 (오프라인)"},
-    {"스토어", "게임 찾기 · 받기 — 플랫폼 서비스 없음. 받은 .sbpkg 는 게임 탭 · SandboxClient --play"},
+    {"스토어", "게임 찾기 · 받기 — 플랫폼 서비스 없음. 받은 .sbpkg 는 게임 탭 · GenesyraClient --play"},
     {"다운로드 · 업데이트", "프로그램 · 게임 업데이트 — 플랫폼 서비스 없음. 새 판은 배포 묶음으로"},
-    {"친구 · 초대", "플랫폼 서비스 없음. 서버 주소로 직접 접속 (SandboxClient --connect)"},
+    {"친구 · 초대", "플랫폼 서비스 없음. 서버 주소로 직접 접속 (GenesyraClient --connect)"},
     {"클라우드 저장", "플랫폼 서비스 없음. 저장은 이 컴퓨터의 사용자 폴더"},
 }};
 
@@ -187,7 +187,7 @@ HubScreen::Row HubScreen::rowOf(usize index) const {
             r.dim = true;
         } else {
             r.detail += " · " + (p.version.empty() ? io::displayPath(p.path) : p.version);
-            r.badge = p.name == "SandboxHub" ? "지금 이것" : "있음";
+            r.badge = p.name == "GenesyraHub" ? "지금 이것" : "있음";
             r.badgeTone = 1;
         }
         break;
@@ -247,7 +247,7 @@ HubScreen::Row HubScreen::rowOf(usize index) const {
 std::string HubScreen::textOf(const Node& n) const {
     switch (n.role) {
     case Role::Title:
-        return "Sandbox Hub";
+        return "Genesyra Hub";
     case Role::Version:
         return m_version.empty() ? std::string("플랫폼 런처") : std::format("플랫폼 런처 · {}", m_version);
     case Role::Tab: {
@@ -653,7 +653,7 @@ Expected<void> HubScreen::paint(uihost::UiHost& host, const gui::LayoutFrame& fr
             }
             if (m_list.itemCount() == 0) {
                 const std::string_view empty = m_section == HubSection::Projects ? "최근 프로젝트가 없다 — 새 프로젝트로 Studio 를 연다"
-                                               : m_section == HubSection::Games  ? "아직 연 게임이 없다 — .sbpkg 를 SandboxClient 로 열면 여기 남는다"
+                                               : m_section == HubSection::Games  ? "아직 연 게임이 없다 — .sbpkg 를 GenesyraClient 로 열면 여기 남는다"
                                                : m_section == HubSection::Servers ? "띄운 서버가 없다 — sandbox server start <프로젝트>"
                                                                                   : "없음";
                 draws.push_back(gui::DrawText{{kPad, kPad, kit::fit(w - 2 * kPad), 22}, kit::kFont, 14.0, std::string(empty),

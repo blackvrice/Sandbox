@@ -206,7 +206,7 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
 }
 
 std::string serverUsage() {
-    return "사용법: SandboxServer [옵션]\n"
+    return "사용법: GenesyraServer [옵션]\n"
            "  -h, --help               이 도움말\n"
            "      --version            버전과 빌드 정보\n"
            "      --version-json       버전 · 형식 판 (시뮬레이션 · 프로토콜 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
@@ -222,7 +222,7 @@ std::string serverUsage() {
            "      --max-clients <n>    최대 접속 (기본 16)\n"
            "      --default-role <r>   새 접속자 역할 observer|player|editor|admin|owner (기본 editor —\n"
            "                           일시정지 · 속도는 admin 부터, docs/10-EDITOR.md 7장)\n"
-           "      --owner-key <k>      이 열쇠로 접속한 사람이 owner (SandboxClient --owner-key, 12C)\n"
+           "      --owner-key <k>      이 열쇠로 접속한 사람이 owner (GenesyraClient --owner-key, 12C)\n"
            "      --saves <dir>        세이브 · 리플레이 폴더 (기본 saves — 월드 창의 저장 · 불러오기 · 기록, 12D)\n"
            "      --threads <n>        시뮬레이션 Worker 수 (기본: 코어 수 - 2, 1 ~ 4)\n"
            "      --snapshot-kbps <n>  클라이언트당 복제 예산 KB/s (기본 256, 0 = 제한 없음)\n"

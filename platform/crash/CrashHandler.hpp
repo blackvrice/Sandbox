@@ -1,6 +1,6 @@
 #pragma once
-// 충돌 처리기 (v0.5 M1-T1 — docs/20-CREATOR-ALPHA.md 7.1). 타깃 SandboxCrash — 의존 Foundation 만 (서버도 링크한다 —
-// SandboxPlatform 과 따로). OS 헤더는 .cpp 에만.
+// 충돌 처리기 (v0.5 M1-T1 — docs/20-CREATOR-ALPHA.md 7.1). 타깃 GenesyraCrash — 의존 Foundation 만 (서버도 링크한다 —
+// GenesyraPlatform 과 따로). OS 헤더는 .cpp 에만.
 //
 //   Windows  SetUnhandledExceptionFilter → 미니덤프 crash.dmp (dbghelp — MiniDumpNormal) + report.json · log.txt,
 //            std::set_terminate (처리되지 않은 C++ 예외) · SIGABRT 도 보고 (덤프 없이)

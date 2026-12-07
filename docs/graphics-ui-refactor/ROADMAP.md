@@ -24,8 +24,8 @@
 | [UI-R2](phases/UI-R2.md) | Studio Shell — 셸 · Dock · 레이아웃 · 테마 · 팔레트 · 홈 전체 | R1 (R1-08) | ⬜ | GUI-UP-03 (메뉴) · S-01 (다중 창) |
 | [UI-R3](phases/UI-R3.md) | 편집 패널 — Explorer · Hierarchy · Inspector · Asset · Console · Build · Test | R2 | ⬜ | GUI-UP-02 · 03 · 05 · 09 |
 | [UI-R4](phases/UI-R4.md) | Scene · Game Viewport | R1-10 · R2 | ⬜ | GUI-UP-01 · 02 · 10, S-02 |
-| [UI-R5](phases/UI-R5.md) | Script IDE | R1-08 | 🟡 R5-01 컨트롤 (ADR-0202) | GUI-UP-04 (Sandbox Custom Control 로 대신) |
-| [UI-R6](phases/UI-R6.md) | Game UI Designer — 형식 결정 · 마이그레이션 | R2-02 | 🟡 | R6-01 형식 = Sandbox 유지 (ADR-0196) |
+| [UI-R5](phases/UI-R5.md) | Script IDE | R1-08 | 🟡 R5-01 컨트롤 (ADR-0202) | GUI-UP-04 (Genesyra Custom Control 로 대신) |
+| [UI-R6](phases/UI-R6.md) | Game UI Designer — 형식 결정 · 마이그레이션 | R2-02 | 🟡 | R6-01 형식 = Genesyra 유지 (ADR-0196) |
 | [UI-R7](phases/UI-R7.md) | 게임 런타임 UI | GraphicsUI P9-07 | 🔴 | GUI-UP-11 |
 | [UI-R8](phases/UI-R8.md) | 플랫폼 · 안정성 실기 | R2 ~ R4 | ⬜ | GUI-UP-10 |
 | [UI-R9](phases/UI-R9.md) | 성능 비교 · 최적화 | R1-10 · R3 | ⬜ | — |
@@ -42,7 +42,7 @@
 
 연계 작업 — 레거시 시험 코드 정리 ([audit/LEGACY-TEST-CODE](../audit/LEGACY-TEST-CODE.md) LC-01 ~ LC-09, ADR-0216): 제품 경로의 데모 · 시험 훅을 지운다. 이 로드맵의 태스크 수 (81) 에 넣지 않는다. 빈 상태 화면 (LC-06) 은 UI-R2 · UI-R7, 과도기 렌더 경로 (LC-08) 는 UI-R1-10 · UI-R10 에서 끝난다.
 
-연계 작업 — SandboxIDE ([docs/ide](../ide/README.md), ADR-0217): 공용 컨트롤 (SandboxGuiKit) · 메뉴 바 · 도킹 · 과도기 렌더 경로를 IDE 가 같이 쓴다.
+연계 작업 — GenesyraIDE ([docs/ide](../ide/README.md), ADR-0217): 공용 컨트롤 (GenesyraGuiKit) · 메뉴 바 · 도킹 · 과도기 렌더 경로를 IDE 가 같이 쓴다.
 IDE 의 태스크는 그쪽 등록부에 (이 로드맵의 81 에 넣지 않는다).
 
 막힌 단계 (R4 · R5 · R7 · R10 의 핵심) 는 upstream 이 풀릴 때까지 착수하지 않는다 — 없는 기능을 있다고 가정하지 않는다.
@@ -51,7 +51,7 @@ IDE 의 태스크는 그쪽 등록부에 (이 로드맵의 81 에 넣지 않는�
 
 ```text
 - 모든 Studio 화면 (FEATURE_MATRIX 2장 26) 이 GraphicsUI 로 기능 동등 — 같은 자동 시험 + QA_CHECKLIST 의 사용자 시나리오
-- GPU 렌더러가 Sandbox 의 GraphicsSDK 를 공유 (과도기 경로 없음), 세 백엔드 실기 (R8)
+- GPU 렌더러가 Genesyra 의 GraphicsSDK 를 공유 (과도기 경로 없음), 세 백엔드 실기 (R8)
 - GraphicsUI 제품 gate (P9-06 · P10-03 ~ 07) 충족
 - 골든 WorldHash · 서버 무의존 · 기존 프로젝트 파일 호환
 ```

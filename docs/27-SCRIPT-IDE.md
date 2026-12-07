@@ -1,4 +1,4 @@
-# 27. SandboxScript IDE — 언어 서비스 · 편집기 · 디버거 · LSP
+# 27. GenesyraScript IDE — 언어 서비스 · 편집기 · 디버거 · LSP
 
 > **설계 문서** (2026-11-03, master a1307fc). 결정은 [ADR-0091](adr/0091-script-language-service-in-sandboxscript.md). 언어 · 컴파일러 ·
 > VM 의 규범은 [19-SANDBOXSCRIPT](19-SANDBOXSCRIPT.md) 그대로. 근거: [audit/ENGINE-BENCHMARK](audit/ENGINE-BENCHMARK.md) C1 ~ C4 (Roblox
@@ -33,7 +33,7 @@ VM         트랩 = 함수 번호 · pc → 줄 표로 "파일:줄:열 (함수)"
 ## 1. 결정 요지 (ADR-0091)
 
 ```text
-L1 언어 서비스는 SandboxScript 라이브러리 안 (script/lang) — 검사기의 기호 · 타입 · 진단을 그대로 쓴다. Studio · sbx lsp · sbx check 가 같은 서비스.
+L1 언어 서비스는 GenesyraScript 라이브러리 안 (script/lang) — 검사기의 기호 · 타입 · 진단을 그대로 쓴다. Studio · sbx lsp · sbx check 가 같은 서비스.
    TypeScript 언어 서비스 (tsserver) 를 끌어오지 않는다 — 부분집합 · 엔진 규칙 (도메인 · Capability · 결정론 금지) 을 모르고, JS 런타임이 든다
 L2 자동 완성의 정본 = Host 표 + 검사기 기호 표 + 엔진 컴포넌트 접근 표 + 내장 표 (Intrinsics) — d.ts 와 같은 출처라 어긋나지 않는다
 L3 분석은 Worker 에서, 결과는 버전 (문서 편집 번호) 이 맞을 때만 그린다 — 늦은 결과는 버린다 (편집 응답성)

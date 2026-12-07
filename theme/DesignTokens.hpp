@@ -2,7 +2,7 @@
 // 디자인 토큰 — 색의 정본 (UI-R2-03, ADR-0176). UI 기술과 무관한 RGBA8 표: ImGui 테마 (theme/imgui/ImGuiTheme 가 ImVec4 로) ·
 // GraphicsUI C++ 화면 (editor/gui · ide/gui · hub/gui — RenderColor 로) · GXML 화면 (빌드 때 같은 JSON 에서 만든 GCSS 변수 —
 // cmake/SbxGxml.cmake) 이 같은 값을 쓴다. 값은 theme/design_tokens.json — DesignTokens.cpp 는 tools/gen_studio_tokens.py 가 만든다.
-// 프로그램들 (Studio · IDE · Hub · Client 의 Player 화면) 이 같이 쓰는 자리 — SandboxDesignTokens, Foundation 만 (APP-B-02, ADR-0249).
+// 프로그램들 (Studio · IDE · Hub · Client 의 Player 화면) 이 같이 쓰는 자리 — GenesyraDesignTokens, Foundation 만 (APP-B-02, ADR-0249).
 // 대비 (WCAG) 는 docs/29-STUDIO-UI.md 3장.
 
 #include <initializer_list>
