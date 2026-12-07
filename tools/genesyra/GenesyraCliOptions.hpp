@@ -1,17 +1,17 @@
 #pragma once
-// sandbox — 플랫폼 명령줄 (APP-E-03, ADR-0245). 게임 프로젝트 도구 sbx 의 명령을 그대로 받고 (같은 구현 — GenesyraCliCore),
+// genesyra — 플랫폼 명령줄 (APP-E-03, ADR-0245). 게임 프로젝트 도구 sbx 의 명령을 그대로 받고 (같은 구현 — GenesyraCliCore),
 // 플랫폼 동사를 더한다: create · validate · package (= sbx new · check · build), open (Studio · IDE), run (Client),
 // server start · stop · list (분리된 GenesyraServer — 멈춤 파일로 깨끗이), version (설치된 프로그램마다 --version), publish (서비스 없음).
 //
-//   sandbox create <폴더> --id <gameId> …       sbx new 와 같다
-//   sandbox validate <폴더 | 파일.sbpkg>         sbx check
-//   sandbox package <폴더> [--out …]            sbx build
-//   sandbox open <폴더> [--ide] [--dry-run] [-- <인자>…]          GenesyraStudio --world <폴더> (--ide: GenesyraIDE --project <폴더>)
-//   sandbox run <폴더 | 파일.sbpkg> [--dry-run] [-- <인자>…]      GenesyraClient --world <…>
-//   sandbox server start <폴더 | 파일.sbpkg> [--name <n>] [--port <p>] [--dry-run] [-- <인자>…]
-//   sandbox server stop [<n>] · sandbox server list
-//   sandbox version                              이 판 + 같은 폴더의 프로그램마다 --version 첫 줄
-//   sandbox publish …                            "플랫폼 서비스 없음" (종료 코드 3 — PS-12 전)
+//   genesyra create <폴더> --id <gameId> …       sbx new 와 같다
+//   genesyra validate <폴더 | 파일.sbpkg>         sbx check
+//   genesyra package <폴더> [--out …]            sbx build
+//   genesyra open <폴더> [--ide] [--dry-run] [-- <인자>…]          GenesyraStudio --world <폴더> (--ide: GenesyraIDE --project <폴더>)
+//   genesyra run <폴더 | 파일.sbpkg> [--dry-run] [-- <인자>…]      GenesyraClient --world <…>
+//   genesyra server start <폴더 | 파일.sbpkg> [--name <n>] [--port <p>] [--dry-run] [-- <인자>…]
+//   genesyra server stop [<n>] · genesyra server list
+//   genesyra version                              이 판 + 같은 폴더의 프로그램마다 --version 첫 줄
+//   genesyra publish …                            "플랫폼 서비스 없음" (종료 코드 3 — PS-12 전)
 //   그 밖 (new · check · build · doctor · ui …)  sbx 명령 그대로
 
 #include <span>

@@ -21,8 +21,8 @@ constexpr std::array<ProgramInfo, 7> kPrograms{{
     {"GenesyraStudio", "제작 — 월드 · 콘텐츠 · 테스트 플레이"},
     {"GenesyraIDE", "개발 — 스크립트 · 데이터 · 디버그"},
     {"GenesyraServer", "서버 — 헤드리스 · 전용"},
-    {"sandbox", "명령줄 — 만들기 · 검사 · 패키지 · 서버"},
-    {"sbx", "프로젝트 도구 (sandbox 와 같은 명령 — 호환)"},
+    {"genesyra", "명령줄 — 만들기 · 검사 · 패키지 · 서버"},
+    {"sbx", "프로젝트 도구 (genesyra 와 같은 명령 — 호환)"},
 }};
 
 std::string utf8Of(const fs::path& p) {

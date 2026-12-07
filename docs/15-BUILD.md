@@ -172,13 +172,13 @@ GenesyraTests              EXE        Foundation Script Core Network Platform Re
                                      ClientOptions · DefaultInput 직접 컴파일), sbx_doctest
 sbx_sim_check             EXE        Core   (SBX_BUILD_TOOLS=ON)
 sbx_net_probe             EXE        Network Core   (SBX_BUILD_TOOLS=ON, Phase 9 — 서버 접속 확인)
-GenesyraCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · sandbox 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
+GenesyraCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · genesyra 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
 sbx                       EXE        CliCore   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043)
 GenesyraAppServices        STATIC     Core Process — 프로그램들이 같이 쓰는 UI 없는 서비스: 게임 라이브러리 (player.json) · 서버 기록 (servers/) · 프로그램 찾기 · 판 ·
                                      띄우기 인자 (APP-E-01 · ADR-0246). 서버 · 도구 전용 구성에도. UI · 창 · 렌더 · 네트워크 · Editor 링크 금지
 GenesyraHubServices        STATIC     AppServices IdeServices EditorServices Process — Hub 의 데이터 · 행동 (UI 없음 — 설정은 읽기만, ADR-0246)
 GenesyraHubGui             STATIC     HubServices GuiKit UiHost — Hub 의 GraphicsUI 화면 (SBX_BUILD_GUI 일 때만)
-sandbox                   EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
+genesyra                  EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
 sbx_bench                 EXE        Core Network Render   (SBX_BUILD_BENCH=ON 일 때만 — 기본 OFF. Network 은 net.* 벤치, Phase 11)
 sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와 (WIN32 · SBX_ENABLE_VULKAN · SBX_ENABLE_METAL) (tests/render).
                                      CTest render_tests_warp (Windows, --rhi dx12) · render_tests_lavapipe (Linux, --rhi vulkan — 13A) ·
@@ -365,18 +365,18 @@ sbx new --pack <폴더> --id <팩 id> [--license <SPDX>]   (v0.4 M4-T2, ADR-0076
 sbx test <프로젝트>   (v0.4 M4-T2, ADR-0076 — 13 5.1)
   검사 → playthrough.json · tests/*.json 을 같은 프로세스에서 끝까지 · expect. "통과 | 실패 <파일> — <결과>" · "시험: 통과 n ·
   실패 m". 검사 오류 · 실패가 하나라도 있으면 종료 1
-sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
+genesyra <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
   create · validate · package = sbx new · check · build. open <폴더> [--ide] (GenesyraStudio --world · GenesyraIDE --project) · run <폴더 | .sbpkg>
   (GenesyraClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → GenesyraServer --ready-file ·
   --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
   version [--json] = 이 판 + 옆 프로그램마다 --version-json (없으면 --version 첫 줄) · 형식 판 호환 검사 — 다르면 "호환 안 됨" · 종료 1
   (APP-F-02, ADR-0265). publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
 cmake --build --preset <구성> --target sbx_release_components   (APP-F-01, ADR-0264 — 프로그램별 묶음)
-  같은 폴더에 sandbox-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
-  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
+  같은 폴더에 genesyra-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
+  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 genesyra-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
   하나만은 --target sbx_release_<종류>. SHA256SUMS.txt 는 묶음마다 줄을 더한다. CI windows 잡이 전체 묶음과 같이 올린다
 cmake --build --preset <구성> --target sbx_release   (v0.5 M1-T4 — 배포 묶음, 20 7.7)
-  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — GenesyraClient · GenesyraStudio (ADR-0241) · GenesyraIDE (ADR-0240) · GenesyraServer · sbx · sandbox (ADR-0245) · content · assets ·
+  <빌드>/release/<구성>/ 에 genesyra-<버전>-<플랫폼>.zip (실행 파일 — GenesyraClient · GenesyraStudio (ADR-0241) · GenesyraIDE (ADR-0240) · GenesyraServer · sbx · genesyra (ADR-0245) · content · assets ·
   samples · sdk · docs · BUILD.txt) ·
   -symbols.zip (PDB) · SHA256SUMS.txt (sha256sum -c 형식). 실행 파일은 옆의 content/ · assets/ 를 먼저 찾고, 없으면 빌드한
   저장소의 것 (개발 빌드). 서버 로그 "콘텐츠 루트 <폴더>" 가 고른 곳. CI windows 잡이 RelWithDebInfo 로 만들어 아티팩트로 올린다

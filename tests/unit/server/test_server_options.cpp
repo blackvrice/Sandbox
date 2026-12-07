@@ -153,7 +153,7 @@ TEST_SUITE("server") {
 #endif
     }
 
-    TEST_CASE("server options: --ready-file · --stop-file (APP-E-03 — sandbox server) 는 --world 와") {
+    TEST_CASE("server options: --ready-file · --stop-file (APP-E-03 — genesyra server) 는 --world 와") {
         constexpr std::array<std::string_view, 6> ok{"--world", "w", "--ready-file", "r.json", "--stop-file", "s.stop"};
         const auto o = parseServerOptions(ok);
         REQUIRE(o.has_value());

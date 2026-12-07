@@ -3,10 +3,10 @@
 #   설치    hub · client · server · studio · ide · sdk 묶음 → 한 폴더 (합쳐진다). 그 폴더는 끝까지 바이트 그대로 (프로그램이 옆에 쓰지 않는다)
 #   사용자  APPDATA · LOCALAPPDATA · HOME · XDG_* · TMP 를 빈 새 폴더로, SBX_CONFIG_DIR · SBX_CACHE_DIR · SBX_REPORTS_DIR 는 지운다
 #           (처음 쓰는 사람 — 설정 · 캐시 · 보고는 OS 기본 자리, 그 자리가 이 시험 안)
-#   흐름    sandbox version (호환) → sandbox create --template board (스크립트 게임) → validate → test (자동 플레이)
+#   흐름    genesyra version (호환) → genesyra create --template board (스크립트 게임) → validate → test (자동 플레이)
 #           → Studio 헤드리스로 열기 → Studio 테스트 세션 (Studio 가 묶음의 Server + Client 2 를 따로 띄운다 — 모두 종료 0)
-#           → IDE 헤드리스 (스크립트 진단 오류 0) → sandbox package → validate <패키지>
-#           → sandbox server start <패키지> (분리 서버) → Client 가 접속 (InWorld) → sandbox server stop
+#           → IDE 헤드리스 (스크립트 진단 오류 0) → genesyra package → validate <패키지>
+#           → genesyra server start <패키지> (분리 서버) → Client 가 접속 (InWorld) → genesyra server stop
 #           → Client 가 패키지를 플레이 (--play — 게임 라이브러리 player.json) → Hub 가 프로그램 7 · 게임 1 을 읽고 호환
 #           → Hub 의 "플레이" 가 Client 를 따로 띄우고 Hub 는 먼저 끝난다 → 띄운 Client 가 끝까지 돌아 보고 묶음을 남긴다
 #   끝      프로젝트 폴더는 바이트 그대로 (Studio · IDE · 테스트 세션 · 패키지 · 서버가 원본을 고치지 않는다)
@@ -20,7 +20,7 @@ foreach(v SOURCE OUT VERSION PORT HUB CLIENT STUDIO IDE SERVER SBX CLI)
 endforeach()
 file(REMOVE_RECURSE "${OUT}")
 set(platform "test-x")
-set(name "sandbox-${VERSION}-${platform}")
+set(name "genesyra-${VERSION}-${platform}")
 get_filename_component(ext "${SERVER}" EXT)
 
 # ---- 설치: 묶음 여섯을 한 곳에 ----
@@ -34,14 +34,14 @@ foreach(c hub client server studio ide sdk)
         message(FATAL_ERROR "make_release ${c} 실패\n${o}${e}")
     endif()
     file(MAKE_DIRECTORY "${OUT}/install")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${OUT}/dist/sandbox-${c}-${VERSION}-${platform}.zip"
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${OUT}/dist/genesyra-${c}-${VERSION}-${platform}.zip"
                     WORKING_DIRECTORY "${OUT}/install" RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "${c} 묶음을 풀지 못했다")
     endif()
 endforeach()
 set(bin "${OUT}/install/${name}")
-foreach(p GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx sandbox)
+foreach(p GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx genesyra)
     if(NOT EXISTS "${bin}/${p}${ext}")
         message(FATAL_ERROR "합친 설치에 ${p} 가 없다")
     endif()
@@ -100,7 +100,7 @@ function(run what expect out)
     message("[${what}] ${ARGN} → ${rc}\n${o}${e}")
     if(NOT rc STREQUAL "${expect}")
         if(serverUp)
-            execute_process(COMMAND "${bin}/sandbox${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
+            execute_process(COMMAND "${bin}/genesyra${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
         endif()
         message(FATAL_ERROR "[${what}] 종료 코드 ${rc} (기대 ${expect})")
     endif()
@@ -109,25 +109,25 @@ endfunction()
 function(expect what text regex)
     if(NOT "${text}" MATCHES "${regex}")
         if(serverUp)
-            execute_process(COMMAND "${bin}/sandbox${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
+            execute_process(COMMAND "${bin}/genesyra${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
         endif()
         message(FATAL_ERROR "[${what}] 출력에 '${regex}' 가 없다")
     endif()
 endfunction()
 
 # ---- 1. 판 ----
-run(version 0 out "${bin}/sandbox${ext}" version)
+run(version 0 out "${bin}/genesyra${ext}" version)
 expect(version "${out}" "호환: 형식 판이 같다 \\(7 프로그램\\)")
 foreach(p GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx)
     expect(version "${out}" "${p} +${p} ${VERSION}")
 endforeach()
 
 # ---- 2. 만들기 · 검사 · 자동 플레이 ----
-run(create 0 out "${bin}/sandbox${ext}" create "${proj}" --id e2e.game --name "E2E 게임" --template board)
+run(create 0 out "${bin}/genesyra${ext}" create "${proj}" --id e2e.game --name "E2E 게임" --template board)
 expect(create "${out}" "프로젝트를 만들었습니다: .* e2e\\.game 0\\.1\\.0")
-run(validate 0 out "${bin}/sandbox${ext}" validate "${proj}")
+run(validate 0 out "${bin}/genesyra${ext}" validate "${proj}")
 expect(validate "${out}" "프로젝트 검사: 오류 0, 경고 0")
-run(test 0 out "${bin}/sandbox${ext}" test "${proj}")
+run(test 0 out "${bin}/genesyra${ext}" test "${proj}")
 expect(test "${out}" "시험: 통과 1 · 실패 0")
 tree_digest("${proj}" project0)
 
@@ -148,14 +148,14 @@ run(ide 0 out "${bin}/GenesyraIDE${ext}" --headless --project "${proj}" --open c
 expect(ide "${out}" "GenesyraIDE 끝: frames 30 · 문서 1 [^\n]* 진단 오류 0")
 
 # ---- 5. 패키지 ----
-run(package 0 out "${bin}/sandbox${ext}" package "${proj}" --out "${pkg}")
-run(validate-package 0 out "${bin}/sandbox${ext}" validate "${pkg}")
+run(package 0 out "${bin}/genesyra${ext}" package "${proj}" --out "${pkg}")
+run(validate-package 0 out "${bin}/genesyra${ext}" validate "${pkg}")
 
 # ---- 6. 분리 서버 · Client 접속 ----
-run(server-start 0 out "${bin}/sandbox${ext}" server start "${pkg}" --name e2e --port 0)
+run(server-start 0 out "${bin}/genesyra${ext}" server start "${pkg}" --name e2e --port 0)
 set(serverUp TRUE)
 if(NOT out MATCHES "서버 e2e 시작 — pid [0-9]+ · 포트 ([0-9]+)")
-    execute_process(COMMAND "${bin}/sandbox${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
+    execute_process(COMMAND "${bin}/genesyra${ext}" server stop e2e WORKING_DIRECTORY "${work}" OUTPUT_QUIET ERROR_QUIET TIMEOUT 60)
     message(FATAL_ERROR "server start 가 포트를 알리지 않았다")
 endif()
 set(port "${CMAKE_MATCH_1}")
@@ -164,10 +164,10 @@ run(client-connect 0 out "${bin}/GenesyraClient${ext}" --headless --connect "127
     --frames 120 --fps 60 --log-level info)
 expect(client-connect "${out}" "Connecting → InWorld")
 expect(client-connect "${out}" "GenesyraClient 끝: frames 120")
-run(server-stop 0 out "${bin}/sandbox${ext}" server stop e2e)
+run(server-stop 0 out "${bin}/genesyra${ext}" server stop e2e)
 set(serverUp FALSE)
 expect(server-stop "${out}" "서버 e2e 멈춤")
-run(server-list 0 out "${bin}/sandbox${ext}" server list)
+run(server-list 0 out "${bin}/genesyra${ext}" server list)
 expect(server-list "${out}" "띄운 서버 없음")
 
 # ---- 7. 플레이 (받는 사람) ----

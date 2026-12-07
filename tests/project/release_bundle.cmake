@@ -3,8 +3,8 @@
 #   - 푼 GenesyraServer 가 그 옆의 content/ 를 쓴다 ("콘텐츠 루트 <푼 폴더>/content") · 시나리오와 샘플 프로젝트를 돌린다
 #   - 푼 sbx doctor samples/rabbit_guard 가 오류 0, 푼 GenesyraClient (있으면) --headless 로 샘플을 돌린다
 #   - 푼 GenesyraIDE (있으면 — IDE-P15-01) 가 --headless 로 샘플 프로젝트 · 스크립트를 열고 진단 오류 0
-#   - 푼 sandbox (있으면 — APP-E-03) 의 version 이 옆의 서버 · sbx 를 찾는다
-#   - 푼 GenesyraHub (있으면 — APP-E-01) 가 --headless 로 옆의 프로그램을 찾는다 (서버 · sbx · sandbox 의 판)
+#   - 푼 genesyra (있으면 — APP-E-03) 의 version 이 옆의 서버 · sbx 를 찾는다
+#   - 푼 GenesyraHub (있으면 — APP-E-01) 가 --headless 로 옆의 프로그램을 찾는다 (서버 · sbx · genesyra 의 판)
 #   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<exe>] [-DHUB=<exe>] -DVERSION=<x.y.z>
 #         -P release_bundle.cmake
 foreach(v SOURCE OUT SERVER SBX VERSION)
@@ -14,7 +14,7 @@ foreach(v SOURCE OUT SERVER SBX VERSION)
 endforeach()
 file(REMOVE_RECURSE "${OUT}")
 set(platform "test-x")
-set(name "sandbox-${VERSION}-${platform}")
+set(name "genesyra-${VERSION}-${platform}")
 
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${SOURCE}" "-DOUT=${OUT}/dist" "-DVERSION=${VERSION}"
                         "-DPLATFORM=${platform}" -DCONFIG=test -DCOMMIT=test -DTOOLCHAIN=test
@@ -79,13 +79,13 @@ if(DEFINED CLI AND NOT CLI STREQUAL "")
     get_filename_component(cliName "${CLI}" NAME)
     run_in_bundle(out "${root}/${cliName}" version)
     if(NOT out MATCHES "GenesyraServer +GenesyraServer ${VERSION}" OR NOT out MATCHES "sbx +sbx ${VERSION}")
-        message(FATAL_ERROR "묶음의 sandbox version 이 옆의 서버 · sbx 를 찾지 못했다")
+        message(FATAL_ERROR "묶음의 genesyra version 이 옆의 서버 · sbx 를 찾지 못했다")
     endif()
 endif()
 if(DEFINED HUB AND NOT HUB STREQUAL "")
     get_filename_component(hubName "${HUB}" NAME)
     run_in_bundle(out "${root}/${hubName}" --headless --frames 5 --log-level info)
-    if(NOT out MATCHES "GenesyraServer GenesyraServer ${VERSION}" OR NOT out MATCHES "sandbox sandbox ${VERSION}"
+    if(NOT out MATCHES "GenesyraServer GenesyraServer ${VERSION}" OR NOT out MATCHES "genesyra genesyra ${VERSION}"
        OR NOT out MATCHES "GenesyraHub 끝: frames 5")
         message(FATAL_ERROR "묶음의 GenesyraHub 가 옆의 프로그램을 찾지 못했다")
     endif()

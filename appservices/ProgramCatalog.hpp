@@ -1,5 +1,5 @@
 #pragma once
-// 설치된 플랫폼 프로그램 찾기 (APP-E-01, ADR-0246) — GenesyraHub 의 프로그램 화면 · `sandbox version` 이 같이 쓴다. 프로그램은 한 폴더에 있다
+// 설치된 플랫폼 프로그램 찾기 (APP-E-01, ADR-0246) — GenesyraHub 의 프로그램 화면 · `genesyra version` 이 같이 쓴다. 프로그램은 한 폴더에 있다
 // (배포 묶음의 뿌리 · 빌드 폴더 bin/<구성>). 판은 각 프로그램이 스스로 알린 `--version-json` (APP-F-02, ADR-0265 — 없으면 옛 `--version` 의
 // 첫 줄) — 이 코드가 판을 짐작하지 않는다. 형식 판이 다른 프로그램이 섞였는지는 checkCompatibility.
 // 다른 프로그램을 링크하지 않는다: 띄우기는 proc::spawnDetached, 판 묻기는 proc::runProcess.
@@ -68,7 +68,7 @@ struct InstalledProgram {
 // exe --version 의 첫 줄. 띄우지 못하거나 종료 코드가 0 이 아니면 "(…)" 로 이유
 [[nodiscard]] std::string programVersionLine(const std::filesystem::path& exe);
 
-// 프로그램을 띄우는 명령 — sandbox open · run 과 Hub 가 같은 인자를 쓴다 (프로그램의 옵션은 그 프로그램의 것 — 여기서 정하지 않고 따른다).
+// 프로그램을 띄우는 명령 — genesyra open · run 과 Hub 가 같은 인자를 쓴다 (프로그램의 옵션은 그 프로그램의 것 — 여기서 정하지 않고 따른다).
 // target 은 절대 경로 (띄운 프로그램은 다른 작업 폴더에서 돈다)
 struct LaunchCommand {
     std::string program;           // 실행 파일 이름 (확장자 없이)

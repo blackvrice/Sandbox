@@ -7,7 +7,7 @@
 #include "appservices/ServerRegistry.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
-#include "tools/sandbox/GenesyraCliOptions.hpp"
+#include "tools/genesyra/GenesyraCliOptions.hpp"
 
 using namespace sbx;
 using namespace sbx::tool;
@@ -15,7 +15,7 @@ using namespace sbx::apps;
 namespace fs = std::filesystem;
 
 TEST_SUITE("tools") {
-    TEST_CASE("sandbox cli: 도움말 · 판 · 게시 (서비스 없음)") {
+    TEST_CASE("genesyra cli: 도움말 · 판 · 게시 (서비스 없음)") {
         CHECK(parseGenesyraCli({})->verb == GenesyraVerb::Help);
         constexpr std::array<std::string_view, 1> help{"help"};
         CHECK(parseGenesyraCli(help)->verb == GenesyraVerb::Help);
@@ -30,7 +30,7 @@ TEST_SUITE("tools") {
         CHECK(sandboxUsage().find("server start") != std::string::npos);
     }
 
-    TEST_CASE("sandbox cli: 플랫폼 이름은 sbx 명령으로 — create · validate · package, 그 밖은 그대로") {
+    TEST_CASE("genesyra cli: 플랫폼 이름은 sbx 명령으로 — create · validate · package, 그 밖은 그대로") {
         constexpr std::array<std::string_view, 4> create{"create", "MyGame", "--id", "studio.my"};
         const auto c = parseGenesyraCli(create);
         REQUIRE(c.has_value());
@@ -50,7 +50,7 @@ TEST_SUITE("tools") {
         CHECK(parseGenesyraCli(helpSbx)->forward[0] == "--help");
     }
 
-    TEST_CASE("sandbox cli: open · run — 대상 하나, --ide 는 open 만, -- 뒤는 그대로") {
+    TEST_CASE("genesyra cli: open · run — 대상 하나, --ide 는 open 만, -- 뒤는 그대로") {
         constexpr std::array<std::string_view, 3> open{"open", "MyGame", "--ide"};
         const auto o = parseGenesyraCli(open);
         REQUIRE(o.has_value());
@@ -72,7 +72,7 @@ TEST_SUITE("tools") {
         CHECK_FALSE(parseGenesyraCli(twoTargets).has_value());
     }
 
-    TEST_CASE("sandbox cli: server start · stop · list") {
+    TEST_CASE("genesyra cli: server start · stop · list") {
         constexpr std::array<std::string_view, 7> start{"server", "start", "MyGame", "--name", "dev-1", "--port", "0"};
         const auto s = parseGenesyraCli(start);
         REQUIRE(s.has_value());
@@ -101,7 +101,7 @@ TEST_SUITE("tools") {
         CHECK_FALSE(isValidServerName(std::string(33, 'a')));
     }
 
-    TEST_CASE("sandbox server 기록: 쓰기 · 읽기 · 목록 · 준비 파일 · 지우기") {
+    TEST_CASE("genesyra server 기록: 쓰기 · 읽기 · 목록 · 준비 파일 · 지우기") {
         const fs::path dir = fs::temp_directory_path() / "sbx-tests" / "sandbox_servers";
         std::error_code ec;
         fs::remove_all(dir, ec);

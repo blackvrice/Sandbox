@@ -256,7 +256,7 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
     std::printf("listening udp %s:%u world %s workers %u\n", opts.bind.empty() ? "*" : opts.bind.c_str(),
                 static_cast<unsigned>(host.boundPort()), desc.worldName.c_str(), static_cast<unsigned>(workers));
     std::fflush(stdout);
-    // 분리 실행 (sandbox server start — APP-E-03): 준비 파일 = 실제 포트 · 월드. 원자적으로 (읽는 쪽이 반쯤 쓴 파일을 보지 않게)
+    // 분리 실행 (genesyra server start — APP-E-03): 준비 파일 = 실제 포트 · 월드. 원자적으로 (읽는 쪽이 반쯤 쓴 파일을 보지 않게)
     const std::filesystem::path readyFile = opts.readyFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.readyFile);
     const std::filesystem::path stopFile = opts.stopFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.stopFile);
     if (!readyFile.empty()) {
@@ -282,7 +282,7 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
         }
         std::error_code stopEc;
         if (!stopFile.empty() && std::filesystem::exists(stopFile, stopEc)) {
-            stopRequested = true; // sandbox server stop — 창 없는 프로세스엔 Ctrl+C 를 보낼 수 없다 (Windows)
+            stopRequested = true; // genesyra server stop — 창 없는 프로세스엔 Ctrl+C 를 보낼 수 없다 (Windows)
             break;
         }
         if (std::chrono::steady_clock::now() - lastReport > std::chrono::seconds(10)) {

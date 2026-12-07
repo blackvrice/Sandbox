@@ -1,9 +1,9 @@
-// sandbox — Genesyra 플랫폼 명령줄 (APP-E-03, ADR-0245). 그래픽 · 창 · 네트워크 · 시뮬레이션을 링크하지 않는다 — 프로젝트 명령은 sbx 와
-// 같은 구현 (GenesyraCliCore), 프로그램 실행은 같은 폴더의 실행 파일을 따로 띄운다 (proc::spawnDetached — sandbox 가 끝나도 돈다).
+// genesyra — Genesyra 플랫폼 명령줄 (APP-E-03, ADR-0245). 그래픽 · 창 · 네트워크 · 시뮬레이션을 링크하지 않는다 — 프로젝트 명령은 sbx 와
+// 같은 구현 (GenesyraCliCore), 프로그램 실행은 같은 폴더의 실행 파일을 따로 띄운다 (proc::spawnDetached — genesyra 가 끝나도 돈다).
 //
-//   sandbox create MyGame --id studio.mygame      (= sbx new)
-//   sandbox server start MyGame --port 7777       서버를 띄우고 준비 파일을 기다린다 → 기록 <사용자 설정>/servers/default.json
-//   sandbox server stop                            멈춤 파일 → 서버가 깨끗이 끝난다 (접속자에게 알림 · 기록 마무리)
+//   genesyra create MyGame --id studio.mygame      (= sbx new)
+//   genesyra server start MyGame --port 7777       서버를 띄우고 준비 파일을 기다린다 → 기록 <사용자 설정>/servers/default.json
+//   genesyra server stop                            멈춤 파일 → 서버가 깨끗이 끝난다 (접속자에게 알림 · 기록 마무리)
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -23,7 +23,7 @@
 #include "foundation/io/Console.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "platform/process/Process.hpp"
-#include "tools/sandbox/GenesyraCliOptions.hpp"
+#include "tools/genesyra/GenesyraCliOptions.hpp"
 #include "tools/sbx/SbxCli.hpp"
 #include "tools/sbx/SbxOptions.hpp"
 
@@ -40,7 +40,7 @@ constexpr auto kServerStopTimeout = std::chrono::seconds(20);
 constexpr auto kPollInterval = std::chrono::milliseconds(100);
 
 void printErr(std::string_view s) {
-    std::fprintf(stderr, "sandbox: %.*s\n", static_cast<int>(s.size()), s.data());
+    std::fprintf(stderr, "genesyra: %.*s\n", static_cast<int>(s.size()), s.data());
 }
 
 std::string utf8Of(const fs::path& p) {
@@ -79,7 +79,7 @@ int launchDetached(const GenesyraCliOptions& o, const LaunchCommand& command) {
     }
     std::error_code ec;
     if (!fs::is_regular_file(pathOfUtf8(argv.front()), ec)) {
-        printErr(std::format("{} 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", command.program, argv.front()));
+        printErr(std::format("{} 를 찾지 못했다 ({}) — genesyra 와 같은 폴더에 있어야 한다", command.program, argv.front()));
         return kExitError;
     }
     auto pid = proc::spawnDetached(argv);
@@ -132,7 +132,7 @@ int serverStart(const GenesyraCliOptions& o) {
     }
     if (auto old = readServerRecord(dir, o.name)) {
         if (proc::processAlive(old->pid)) {
-            printErr(std::format("서버 '{}' 가 이미 돈다 (pid {} · 포트 {}) — sandbox server stop {}", o.name, old->pid,
+            printErr(std::format("서버 '{}' 가 이미 돈다 (pid {} · 포트 {}) — genesyra server stop {}", o.name, old->pid,
                                  old->port, o.name));
             return kExitError;
         }
@@ -140,7 +140,7 @@ int serverStart(const GenesyraCliOptions& o) {
     removeServerFiles(dir, o.name); // 끝난 서버의 기록 · 남은 준비 / 멈춤 파일
     std::error_code ec;
     if (!fs::is_regular_file(exe, ec)) {
-        printErr(std::format("GenesyraServer 를 찾지 못했다 ({}) — sandbox 와 같은 폴더에 있어야 한다", utf8Of(exe)));
+        printErr(std::format("GenesyraServer 를 찾지 못했다 ({}) — genesyra 와 같은 폴더에 있어야 한다", utf8Of(exe)));
         return kExitError;
     }
     if (auto made = io::createDirectories(dir); !made) {
@@ -163,7 +163,7 @@ int serverStart(const GenesyraCliOptions& o) {
             }
             std::printf("서버 %s 시작 — pid %llu · 포트 %u · 월드 %s\n", o.name.c_str(), static_cast<unsigned long long>(*pid),
                         static_cast<unsigned>(r->port), r->world.c_str());
-            std::printf("멈추기: sandbox server stop %s\n", o.name.c_str());
+            std::printf("멈추기: genesyra server stop %s\n", o.name.c_str());
             return kExitOk;
         }
         if (!proc::processAlive(*pid)) {
@@ -231,10 +231,10 @@ int serverList() {
 // ADR-0265 — 같은 형식의 판이 다르면 종료 코드 1). 찾기 · 묻기 · 검사는 Hub 와 같은 코드 (apps::ProgramCatalog)
 int runVersion(bool json) {
     std::vector<InstalledProgram> programs = findProgramsNextToSelf();
-    std::erase_if(programs, [](const InstalledProgram& p) { return p.name == "sandbox"; }); // 이 프로그램은 따로
+    std::erase_if(programs, [](const InstalledProgram& p) { return p.name == "genesyra"; }); // 이 프로그램은 따로
     probeVersions(programs);
     std::vector<ProgramVersionInfo> infos;
-    if (auto self = parseProgramVersion(version::programVersionJson("sandbox"))) {
+    if (auto self = parseProgramVersion(version::programVersionJson("genesyra"))) {
         infos.push_back(std::move(*self));
     }
     std::vector<std::string> unknown;
@@ -266,7 +266,7 @@ int runVersion(bool json) {
         std::printf("%s\n", j.dump().c_str());
         return report.compatible() ? kExitOk : kExitCheckFailed;
     }
-    std::printf("sandbox %.*s (%.*s · %.*s)\n", static_cast<int>(build::kVersionString.size()), build::kVersionString.data(),
+    std::printf("genesyra %.*s (%.*s · %.*s)\n", static_cast<int>(build::kVersionString.size()), build::kVersionString.data(),
                 static_cast<int>(build::kGitCommit.size()), build::kGitCommit.data(),
                 static_cast<int>(build::kToolchainKey.size()), build::kToolchainKey.data());
     for (const InstalledProgram& p : programs) {
@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
     case GenesyraVerb::Version:
         return runVersion(o.json);
     case GenesyraVerb::VersionJson:
-        std::printf("%s\n", version::programVersionJson("sandbox").c_str());
+        std::printf("%s\n", version::programVersionJson("genesyra").c_str());
         return kExitOk;
     case GenesyraVerb::Open:
         return runOpen(o);
@@ -318,11 +318,11 @@ int main(int argc, char** argv) {
         return serverList();
     case GenesyraVerb::Publish:
         // 플랫폼 서비스 (계정 · 스토어 · 게시 — PS-12) 가 생기기 전에는 없다 (가짜 성공을 만들지 않는다 — ADR-0243 6)
-        printErr("플랫폼 서비스 없음 — 게시 (계정 · 스토어) 는 아직 없다. 게임 패키지는 sandbox package <폴더> 로 만든다");
+        printErr("플랫폼 서비스 없음 — 게시 (계정 · 스토어) 는 아직 없다. 게임 패키지는 genesyra package <폴더> 로 만든다");
         return kExitNoService;
     case GenesyraVerb::Forward: {
         const std::vector<std::string_view> fwd(o.forward.begin(), o.forward.end());
-        return runSbxCli(fwd, "sandbox");
+        return runSbxCli(fwd, "genesyra");
     }
     }
     return kExitError;

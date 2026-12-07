@@ -1,4 +1,4 @@
-#include "tools/sandbox/GenesyraCliOptions.hpp"
+#include "tools/genesyra/GenesyraCliOptions.hpp"
 
 #include <charconv>
 #include <format>
@@ -160,7 +160,7 @@ Expected<GenesyraCliOptions> parseGenesyraCli(std::span<const std::string_view> 
 }
 
 std::string sandboxUsage() {
-    return "사용법: sandbox <명령> [옵션]  — Genesyra 플랫폼 명령줄 (APP-E-03)\n"
+    return "사용법: genesyra <명령> [옵션]  — Genesyra 플랫폼 명령줄 (APP-E-03)\n"
            "  create <폴더> --id <gameId> [...]    새 게임 프로젝트 (= sbx new)\n"
            "  validate <폴더 | 파일.sbpkg>          검사 (= sbx check — 오류면 종료 코드 1)\n"
            "  package <폴더> [--out <파일>] [--profile <이름>]   게임 패키지 .sbpkg (= sbx build)\n"
@@ -173,7 +173,7 @@ std::string sandboxUsage() {
            "  --version-json                       이 프로그램의 판 · 형식 판을 JSON 한 줄로\n"
            "  publish                              플랫폼 서비스 없음 (종료 코드 3)\n"
            "  (open · run · server start: --dry-run = 띄우지 않고 명령줄만, -- <인자>… = 그 프로그램에 그대로)\n"
-           "  그 밖의 명령은 sbx 와 같다 (new · check · build · test · doctor · sdk · ui …) — sandbox help-sbx 로 목록\n";
+           "  그 밖의 명령은 sbx 와 같다 (new · check · build · test · doctor · sdk · ui …) — genesyra help-sbx 로 목록\n";
 }
 
 } // namespace sbx::tool

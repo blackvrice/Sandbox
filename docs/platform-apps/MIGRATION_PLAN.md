@@ -7,7 +7,7 @@
 
 ```text
 A 분석 · 경계 · 검사 규칙 ─┬─> C-03 서버 전용 빌드 검증 (작고 바로 가치)            ← 먼저
-                          ├─> E-03 `sandbox` CLI (sbx 호환 — 명령 이름 · run · server start/stop)
+                          ├─> E-03 `genesyra` CLI (sbx 호환 — 명령 이름 · run · server start/stop)
                           ├─> E-01 GenesyraHub (새 앱 — 프로그램 찾기 · 실행 · 프로젝트 · 라이브러리, 계정 · 스토어는 "서비스 없음")
                           └─> B-01 ClientRuntime 추출 ─> B-02 Application 나누기 ─> C-02 Client 가 제작 코드를 링크하지 않음
                                                                                 (가장 크다 — 작은 조각 여럿: 아래)

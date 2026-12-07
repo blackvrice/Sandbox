@@ -295,7 +295,7 @@ Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesy
     PROCESS_INFORMATION pi{};
     const std::wstring dir = cwd.empty() ? std::wstring() : cwd.wstring();
     // 부모가 KILL_ON_JOB_CLOSE Job 안이면 (IDE 가 띄운 Studio 테스트 세션 등) 자식도 같이 죽는다 — 밖으로 나가 보고, 막혀 있으면 그 안에서.
-    // CREATE_NO_WINDOW: 콘솔 프로그램 (GenesyraServer — sandbox server start) 이 부모의 콘솔에 붙지 않는다 — 출력이 사용자의 터미널에 섞이거나
+    // CREATE_NO_WINDOW: 콘솔 프로그램 (GenesyraServer — genesyra server start) 이 부모의 콘솔에 붙지 않는다 — 출력이 사용자의 터미널에 섞이거나
     // 터미널을 닫을 때 같이 끝나지 않게 (창 프로그램에는 효과 없음)
     DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW;
     BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);

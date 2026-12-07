@@ -7,6 +7,30 @@
 
 ---
 
+## 2026-12-07 — tools · tests · docs: 명령줄 sandbox → genesyra · 배포 묶음 genesyra-*.zip (ADR-0280 결정 3)
+
+**무엇을**
+- 명령줄 실행 파일 `sandbox` → `genesyra`: 폴더 `tools/sandbox` → `tools/genesyra`, CMake 타깃 · 설치 · 묶음 목록, 도움말 · 오류 문구.
+- 시험 이름: `sandbox_cli` → `genesyra_cli` (`tests/project/genesyra_cli.cmake`), `test_sandbox_cli.cpp` → `test_genesyra_cli.cpp`.
+- 배포 묶음 이름: `sandbox-<종류>-<판>-<플랫폼>.zip` → `genesyra-…` (`tools/release` · 시험 스크립트 · CI · 문서).
+- Hub 의 프로그램 목록 · Hub 시험의 명령줄 이름.
+- 그대로 둔 것: 소문자 `sandbox` 데이터 형식 (`sandbox.project.json` · `.sandbox/` · `sandbox.lock` · `sandbox.d.ts` · 형식 id `sandbox.*`),
+  `"sandbox"` 스크립트 SDK 모듈, 사용자 폴더 (`%APPDATA%\sandbox` · `~/.config/sandbox` …).
+- 방법: 문맥 규칙 정규식 (CLI 파일 안의 홀로 쓴 `sandbox`, CMake 의 타깃 이름, `sandbox <동사>`, `sandbox-` 묶음 이름) + 경로 뒤 `sandbox${ext}` 손질.
+
+**왜**
+- ADR-0280 결정 3 — 제품 이름을 바꾼 다음 단계. 명령줄 이름과 묶음 이름이 제품 이름과 맞아야 한다.
+
+**어떻게 검증했나**
+- Windows MSVC 다시 구성 → ci-werror (/WX) · Debug 전체 빌드, CTest 전체 (`project_doctor` 제외 — 로컬 AppData 가상화, CI 가 본다), 서버 전용 구성 · 빌드.
+- `genesyra_cli` · `release_bundle` · `release_components` · `version_compat` · `platform_e2e` · `unit_hub` 가 새 이름으로 통과.
+- check_includes · check_docs.
+
+**남은 일**
+- 데이터 형식 · 사용자 폴더 이름 바꾸기는 마이그레이션 계획부터 [계획].
+
+---
+
 ## 2026-12-07 — 전체: 제품 이름 Sandbox → Genesyra (ADR-0280)
 
 **무엇을**

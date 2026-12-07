@@ -131,7 +131,7 @@ add_executable(GenesyraTests
     unit/server/test_server_options.cpp
     unit/tools/test_sim_check_options.cpp
     unit/tools/test_sbx_options.cpp
-    unit/tools/test_sandbox_cli.cpp
+    unit/tools/test_genesyra_cli.cpp
     unit/tools/test_program_version.cpp # APP-F-02 (ADR-0265)
     unit/hub/test_hub.cpp # APP-E-01 (ADR-0246)
     unit/tools/test_net_probe_options.cpp
@@ -191,7 +191,7 @@ add_executable(GenesyraTests
     "${PROJECT_SOURCE_DIR}/tools/sim_check/SimCheckOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/SbxOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/Process.cpp"
-    "${PROJECT_SOURCE_DIR}/tools/sandbox/GenesyraCliOptions.cpp" # APP-E-03 (ADR-0245)
+    "${PROJECT_SOURCE_DIR}/tools/genesyra/GenesyraCliOptions.cpp" # APP-E-03 (ADR-0245)
     "${PROJECT_SOURCE_DIR}/apps/hub/HubOptions.cpp" # APP-E-01 (ADR-0246)
     "${PROJECT_SOURCE_DIR}/tools/net_probe/NetProbeOptions.cpp"
 )
@@ -705,16 +705,16 @@ if(TARGET sbx)
         COMMAND "${CMAKE_COMMAND}" -DSBX=$<TARGET_FILE:sbx> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/project_new_empty"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/project/project_new.cmake")
     set_tests_properties(project_new_empty PROPERTIES LABELS "content" TIMEOUT 120)
-    # 플랫폼 명령줄 sandbox (APP-E-03, ADR-0245) — sbx 명령 · publish 서비스 없음 · run / open 명령줄 · 분리된 서버 start · list · stop
-    if(TARGET sandbox)
-        add_test(NAME sandbox_cli
-            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sandbox_cli"
-                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sandbox_cli.cmake")
-        set_tests_properties(sandbox_cli PROPERTIES LABELS "content;server" TIMEOUT 300)
+    # 플랫폼 명령줄 genesyra (APP-E-03, ADR-0245) — sbx 명령 · publish 서비스 없음 · run / open 명령줄 · 분리된 서버 start · list · stop
+    if(TARGET genesyra)
+        add_test(NAME genesyra_cli
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:genesyra> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/genesyra_cli"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/genesyra_cli.cmake")
+        set_tests_properties(genesyra_cli PROPERTIES LABELS "content;server" TIMEOUT 300)
     endif()
-    # 판이 섞인 설치 (APP-F-02, ADR-0265) — sandbox version · Hub 가 형식 판 (프로토콜) 이 다른 프로그램 · 옛 빌드를 알아챈다.
+    # 판이 섞인 설치 (APP-F-02, ADR-0265) — genesyra version · Hub 가 형식 판 (프로토콜) 이 다른 프로그램 · 옛 빌드를 알아챈다.
     # 가짜 프로그램 sbx_version_stub 은 이 시험만 쓴다 (엔진을 링크하지 않는다)
-    if(TARGET sandbox AND TARGET GenesyraClient)
+    if(TARGET genesyra AND TARGET GenesyraClient)
         add_executable(sbx_version_stub stub/version_stub.cpp)
         target_link_libraries(sbx_version_stub PRIVATE sbx_warnings)
         set(_sbx_compat_hub "")
@@ -722,14 +722,14 @@ if(TARGET sbx)
             set(_sbx_compat_hub "-DHUB=$<TARGET_FILE:GenesyraHub>")
         endif()
         add_test(NAME version_compat
-            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> -DSERVER=$<TARGET_FILE:GenesyraServer>
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:genesyra> -DSERVER=$<TARGET_FILE:GenesyraServer>
                     -DCLIENT=$<TARGET_FILE:GenesyraClient> -DSTUB=$<TARGET_FILE:sbx_version_stub> ${_sbx_compat_hub}
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/version_compat"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/version_compat.cmake")
         set_tests_properties(version_compat PROPERTIES LABELS "unit;hub" TIMEOUT 120)
     endif()
     # 프로그램마다 --version-json (APP-F-02) — 한 줄, 이름 · 판 · Core 형식, 서버와 이야기하는 프로그램은 protocol 도
-    foreach(_sbx_prog GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx sandbox)
+    foreach(_sbx_prog GenesyraHub GenesyraClient GenesyraStudio GenesyraIDE GenesyraServer sbx genesyra)
         if(TARGET ${_sbx_prog})
             set(_sbx_vj "^\\{\"schema\":1,\"program\":\"${_sbx_prog}\",\"version\":\"${PROJECT_VERSION}\",.*\"formats\":\\{\"sim\":[0-9]+,\"bytecode\":[0-9]+")
             if(_sbx_prog MATCHES "^Genesyra(Client|Studio|Server)$")
@@ -878,8 +878,8 @@ if(TARGET sbx)
         if(TARGET GenesyraStudio) # 묶음의 GenesyraStudio (IDE-P13-01)
             list(APPEND _sbx_release_ide_arg "-DSTUDIO=$<TARGET_FILE:GenesyraStudio>")
         endif()
-        if(TARGET sandbox) # 묶음의 sandbox (APP-E-03)
-            list(APPEND _sbx_release_ide_arg "-DCLI=$<TARGET_FILE:sandbox>")
+        if(TARGET genesyra) # 묶음의 genesyra (APP-E-03)
+            list(APPEND _sbx_release_ide_arg "-DCLI=$<TARGET_FILE:genesyra>")
         endif()
         if(TARGET GenesyraHub) # 묶음의 GenesyraHub (APP-E-01)
             list(APPEND _sbx_release_ide_arg "-DHUB=$<TARGET_FILE:GenesyraHub>")
@@ -899,12 +899,12 @@ if(TARGET sbx)
         set_tests_properties(release_components PROPERTIES LABELS "content" TIMEOUT 600)
         # 플랫폼 통합 시나리오 (APP-G-01) — 묶음 여섯을 합친 새 설치 · 빈 사용자 폴더에서 create → Studio · 테스트 세션 → IDE → package →
         # 분리 서버 · 접속 → 플레이 → Hub 가 띄우고 먼저 끝남, 프로젝트 · 설치 폴더 바이트 그대로
-        if(TARGET GenesyraHub AND TARGET GenesyraClient AND TARGET GenesyraStudio AND TARGET GenesyraIDE AND TARGET sandbox)
+        if(TARGET GenesyraHub AND TARGET GenesyraClient AND TARGET GenesyraStudio AND TARGET GenesyraIDE AND TARGET genesyra)
             add_test(NAME platform_e2e
                 COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/platform_e2e"
                         "-DVERSION=${PROJECT_VERSION}" -DPORT=47937 -DHUB=$<TARGET_FILE:GenesyraHub>
                         -DCLIENT=$<TARGET_FILE:GenesyraClient> -DSTUDIO=$<TARGET_FILE:GenesyraStudio> -DIDE=$<TARGET_FILE:GenesyraIDE>
-                        -DSERVER=$<TARGET_FILE:GenesyraServer> -DSBX=$<TARGET_FILE:sbx> -DCLI=$<TARGET_FILE:sandbox>
+                        -DSERVER=$<TARGET_FILE:GenesyraServer> -DSBX=$<TARGET_FILE:sbx> -DCLI=$<TARGET_FILE:genesyra>
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/platform_e2e.cmake")
             set_tests_properties(platform_e2e PROPERTIES LABELS "content;client;net;hub" TIMEOUT 900)
         endif()

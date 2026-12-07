@@ -654,7 +654,7 @@ Expected<void> HubScreen::paint(uihost::UiHost& host, const gui::LayoutFrame& fr
             if (m_list.itemCount() == 0) {
                 const std::string_view empty = m_section == HubSection::Projects ? "최근 프로젝트가 없다 — 새 프로젝트로 Studio 를 연다"
                                                : m_section == HubSection::Games  ? "아직 연 게임이 없다 — .sbpkg 를 GenesyraClient 로 열면 여기 남는다"
-                                               : m_section == HubSection::Servers ? "띄운 서버가 없다 — sandbox server start <프로젝트>"
+                                               : m_section == HubSection::Servers ? "띄운 서버가 없다 — genesyra server start <프로젝트>"
                                                                                   : "없음";
                 draws.push_back(gui::DrawText{{kPad, kPad, kit::fit(w - 2 * kPad), 22}, kit::kFont, 14.0, std::string(empty),
                                               kit::rc(c.muted)});

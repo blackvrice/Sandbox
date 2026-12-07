@@ -1,6 +1,6 @@
 # GenesyraHub 헤드리스 (APP-E-01, ADR-0246) — 실제 실행 파일 · 실제 프로그램 폴더 (빌드 bin/<구성>).
 #   1. 설정 폴더 (studio.json · ide.json · player.json · servers/) 를 만들고 Hub 가 읽은 수 · 판 (--version 을 물어) 을 로그에서 본다
-#   2. 행동 — 프로젝트를 Studio 로 · IDE 로, 게임 플레이: 헤드리스는 띄우지 않고 명령을 로그에 낸다 → 인자가 sandbox open · run 과 같다
+#   2. 행동 — 프로젝트를 Studio 로 · IDE 로, 게임 플레이: 헤드리스는 띄우지 않고 명령을 로그에 낸다 → 인자가 genesyra open · run 과 같다
 #   3. 쓸 수 없는 행동 (없는 폴더) 은 종료 코드 1
 #   4. Hub 는 다른 프로그램의 설정 파일을 고치지 않는다 (바이트가 같다)
 # 사용: cmake -DHUB=<GenesyraHub> -DSBX=<sbx> -DOUT=<폴더> -P hub_headless.cmake
@@ -39,7 +39,7 @@ run_hub(log 0)
 if(NOT log MATCHES "프로그램 7 · 프로젝트 2 · 게임 1 · 서버 0")
     message(FATAL_ERROR "Hub 가 읽은 수가 다르다:\n${log}")
 endif()
-if(NOT log MATCHES "GenesyraServer GenesyraServer [0-9]+\\.[0-9]+\\.[0-9]+" OR NOT log MATCHES "sandbox sandbox [0-9]")
+if(NOT log MATCHES "GenesyraServer GenesyraServer [0-9]+\\.[0-9]+\\.[0-9]+" OR NOT log MATCHES "genesyra genesyra [0-9]")
     message(FATAL_ERROR "프로그램 판 (--version) 이 없다:\n${log}")
 endif()
 

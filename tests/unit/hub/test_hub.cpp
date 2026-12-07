@@ -58,7 +58,7 @@ struct HubRig {
               R"({"schemaVersion": 3, "gameId": "me.a", "name": "게임 A", "version": "1.2.0", "engine": ">=0.7.0 <1.0.0",
                   "content": {"packs": []}, "entryWorld": "worlds/main"})");
         // 프로그램 — 띄우기는 있는지만 본다 (실제로 띄우지 않는다)
-        for (const char* name : {"GenesyraClient", "GenesyraStudio", "GenesyraIDE", "GenesyraServer", "sandbox"}) {
+        for (const char* name : {"GenesyraClient", "GenesyraStudio", "GenesyraIDE", "GenesyraServer", "genesyra"}) {
             write(programs / (std::string(name) + ".exe"), "");
         }
     }
@@ -188,7 +188,7 @@ TEST_CASE("hub: 서비스 — 깨진 설정은 경고만, 옮기지 않는다 (�
     CHECK(library.takeWarnings().size() == 1);
 }
 
-TEST_CASE("hub: 서비스 — 띄우기 명령은 sandbox open · run 과 같다, 못 하는 것은 이유") {
+TEST_CASE("hub: 서비스 — 띄우기 명령은 genesyra open · run 과 같다, 못 하는 것은 이유") {
     HubRig rig;
     rig.writeSettings();
     REQUIRE(apps::writeServerRecord(rig.config / "servers", {"live", proc::currentProcessId(), 7777, "D:/x", "main"}));
@@ -219,13 +219,13 @@ TEST_CASE("hub: 서비스 — 띄우기 명령은 sandbox open · run 과 같다
     CHECK(rig.launched.back().size() == 1); // GenesyraStudio 만 — 홈
     const usize before = rig.launched.size();
     CHECK(s.launchProgram(indexOfProgram(s, "GenesyraServer")).failed); // 창 없는 프로그램
-    CHECK(s.launchProgram(indexOfProgram(s, "sandbox")).failed);
+    CHECK(s.launchProgram(indexOfProgram(s, "genesyra")).failed);
     CHECK(s.launchProgram(indexOfProgram(s, "GenesyraHub")).failed); // 설치 안 됨 (이 폴더)
     CHECK(rig.launched.size() == before);
     CHECK(s.launchable(indexOfProgram(s, "GenesyraIDE")));
     CHECK_FALSE(s.launchProgram(indexOfProgram(s, "GenesyraIDE")).failed);
 
-    // 서버 멈춤 = 멈춤 파일 (sandbox server stop 과 같은 약속). 끝난 서버는 거절
+    // 서버 멈춤 = 멈춤 파일 (genesyra server stop 과 같은 약속). 끝난 서버는 거절
     usize live = 0;
     usize dead = 0;
     for (usize i = 0; i < s.servers().size(); ++i) {

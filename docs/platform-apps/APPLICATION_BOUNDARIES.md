@@ -8,10 +8,10 @@
 |-----------|------|------|
 | 계정 로그인 · 관리, 게임 탐색 · 검색, 즐겨찾기 서버 동기, 다운로드 · 업데이트 | ❌ [계획] | 플랫폼 서비스 (계정 PS-12-2 · 카탈로그 PS-12-4 · 배포 PS-13-2) 가 없다 — Hub 의 "계정 · 스토어" 갈래는 영역마다 "플랫폼 서비스 없음" (가짜 목록 · 로그인 없음) |
 | 게임 라이브러리 · 최근 플레이 | ✅ W | player.json 을 클라이언트와 같은 코드로 읽기만 (`apps::readRecentGames` — GenesyraAppServices). 플레이 = `GenesyraClient --play` 를 따로 · 없는 파일은 거절 (unit_hub · hub_headless_actions) |
-| 프로그램 (Client · Studio · IDE · Server · CLI) 찾기 · 버전 · 실행 | ✅ W | Hub 옆의 실행 파일 (`apps::findPrograms`) · `--version-json` (판 · 형식 판 — 섞였으면 경고, ADR-0265) · 창이 있는 프로그램만 띄운다 (서버 · 명령줄은 이유) — sandbox version 과 같은 코드 |
+| 프로그램 (Client · Studio · IDE · Server · CLI) 찾기 · 버전 · 실행 | ✅ W | Hub 옆의 실행 파일 (`apps::findPrograms`) · `--version-json` (판 · 형식 판 — 섞였으면 경고, ADR-0265) · 창이 있는 프로그램만 띄운다 (서버 · 명령줄은 이유) — genesyra version 과 같은 코드 |
 | 개발 프로젝트 목록 · 만들기 · 가져오기 · 최근 | ◐ W | Studio 최근 (`readRecentProjects`) + IDE 최근 (`IdeSettings::loadReadOnly`) 을 폴더로 합친다 — 같은 코드로 읽기만. 만들기 = Studio 홈을 띄운다 (템플릿 · 예제는 Studio 의 것). 가져오기 · 하나의 목록 서비스는 APP-B-04 |
-| Studio · IDE 실행 · 실행 옵션 | ✅ W | `GenesyraStudio --world <p>` · `GenesyraIDE --project <p>` — sandbox open 과 같은 인자 함수 (`apps::openInStudio` · `openInIde`). 그냥 폴더 (매니페스트 없음) 는 IDE 로만 |
-| 띄운 서버 보기 · 멈추기 | ✅ W | sandbox 의 서버 기록 (`servers/`) · pid 로 살아 있음 · 멈춤 = 멈춤 파일 (sandbox server stop 과 같은 약속) |
+| Studio · IDE 실행 · 실행 옵션 | ✅ W | `GenesyraStudio --world <p>` · `GenesyraIDE --project <p>` — genesyra open 과 같은 인자 함수 (`apps::openInStudio` · `openInIde`). 그냥 폴더 (매니페스트 없음) 는 IDE 로만 |
+| 띄운 서버 보기 · 멈추기 | ✅ W | genesyra 의 서버 기록 (`servers/`) · pid 로 살아 있음 · 멈춤 = 멈춤 파일 (genesyra server stop 과 같은 약속) |
 | 설치 경로 · 저장 공간 · 플랫폼 설정 · 오프라인 모드 · 업데이트 복구 · 롤백 | ❌ [계획] | 설치 · 업데이트는 APP-F-03 (PS-20-1 서명 업데이트). Hub 자신의 설정 (테마 저장 · 창 크기) 도 아직 없다 (`--theme` 만) |
 | **구조**: 런타임을 직접 실행하지 않는다 · 다른 프로그램을 품지 않는다 · 별도 프로세스 · Hub 가 끝나도 다른 것은 돈다 · Hub 없이도 각 프로그램 실행 | ✅ W (창 QA 남음) | `sbx_forbid_link(GenesyraHub` — Network · Editor · StudioGui · IdeGui · ClientApp), 서비스는 창 · 렌더 · GraphicsUI 금지. 띄우기 = `proc::spawnDetached` (Hub 종료와 무관). 실제 창에서 Hub 를 닫은 뒤 도는지는 수동 QA |
 
@@ -65,13 +65,13 @@
 | GPU 없는 Linux · Windows | ◐ Windows · CI Linux 헤드리스 ✅, 물리 서버 실기는 미검증 |
 | 서버 패키지 (서버 코드 · 데이터만) · 클라이언트 패키지에 비밀 없음 | ❌ 지금 .sbpkg 하나에 다 (APP-C-04) |
 
-## 6. Genesyra CLI — ✅ (`sandbox` · `sbx` — APP-E-03, ADR-0245)
+## 6. Genesyra CLI — ✅ (`genesyra` · `sbx` — APP-E-03, ADR-0245)
 
 | 요청 명령 | 지금 | 비고 |
 |-----------|------|------|
-| create · validate · build · package · test · install · update · doctor | ✅ `sandbox create · validate · package` = sbx new · check · build, 그 밖 (test · install · update · doctor · ui …) 은 sbx 이름 그대로 | 같은 구현 — 정적 라이브러리 GenesyraCliCore (sbx 실행 파일도 이것) |
-| version | ✅ `sandbox version [--json]` — 이 판 + 옆 프로그램마다 `--version-json` (각자 알린 판 · 형식 판) · 섞인 설치의 형식 판 검사 (다르면 종료 1 — APP-F-02, ADR-0265) | — |
+| create · validate · build · package · test · install · update · doctor | ✅ `genesyra create · validate · package` = sbx new · check · build, 그 밖 (test · install · update · doctor · ui …) 은 sbx 이름 그대로 | 같은 구현 — 정적 라이브러리 GenesyraCliCore (sbx 실행 파일도 이것) |
+| version | ✅ `genesyra version [--json]` — 이 판 + 옆 프로그램마다 `--version-json` (각자 알린 판 · 형식 판) · 섞인 설치의 형식 판 검사 (다르면 종료 1 — APP-F-02, ADR-0265) | — |
 | open · run | ✅ `open <폴더> [--ide]` → GenesyraStudio --world · GenesyraIDE --project, `run` → GenesyraClient --world — 따로 띄운다 (sandbox 가 끝나도 돈다), `--dry-run` | 창 QA 는 수동 |
-| server start · stop · list | ✅ 분리된 GenesyraServer — `--ready-file` (실제 포트 · 월드) 을 기다려 기록 `<사용자 설정>/servers/<이름>.json`, stop = `--stop-file` → 서버가 깨끗이 멈춘다 (접속자 알림) · pid 로 확인 | CTest sandbox_cli. 같은 이름 두 번 시작 거절 |
+| server start · stop · list | ✅ 분리된 GenesyraServer — `--ready-file` (실제 포트 · 월드) 을 기다려 기록 `<사용자 설정>/servers/<이름>.json`, stop = `--stop-file` → 서버가 깨끗이 멈춘다 (접속자 알림) · pid 로 확인 | CTest genesyra_cli. 같은 이름 두 번 시작 거절 |
 | publish | ✅ "플랫폼 서비스 없음" · 종료 코드 3 (가짜 성공 금지) | 서비스는 PS-13-1 |
 | CI · 헤드리스 · 외부 IDE | ✅ | 네트워크 · 창 · 렌더 · GUI 를 링크하지 않는다 (`sbx_forbid_link(sandbox · GenesyraCliCore · sbx …)`) — 서버 전용 구성에도 있다 |

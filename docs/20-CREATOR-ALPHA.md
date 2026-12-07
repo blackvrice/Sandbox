@@ -441,7 +441,7 @@ v1.x        JIT (client onUpdate 먼저) · AOT 검토 — 조건: 프로파일�
 7.7 채널        GitHub Releases: Windows x64 zip (실행 파일 · samples · 문서), SHA-256 목록. CI (GitHub Actions — Windows 빌드 · ctest)
                 결과를 릴리스의 조건으로 (v0.1 열린 항목을 이 마일스톤에서 닫는다)
                 M1-T4 구현: CI 녹색 (13 8장 — 첫 실행부터 실패이던 것을 고침). 배포 묶음 = 타깃 sbx_release
-                (tools/release/make_release.cmake) → sandbox-<버전>-<플랫폼>.zip (실행 파일 · content · assets · samples · sdk ·
+                (tools/release/make_release.cmake) → genesyra-<버전>-<플랫폼>.zip (실행 파일 · content · assets · samples · sdk ·
                 docs · BUILD.txt, .sandbox 설치 폴더 빼고) · -symbols.zip (PDB — 콜스택 기호, M1-T2) · SHA256SUMS.txt. 실행 파일은
                 옆의 content/ · assets/ 를 먼저 찾는다 (foundation/io/AppPaths dataDir — 그전엔 빌드한 저장소의 절대 경로만 알아서
                 zip 을 옮기면 콘텐츠를 못 찾았다). CI windows 잡이 시험을 통과한 RelWithDebInfo 로 묶어 아티팩트로 올린다 (14 일).

@@ -3,11 +3,11 @@
 //
 // 읽기만 한다: 다른 프로그램의 설정 (studio.json · ide.json · player.json) 과 서버 기록 (servers/) 을 그 프로그램과 같은 코드로 읽고
 // (editor::services::readRecentProjects · ide::services::IdeSettings::loadReadOnly · apps::readRecentGames · apps::listServerRecords),
-// 깨진 파일도 옮기지 않는다 — 고치는 것은 그 파일의 주인 프로그램. Hub 가 쓰는 것은 서버 멈춤 요청 (멈춤 파일 — sandbox server stop 과
+// 깨진 파일도 옮기지 않는다 — 고치는 것은 그 파일의 주인 프로그램. Hub 가 쓰는 것은 서버 멈춤 요청 (멈춤 파일 — genesyra server stop 과
 // 같은 약속) 하나.
 //
 // 행동은 다른 프로그램을 따로 띄운다 (HubLauncher — 창 모드는 proc::spawnDetached, 시험은 기록만). Hub 가 끝나도 띄운 프로그램은
-// 돈다. 명령의 인자는 sandbox open · run 과 같다 (apps::openInStudio · openInIde · playPackage).
+// 돈다. 명령의 인자는 genesyra open · run 과 같다 (apps::openInStudio · openInIde · playPackage).
 //
 // 계정 · 스토어 · 친구 · 클라우드 저장: 플랫폼 서비스가 없다 (PLATFORM_SERVICES — 가짜 데이터를 보이지 않는다).
 

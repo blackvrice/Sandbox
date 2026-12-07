@@ -16,7 +16,7 @@
 #include "core/simulation/SimVersion.hpp"
 #include "core/version/ProgramVersion.hpp"
 #include "foundation/BuildInfo.hpp"
-#include "tools/sandbox/GenesyraCliOptions.hpp"
+#include "tools/genesyra/GenesyraCliOptions.hpp"
 #include "tools/sbx/SbxOptions.hpp"
 
 using namespace sbx;
@@ -123,7 +123,7 @@ TEST_SUITE("tools") {
         CHECK(r.notes[0].starts_with("sbx 의 형식 판을 알 수 없다"));
     }
 
-    TEST_CASE("program version: 명령줄 — 프로그램마다 --version-json, sandbox version --json") {
+    TEST_CASE("program version: 명령줄 — 프로그램마다 --version-json, genesyra version --json") {
         constexpr std::array<std::string_view, 1> vj{"--version-json"};
         CHECK(client::parseClientOptions(vj)->showVersionJson);
         CHECK(hub::parseHubOptions(vj)->showVersionJson);

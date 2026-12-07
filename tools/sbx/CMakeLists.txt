@@ -1,5 +1,5 @@
 # sbx — 게임 프로젝트 도구 (v0.2 M1-T4, ADR-0043 — docs/18-PLATFORM.md 5장). Core 만 링크한다.
-# 명령 구현은 정적 라이브러리 GenesyraCliCore — sbx 와 플랫폼 명령줄 sandbox (tools/sandbox) 가 같이 쓴다 (APP-E-03, ADR-0245)
+# 명령 구현은 정적 라이브러리 GenesyraCliCore — sbx 와 플랫폼 명령줄 genesyra (tools/genesyra) 가 같이 쓴다 (APP-E-03, ADR-0245)
 add_library(GenesyraCliCore STATIC
     SbxCli.hpp
     SbxCli.cpp

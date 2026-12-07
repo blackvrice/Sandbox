@@ -44,7 +44,7 @@ GenesyraIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용
     커서마다 (한 되돌리기 단계). 분할 편집은 [계획].
   - Git 쓰기 · 터미널 (ADR-0239): 변경 패널 맥락 메뉴 · Git 메뉴로 스테이지 · 스테이지 취소 · 커밋. 터미널 패널 (Ctrl+`) — 프로젝트 폴더에서 한 줄 명령
     (PowerShell / sh, 출력 · 끝 · 중지). 대화형 터미널은 [계획].
-  - 배포 묶음 (ADR-0240): sandbox-<버전>-<플랫폼>.zip 에 GenesyraIDE 가 들어간다 (BUILD.txt 안내).
+  - 배포 묶음 (ADR-0240): genesyra-<버전>-<플랫폼>.zip 에 GenesyraIDE 가 들어간다 (BUILD.txt 안내).
   - GenesyraStudio (ADR-0241): 제작 도구를 따로 띄운다 (같은 앱 코드 — GenesyraClient 와 동작이 같다). 게임 열기는 GenesyraClient.
   - GenesyraClient 는 게임 (ADR-0242): 늘 Player 모드, 제작 옵션은 "GenesyraStudio 로" 안내. 세 실행 파일 — Client (게임) · Studio (제작) · IDE (스크립트 · 데이터).
   - 툴바 (ADR-0229): 메뉴 바 아래 — 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정. 메뉴와 같은 켜짐,
