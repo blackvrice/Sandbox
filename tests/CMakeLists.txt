@@ -252,6 +252,11 @@ target_link_libraries(SandboxTests PRIVATE SandboxHubGui) # SandboxHub 서비스
 if(TARGET SandboxAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
     target_link_libraries(SandboxTests PRIVATE SandboxAppShell)
 endif()
+# MSVC: 큰 시험 파일 (test_gui_dock_workspace.cpp — doctest SUBCASE · 람다가 많다) 은 RelWithDebInfo 에서 COFF 섹션 한도
+# (65,279) 를 넘는다 → C1128. /bigobj 는 개체 파일 형식만 넓힌다 (코드 · 동작은 같다)
+if(MSVC)
+    target_compile_options(SandboxTests PRIVATE /bigobj)
+endif()
 # GXML 시험 폼 → 빌드 때 C++ (UI-R2-02 — uihost::DocumentView 시험, cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 그 시험이 빠진다
 sbx_gxml_core(SandboxTests NAME test_form
     MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.gxml"

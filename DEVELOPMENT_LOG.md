@@ -7,6 +7,25 @@
 
 ---
 
+## 2026-12-07 — tests: SandboxTests 에 MSVC /bigobj (RelWithDebInfo C1128)
+
+**무엇을**
+- `tests/CMakeLists.txt`: MSVC (cl · clang-cl) 이면 `SandboxTests` 에 `/bigobj`.
+
+**왜**
+- master 병합 전 회귀 시험 (PR #1) 에서 RelWithDebInfo 빌드가 `test_gui_dock_workspace.cpp` (6,500 줄 — doctest SUBCASE · 람다) 에서
+  C1128 (COFF 섹션 수 한도 초과) 로 멈췄다. Debug 는 통과해 그동안 드러나지 않았다. CI windows-msvc 는 RelWithDebInfo 도 빌드한다.
+- /bigobj 는 개체 파일 형식만 넓힌다 — 코드 · 동작 · WorldHash 는 같다.
+
+**어떻게 검증했나**
+- Windows MSVC: ci-werror (/WX) · Debug · RelWithDebInfo 빌드, CTest Debug · RelWithDebInfo (`-E project_doctor` — 이 PC 의 패키지
+  캐시 경로 가상화로 실패하는 알려진 환경 문제, CI 가 본다), 서버 전용 구성 · 빌드, check_includes · check_docs.
+
+**남은 일**
+- 없음.
+
+---
+
 ## 2026-12-07 — UI-R3-05: GraphicsUI 콘텐츠 패널의 트리거 키 · 연결 양식 (ADR-0277)
 
 **무엇을**
