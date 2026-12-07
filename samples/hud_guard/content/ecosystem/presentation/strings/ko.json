@@ -1,0 +1,12 @@
+{
+  "eco.hud.state": "게임 {0}",
+  "eco.hud.score": "점수 {0}",
+  "eco.hud.feed": "먹이 주기",
+  "eco.hud.trap": "덫 놓기",
+  "eco.hud.night": "밤",
+  "eco.hud.day": "낮",
+  "eco.hud.help": "토끼를 고르고 먹이를 주세요 — 늑대 옆에는 덫을",
+  "eco.status.title": "고른 토끼",
+  "eco.status.energy": "기운 {0} / {1}",
+  "eco.status.message": "마지막 행동: {0}"
+}

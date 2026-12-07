@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-07 — samples · tests: 노코드 HUD 데모 samples/hud_guard (v0.13 M7-T2)
+
+**무엇을**
+- `samples/hud_guard` — rabbit_guard 의 규칙 · 월드를 그대로 (contentHash 0xee7c3de10a235898 · 자동 플레이 해시 0x02d03b52e9655a3f 같음),
+  스크립트 0. HUD 는 데이터만: 문서 `eco.hud` (게임 상태 · 점수 · 먹이 · 덫 버튼 · 밤 / 낮 테마 · 도움말 접기), `eco.status` (고른 개체의
+  기운 막대 · 글 · 마지막 행동 결과), 문자열 ko · en. README 의 "HUD 문서" 가 노코드에서 쓰는 바인딩 (`session:*` · `component:…@selected`)
+  과 버튼 이벤트를 정리.
+- CTest `sample_hud_guard` — `sample_playthrough.cmake` 에 `NO_SCRIPTS` (sbx check 오류 0 · 경고 0 · "스크립트:" 줄 없음) 를 더했다.
+  서버 = 로컬 플레이 = 패키지.
+- `unit_client` "samples/hud_guard (v0.13 M7-T2)" — 로컬 서버로 시작 → Running, 개체를 고르고 행동 하나 → 문서 둘의 글에 "-" 가 없다.
+- MANUAL-QA 에 창 확인 한 줄 (v0.13 M7-T2).
+
+**왜**
+- 20 10장 Phase 7 M7-T2 — C3 의 노코드 쪽 (스크립트 없는 미니게임 + HUD E2E).
+- rabbit_guard 의 HUD 는 `var:eco.rabbits` 를 쓰는데 노코드 게임에는 그 값을 채울 client 스크립트가 없어 늘 "토끼 -" 다. 노코드 데모는
+  채울 쪽이 있는 바인딩만 쓴다 — README 에 적었다.
+
+**어떻게 검증했나**
+- `sbx check samples/hud_guard`: 오류 0, 경고 0, 문서 2 · 노드 15, 로케일 2 · 키 10.
+- 헤드리스 서버 자동 플레이: `게임 Finished · win · team 0 · rule 3 · 점수 -60 · tick 3691 · hash 0x02d03b52e9655a3f` (rabbit_guard 와 같다).
+- ci-werror · Debug 전체 빌드, CTest 전체 (`project_doctor` 제외 — 로컬 AppData 가상화), 서버 전용 빌드, check_docs · check_includes.
+
+**남은 일**
+- 창 확인 (MANUAL-QA v0.13 M7-T2) — 사람.
+- rabbit_guard (= 템플릿 minigame) 의 HUD `var:eco.rabbits` 는 노코드에서 비어 있다 — 템플릿을 hud_guard 의 HUD 로 맞출지, 노코드
+  개수 바인딩 (예: 태그 수) 을 둘지는 따로 정한다 (v0.13 은 새 핵심 기능을 만들지 않는다).
+
+---
+
 ## 2026-12-07 — tools · tests · docs: 명령줄 sandbox → genesyra · 배포 묶음 genesyra-*.zip (ADR-0280 결정 3)
 
 **무엇을**
