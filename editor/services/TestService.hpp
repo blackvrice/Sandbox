@@ -31,6 +31,7 @@ struct NetSimSettings {
     [[nodiscard]] bool active() const noexcept { return latencyMs > 0 || jitterMs > 0 || lossRate > 0; }
     // --net-sim 의 글 ("latency=80,jitter=10,loss=0.05")
     [[nodiscard]] std::string arg() const;
+    bool operator==(const NetSimSettings&) const = default; // IdeRunConfig == (설정 비교)
 };
 
 struct TestPlan {

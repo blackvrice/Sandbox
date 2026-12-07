@@ -229,22 +229,22 @@ Expected<std::unique_ptr<IdeWorkspace>> IdeWorkspace::create(const uihost::IText
     ws->m_editor->setOnChanged([self] { self->m_activeEdited = self->m_active.has_value(); });
     // 스크립트 편집 도움 (ADR-0219) — 작업 공간은 프로젝트 파일에서 (ADR-0218), 다른 파일의 일은 작업 공간이 (열기 · 탭 · 문서)
     editor::gui::ScriptCodeAssist::Hooks hooks;
-    hooks.workspace = [self](std::string_view text) { return self->scriptWorkspace(text); };
-    hooks.navigate = [self](const editor::ScriptWorkspace& ws, usize file, usize offset) {
+    hooks.workspace = [self](std::string_view source) { return self->scriptWorkspace(source); };
+    hooks.navigate = [self](const editor::ScriptWorkspace& sw, usize file, usize offset) {
         const std::string own = self->m_active ? self->m_docs.rel(*self->m_active) : std::string();
-        if (const auto rel = self->m_scripts.relOf(own, ws.files[file].path)) {
+        if (const auto rel = self->m_scripts.relOf(own, sw.files[file].path)) {
             self->goTo(*rel, offset);
         } else {
-            self->log("F12 — 정의가 프로젝트 밖 팩에 있다: " + ws.files[file].path);
+            self->log("F12 — 정의가 프로젝트 밖 팩에 있다: " + sw.files[file].path);
         }
     };
     hooks.references = [self](std::string symbol, std::vector<editor::gui::ScriptRefLine> refs) {
-        if (const auto ws = self->scriptWorkspace(self->m_editor->editor().text())) {
-            self->showReferences(std::move(symbol), *ws, std::move(refs));
+        if (const auto sw = self->scriptWorkspace(self->m_editor->editor().text())) {
+            self->showReferences(std::move(symbol), *sw, std::move(refs));
         }
     };
-    hooks.renameOthers = [self](const editor::ScriptWorkspace& ws, const std::map<usize, std::string>& edited) {
-        return self->renameOthers(ws, edited);
+    hooks.renameOthers = [self](const editor::ScriptWorkspace& sw, const std::map<usize, std::string>& edited) {
+        return self->renameOthers(sw, edited);
     };
     hooks.message = [self](std::string line) { self->log(std::move(line)); };
     // 디버거 — 줄 번호 칸 왼쪽 끝 = 중단점, [편집기에서 보기] = 그 스크립트 · 줄
@@ -1248,7 +1248,7 @@ void IdeWorkspace::log(std::string line) {
 
 void IdeWorkspace::problem(std::string where, std::string what) {
     IdeRow row{where + ": " + what, "저장", 0, IdeTone::Error};
-    m_saveProblems.push_back({std::move(where), std::nullopt, std::move(row)});
+    m_saveProblems.push_back({std::move(where), std::nullopt, std::move(row), std::nullopt});
     refreshProblems();
 }
 
@@ -1742,11 +1742,11 @@ void IdeWorkspace::openSettings(std::string query) {
         if (!checked) {
             return std::unexpected(checked.error());
         }
-        const auto theme = editor::services::studioThemeFromName(std::get<std::string>(get("theme")));
-        if (!theme) {
+        const auto chosen = editor::services::studioThemeFromName(std::get<std::string>(get("theme")));
+        if (!chosen) {
             return makeError(ErrorCode::InvalidArgument, "모르는 테마");
         }
-        setTheme(*theme);
+        setTheme(*chosen);
         m_settings.setToolbar(std::get<bool>(get("toolbar")));
         m_settings.setReopenLast(std::get<bool>(get("reopenLast")));
         m_settings.setReopenFiles(std::get<bool>(get("reopenFiles")));
@@ -1759,7 +1759,7 @@ void IdeWorkspace::openSettings(std::string query) {
         if (auto r = saveSettings(); !r) {
             log("설정을 저장하지 못했다 (이 실행에는 적용): " + r.error().describe());
         } else {
-            log(std::format("설정: 테마 {} · 마지막 프로젝트 열기 {} · 작업 복구 {} · 테스트 세션 {}", editor::services::studioThemeName(*theme),
+            log(std::format("설정: 테마 {} · 마지막 프로젝트 열기 {} · 작업 복구 {} · 테스트 세션 {}", editor::services::studioThemeName(*chosen),
                             m_settings.reopenLast() ? "켜짐" : "꺼짐", m_settings.recovery() ? "켜짐" : "꺼짐",
                             services::formatIdeRunConfig(m_runConfig)));
         }
@@ -2613,7 +2613,7 @@ void IdeWorkspace::showDiagnostics() {
     m_diagProblems.clear();
     for (const editor::ScriptMark& m : m_editor->assist().marks()) {
         const std::string first = m.text.substr(0, m.text.find('\n')); // "3:5: 오류 S406 — …" (고치는 법 줄은 뺀다)
-        m_diagProblems.push_back({rel, m.begin, IdeRow{rel + ":" + first, m.code, 0, m.error ? IdeTone::Error : IdeTone::Warning}});
+        m_diagProblems.push_back({rel, m.begin, IdeRow{rel + ":" + first, m.code, 0, m.error ? IdeTone::Error : IdeTone::Warning}, std::nullopt});
     }
     refreshProblems();
 }
@@ -2940,12 +2940,6 @@ void IdeWorkspace::refreshMenu() {
         i.command_id = static_cast<u32>(c);
         i.label = std::move(label);
         i.enabled = enabled;
-        return i;
-    };
-    const auto note = [](std::string label) { // [계획] 항목 — 꺼짐 (있는 척하지 않는다)
-        MenuItem i;
-        i.label = std::move(label);
-        i.enabled = false;
         return i;
     };
     const auto sep = [] {

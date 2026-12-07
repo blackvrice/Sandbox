@@ -153,8 +153,8 @@ int main(int argc, char** argv) {
               ws.settings().recent().size());
     // Git 상태 (ADR-0237) — 창 모드만 (헤드리스 · CI 는 git 을 띄우지 않는다). 다른 스레드에서 부른다 — runProcess 는 상태가 없다
     if (!opts->headless) {
-        ws.setGitRunner([](const std::vector<std::string>& argv) -> Expected<ide::services::IdeProcessOutput> {
-            auto r = proc::runProcess(argv, {}, 4u << 20);
+        ws.setGitRunner([](const std::vector<std::string>& command) -> Expected<ide::services::IdeProcessOutput> {
+            auto r = proc::runProcess(command, {}, 4u << 20);
             if (!r) {
                 return std::unexpected(r.error());
             }

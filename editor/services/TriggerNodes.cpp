@@ -8,6 +8,15 @@
 #include <string>
 #include <vector>
 
+#if !defined(__cpp_lib_to_chars)
+// libc++ (macOS) 는 부동소수 from_chars 가 없다 → C 로케일에 묶은 strtod_l (script/lang/Lexer.cpp 와 같다)
+#include <cstdlib>
+#include <locale.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+#endif
+
 namespace sbx::editor {
 
 std::string_view triggerCategoryLabel(trigger::NodeCategory c) {
@@ -216,8 +225,16 @@ std::string numberText(f64 v) {
 Expected<f64> parseNumber(std::string_view text) {
     const std::string t = trimmed(text);
     f64 v = 0;
+#if defined(__cpp_lib_to_chars)
     const auto [end, ec] = std::from_chars(t.data(), t.data() + t.size(), v);
-    if (t.empty() || ec != std::errc{} || end != t.data() + t.size() || !std::isfinite(v)) {
+    const bool parsed = ec == std::errc{} && end == t.data() + t.size();
+#else
+    static const locale_t cLocale = newlocale(LC_ALL_MASK, "C", locale_t{});
+    char* end = nullptr;
+    v = strtod_l(t.c_str(), &end, cLocale);
+    const bool parsed = end == t.c_str() + t.size();
+#endif
+    if (t.empty() || !parsed || !std::isfinite(v)) {
         return makeError(ErrorCode::InvalidArgument, "수가 아니다");
     }
     return v;

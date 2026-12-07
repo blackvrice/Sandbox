@@ -8,6 +8,15 @@
 #include <numbers>
 #include <utility>
 
+#if !defined(__cpp_lib_to_chars)
+// libc++ (macOS) 는 부동소수 from_chars 가 없다 → C 로케일에 묶은 strtod_l (script/lang/Lexer.cpp 와 같다)
+#include <cstdlib>
+#include <locale.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+#endif
+
 #include "editor/gui/PanelKit.hpp"
 #include "editor/services/PrefabIds.hpp"
 
@@ -39,8 +48,17 @@ constexpr std::string_view kDegree = "\xC2\xB0"; // °
         s.remove_prefix(1);
     }
     f64 v = 0;
+#if defined(__cpp_lib_to_chars)
     const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (s.empty() || ec != std::errc{} || end != s.data() + s.size() || !std::isfinite(v)) {
+    const bool parsed = ec == std::errc{} && end == s.data() + s.size();
+#else
+    static const locale_t cLocale = newlocale(LC_ALL_MASK, "C", locale_t{});
+    const std::string copy(s);
+    char* end = nullptr;
+    v = strtod_l(copy.c_str(), &end, cLocale);
+    const bool parsed = end == copy.c_str() + copy.size();
+#endif
+    if (s.empty() || !parsed || !std::isfinite(v)) {
         return std::nullopt;
     }
     return v;

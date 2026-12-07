@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-07 — build · editor · ide · apps: GCC · Clang · Apple libc++ 빌드 고침 (PR #1 CI)
+
+**무엇을**
+- `editor/gui/CommandPalette`: `Options` 를 클래스 밖 `CommandPaletteOptions` 로 (`using Options = …`).
+  중첩 클래스의 기본 멤버 초기화를 바깥 클래스 안 기본 인자 `= {}` 에서 쓰면 GCC · Clang 이 받지 않는다.
+- `editor/services/TestService` `NetSimSettings::operator==` (= default) — `IdeRunConfig ==` 가 Clang 에서 지워졌다.
+- `ide/gui/IdeWorkspace`:
+  - `Problem` 의 `lineCol` 초기화를 적었다 (-Wmissing-field-initializers).
+  - 쓰이지 않는 `note` 람다를 지웠다.
+  - 섀도잉 (-Wshadow): `text` · `ws` → `source` · `sw`, 설정의 `theme` → `chosen`.
+- `apps/hub` · `apps/ide` main: 람다 인자 `argv` → `command` (main 의 argv 를 가렸다).
+- `editor/services/TriggerNodes` · `editor/gui/InspectorPanel`: 부동소수 `from_chars` 가 없으면 C 로케일 `strtod_l` (Lexer · NetProbe 와 같은 길).
+- `cmake/SbxGraphicsUi.cmake`: 부동소수 `from_chars` 가 없는 표준 라이브러리 (`SBX_HAS_FLOAT_FROM_CHARS` 검사) 에서는 vendored
+  `src/core/language_service.cpp` 를 GraphicsUICore 에서 뺀다. Sandbox 는 그 기호를 쓰지 않는다. 상류 요구 GUI-UP-16 (UPSTREAM_REQUIREMENTS).
+
+**왜**
+- PR #1 (refactor/graphics-ui-integration → master) 의 CI 가 linux-gcc · linux-clang · linux-clang-asan · macos 의 Build (Debug) 에서 멈췄다.
+  이 브랜치의 128 커밋은 Windows 에서만 빌드했다. ADR-0278 3: CI 의 Linux · macOS 잡이 공용 코드에서 깨지면 고친다.
+
+**어떻게 검증했나**
+- Windows MSVC ci-werror (/WX) · Debug · 서버 전용, CTest 139/139.
+- Linux · macOS 는 PR #1 CI 로 본다. 로컬 Docker 는 끝내지 못했다: Docker Desktop 엔진이 빌드 중 응답을 멈췄고 (API 500),
+  가진 이미지의 libstdc++ 14 는 Clang 19 와 맞지 않아 (sstream.tcc `!=` 모호) CI 와 다르다.
+
+**남은 일**
+- GraphicsUI 상류에서 GUI-UP-16 (부동소수 `from_chars` 없이 빌드) 을 고치면 CMake 의 빼기를 지운다.
+
+---
+
 ## 2026-12-07 — docs: 개발 순서 — Windows 먼저, Linux · macOS 는 나중 (ADR-0278)
 
 **무엇을**
