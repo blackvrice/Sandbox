@@ -80,7 +80,7 @@ void HierarchyPanel::rebuild() {
                 const EditorGroup& g = groups[l.group];
                 out.group = true;
                 out.row = m_heads.size();
-                m_heads.push_back({g.name, std::format("{} {}  ({})", g.collapsed ? "▸" : "▾", g.name, l.matches)});
+                m_heads.push_back({g.name, std::format("{} {}  ({})", g.collapsed ? "▸" : "▾", g.name, l.matches), g.collapsed});
             } else {
                 out.id = m_view.rows[l.row].id;
                 out.row = l.row;
@@ -172,6 +172,27 @@ gui::EventReply HierarchyPanel::listEvent(const gui::RoutedEvent& ev) {
             if (const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y}); row && row->index < m_lines.size()) {
                 clickLine(row->index, p->modifiers);
             }
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::down && p->button == gui::PointerButton::secondary) {
+            (void)m_host->input().setFocus(m_listNode);
+            const auto row = m_list.hitTest({p->x - m_listBounds.x, p->y - m_listBounds.y});
+            if (!row || row->index >= m_lines.size()) {
+                return {true, true}; // 빈 곳 — 메뉴 없음
+            }
+            m_cursor = row->index;
+            const Line& l = m_lines[row->index];
+            Context ctx;
+            if (l.group) {
+                ctx.group = std::string(groupName(row->index));
+                ctx.collapsed = l.row < m_heads.size() && m_heads[l.row].collapsed;
+            } else {
+                ctx.id = l.id;
+                if (!selected(l.id)) {
+                    selectOnly(l.id); // 고르지 않은 줄 — 그것만 고르고 연다 (ImGui BeginPopupContextItem 과 같다)
+                }
+            }
+            m_context = std::move(ctx);
             return {true, true};
         }
         return {};

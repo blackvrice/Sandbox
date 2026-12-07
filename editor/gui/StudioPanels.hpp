@@ -59,6 +59,8 @@ struct WorkspaceIntent {
         Home, ResetLayout, RunCommand, SelectProfile, TestPlan,
         // Hierarchy (UI-R3-02) — 앱이 Editor · IEditorHost 로
         SelectEntities, FocusSelection, DeleteSelection, GroupSelection, UngroupSelection, ToggleGroup,
+        // 목록 맥락 메뉴 (UI-R3-11) — 그룹 지우기 (개체는 그대로 — command = 그룹 이름)
+        RemoveGroup,
         // 인스펙터 (UI-R3-03) — 앱이 Editor::setField · addComponent · removeComponent · revertToPrefab
         SetField, AddComponent, RemoveComponent, RevertToPrefab,
         // Prefab 으로 만들기 (ADR-0201) — 앱이 Editor::prefabFromEntity (command = 새 id, entities = {그 개체})

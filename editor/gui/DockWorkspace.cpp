@@ -733,6 +733,19 @@ void DockWorkspace::feed(std::span<const platform::PlatformEvent> events) {
         m_divider.reset();
     };
     for (const platform::PlatformEvent& e : events) {
+        // 툴팁의 머묾 (UI-R3-11) — 받는 쪽과 상관없이 먼저 센다
+        if (const auto* mv = std::get_if<platform::MouseMove>(&e)) {
+            const gui::LayoutPoint p{mv->position.x / m_scale, mv->position.y / m_scale};
+            if (std::abs(p.x - m_restAt.x) + std::abs(p.y - m_restAt.y) > 3.0) {
+                m_restAt = p;
+                m_restFrames = 0;
+                m_tooltipHidden = false;
+            }
+        } else if (std::holds_alternative<platform::MouseButtonDown>(e) || std::holds_alternative<platform::KeyDown>(e) ||
+                   std::holds_alternative<platform::MouseWheel>(e)) {
+            m_restFrames = 0;
+            m_tooltipHidden = true;
+        }
         dropModal(); // 앞 이벤트에서 닫았으면 이제
         if (!m_dragging && !m_divider && (m_capture == 0 || m_capture == kModalPane) && menuEvent(e)) {
             continue; // 메뉴 바 · 펼친 메뉴가 받았다 (ADR-0215)
@@ -1063,6 +1076,33 @@ Expected<const WorkspaceDraw*> DockWorkspace::frame(gui::LayoutSize logical) {
         if (auto list = m_overlay->buildDisplayList(full, style)) {
             d.overlay.insert(d.overlay.end(), list->begin(), list->end());
         }
+    }
+    // 툴팁 (UI-R3-11) — 맨 위 (펼친 메뉴 · 떠 있는 창 · 끌기 중에는 없다)
+    std::string tip = std::exchange(m_tooltipText, {});
+    if (tip.empty() && m_toolbarScreen != nullptr && contains(m_toolbarBounds, m_pointer)) {
+        tip = m_toolbarScreen->hint();
+    }
+    m_restFrames = m_restFrames < kTooltipFrames ? m_restFrames + 1 : m_restFrames;
+    m_tooltipShown.clear();
+    m_tooltipBounds = {};
+    if (!tip.empty() && m_restFrames >= kTooltipFrames && !m_tooltipHidden && !menuOpen() && !m_modal && !m_dragging && !m_divider) {
+        const double em = m_compact ? 12.0 : 13.0;
+        const double w = std::min(m_text.measure(tip, em).width + 16.0, std::max(0.0, full.width - 8.0));
+        const double h = em + 12.0;
+        // 포인터 오른쪽 아래 — 창 밖으로 나가면 왼쪽 · 위로 (펼친 메뉴의 computeOverlayBounds 와 같은 뜻)
+        double x = m_pointer.x + 12.0, y = m_pointer.y + 20.0;
+        if (x + w > full.width - 4.0) {
+            x = std::max(4.0, full.width - 4.0 - w);
+        }
+        if (y + h > full.height - 4.0) {
+            y = std::max(4.0, m_pointer.y - 6.0 - h);
+        }
+        m_tooltipBounds = {std::floor(x), std::floor(y), w, h};
+        const gui::LayoutRect& b = m_tooltipBounds;
+        d.overlay.push_back(gui::FillRect{{b.x - 1, b.y - 1, b.width + 2, b.height + 2}, rc(c.border)});
+        d.overlay.push_back(gui::FillRect{b, rc(c.elevated)});
+        d.overlay.push_back(gui::DrawText{{b.x + 8, b.y + 5, b.width - 16, em + 2}, 1, em, tip, rc(c.text)});
+        m_tooltipShown = std::move(tip);
     }
     if (m_dragging && m_drop) {
         const gui::LayoutRect r = m_drop->preview;

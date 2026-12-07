@@ -154,8 +154,13 @@ private:
         std::string text; // 명령 id · 프리셋 이름
         gui::DockPaneId pane = 0;
     };
+    void openHierarchyContext(); // 목록 패널의 오른쪽 누르기 → 맥락 메뉴 (UI-R3-11)
+
     const services::CommandService* m_commands = nullptr;
     std::vector<MenuAction> m_menuActions;
+    // 맥락 메뉴의 항목 → 의도 (UI-R3-11). id = kContextBase + 차례 — 메뉴 바의 id (m_menuActions 는 frame 마다 다시 만든다) 와 겹치지 않게
+    static constexpr u32 kContextBase = 0x10000;
+    std::vector<WorkspaceIntent> m_contextActions;
     CommandPalette* m_palette = nullptr; // m_dock 의 떠 있는 창이 소유
     std::vector<gui::MenuBarItem> m_menus;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다

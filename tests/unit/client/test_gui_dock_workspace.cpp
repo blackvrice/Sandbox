@@ -775,6 +775,113 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(h.shownEntities() == 2);
     }
 
+    TEST_CASE("hierarchy panel (UI-R3-11): 오른쪽 누르기 = 맥락 메뉴 — 개체 (이것만 · 맞추기 · 지우기), 그룹 (접기 · 지우기), 빈 곳 · Esc") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::HierarchyPanel& h = f.ws->hierarchy();
+        const std::vector<editor::HierarchyRow> rows{{1, 101, "eco.rabbit", {}}, {2, 102, "eco.rabbit", {}}, {3, 103, "eco.wolf", {}}};
+        editor::EditorGroups groups;
+        const std::array<SaveId, 1> wolves{103};
+        REQUIRE(groups.create("wolves", wolves));
+        bool canDelete = true;
+        const auto view = [&](std::vector<NetEntityId> selection) {
+            editor::gui::HierarchyView v;
+            v.available = true;
+            v.rows = rows;
+            v.groups = &groups;
+            v.selection = std::move(selection);
+            v.canDelete = canDelete;
+            h.setView(std::move(v));
+            f.frame();
+        };
+        view({1, 2});
+        REQUIRE(h.lines().size() == 4); // wolves 머리 · wolf · rabbit 둘
+        const auto rowAt = [&](usize line) {
+            const gui::DockGroupBox g = groupOf(d, kHierarchy);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kHierarchy)->lastLayout()->boxes()) {
+                if (b.component == h.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = h.rowBounds(line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        const auto rightClick = [&](Vec2 p) {
+            f.feed(std::vector<PlatformEvent>{MouseMove{p, {}}, MouseButtonDown{MouseButton::Right, p, 1}, MouseButtonUp{MouseButton::Right, p}});
+        };
+        const auto itemAt = [&](usize index) { // 맥락 메뉴의 줄 (separator 9 · 항목 28 — 메뉴 바와 같은 MenuMetrics)
+            const auto layers = d.menuLayers();
+            REQUIRE(layers.size() == 1);
+            CHECK(layers[0].kind == gui::OverlayKind::context_menu);
+            return Vec2{static_cast<f32>(layers[0].bounds.x + 20), static_cast<f32>(layers[0].bounds.y + 4 + 28.0 * static_cast<double>(index) + 14)};
+        };
+        // 고른 줄 (rabbit #2) — 선택은 그대로, 메뉴: 이것만 · 맞추기 · (구분선) · 지우기
+        rightClick(rowAt(3));
+        CHECK_FALSE(f.ws->takeIntent()); // 고른 줄이라 선택을 바꾸지 않는다 — 이번에 메뉴를 연다
+        REQUIRE(d.menuOpen());
+        REQUIRE(d.menuLayers()[0].item_count == 4);
+        f.feed(click(itemAt(0)));
+        CHECK_FALSE(d.menuOpen());
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::SelectEntities);
+        CHECK(intent->entities == std::vector<u32>{2}); // 이것만
+        view({2});
+        // 고르지 않은 줄 (rabbit #1) — 그것만 고르고 연다, 맞추기
+        rightClick(rowAt(2));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::SelectEntities);
+        CHECK(intent->entities == std::vector<u32>{1});
+        REQUIRE(d.menuOpen());
+        view({1});
+        f.feed(click(itemAt(1)));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::FocusSelection);
+        // 지우기 — 구분선 뒤 (28 × 2 + 9)
+        rightClick(rowAt(2));
+        (void)f.ws->takeIntent();
+        const auto layer = d.menuLayers().at(0);
+        f.feed(click(Vec2{static_cast<f32>(layer.bounds.x + 20), static_cast<f32>(layer.bounds.y + 4 + 28.0 * 2 + 9 + 14)}));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::DeleteSelection);
+        // 권한이 없으면 지우기는 꺼진다 — 눌러도 그대로
+        canDelete = false;
+        view({1});
+        rightClick(rowAt(2));
+        (void)f.ws->takeIntent();
+        const auto layer2 = d.menuLayers().at(0);
+        f.feed(click(Vec2{static_cast<f32>(layer2.bounds.x + 20), static_cast<f32>(layer2.bounds.y + 4 + 28.0 * 2 + 9 + 14)}));
+        CHECK_FALSE(f.ws->takeIntent());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(d.menuOpen());
+        // 그룹 머리 — 접기 · 그룹 지우기 (개체는 그대로)
+        rightClick(rowAt(0));
+        CHECK_FALSE(f.ws->takeIntent()); // 그룹 줄은 선택을 바꾸지 않는다
+        REQUIRE(d.menuOpen());
+        REQUIRE(d.menuLayers()[0].item_count == 2);
+        f.feed(click(itemAt(1)));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::RemoveGroup);
+        CHECK(intent->command == "wolves");
+        rightClick(rowAt(0));
+        (void)f.ws->takeIntent();
+        f.feed(click(itemAt(0)));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ToggleGroup);
+        // 빈 곳 — 메뉴 없음
+        const gui::DockGroupBox g = groupOf(d, kHierarchy);
+        rightClick(Vec2{static_cast<f32>(g.content.x + 30), static_cast<f32>(g.content.y + g.content.height - 6)});
+        CHECK_FALSE(f.ws->takeIntent());
+        CHECK_FALSE(d.menuOpen());
+    }
+
     TEST_CASE("hierarchy panel (UI-R9-03): a large list maps rows by list index after scrolling, text only for what it asks") {
         Fixture f;
         DockWorkspace& d = f.dock();
@@ -2676,6 +2783,30 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseMove{at(3), {}});
         f.frame();
         CHECK(tb->hint() == "빌드 · Ctrl+B");
+        // 툴팁 (UI-R3-11) — 머문 지 kTooltipFrames frame 뒤에 포인터 아래 떠 있는 안내, 누르면 숨고 움직이면 다시 센다
+        CHECK(d.tooltip().empty());
+        for (u32 i = 0; i < DockWorkspace::kTooltipFrames; ++i) {
+            f.frame();
+        }
+        CHECK(d.tooltip() == "빌드 · Ctrl+B");
+        CHECK(d.tooltipBounds().y > band.y + band.height - 20); // 포인터 아래 (띠를 가리지 않게)
+        CHECK(d.tooltipBounds().width > 0);
+        f.feed(MouseButtonDown{MouseButton::Left, at(3), 1});
+        f.feed(MouseButtonUp{MouseButton::Left, at(3)});
+        (void)f.ws->takeIntent();
+        f.frame();
+        CHECK(d.tooltip().empty());
+        // 패널이 고른 안내 (setTooltip — frame 마다) 가 툴바보다 먼저, 창 오른쪽 끝에서는 왼쪽으로
+        const gui::LayoutSize full = f.size; // 배율 1 — UI 단위 = 창
+        f.feed(MouseMove{{static_cast<f32>(full.width - 5), 300}, {}});
+        for (u32 i = 0; i < DockWorkspace::kTooltipFrames; ++i) {
+            d.setTooltip("아주 긴 안내 글 — 창 오른쪽 끝에서 잘리지 않는다");
+            f.frame();
+        }
+        CHECK(d.tooltip() == "아주 긴 안내 글 — 창 오른쪽 끝에서 잘리지 않는다");
+        CHECK(d.tooltipBounds().x + d.tooltipBounds().width <= full.width);
+        f.frame(); // 다시 부르지 않으면 없다
+        CHECK(d.tooltip().empty());
         f.feed(MouseMove{at(1), {}});
         f.frame();
         CHECK(tb->hint() == "멈춤 (지금은 쓸 수 없다)");

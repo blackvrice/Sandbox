@@ -213,7 +213,40 @@ void StudioWorkspace::setScale(f32 scale) noexcept {
     m_ctx->scale = m_dock->scale();
 }
 
+void StudioWorkspace::openHierarchyContext() {
+    const std::optional<HierarchyPanel::Context> ctx = m_hierarchy->takeContext();
+    if (!ctx) {
+        return;
+    }
+    // ImGui "목록" 창의 맥락 메뉴와 같은 항목 (editor/ui/InspectorPanel — BeginPopupContextItem)
+    m_contextActions.clear();
+    std::vector<gui::MenuItem> items;
+    const auto add = [&](std::string label, WorkspaceIntent intent, bool enabled = true) {
+        m_contextActions.push_back(std::move(intent));
+        gui::MenuItem item;
+        item.command_id = kContextBase + static_cast<u32>(m_contextActions.size() - 1);
+        item.label = std::move(label);
+        item.enabled = enabled;
+        items.push_back(std::move(item));
+    };
+    if (!ctx->group.empty()) {
+        add(ctx->collapsed ? "그룹 펴기" : "그룹 접기", WorkspaceIntent::of(WorkspaceIntent::Kind::ToggleGroup, ctx->group));
+        add("그룹 지우기 (개체는 그대로)", WorkspaceIntent::of(WorkspaceIntent::Kind::RemoveGroup, ctx->group));
+    } else {
+        WorkspaceIntent only = WorkspaceIntent::of(WorkspaceIntent::Kind::SelectEntities);
+        only.entities = {ctx->id};
+        add("이것만 선택", std::move(only));
+        add("카메라 맞추기    F", WorkspaceIntent::of(WorkspaceIntent::Kind::FocusSelection));
+        gui::MenuItem sep;
+        sep.kind = gui::MenuItemKind::separator;
+        items.push_back(std::move(sep));
+        add("지우기    Delete", WorkspaceIntent::of(WorkspaceIntent::Kind::DeleteSelection), m_hierarchy->canDelete());
+    }
+    (void)m_dock->openContextMenu(std::move(items)); // 마지막 포인터 자리 (누른 곳)
+}
+
 std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
+    openHierarchyContext();
     std::optional<WorkspaceIntent> i = std::exchange(m_ctx->intent, std::nullopt);
     if (i && i->kind == WorkspaceIntent::Kind::ShowPane) {
         (void)m_dock->layout().select(static_cast<gui::DockPaneId>(i->value)); // 그 그룹의 앞 탭으로 (다음 frame 부터 보인다)
@@ -224,6 +257,10 @@ std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
     }
     // 메뉴 바 (ADR-0215) — 고른 항목
     const std::optional<u32> id = m_dock->takeMenuCommand();
+    if (id && *id >= kContextBase) { // 맥락 메뉴 (UI-R3-11)
+        const usize at = *id - kContextBase;
+        return at < m_contextActions.size() ? std::optional<WorkspaceIntent>(m_contextActions[at]) : std::nullopt;
+    }
     if (!id || *id == 0 || *id > m_menuActions.size()) {
         return std::nullopt;
     }

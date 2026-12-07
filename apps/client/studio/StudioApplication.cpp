@@ -1904,7 +1904,8 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::DeleteSelection:
     case K::GroupSelection:
     case K::UngroupSelection:
-    case K::ToggleGroup: {
+    case K::ToggleGroup:
+    case K::RemoveGroup: {
         // 목록 패널 (UI-R3-02) — ImGui "목록" 창과 같은 Editor · IEditorHost 호출
         editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr) {
@@ -1927,6 +1928,9 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
             break;
         case K::UngroupSelection:
             (void)m_editor.ungroupSelection(*host);
+            break;
+        case K::RemoveGroup: // 맥락 메뉴 (UI-R3-11) — ImGui 창의 "그룹 지우기 (개체는 그대로)"
+            (void)m_editor.groups().remove(intent->command);
             break;
         default: { // ToggleGroup
             if (const editor::EditorGroup* g = m_editor.groups().find(intent->command)) {

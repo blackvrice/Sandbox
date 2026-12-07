@@ -132,6 +132,13 @@ public:
     // 자리). 고른 항목의 command_id 는 메뉴 바와 같이 takeMenuCommand 로 — 소비자는 두 쪽의 id 를 겹치지 않게 둔다
     bool openContextMenu(std::vector<gui::MenuItem> items, std::optional<gui::LayoutPoint> at = std::nullopt);
     [[nodiscard]] gui::LayoutPoint pointer() const noexcept { return m_pointer; } // 마지막 포인터 자리 (창 논리 좌표)
+    // 툴팁 (UI-R3-11) — 포인터가 kTooltipFrames frame 머물면 그 자리 아래에 떠 있는 안내 (OverlayKind::tooltip 과 같은 겹침 — 메뉴 ·
+    // 떠 있는 창 · 끌기 중에는 없다, 누르기 · 키 · 휠은 그 자리에서 다시 움직일 때까지 숨긴다). 글 = 이번 frame 의 setTooltip (패널이
+    // 고른 안내 — frame 마다 다시), 없으면 툴바 단추의 안내 (Toolbar::hint). frame 차례로 세어 결정적이다
+    static constexpr u32 kTooltipFrames = 30;
+    void setTooltip(std::string text) { m_tooltipText = std::move(text); }
+    [[nodiscard]] const std::string& tooltip() const noexcept { return m_tooltipShown; } // 마지막 frame 에 그린 글 (없으면 빈 글)
+    [[nodiscard]] gui::LayoutRect tooltipBounds() const noexcept { return m_tooltipBounds; }
     // 그 패널의 내용 칸 (마지막 배치 — 창 논리 좌표). 보이지 않으면 nullopt
     [[nodiscard]] std::optional<gui::LayoutRect> paneContent(gui::DockPaneId id) const;
     // 지금 배치에서 보이는 패널 — 그룹마다 앞 탭 · 떠 있는 패널 · 띠 (kFooterPane). 마지막 frame 이 아니라 지금의 배치라
@@ -192,6 +199,12 @@ private:
     std::vector<gui::MenuBarItem> m_menus;
     std::optional<u32> m_menuCommand;
     gui::LayoutSize m_fullViewport; // 마지막 frame 의 창 전체 (UI 단위 — 펼친 메뉴의 자리)
+    std::string m_tooltipText;      // 이번 frame 에 받은 안내 (frame 이 비운다)
+    std::string m_tooltipShown;
+    gui::LayoutRect m_tooltipBounds;
+    gui::LayoutPoint m_restAt;      // 포인터가 머문 자리 (3 단위 넘게 움직이면 다시 센다)
+    u32 m_restFrames = 0;
+    bool m_tooltipHidden = false;   // 누르기 · 키 뒤 — 다시 움직일 때까지
     std::optional<gui::DockFrame> m_frame;
     gui::LayoutSize m_lastViewport; // 마지막 frame 의 크기 (UI 단위) — 분할선을 끄는 동안 다시 배치할 때
     WorkspaceDraw m_draw;

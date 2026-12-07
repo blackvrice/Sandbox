@@ -7,6 +7,25 @@
 
 ---
 
+## 2026-12-07 — UI-R3-02 · UI-R3-11: Studio 목록 패널의 맥락 메뉴 · 작업 공간의 툴팁 (ADR-0270)
+
+**무엇을**
+- 목록 패널 오른쪽 누르기 → 맥락 (`HierarchyPanel::takeContext` — 고르지 않은 개체 줄이면 그것만 고른다) → 작업 공간이 `openContextMenu`:
+  개체 = 이것만 선택 · 카메라 맞추기 · 지우기, 그룹 = 접기 / 펴기 · 그룹 지우기 (새 의도 RemoveGroup → `EditorGroups::remove`).
+- DockWorkspace 툴팁 — 머문 지 30 frame 뒤 포인터 아래 상자 (`setTooltip` · 툴바 안내), 메뉴 · 떠 있는 창 · 끌기 중에는 없고 누르기 · 키 · 휠 뒤
+  숨김. frame 차례로 센다.
+- TASK_REGISTRY: R3-02 · R3-11 Done, R3-07 · R3-08 은 실제 창만 남아 QA 로.
+
+**왜**
+- R3-02 의 마지막 칸 (ImGui "목록" 창의 맥락 메뉴) 과 R3-11 — OverlayManager 가 들어온 뒤에도 Studio 패널에는 맥락 메뉴 · 툴팁이 없었다.
+
+**어떻게 검증했나**
+- `unit_client_dock` hierarchy panel (UI-R3-11) — 고른 줄 · 고르지 않은 줄 · 지우기 (구분선 뒤 · 권한 없으면 꺼짐) · 그룹 (접기 · 지우기) · 빈 곳 ·
+  Esc, workspace toolbar — 툴팁 30 frame · 누르면 숨김 · setTooltip 이 먼저 · 창 오른쪽 끝. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 콘텐츠 목록 · 인스펙터 섹션의 맥락 메뉴 (같은 길), R3-01 Project Explorer · R3-10 끌어다 놓기.
+
 ## 2026-12-07 — UI-R2-04 · UI-R2-08: Studio 작업 공간의 명령 팔레트 · 명령의 켜진 상태 (ADR-0269)
 
 **무엇을**
