@@ -1,4 +1,4 @@
-# UI-R3 — Studio 기본 편집 패널 [진행 — R3-01 · 02 · 06 · 09 · 11 · 12 ✅, R3-03 · 05 일부, R3-07 · 08 QA]
+# UI-R3 — Studio 기본 편집 패널 [진행 — R3-01 · 02 · 03 · 06 · 09 · 11 · 12 ✅, R3-05 · 10 일부, R3-07 · 08 QA, R3-04 막힘]
 
 > 작업: [TASK_REGISTRY](../TASK_REGISTRY.md) UI-R3-01 ~ 12. 선행: UI-R2 (Dock 작업 공간).
 
@@ -22,8 +22,9 @@
 | R3-01 프로젝트 탐색기 | ✅ (2026-12-07, ADR-0271) — `ProjectExplorerPanel` (탭 "프로젝트" — services::ProjectFiles 그대로: 트리 · 접기 · 거르기, 맥락 메뉴 = 새 폴더 · 새 스크립트 · 이름 바꾸기 · 복제 · 휴지통 · 경로 복사 (패널 메뉴 `PanelContext::menu`), F2 · Delete · Shift+F10, 폴더 줄에 끌어 놓아 옮기기). 열기 · 새 스크립트는 앱이 콘텐츠 패널로 |
 | R3-02 목록 (Hierarchy) | ✅ (2026-11-27 · 맥락 메뉴 2026-12-07, ADR-0270) — `HierarchyPanel` (HierarchyService 그대로 · 검색 · 그룹 · 선택 · 맞추기 · 지우기 · 묶기), 오른쪽 누르기 = 맥락 메뉴 (이것만 선택 · 카메라 맞추기 · 지우기 · 그룹 접기 · 그룹 지우기) |
 | R3-11 맥락 메뉴 · 툴팁 | ✅ (2026-12-07, ADR-0270) — 패널의 맥락 → 작업 공간이 `DockWorkspace::openContextMenu` (OverlayManager). 툴팁은 DockWorkspace — 머문 지 30 frame 뒤 포인터 아래 (setTooltip · 툴바 안내) |
-| R3-03 인스펙터 | 일부 (2026-11-27, ADR-0180) — `InspectorPanel` (속성 표 + 편집 줄, DataForm 검사 · 범위 자르기, 컴포넌트 빼기 · 더하기 · Prefab 값으로 · 되살리기, Ctrl+Z · Y). 콤보 · 슬라이더 끌기는 GUI-UP-03. Prefab 으로 만들기 (2026-11-29, ADR-0201 — 새 id 칸 · [만들기], 같은 검사 · 같은 Editor::prefabFromEntity). 편집 (툴) 패널 `ToolPanel` (2026-11-27, ADR-0181) — 툴 단추 · 배치 Prefab (팩별 · 거르기) · 끌기 간격 · 격자 맞춤 · 머티리얼 · 붓 반지름 · 모양 · 되돌리기 | 다시 |
-| R3-05 콘텐츠 (Prefab) | 일부 (2026-11-27, ADR-0182) — `ContentPanel` (장면 옆 문서 탭): 종류 · 목록 (팩별 · 거르기 · ●) · 요약 · Prefab 폼 (DataForm 속성 표 + 편집 줄) · 검사 · 적용 · 고친 것 버리기 · 팩 값으로 · 새 항목. 그 밖의 종류 (JSON · 스크립트) 는 코드 편집 컨트롤 (2026-11-29, ADR-0203 — 구문 색, 고친 글 = 보낼 글). 트리거 폼 · 그래프는 팝업 (GUI-UP-03) 뒤 |
+| R3-03 인스펙터 | ✅ (2026-11-27 · 끌기 · 고르기 2026-12-07, ADR-0180 · 0273) — `InspectorPanel` (속성 표 + 편집 줄, DataForm 검사 · 범위 자르기, 컴포넌트 빼기 · 더하기 · Prefab 값으로 · 되살리기, Ctrl+Z · Y). 수 값 칸 끌기 (범위가 작으면 슬라이더 · 아니면 ImGui DragScalar 속도 — 놓을 때 한 번), PrefabRef 고르기 메뉴. 개체 참조는 ImGui 도 읽기만. Prefab 으로 만들기 (2026-11-29, ADR-0201 — 새 id 칸 · [만들기], 같은 검사 · 같은 Editor::prefabFromEntity). 편집 (툴) 패널 `ToolPanel` (2026-11-27, ADR-0181) — 툴 단추 · 배치 Prefab (팩별 · 거르기) · 끌기 간격 · 격자 맞춤 · 머티리얼 · 붓 반지름 · 모양 · 되돌리기 | 다시 |
+| R3-05 콘텐츠 (Prefab) | 일부 (2026-11-27, ADR-0182) — `ContentPanel` (장면 옆 문서 탭): 종류 · 목록 (팩별 · 거르기 · ●) · 요약 · Prefab 폼 (DataForm 속성 표 + 편집 줄) · 검사 · 적용 · 고친 것 버리기 · 팩 값으로 · 새 항목. 그 밖의 종류 (JSON · 스크립트) 는 코드 편집 컨트롤 (2026-11-29, ADR-0203 — 구문 색, 고친 글 = 보낼 글). 트리거는 노드 지우기 · 더하기 메뉴 (2026-12-07, ADR-0274 — 노드 일은 Editor Services `TriggerNodes`), 키 · 연결은 편집기 JSON, 그래프는 GUI-UP-06 뒤 |
+| R3-10 끌어다 놓기 | 일부 (2026-12-07, ADR-0272) — 탐색기 줄을 장면에 놓으면 그림의 개체 (dropSpriteOnWorld), UI 디자이너에 놓으면 고른 image 의 material (services::dropAssetOnUiImage). 바깥 (OS) 파일은 플랫폼 이벤트 대기 |
 | R3-06 콘솔 | ✅ (2026-11-27) — 작업 공간의 `ConsolePanel`: 글자 · 수준 거르기 · 지우기 · 복사 · 따라가기 · 줄 복사 |
 | R3-07 빌드 | QA (2026-11-27 — 남은 것은 실제 창) — `BuildPanel` (프로필 · 검사 · 빌드 · 보고). 프로젝트가 열린 동안 작업 공간을 띄우는 것은 R4-01 (Viewport 합성) 뒤 — 지금 작업 공간은 홈에서만 열린다 |
 | R3-08 테스트 | QA (2026-11-27 — 남은 것은 실제 창) — `TestPanel` (값 넷 · 시작 · 끝내기 · 프로세스). 표시는 R3-07 과 같이 R4-01 뒤 |

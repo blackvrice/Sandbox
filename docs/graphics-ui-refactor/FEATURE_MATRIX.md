@@ -27,7 +27,7 @@
 | 6 | 단축키 표 (`CommandPalette`) | TableView (정렬 · 거르기) | 즉시 — **일부 (작업 공간의 단축키 패널 — ListView · 검색 · Enter = 실행)** | UI-R2-08 |
 | 7 | 알림 (`Application::drawNotices`) | ListView · Button | 즉시 — **완료 (작업 공간의 알림 패널 — 낱말 감싸기 · 휠 · 처음 한 번 보이게, 상태 표시줄의 알림 단추, ADR-0189)** | UI-R2-10 |
 | 8 | 목록 · Hierarchy (`EditorPanel` · HierarchyService) | TreeView (가상 · 펼침 · 거르기 · 선택 보존) | 즉시 (다중 선택은 GUI 개선 — TreeView 는 단일 선택) — **완료 (작업 공간의 목록 패널 — 같은 서비스 · 검색 · 그룹 · 선택 · 두 번 누르기 · 맥락 메뉴 — ADR-0270)** | UI-R3-02 |
-| 9 | 인스펙터 (`InspectorPanel` · DataForm) | Slider · Toggle · ComboBox · TextInput | 어댑터 (속성 편집 Custom Control) — **일부 (작업 공간의 인스펙터 — 속성 표 + 편집 줄, DataForm 검사, 빼기 · 더하기 · Prefab 값으로 · 되돌리기, Prefab 으로 만들기 — ADR-0201, 콤보 · 끌기는 GUI-UP-03 — ADR-0180)** | UI-R3-03 |
+| 9 | 인스펙터 (`InspectorPanel` · DataForm) | Slider · Toggle · ComboBox · TextInput | 어댑터 (속성 편집 Custom Control) — **완료 (작업 공간의 인스펙터 — 속성 표 + 편집 줄, DataForm 검사, 빼기 · 더하기 · Prefab 값으로 · 되돌리기, Prefab 으로 만들기 — ADR-0201, 값 칸 끌기 · 슬라이더 · Prefab 고르기 메뉴 — ADR-0273)** | UI-R3-03 |
 | 10 | 편집 (툴) 패널 (`EditorPanel`) | Toggle · Button | 즉시 — **일부 (작업 공간의 "편집" — 툴 단추 · 배치 Prefab · 간격 · 격자 · 머티리얼 · 붓 · 되돌리기, 슬라이더는 − + — ADR-0181)** | UI-R3-03 |
 | 11 | 콘텐츠 창 (`ContentPanel` — 1,317 줄) | TreeView · TextInput · 폼 | 어댑터 — **일부 (작업 공간의 "콘텐츠" — 목록 · 요약 · Prefab 폼 · 검사 · 적용 · 팩 값으로 · 새 항목 — ADR-0182, JSON · 스크립트는 코드 편집 컨트롤 — ADR-0203)** | UI-R3-05 |
 | 12 | 트리거 폼 (`TriggerForm`) | ComboBox · TextInput | 어댑터 — **일부 (작업 공간 콘텐츠 패널의 트리거 모드 — 노드 더하기 · 지우기 메뉴, 노드 일은 Editor Services `TriggerNodes` — ADR-0274, 키 · 연결은 편집기 JSON)** | UI-R3-05 |
@@ -36,7 +36,7 @@
 | 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) — **일부 (작업 공간 "디버거" — 같은 서비스 · 기록 · 단계 · 스택 · 지역 · 감시 · 중단점 · 결과, 콘텐츠 편집기 줄 번호 칸의 중단점 — ADR-0211, 손 중단점 · logpoint — ADR-0212 → ImGui 창과 같은 일)** | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) — **완료 (작업 공간의 "프로젝트" — 트리 · 메뉴 · 패널 안 끌기, ADR-0271)** | UI-R3-01 |
 | 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |
-| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197; 이벤트 · 바인딩 탭 · 화면 비율 "모두" — ADR-0198; 스타일 탭 — ADR-0199). 남음: 에셋 끌어 놓기 (GUI-UP-05) | UI-R6-03 · 04 |
+| 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197; 이벤트 · 바인딩 탭 · 화면 비율 "모두" — ADR-0198; 스타일 탭 — ADR-0199; 에셋 끌어 놓기 — 탐색기 → image 의 material, ADR-0272). 남음: 이미지 텍스처 (R1-10) | UI-R6-03 · 04 |
 | 19 | 콘솔 (`ConsolePanel`) | ListView (가상) · TextInput (거르기) | 즉시 — **완료 (작업 공간의 콘솔 패널 — 글자 · 수준 거르기 · 지우기 · 복사 · 따라가기, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-06 |
 | 20 | 빌드 (`BuildPanel`) | ComboBox · Button · ListView | 즉시 — **일부 (패널 · 같은 명령 · 보고 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-07 |
 | 21 | 테스트 (`TestPanel`) | Slider · Toggle · Button | 즉시 — **일부 (패널 · 같은 명령 · 프로세스 목록 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-08 |
