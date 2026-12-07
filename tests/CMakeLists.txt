@@ -455,10 +455,13 @@ if(TARGET SandboxIDE)
     set_tests_properties(ide_headless_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
         PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\" · 분석 1 · 진단 오류 0")
     # 설치 패키지 (.sandbox/packages/inventory) 를 import 하는 스크립트 — 월드 없이 검사 오류 0 (ADR-0218)
-    add_test(NAME ide_headless_installed_package COMMAND SandboxIDE --headless --frames 30 --log-level info
-             --project "${PROJECT_SOURCE_DIR}/samples/stash" --open content/stash/scripts/bonus.ts)
-    set_tests_properties(ide_headless_installed_package PROPERTIES LABELS "unit;ide" TIMEOUT 60
-        PASS_REGULAR_EXPRESSION "제목 \"SandboxIDE — stash — bonus.ts\" · 분석 1 · 진단 오류 0")
+    # 저장소의 samples/stash 를 복사해 빈 캐시로 sbx install 한 뒤 연다 — 개발자가 설치해 둔 .sandbox 에 기대지 않는다 (CI 는 깨끗한 checkout)
+    if(TARGET sbx)
+        add_test(NAME ide_headless_installed_package
+            COMMAND "${CMAKE_COMMAND}" -DIDE=$<TARGET_FILE:SandboxIDE> -DSBX=$<TARGET_FILE:sbx> "-DSAMPLES=${PROJECT_SOURCE_DIR}/samples"
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ide_installed_package" -P "${CMAKE_CURRENT_SOURCE_DIR}/project/ide_installed_package.cmake")
+        set_tests_properties(ide_headless_installed_package PROPERTIES LABELS "unit;ide" TIMEOUT 300)
+    endif()
     # Studio 가 IDE 를 띄울 때의 인자 (ADR-0235) — 그 파일의 줄 · 칸
     add_test(NAME ide_headless_open_line COMMAND SandboxIDE --headless --frames 5 --log-level info
              --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts --line 3 --column 2)

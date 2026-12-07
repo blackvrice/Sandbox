@@ -46,6 +46,8 @@ struct TempProject {
     explicit TempProject(bool sandbox = true) {
         root = fs::temp_directory_path() / std::format("sbx_ide_{}", std::random_device{}());
         fs::create_directories(root / "content" / "regen" / "scripts");
+        // 정규 경로로 — CI 러너의 TEMP 는 8.3 짧은 이름 (C:/Users/RUNNER~1/…) 이라 IDE 가 연 프로젝트의 정규 경로와 글이 달랐다
+        root = fs::canonical(root);
         if (sandbox) {
             write("sandbox.project.json", R"({"format":"sandbox.project","version":1})");
         }

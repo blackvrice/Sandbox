@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-07 — tests: CI 에서만 깨지던 IDE 시험 둘 — 8.3 짧은 TEMP 경로 · 저장소에 설치해 둔 패키지
+
+**무엇을**
+- `tests/unit/ide/test_ide.cpp` TempProject: 만든 폴더를 `fs::canonical` 로.
+- `ide_headless_installed_package`: `tests/project/ide_installed_package.cmake` 로 바꿨다. samples/stash 를 `.sandbox` 없이 복사하고
+  빈 캐시로 `sbx install` 한 뒤 IDE 헤드리스로 연다 (sample_stash 와 같은 방식).
+
+**왜**
+- PR #1 CI windows-msvc 의 Test (Debug) 에서 두 시험이 실패했다. 로컬에서는 둘 다 통과했다.
+  - CI 러너의 TEMP 는 8.3 짧은 이름 (`C:/Users/RUNNER~1/…`) 이다. IDE 가 연 프로젝트의 정규 경로 (`runneradmin`) 와 글이 달랐다.
+  - 깨끗한 checkout 에는 `samples/stash/.sandbox/packages/inventory` 가 없다 (개발 PC 에만 설치돼 있었다). 그래서 진단 오류가 1 이었다.
+
+**어떻게 검증했나**
+- Windows: `unit_ide` · `ide_headless_installed_package` 통과. ci-werror · Debug · CTest 전체 · 서버 전용.
+
+**남은 일**
+- 없음.
+
+---
+
 ## 2026-12-07 — ci · docs: CI 는 Windows 만 — Linux · macOS 잡을 끈다 (ADR-0279)
 
 **무엇을**
