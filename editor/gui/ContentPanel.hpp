@@ -27,6 +27,9 @@
 //            drafts) 에서 줄마다 → 문제 칸에 "찾기 'x' — n 곳 · 파일 m 개" · "path:줄 미리보기" (참조와 같은 줄 — 누르면 그 자리)
 //   디버거 (ADR-0211) 앱이 빌려 준 ScriptDebugService (ImGui 와 같은 것) — 스크립트 편집기의 줄 번호 칸 왼쪽 끝을 누르면 그 줄의 중단점,
 //            중단점 · 멈춘 줄을 칠한다. 디버거 패널의 [편집기에서 보기] 는 showScriptLine (그 스크립트를 열고 그 줄로 — drafts 를 따른다)
+//   트리거   JSON 편집기 위에 노드 · 키 · 연결 줄 (ADR-0274 · 0277): 노드 머리 (접기) 아래 그 종류의 키 줄 (쓴 값 · "(쓰지 않음)"),
+//            키 줄을 고르면 편집 줄로 값 (parseTriggerParam — ImGui 폼과 같은 규칙) · [키 빼기] (선택 키), Bool 은 Space. 노드 · 연결
+//            더하기 / 지우기는 아래 메뉴 (연결 = 시작 노드 → 끝 노드 · then / else). 고친 것은 JSON 글 (검사 · 적용은 단추)
 //   보기     ContentView — 앱이 frame 마다 패널이 고른 종류 · id 로 (contentItems · groupByPack · currentContentText · 요약 · 역할)
 //   일       의도 — ContentCheck · ContentApply · ContentRevert · ContentNew. 앱은 checkContentEdit · Editor::editContent ·
 //            contentTemplate 를 부르고 결과를 setResult · openItem 으로 돌려준다 (ImGui 창과 같은 함수)
@@ -43,6 +46,7 @@
 
 #include "core/content/ContentDatabase.hpp"
 #include "core/content/ContentOverlay.hpp"
+#include "core/trigger/TriggerSchema.hpp"
 #include "editor/gui/CodeEditor.hpp"
 #include "editor/gui/StudioPanels.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
@@ -213,7 +217,8 @@ public:
     [[nodiscard]] std::string message() const; // 편집 줄 안내 (필드 종류 · 범위 / 오류)
     [[nodiscard]] bool formMode() const;        // Prefab 폼으로 고친다
     [[nodiscard]] bool codeMode() const;        // 코드 편집 컨트롤로 고친다 (Prefab 폼이 아닌 고른 항목)
-    [[nodiscard]] bool triggerMode() const;     // 트리거를 편집기로 — 아래 줄이 노드 지우기 · 더하기 메뉴 (ADR-0274)
+    [[nodiscard]] bool triggerMode() const;     // 트리거를 편집기로 — 노드 · 키 · 연결 줄과 메뉴 (ADR-0274 · 0277)
+    static constexpr std::string_view kLinksRow = "#links"; // 트리거 연결 머리 · 줄의 component (노드 id 와 겹치지 않는다)
     [[nodiscard]] const CodeEditor& code() const noexcept { return m_code; }
     [[nodiscard]] const SyntaxHighlighter& syntax() const noexcept { return m_syntax; }
     [[nodiscard]] gui::ComponentHandle codeHandle() const noexcept { return m_codeNode; }
@@ -260,7 +265,21 @@ private:
     void removeComponent();
     void addComponent();
     void pickTriggerNodeToRemove(); // 노드 목록 메뉴 → removeTriggerNode (그 노드의 연결도)
-    void pickTriggerNodeType();     // 종류 메뉴 (이벤트 · 조건 · 효과) → addTriggerNode
+    void pickTriggerNodeType();     // 범주 ▸ (이벤트 · 조건 · 효과) · 연결 더하기 ▸
+    void pickTriggerNodeTypeIn(trigger::NodeCategory category); // 그 범주의 종류 → addTriggerNode
+    void pickTriggerLinkFrom();     // 연결 더하기 1 — 시작 노드 (ADR-0277)
+    void pickTriggerLinkTo(const std::string& from); // 연결 더하기 2 — 끝 노드 (조건이면 else 갈래도)
+    struct TriggerParamSel {        // 고른 트리거 키 줄
+        std::string node;
+        const trigger::ParamSpec* param = nullptr; // 정적 표
+        const ecs::Json* value = nullptr;          // 쓴 값 (m_trigger 안 — 없으면 nullptr)
+    };
+    [[nodiscard]] std::optional<TriggerParamSel> selectedTriggerParam() const;
+    [[nodiscard]] const ecs::Json& triggerJson() const; // m_text 의 파싱 (바뀔 때만 다시)
+    [[nodiscard]] std::string selectedValueText() const; // 값 칸이 따라갈 지금 값 (폼 필드 · 트리거 키)
+    [[nodiscard]] bool selectedBool() const;
+    void setTriggerValue();
+    void unsetTriggerValue();
     void emitContent(WorkspaceIntent::Kind kind);
     void syncCode();
     gui::EventReply itemEvent(const gui::RoutedEvent& ev);
@@ -339,6 +358,9 @@ private:
     std::vector<FormSection> m_sections;
     std::vector<std::string> m_formWarnings;
     std::vector<std::string> m_collapsed;
+    mutable std::string m_triggerText; // m_trigger 를 만든 글
+    mutable ecs::Json m_trigger;
+    mutable bool m_triggerParsed = false;
     std::vector<Item> m_items;
     std::string m_itemsFilter;                        // m_items 를 만든 거르기 · 종류 (바뀌면 배치가 다시)
     std::optional<content::ContentKind> m_itemsKind;

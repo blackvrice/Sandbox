@@ -126,6 +126,122 @@ TEST_SUITE("editor") {
         CHECK(empty["nodes"].size() == 1);
     }
 
+    TEST_CASE("trigger params (ADR-0277): 한 줄 글 ↔ 값 · 키 쓰기 / 빼기 · 연결 더하기 / 지우기") {
+        const trigger::NodeTypeSpec* timer = trigger::findNodeType("event.timer");
+        const trigger::NodeTypeSpec* area = trigger::findNodeType("event.area_enter");
+        const trigger::NodeTypeSpec* scoreEv = trigger::findNodeType("event.score");
+        const trigger::NodeTypeSpec* scoreAdd = trigger::findNodeType("effect.score.add");
+        const trigger::NodeTypeSpec* chance = trigger::findNodeType("cond.chance");
+        const trigger::NodeTypeSpec* spawn = trigger::findNodeType("effect.spawn");
+        const trigger::NodeTypeSpec* tagAdd = trigger::findNodeType("effect.tag.add");
+        const trigger::NodeTypeSpec* end = trigger::findNodeType("effect.game.end");
+        const trigger::NodeTypeSpec* say = trigger::findNodeType("effect.event");
+        REQUIRE((timer && area && scoreEv && scoreAdd && chance && spawn && tagAdd && end && say));
+
+        // 수 — 짧은 글, 범위로 자르기, 정수는 반올림
+        const trigger::ParamSpec& seconds = *trigger::findParam(*timer, "seconds");
+        CHECK(triggerParamText(seconds, ecs::Json(1.5)) == "1.5");
+        CHECK(triggerParamText(seconds, ecs::Json(2.0)) == "2");
+        auto v = parseTriggerParam(seconds, " 2.25 ", nullptr);
+        REQUIRE(v);
+        CHECK(v->get<double>() == 2.25);
+        v = parseTriggerParam(seconds, "1e9", nullptr);
+        REQUIRE(v);
+        CHECK(v->get<double>() == 86'400.0);
+        CHECK_FALSE(parseTriggerParam(seconds, "abc", nullptr));
+        CHECK_FALSE(parseTriggerParam(seconds, "", nullptr));
+        CHECK_FALSE(parseTriggerParam(seconds, "3x", nullptr));
+        CHECK(triggerParamHint(seconds).find("86400") != std::string::npos);
+        const trigger::ParamSpec& delta = *trigger::findParam(*scoreAdd, "value");
+        v = parseTriggerParam(delta, "2.6", nullptr);
+        REQUIRE(v);
+        CHECK(v->is_number_integer());
+        CHECK(v->get<i64>() == 3);
+        v = parseTriggerParam(delta, "-5000000", nullptr);
+        REQUIRE(v);
+        CHECK(v->get<i64>() == -1'000'000);
+        CHECK(triggerParamText(delta, ecs::Json(-7)) == "-7");
+        // Bool · Vec2 · Tags
+        const trigger::ParamSpec& repeat = *trigger::findParam(*timer, "repeat");
+        v = parseTriggerParam(repeat, "true", nullptr);
+        REQUIRE(v);
+        CHECK(*v == true);
+        CHECK_FALSE(parseTriggerParam(repeat, "yes", nullptr));
+        CHECK(triggerParamText(repeat, ecs::Json(false)) == "false");
+        const trigger::ParamSpec& mn = *trigger::findParam(*area, "min");
+        CHECK(triggerParamText(mn, ecs::Json::array({1.5, -2})) == "1.5, -2");
+        v = parseTriggerParam(mn, "3, 4.5", nullptr);
+        REQUIRE(v);
+        CHECK(*v == ecs::Json::array({3.0, 4.5}));
+        CHECK_FALSE(parseTriggerParam(mn, "3", nullptr));
+        CHECK_FALSE(parseTriggerParam(mn, "3, y", nullptr));
+        const trigger::ParamSpec& tags = *trigger::findParam(*area, "tags");
+        v = parseTriggerParam(tags, "rabbit, fox ,", nullptr);
+        REQUIRE(v);
+        CHECK(*v == ecs::Json::parse(R"({"all":["rabbit","fox"]})"));
+        CHECK(triggerParamText(tags, *v) == "all: rabbit, fox");
+        v = parseTriggerParam(tags, "all: a; any: b, c; none: d", nullptr);
+        REQUIRE(v);
+        CHECK(*v == ecs::Json::parse(R"({"all":["a"],"any":["b","c"],"none":["d"]})"));
+        CHECK(triggerParamText(tags, *v) == "all: a; any: b, c; none: d");
+        CHECK(triggerParamText(tags, ecs::Json::parse(R"({"all":[],"any":[]})")) == "all: ");
+        CHECK_FALSE(parseTriggerParam(tags, "some: a", nullptr));
+        // 낱말 · 이름
+        const trigger::ParamSpec& op = *trigger::findParam(*scoreEv, "op");
+        CHECK(parseTriggerParam(op, " >= ", nullptr).value() == ">=");
+        CHECK_FALSE(parseTriggerParam(op, "=>", nullptr));
+        const trigger::ParamSpec& result = *trigger::findParam(*end, "result");
+        CHECK(parseTriggerParam(result, "draw", nullptr).value() == "draw");
+        CHECK_FALSE(parseTriggerParam(result, "tie", nullptr));
+        const trigger::ParamSpec& name = *trigger::findParam(*say, "name");
+        CHECK_FALSE(parseTriggerParam(name, "  ", nullptr));
+        const trigger::ParamSpec& team = *trigger::findParam(*end, "team");
+        CHECK(parseTriggerParam(team, "", nullptr).value() == "");
+        // Prefab · 태그 — db 가 있으면 있는 것만
+        FakeHost host;
+        const content::ContentDatabase& db = eco(host.cat);
+        REQUIRE_FALSE(db.prefabs().empty());
+        REQUIRE_FALSE(db.tags().empty());
+        const trigger::ParamSpec& prefab = *trigger::findParam(*spawn, "prefab");
+        CHECK(parseTriggerParam(prefab, db.prefabs().front().id, &db));
+        CHECK_FALSE(parseTriggerParam(prefab, "eco.nope", &db));
+        CHECK(parseTriggerParam(prefab, "eco.nope", nullptr));
+        const trigger::ParamSpec& tag = *trigger::findParam(*tagAdd, "tag");
+        CHECK(parseTriggerParam(tag, db.tags().front(), &db));
+        CHECK_FALSE(parseTriggerParam(tag, "no_such_tag", &db));
+
+        // 키 쓰기 · 빼기 (선택 키만)
+        ecs::Json t = triggerTemplate("eco.t");
+        REQUIRE(setTriggerParam(t, "say", "name", ecs::Json("eco.hi")));
+        CHECK(t["nodes"][1]["name"] == "eco.hi");
+        CHECK_FALSE(setTriggerParam(t, "nope", "name", ecs::Json("x")));
+        auto id = addTriggerNode(t, *timer, nullptr);
+        REQUIRE(id);
+        REQUIRE(setTriggerParam(t, *id, "repeat", ecs::Json(true)));
+        CHECK(unsetTriggerParam(t, *id, repeat));
+        CHECK_FALSE(t["nodes"][2].contains("repeat"));
+        CHECK_FALSE(unsetTriggerParam(t, *id, repeat));  // 이미 없다
+        CHECK_FALSE(unsetTriggerParam(t, *id, seconds)); // 필수
+        CHECK(t["nodes"][2].contains("seconds"));
+
+        // 연결 — else 는 조건 노드에서만, 같은 연결 · 자기 자신 · 없는 노드는 오류
+        CHECK(describeTriggerLink(t["links"][0]) == "start → say");
+        auto c = addTriggerNode(t, *chance, nullptr);
+        REQUIRE(c);
+        REQUIRE(addTriggerLink(t, "start", *c, false));
+        REQUIRE(addTriggerLink(t, *c, "say", true));
+        CHECK(t["links"][2] == ecs::Json::parse(R"({"from":"chance","to":"say","port":"else"})"));
+        CHECK(describeTriggerLink(t["links"][2]) == "chance → say  (else)");
+        CHECK_FALSE(addTriggerLink(t, "start", "say", true));
+        CHECK_FALSE(addTriggerLink(t, "start", "say", false));
+        CHECK_FALSE(addTriggerLink(t, "start", "start", false));
+        CHECK_FALSE(addTriggerLink(t, "start", "nope", false));
+        CHECK(removeTriggerLink(t, 0));
+        CHECK(t["links"].size() == 2);
+        CHECK(t["links"][0]["to"] == "chance");
+        CHECK_FALSE(removeTriggerLink(t, 5));
+    }
+
     TEST_CASE("trigger form: 적용 = EditContent{trigger} 하나, 되돌리기는 이전 오버레이 값") {
         FakeHost host;
         host.contentDb = &eco(host.cat);

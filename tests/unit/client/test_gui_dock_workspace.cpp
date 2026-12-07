@@ -2285,7 +2285,7 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK_FALSE(f.ws->takeIntent());
     }
 
-    TEST_CASE("content panel (UI-R3-05, ADR-0274): 트리거 — 노드 지우기 · 더하기 메뉴 (그 노드의 연결도), 보기만이면 꺼짐") {
+    TEST_CASE("content panel (UI-R3-05, ADR-0274 · 0277): 트리거 — 노드 · 키 · 연결 줄, 키 값 · 키 빼기, 노드 · 연결 메뉴, 보기만이면 꺼짐") {
         Fixture f;
         DockWorkspace& d = f.dock();
         editor::gui::ContentPanel& cp = f.ws->content();
@@ -2330,13 +2330,64 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE(cp.selected() == "eco.t");
         CHECK(cp.triggerMode());
         CHECK(cp.codeMode());
-        CHECK(cp.message().find("노드 지우기") != std::string::npos);
+        CHECK(cp.message().find("키 줄") != std::string::npos);
 
-        // 지우기 — 노드 목록 (머리 줄), say 를 고르면 그 노드와 start → say 연결이 없어진다
+        // 줄 (ADR-0277) — 노드 머리 · 그 종류의 키 · 연결 머리 · 연결
+        using Row = editor::gui::ContentPanel::Row;
+        const auto rowClick = [&](usize row) {
+            const auto r = cp.rowBounds(row);
+            REQUIRE(r);
+            const gui::DockGroupBox gg = groupOf(d, kContent);
+            gui::LayoutRect rows{};
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == cp.rowListHandle()) {
+                    rows = b.bounds;
+                }
+            }
+            f.feed(click(center({gg.content.x + rows.x + r->x, gg.content.y + rows.y + r->y, r->width, r->height})));
+            f.frame();
+        };
+        const auto setValue = [&](const std::u32string& s) {
+            f.feed(click(paneCenter(d, kContent, cp.valueHandle())));
+            f.feed(key(Key::A, Modifiers::kCtrl));
+            f.feed(typed(s));
+            f.feed(key(Key::Enter));
+            f.frame();
+        };
+        REQUIRE(cp.rows().size() == 5);
+        CHECK(cp.rows()[0].kind == Row::Kind::Header);
+        CHECK(cp.rows()[0].component == "start");
+        CHECK(cp.rows()[1].component == "say");
+        CHECK(cp.rows()[2].kind == Row::Kind::Field);
+        CHECK(cp.rows()[2].name == "name");
+        CHECK(cp.rows()[2].value == "eco.started");
+        CHECK(cp.rows()[3].component == std::string(editor::gui::ContentPanel::kLinksRow));
+        CHECK(cp.rows()[3].name == "▾ 연결 1 개");
+        CHECK(cp.rows()[4].name == "start → say");
+        rowClick(2);
+        REQUIRE(cp.selectedRow() == 2u);
+        CHECK(cp.message().find("say.name") != std::string::npos);
+        setValue(U"eco.hello");
+        CHECK(trigger()["nodes"][1]["name"] == "eco.hello");
+        CHECK(cp.rows()[2].value == "eco.hello");
+        CHECK(cp.dirty());
+        setValue(U"  "); // 이벤트 이름은 비면 안 된다 — 오류 줄, 값은 그대로
+        CHECK(cp.message().find("비어 있다") != std::string::npos);
+        CHECK(trigger()["nodes"][1]["name"] == "eco.hello");
+        f.feed(click(paneCenter(d, kContent, cp.resetHandle()))); // 필수 키 — [키 빼기] 꺼짐
+        CHECK(trigger()["nodes"][1].contains("name"));
+        // 머리를 누르면 접힌다 (키 줄이 빠진다) — 다시 누르면 펴진다
+        rowClick(1);
+        CHECK(cp.rows().size() == 4);
+        CHECK(cp.rows()[1].name.starts_with("▸"));
+        rowClick(1);
+        REQUIRE(cp.rows().size() == 5);
+
+        // 지우기 — 노드 목록 + 구분선 · 연결 머리 · 연결 (ADR-0277), say 를 고르면 그 노드와 start → say 연결이 없어진다
         f.feed(click(paneCenter(d, kContent, cp.removeHandle())));
         (void)f.ws->takeIntent(); // 작업 공간이 메뉴를 연다
         REQUIRE(d.menuOpen());
-        CHECK(d.menuLayers()[0].item_count == 2);
+        CHECK(d.menuLayers()[0].item_count == 5);
         menuClick(4 + 28.0 * 1 + 14);
         CHECK_FALSE(d.menuOpen());
         REQUIRE(trigger()["nodes"].size() == 1);
@@ -2346,7 +2397,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.frame();
         CHECK(cp.code().buffer().text().find("\"say\"") == std::string::npos); // 편집기 글도 따라간다
 
-        // 더하기 — 범주마다 머리 (꺼짐) · 구분선, 첫 종류를 고르면 기본값 노드
+        // 더하기 — 두 단 (ADR-0277): 범주 ▸ · 구분선 · 연결 더하기 ▸, 범주 메뉴는 머리 (꺼짐) + 그 종류, 첫 종류를 고르면 기본값 노드
         const auto types = trigger::nodeTypes();
         usize categories = 0;
         std::optional<trigger::NodeCategory> last;
@@ -2356,22 +2407,69 @@ TEST_SUITE("graphics ui dock workspace") {
                 last = s.category;
             }
         }
-        f.feed(click(paneCenter(d, kContent, cp.addHandle())));
-        (void)f.ws->takeIntent();
-        REQUIRE(d.menuOpen());
-        CHECK(d.menuLayers()[0].item_count == types.size() + categories + (categories - 1));
+        const auto openCategory = [&] { // 첫 범주 (이벤트) 의 메뉴
+            f.feed(click(paneCenter(d, kContent, cp.addHandle())));
+            (void)f.ws->takeIntent();
+            REQUIRE(d.menuOpen());
+            CHECK(d.menuLayers()[0].item_count == categories + 2);
+            menuClick(4 + 14);
+            (void)f.ws->takeIntent(); // 다음 메뉴를 연다
+            REQUIRE(d.menuOpen());
+        };
+        usize firstCategory = 0;
+        for (const trigger::NodeTypeSpec& s : types) {
+            firstCategory += s.category == types[0].category ? 1 : 0;
+        }
+        openCategory();
+        CHECK(d.menuLayers()[0].item_count == 1 + firstCategory);
         menuClick(4 + 14); // 머리 줄 — 아무 일 없다
         CHECK(trigger()["nodes"].size() == 1);
         if (d.menuOpen()) {
             f.feed(key(Key::Escape));
         }
-        f.feed(click(paneCenter(d, kContent, cp.addHandle())));
-        (void)f.ws->takeIntent();
-        REQUIRE(d.menuOpen());
+        openCategory();
         menuClick(4 + 28.0 * 1 + 14);
         REQUIRE(trigger()["nodes"].size() == 2);
         CHECK(trigger()["nodes"][1]["type"] == std::string(types[0].type));
         CHECK(cp.formMode() == false);
+
+        // 연결 더하기 (ADR-0277) — 시작 노드 메뉴 → 끝 노드 메뉴 (조건이 아니면 then 만), 고르면 links 에
+        const std::string second = trigger()["nodes"][1]["id"].get<std::string>();
+        const auto openLinkMenu = [&] {
+            f.feed(click(paneCenter(d, kContent, cp.addHandle())));
+            (void)f.ws->takeIntent();
+            REQUIRE(d.menuOpen());
+            menuClick(4 + 28.0 * categories + 9 + 14); // "연결 더하기 ▸" (범주 · 구분선 뒤)
+            (void)f.ws->takeIntent(); // 다음 메뉴를 연다
+            REQUIRE(d.menuOpen());
+        };
+        openLinkMenu();
+        CHECK(d.menuLayers()[0].item_count == 3); // 머리 + 노드 둘
+        menuClick(4 + 28.0 * 1 + 14);              // start
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 2); // 머리 + 다른 노드 하나 (start 는 이벤트 — else 없음)
+        menuClick(4 + 28.0 * 1 + 14);
+        REQUIRE(trigger()["links"].size() == 1);
+        CHECK(trigger()["links"][0]["from"] == "start");
+        CHECK(trigger()["links"][0]["to"] == second);
+        CHECK_FALSE(trigger()["links"][0].contains("port"));
+        openLinkMenu(); // 같은 연결을 또 — 오류 줄
+        menuClick(4 + 28.0 * 1 + 14);
+        (void)f.ws->takeIntent();
+        menuClick(4 + 28.0 * 1 + 14);
+        CHECK(trigger()["links"].size() == 1);
+        CHECK(cp.message().find("이미 있는 연결") != std::string::npos);
+        f.frame();
+        CHECK(cp.rows().back().name == "start → " + second);
+        // 연결 지우기 — 지우기 메뉴의 끝 (노드 둘 · 구분선 · 머리 · 연결)
+        f.feed(click(paneCenter(d, kContent, cp.removeHandle())));
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 5);
+        menuClick(4 + 28.0 * 3 + 9 + 14);
+        CHECK(trigger()["links"].empty());
+        CHECK(trigger()["nodes"].size() == 2);
 
         // 깨진 JSON — 메뉴 대신 오류 줄
         f.feed(click(paneCenter(d, kContent, cp.codeHandle())));

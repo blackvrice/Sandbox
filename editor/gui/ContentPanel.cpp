@@ -151,7 +151,13 @@ std::string ContentPanel::message() const {
     if (!formMode()) {
         if (codeMode()) {
             if (triggerMode() && m_view.editable) {
-                return "트리거 JSON 을 고친다 — 노드 지우기 · 더하기는 아래 메뉴 (그 노드의 연결도 지운다), 검사 · 적용은 아래 단추";
+                if (const auto s = selectedTriggerParam()) {
+                    const trigger::ParamSpec& p = *s->param;
+                    return std::format("{}.{}{} — {}{}", s->node, p.key, p.label.empty() ? std::string() : std::format(" ({})", p.label),
+                                       triggerParamHint(p),
+                                       p.required ? " · 필수" : s->value != nullptr ? " · [키 빼기] = 쓰지 않음" : " · 지금은 쓰지 않음");
+                }
+                return "트리거 — 키 줄을 고르면 아래 칸에서 값을 바꾼다 · 노드 · 연결은 아래 메뉴 (노드를 지우면 그 연결도), JSON 은 편집기";
             }
             return m_view.editable ? std::format("{} 를 고친다 — 검사 · 적용은 아래 단추 (Ctrl+Z 는 편집기 안)",
                                                  m_kind == content::ContentKind::Script ? "스크립트 소스" : "JSON")
@@ -336,6 +342,65 @@ void ContentPanel::rebuildRows() {
                 }
             }
         }
+        if (triggerMode()) { // 노드 · 키 · 연결 줄 (ADR-0277) — JSON 은 아래 편집기 그대로
+            const ecs::Json& t = triggerJson();
+            if (!t.is_object()) {
+                Row r;
+                r.kind = Row::Kind::Summary;
+                r.name = "JSON 이 깨져 있다 — 편집기에서 고치면 노드 · 키 줄이 다시 보인다";
+                m_rows.push_back(std::move(r));
+            } else {
+                const auto nodes = t.find("nodes");
+                for (usize i = 0; nodes != t.end() && nodes->is_array() && i < nodes->size(); ++i) {
+                    const ecs::Json& n = (*nodes)[i];
+                    const auto idIt = n.is_object() ? n.find("id") : n.end();
+                    const std::string id = idIt != n.end() && idIt->is_string() ? idIt->get<std::string>() : std::string();
+                    const bool collapsed = std::ranges::find(m_collapsed, id) != m_collapsed.end();
+                    Row head;
+                    head.kind = Row::Kind::Header;
+                    head.section = i;
+                    head.component = id;
+                    head.name = std::format("{} {}", collapsed ? "▸" : "▾", describeTriggerNode(n));
+                    m_rows.push_back(std::move(head));
+                    const auto typeIt = n.is_object() ? n.find("type") : n.end();
+                    const trigger::NodeTypeSpec* spec =
+                        typeIt != n.end() && typeIt->is_string() ? trigger::findNodeType(typeIt->get<std::string>()) : nullptr;
+                    if (collapsed || spec == nullptr) {
+                        continue;
+                    }
+                    for (usize j = 0; j < spec->params.size(); ++j) {
+                        const trigger::ParamSpec& p = spec->params[j];
+                        const auto v = n.find(std::string(p.key));
+                        Row r;
+                        r.kind = Row::Kind::Field;
+                        r.section = i;
+                        r.field = j;
+                        r.component = id;
+                        r.name = std::string(p.key);
+                        r.set = v != n.end();
+                        r.value = r.set ? triggerParamText(p, *v) : p.required ? "(없음 — 필수)" : "(쓰지 않음)";
+                        r.editable = m_view.editable && !id.empty();
+                        m_rows.push_back(std::move(r));
+                    }
+                }
+                const auto links = t.find("links");
+                const usize linkCount = links != t.end() && links->is_array() ? links->size() : 0;
+                const bool collapsed = std::ranges::find(m_collapsed, kLinksRow) != m_collapsed.end();
+                Row head;
+                head.kind = Row::Kind::Header;
+                head.component = std::string(kLinksRow);
+                head.name = std::format("{} 연결 {} 개", collapsed ? "▸" : "▾", linkCount);
+                m_rows.push_back(std::move(head));
+                for (usize k = 0; k < linkCount && !collapsed; ++k) {
+                    Row r;
+                    r.kind = Row::Kind::Text;
+                    r.component = std::string(kLinksRow);
+                    r.field = k;
+                    r.name = describeTriggerLink((*links)[k]);
+                    m_rows.push_back(std::move(r));
+                }
+            }
+        }
         // 그 밖 (JSON · 스크립트 소스) 은 코드 편집 컨트롤 — syncCode
     }
     setKeys(m_rowList, m_rowKeys, m_rows.size());
@@ -357,8 +422,7 @@ void ContentPanel::rebuildRows() {
     if (before != m_selRow) {
         loadValue();
     } else if (const auto focus = m_host->input().focus(); !(focus && *focus == m_value.handle())) {
-        const FormField* f = selectedField(); // 값 칸을 쓰는 중이 아니면 지금 값을 따라간다
-        const std::string now = f != nullptr ? InspectorPanel::fieldText(*f) : std::string();
+        const std::string now = selectedValueText(); // 값 칸을 쓰는 중이 아니면 지금 값을 따라간다
         if (now != m_value.value()) {
             m_value.setValue(now);
         }
@@ -379,10 +443,12 @@ void ContentPanel::applyEnabled() {
     (void)m_new->setEnabled(canNew && !m_newId.value().empty());
     const bool form = formMode() && m_view.editable;
     const FormField* f = selectedField();
-    const bool fieldOk = form && f != nullptr && f->editable();
+    const auto tp = triggerMode() && m_view.editable ? selectedTriggerParam() : std::nullopt; // 트리거 키 (ADR-0277)
+    const bool formField = form && f != nullptr && f->editable();
+    const bool fieldOk = formField || tp.has_value();
     m_value.setEnabled(fieldOk);
     (void)m_set->setEnabled(fieldOk);
-    (void)m_reset->setEnabled(fieldOk && f->set);
+    (void)m_reset->setEnabled((formField && f->set) || (tp && !tp->param->required && tp->value != nullptr));
     const bool nodes = triggerMode() && m_view.editable; // 트리거 — 노드 메뉴 (ADR-0274)
     (void)m_remove->setEnabled((form && selectedSection() != nullptr) || nodes);
     m_addName.setEnabled(form);
@@ -410,8 +476,66 @@ void ContentPanel::selectRow(std::optional<usize> row) {
 }
 
 void ContentPanel::loadValue() {
-    const FormField* f = selectedField();
-    m_value.setValue(f != nullptr ? InspectorPanel::fieldText(*f) : std::string());
+    m_value.setValue(selectedValueText());
+}
+
+const ecs::Json& ContentPanel::triggerJson() const {
+    if (!m_triggerParsed || m_triggerText != m_text) {
+        m_triggerText = m_text;
+        m_trigger = ecs::Json::parse(m_text, nullptr, false);
+        m_triggerParsed = true;
+    }
+    return m_trigger;
+}
+
+std::optional<ContentPanel::TriggerParamSel> ContentPanel::selectedTriggerParam() const {
+    if (!m_selRow || *m_selRow >= m_rows.size() || !triggerMode()) {
+        return std::nullopt;
+    }
+    const Row& r = m_rows[*m_selRow];
+    const ecs::Json& t = triggerJson();
+    if (r.kind != Row::Kind::Field || r.component.empty() || !t.is_object()) {
+        return std::nullopt;
+    }
+    // 줄은 마지막 layout 의 것 — 그사이 글이 바뀌었으면 (메뉴로 노드를 지웠다) 그 자리의 노드가 같은 id 일 때만
+    const auto nodes = t.find("nodes");
+    if (nodes == t.end() || !nodes->is_array() || r.section >= nodes->size()) {
+        return std::nullopt;
+    }
+    const ecs::Json& n = (*nodes)[r.section];
+    const auto idIt = n.is_object() ? n.find("id") : n.end();
+    const auto typeIt = n.is_object() ? n.find("type") : n.end();
+    if (idIt == n.end() || !idIt->is_string() || idIt->get<std::string>() != r.component || typeIt == n.end() ||
+        !typeIt->is_string()) {
+        return std::nullopt;
+    }
+    const trigger::NodeTypeSpec* spec = trigger::findNodeType(typeIt->get<std::string>());
+    if (spec == nullptr || r.field >= spec->params.size()) {
+        return std::nullopt;
+    }
+    TriggerParamSel s{r.component, &spec->params[r.field], nullptr};
+    if (const auto v = n.find(r.name); v != n.end()) {
+        s.value = &*v;
+    }
+    return s;
+}
+
+std::string ContentPanel::selectedValueText() const {
+    if (const FormField* f = selectedField()) {
+        return InspectorPanel::fieldText(*f);
+    }
+    if (const auto s = selectedTriggerParam(); s && s->value != nullptr) {
+        return triggerParamText(*s->param, *s->value);
+    }
+    return {};
+}
+
+bool ContentPanel::selectedBool() const {
+    if (const FormField* f = selectedField()) {
+        return f->kind == FormFieldKind::Bool;
+    }
+    const auto s = selectedTriggerParam();
+    return s && s->param->type == trigger::ParamType::Bool;
 }
 
 // ---- 일 ----
@@ -471,6 +595,10 @@ bool ContentPanel::editPrefab(const std::function<Expected<void>(ecs::Json& pref
 }
 
 void ContentPanel::setField() {
+    if (triggerMode()) {
+        setTriggerValue();
+        return;
+    }
     const FormField* f = selectedField();
     const FormSection* s = selectedSection();
     if (f == nullptr || s == nullptr || !m_view.editable || !f->editable()) {
@@ -511,6 +639,10 @@ void ContentPanel::setField() {
 }
 
 void ContentPanel::resetField() {
+    if (triggerMode()) {
+        unsetTriggerValue();
+        return;
+    }
     const FormField* f = selectedField();
     const FormSection* s = selectedSection();
     if (f == nullptr || s == nullptr || !m_view.editable || !f->set) {
@@ -528,12 +660,52 @@ void ContentPanel::resetField() {
 }
 
 void ContentPanel::toggleBool() {
-    const FormField* f = selectedField();
-    if (f == nullptr || f->kind != FormFieldKind::Bool || !m_view.editable) {
+    if (!m_view.editable || !selectedBool()) {
         return;
     }
-    m_value.setValue(f->value.is_boolean() && f->value.get<bool>() ? "false" : "true");
+    if (const FormField* f = selectedField()) {
+        m_value.setValue(f->value.is_boolean() && f->value.get<bool>() ? "false" : "true");
+    } else {
+        const auto s = selectedTriggerParam();
+        m_value.setValue(s->value != nullptr && s->value->is_boolean() && s->value->get<bool>() ? "false" : "true");
+    }
     setField();
+}
+
+void ContentPanel::setTriggerValue() {
+    const auto s = selectedTriggerParam();
+    if (!s || !m_view.editable) {
+        return;
+    }
+    if (s->value != nullptr && m_value.value() == triggerParamText(*s->param, *s->value)) {
+        m_formError.clear(); // 바꾼 것이 없다 (보이는 자릿수로 원래 값을 덮지 않는다)
+        return;
+    }
+    auto v = parseTriggerParam(*s->param, m_value.value(), m_view.content);
+    if (!v) {
+        m_formError = std::format("{} — {}", s->param->key, v.error().message);
+        return;
+    }
+    const std::string node = s->node;
+    const std::string key(s->param->key);
+    (void)editPrefab([&](ecs::Json& trigger) { return setTriggerParam(trigger, node, key, std::move(*v)); });
+    loadValue();
+}
+
+void ContentPanel::unsetTriggerValue() {
+    const auto s = selectedTriggerParam();
+    if (!s || !m_view.editable || s->param->required || s->value == nullptr) {
+        return;
+    }
+    const std::string node = s->node;
+    const trigger::ParamSpec* param = s->param;
+    (void)editPrefab([&](ecs::Json& trigger) -> Expected<void> {
+        if (!unsetTriggerParam(trigger, node, *param)) {
+            return makeError(ErrorCode::NotFound, std::format("{} 는 이미 쓰지 않는다", param->key));
+        }
+        return {};
+    });
+    loadValue();
 }
 
 void ContentPanel::removeComponent() {
@@ -605,22 +777,64 @@ void ContentPanel::pickTriggerNodeToRemove() {
     if (m.empty()) {
         m.push_back({"노드가 없다", {}, false});
     }
+    // 연결 (ADR-0277) — 메뉴를 연 뒤 글이 바뀌었으면 그 자리의 연결이 같을 때만 지운다
+    if (t.contains("links") && t["links"].is_array() && !t["links"].empty()) {
+        m.push_back({{}, {}, true, true});
+        m.push_back({"— 연결 —", {}, false});
+        for (usize k = 0; k < t["links"].size(); ++k) {
+            std::string desc = describeTriggerLink(t["links"][k]);
+            m.push_back({std::format("연결 지우기  {}", desc), [this, k, desc] {
+                             if (!triggerMode()) {
+                                 return;
+                             }
+                             (void)editPrefab([&](ecs::Json& trigger) -> Expected<void> {
+                                 if (!trigger.contains("links") || !trigger["links"].is_array() || k >= trigger["links"].size() ||
+                                     describeTriggerLink(trigger["links"][k]) != desc) {
+                                     return makeError(ErrorCode::NotFound, "연결이 바뀌었다 — 메뉴를 다시 여십시오");
+                                 }
+                                 (void)removeTriggerLink(trigger, k);
+                                 return {};
+                             });
+                         }});
+        }
+    }
 }
 
 void ContentPanel::pickTriggerNodeType() {
     if (!m_view.editable) {
         return;
     }
+    // 두 단 (ADR-0277) — 범주 ▸ (그 범주의 종류는 다음 메뉴), 연결 더하기 ▸. 종류 전부를 한 메뉴에 두면 창보다 길다
     std::vector<PanelMenuItem>& m = m_ctx.menu;
     m.clear();
     std::optional<trigger::NodeCategory> category;
-    for (const trigger::NodeTypeSpec& spec : trigger::nodeTypes()) { // 범주 순 — 범주마다 머리 (꺼진 줄)
-        if (category != spec.category) {
-            if (category) {
-                m.push_back({{}, {}, true, true});
-            }
-            category = spec.category;
-            m.push_back({std::format("— {} —", triggerCategoryLabel(spec.category)), {}, false});
+    for (const trigger::NodeTypeSpec& spec : trigger::nodeTypes()) { // 범주 순
+        if (category == spec.category) {
+            continue;
+        }
+        category = spec.category;
+        const trigger::NodeCategory c = spec.category;
+        m.push_back({std::format("{} 노드 ▸", triggerCategoryLabel(c)), [this, c] {
+                         if (triggerMode()) {
+                             pickTriggerNodeTypeIn(c); // 다음 메뉴 — 작업 공간의 다음 takeIntent 가 연다
+                         }
+                     }});
+    }
+    m.push_back({{}, {}, true, true});
+    m.push_back({"연결 더하기 ▸  (시작 노드 → 끝 노드)", [this] {
+                     if (triggerMode()) {
+                         pickTriggerLinkFrom();
+                     }
+                 }});
+}
+
+void ContentPanel::pickTriggerNodeTypeIn(trigger::NodeCategory category) {
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    m.push_back({std::format("— {} —", triggerCategoryLabel(category)), {}, false});
+    for (const trigger::NodeTypeSpec& spec : trigger::nodeTypes()) {
+        if (spec.category != category) {
+            continue;
         }
         const trigger::NodeTypeSpec* type = &spec; // 표는 정적 — 메뉴가 닫힐 때까지 산다
         m.push_back({std::format("{}  ({})", spec.label, spec.type), [this, type] {
@@ -635,6 +849,68 @@ void ContentPanel::pickTriggerNodeType() {
                              return {};
                          });
                      }});
+    }
+}
+
+void ContentPanel::pickTriggerLinkFrom() {
+    const ecs::Json& t = triggerJson();
+    if (!t.is_object() || !t.contains("nodes") || !t["nodes"].is_array()) {
+        m_formError = "JSON 이 깨져 있다 — 편집기에서 고친 뒤 다시";
+        return;
+    }
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    if (t["nodes"].size() < 2) {
+        m.push_back({"노드가 둘 이상이어야 잇는다", {}, false});
+        return;
+    }
+    m.push_back({"— 어디서 (시작 노드) —", {}, false});
+    for (const ecs::Json& n : t["nodes"]) {
+        const auto idIt = n.is_object() ? n.find("id") : n.end();
+        const std::string id = idIt != n.end() && idIt->is_string() ? idIt->get<std::string>() : std::string();
+        m.push_back({describeTriggerNode(n), [this, id] {
+                         if (triggerMode()) {
+                             pickTriggerLinkTo(id);
+                         }
+                     },
+                     !id.empty()});
+    }
+}
+
+void ContentPanel::pickTriggerLinkTo(const std::string& from) {
+    const ecs::Json& t = triggerJson();
+    if (!t.is_object() || !t.contains("nodes") || !t["nodes"].is_array()) {
+        m_formError = "JSON 이 깨져 있다 — 편집기에서 고친 뒤 다시";
+        return;
+    }
+    bool condition = false; // 조건 노드면 else 갈래도
+    for (const ecs::Json& n : t["nodes"]) {
+        if (n.is_object() && n.contains("id") && n["id"] == from && n.contains("type") && n["type"].is_string()) {
+            const trigger::NodeTypeSpec* spec = trigger::findNodeType(n["type"].get<std::string>());
+            condition = spec != nullptr && spec->category == trigger::NodeCategory::Condition;
+        }
+    }
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    m.push_back({std::format("— {} 에서 어디로 —", from), {}, false});
+    const auto link = [this, from](const std::string& to, bool otherwise) {
+        return [this, from, to, otherwise] {
+            if (!triggerMode()) {
+                return;
+            }
+            (void)editPrefab([&](ecs::Json& trigger) { return addTriggerLink(trigger, from, to, otherwise); });
+        };
+    };
+    for (const ecs::Json& n : t["nodes"]) {
+        const auto idIt = n.is_object() ? n.find("id") : n.end();
+        const std::string id = idIt != n.end() && idIt->is_string() ? idIt->get<std::string>() : std::string();
+        if (id.empty() || id == from) {
+            continue;
+        }
+        m.push_back({std::format("→ {}", describeTriggerNode(n)), link(id, false)});
+        if (condition) {
+            m.push_back({std::format("→ {}  (else — 거짓일 때)", describeTriggerNode(n)), link(id, true)});
+        }
     }
 }
 
@@ -1397,7 +1673,7 @@ gui::EventReply ContentPanel::rowEvent(const gui::RoutedEvent& ev) {
         const Row& r = m_rows[*m_selRow];
         if (r.kind == Row::Kind::Header) {
             toggleHeader(*m_selRow);
-        } else if (const FormField* f = selectedField(); f != nullptr && f->kind == FormFieldKind::Bool) {
+        } else if (selectedBool()) {
             toggleBool();
         } else if (!space && r.kind == Row::Kind::Field && r.editable) {
             m_value.focusAll();
@@ -1800,8 +2076,10 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     leaf(m_titleNode, rightW, 16);
     // 내용 칸 = 줄 목록 (+ 편집기). 편집기가 보이면 줄 목록은 요약 줄만 (넉 줄까지), 나머지는 편집기 — 숨으면 0 크기 (그리지 않는다)
     const double content = fit(body - 16 - 16 - 3 * kLine - kIssuesH - 7 * kGap);
-    const double rowsH = m_codeShown ? std::min(content * 0.4, static_cast<double>(std::min<usize>(m_rows.size(), 4)) * kRowH + 4)
-                                     : content;
+    // 트리거는 노드 · 키 · 연결 줄이 위 반 남짓 (ADR-0277)
+    const double rowsH = !m_codeShown  ? content
+                         : triggerMode() ? std::floor(content * 0.55)
+                                         : std::min(content * 0.4, static_cast<double>(std::min<usize>(m_rows.size(), 4)) * kRowH + 4);
     leaf(m_rowsNode, rightW, rowsH);
     leaf(m_codeNode, m_codeShown ? rightW : 0.0, m_codeShown ? fit(content - rowsH) : 0.0);
     leaf(m_label, rightW, 16);
@@ -1810,11 +2088,13 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     leaf(m_setNode, 56, kLine);
     leaf(m_resetNode, 96, kLine);
     box(m_compRow, gui::LayoutKind::row, kGap);
-    leaf(m_removeNode, 110, kLine);
-    if (triggerMode()) { // 이름 칸 대신 노드 더하기 메뉴가 넓게 (ADR-0274)
+    if (triggerMode()) { // 이름 칸 대신 노드 · 연결 메뉴 둘 (ADR-0274 · 0277)
+        const double half = fit((rightW - 2 * kGap) / 2);
+        leaf(m_removeNode, half, kLine);
         leaf(m_addName.handle(), 0.0, kLine);
-        leaf(m_addNode, fit(rightW - 110 - 2 * kGap), kLine);
+        leaf(m_addNode, half, kLine);
     } else {
+        leaf(m_removeNode, 110, kLine);
         leaf(m_addName.handle(), fit(rightW - 110 - 56 - 2 * kGap), kLine);
         leaf(m_addNode, 56, kLine);
     }
@@ -1877,11 +2157,11 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
         } else if (box.component == m_setNode) {
             btn(box, *m_set, "바꾸기", false);
         } else if (box.component == m_resetNode) {
-            btn(box, *m_reset, "기본값으로", false);
+            btn(box, *m_reset, triggerMode() ? "키 빼기" : "기본값으로", false);
         } else if (box.component == m_removeNode) {
-            btn(box, *m_remove, triggerMode() ? "노드 지우기 ▾" : "컴포넌트 빼기", false);
+            btn(box, *m_remove, triggerMode() ? "노드 · 연결 지우기 ▾" : "컴포넌트 빼기", false);
         } else if (box.component == m_addNode) {
-            btn(box, *m_add, triggerMode() ? "노드 더하기 ▾" : "더하기", false);
+            btn(box, *m_add, triggerMode() ? "노드 · 연결 더하기 ▾" : "더하기", false);
         } else if (box.component == m_checkNode) {
             btn(box, *m_check, "검사", false);
         } else if (box.component == m_applyNode) {
@@ -1961,12 +2241,12 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
                     const double split = std::floor(b.width * 0.42);
                     d.push_back(gui::DrawText{{b.x + 16, b.y + 2, fit(split - 20), 16}, kFont, 12.5, r.name, rc(c.muted)});
                     d.push_back(gui::DrawText{{b.x + split, b.y + 2, fit(b.width - split - 6), 16}, kFont, 12.5,
-                                              r.set ? r.value : r.value + "  (기본)",
+                                              r.set || triggerMode() ? r.value : r.value + "  (기본)",
                                               r.set && r.editable ? rc(c.text) : rc(c.muted)});
                     break;
                 }
                 case Row::Kind::Text:
-                    d.push_back(gui::DrawText{{b.x + 6, b.y + 2, fit(b.width - 12), 16}, kFont, 12.5,
+                    d.push_back(gui::DrawText{{b.x + (r.component == kLinksRow ? 16.0 : 6.0), b.y + 2, fit(b.width - 12), 16}, kFont, 12.5,
                                               r.value.empty() ? r.name : r.name + "  " + r.value, rc(c.text)});
                     break;
                 }

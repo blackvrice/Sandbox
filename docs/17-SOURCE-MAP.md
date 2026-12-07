@@ -198,7 +198,7 @@
 | `editor/services/DataForm.{hpp,cpp}` | 데이터 폼 — 컴포넌트 리플렉션 (필드 · Hint · FieldMeta) 으로 Prefab JSON ↔ 폼 (종류 · 범위 자르기 · 검증 · 기본값으로 · 컴포넌트 더하기 · 빼기, v0.12 ST-06-10, ADR-0163) | SandboxEditorServices |
 | `editor/ui/TriggerCanvas.{hpp,cpp}` | 트리거 그래프 캔버스 — 노드 자리 (pos · 깊이) · 끌어 옮기기 · 끌어 잇기 · 잇기 규칙 (v0.12 ST-06-10, ADR-0163) | SandboxEditor |
 | `editor/services/PrefabIds.{hpp,cpp}` | 새 Prefab id 규칙 `checkNewPrefabId` (꼴 · 읽은 팩 · 이미 있음과 그 글 — 원천은 묻는 함수) — ImGui 인스펙터 (PrefabFromEntity 가 DB 로 부른다) · 작업 공간 인스펙터 (보기의 팩 · Prefab id) 가 같이 (ADR-0201) | SandboxEditorServices |
-| `editor/services/TriggerNodes.{hpp,cpp}` | 트리거 노드 일 (UI 없음) — 틀 · 키 기본값 · 기본 노드 · 겹치지 않는 id · 노드 더하기 (상한) · 지우기 (연결도) · 머리 줄 · 실행 표현. ImGui 트리거 폼 · 캔버스와 작업 공간 콘텐츠 패널의 노드 메뉴가 같이 (ADR-0274) | SandboxEditorServices |
+| `editor/services/TriggerNodes.{hpp,cpp}` | 트리거 노드 일 (UI 없음) — 틀 · 키 기본값 · 기본 노드 · 겹치지 않는 id · 노드 더하기 (상한) · 지우기 (연결도) · 머리 줄 · 실행 표현, 키 글 ↔ 값 · 키 쓰기 / 빼기 · 연결 더하기 / 지우기 (ADR-0277). ImGui 트리거 폼 · 캔버스와 작업 공간 콘텐츠 패널의 노드 · 키 · 연결 양식이 같이 (ADR-0274) | SandboxEditorServices |
 | `editor/services/HierarchyService.{hpp,cpp}` | 목록 검색 낱말 (prefab · #번호 · prefab: · tag: · group:) · 편집기 그룹 (saveId · 접기 · editor.json) · 목록 줄 만들기 (v0.12 ST-06-6, ADR-0162) | SandboxEditorServices |
 | `editor/services/CommandService.{hpp,cpp}` | Studio 명령 표 — 등록 (id · 단축키 꼴 · 겹침 거절) · when · run · 단축키 실행 (그 곳 먼저) · 팔레트 찾기 · 단축키 충돌 진단 `normalizeShortcut` (v0.8 ST-06-1, ADR-0108) | SandboxEditorServices |
 | `core/asset/AssetRefs.{hpp,cpp}` | 에셋 역참조 (팩 materials.json 의 sprite — id · 경로) · 옮기기 (원본 · .meta 같이, 경로 참조 고쳐 씀) · 안전 지우기 (참조면 거절 · 휴지통 .sandbox/trash) · 머티리얼 만들기 (끌어다 놓기) (v0.10 ST-06-3, ADR-0146) | SandboxCore |

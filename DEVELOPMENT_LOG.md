@@ -7,6 +7,34 @@
 
 ---
 
+## 2026-12-07 — UI-R3-05: GraphicsUI 콘텐츠 패널의 트리거 키 · 연결 양식 (ADR-0277)
+
+**무엇을**
+- `editor/services/TriggerNodes` 에 다음을 더했다 (ImGui 폼과 같은 규칙).
+  - 키 글 ↔ 값: `triggerParamText` · `triggerParamHint` · `parseTriggerParam` — 범위 자르기 · 정수 반올림 · Tags 식 · Prefab / 태그 db 검사.
+  - 키 쓰기 / 빼기: `setTriggerParam` · `unsetTriggerParam` (선택 키만 뺀다).
+  - 연결: `describeTriggerLink` · `addTriggerLink` (else 는 조건만, 같은 연결 · 자기 자신 · 없는 노드는 오류) · `removeTriggerLink`.
+- `ContentPanel` 트리거 모드:
+  - 편집기 위 55 % 에 노드 머리 (접기) · 키 줄 · 연결 머리 · 연결 줄을 둔다.
+  - 키 줄을 고르면 편집 줄로 값을 바꾼다 ([바꾸기] · Enter · Bool Space). [키 빼기] 는 선택 키일 때만 켜진다.
+  - 메뉴는 두 단이다: 범주 ▸ · 연결 더하기 ▸ (시작 → 끝 · 조건이면 else). 지우기 메뉴에 연결 줄을 더했다.
+
+**왜**
+- UI-R3-05 의 남은 칸이었다. 노드 키 · 연결은 편집기 JSON 으로만 고칠 수 있었다 (ImGui 트리거 폼은 양식).
+- 종류 전부와 연결 항목을 한 메뉴에 두면 720 창보다 길어져 메뉴가 잘린다 (시험에서 드러남). 그래서 두 단으로 나눴다.
+
+**어떻게 검증했나**
+- `unit_editor` "trigger params (ADR-0277)": 수 · 정수 · Bool · Vec2 · Tags · Op · Result · 이름 · Prefab / 태그 db, 키 쓰기 / 빼기, 연결 더하기 / 오류 / 지우기.
+- `unit_client_dock` "content panel (UI-R3-05, ADR-0274 · 0277)":
+  - 줄 다섯 · 값 바꾸기, 빈 이벤트 이름은 오류이고 필수 키의 [키 빼기] 는 꺼짐, 머리 접기 · 펴기.
+  - 지우기 메뉴 (노드 + 연결), 두 단 더하기 메뉴 · 연결 더하기 · 같은 연결 오류 · 연결 지우기.
+- 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 트리거 그래프 캔버스 (FEATURE_MATRIX 13) — GUI-UP-06 노드 그래프 컨트롤 뒤의 후속.
+
+---
+
 ## 2026-12-07 — UI-R4-06: GraphicsUI 월드 패널의 재생 타임라인 막대 (ADR-0276)
 
 **무엇을**
