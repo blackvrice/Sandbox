@@ -20,18 +20,6 @@ file(STRINGS "${_sbx_gui_dir}/VENDORED_COMMIT" _sbx_gui_commit LIMIT_COUNT 1)
 file(STRINGS "${_sbx_gui_dir}/VERSION" _sbx_gui_version LIMIT_COUNT 1)
 file(STRINGS "${_sbx_gui_dir}/CORE_SOURCES.txt" _sbx_gui_sources)
 list(TRANSFORM _sbx_gui_sources PREPEND "${_sbx_gui_dir}/")
-# 부동소수 std::from_chars 가 없는 표준 라이브러리 (macOS Apple libc++ — CI macos 잡) 에서는 src/core/language_service.cpp (LSP JSON
-# 파서 — 부동소수 from_chars) 를 빼고 만든다. Genesyra 는 그 파일의 기호를 쓰지 않는다 (GraphicsUI 의 다른 소스 · 헤더도 부르지 않는다 —
-# 정적 라이브러리라 빼도 링크가 같다). 상류에서 고칠 일: GUI-UP-16 (docs/graphics-ui-refactor/UPSTREAM_REQUIREMENTS.md). vendored 코드는 고치지 않는다
-include(CheckCXXSourceCompiles)
-check_cxx_source_compiles([=[
-#include <charconv>
-int main() { const char s[] = "1.5"; double d = 0; return static_cast<int>(std::from_chars(s, s + 3, d).ec != std::errc{}); }
-]=] SBX_HAS_FLOAT_FROM_CHARS)
-if(NOT SBX_HAS_FLOAT_FROM_CHARS)
-    list(FILTER _sbx_gui_sources EXCLUDE REGEX "/src/core/language_service\\.cpp$")
-    message(STATUS "GraphicsUI: 부동소수 std::from_chars 가 없다 — src/core/language_service.cpp 를 뺀다 (Genesyra 는 쓰지 않는다)")
-endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${_sbx_gui_dir}/VENDORED_COMMIT" "${_sbx_gui_dir}/VERSION" "${_sbx_gui_dir}/CORE_SOURCES.txt")
 

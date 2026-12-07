@@ -11,6 +11,16 @@
 #include <stdexcept>
 #include <unordered_map>
 
+#if !(defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L)
+// 부동소수 from_chars 가 없는 표준 라이브러리 — parseJsonDouble 의 strtod_l 경로.
+#include <cerrno>
+#include <cstdlib>
+#include <locale.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+#endif
+
 namespace graphics_ui::core {
 namespace {
 
@@ -143,6 +153,33 @@ void appendUtf8Scalar(std::string& out, char32_t cp) {
     }
 }
 
+// JSON 수(문법은 parseNumber 가 검사한 뒤)를 로케일과 무관하게 double 로 바꾼다.
+// 부동소수 std::from_chars 가 없는 표준 라이브러리(Apple libc++ 등 — __cpp_lib_to_chars 미정의)에서는:
+// C 로케일에 묶은 strtod_l 을 쓴다. 전역 setlocale 이 소수점을 ',' 로 바꿔도 결과가 같다.
+// 범위를 벗어난 값(오버플로·언더플로)은 두 경로 모두 invalid_argument 다.
+Result<double> parseJsonDouble(std::string_view slice) noexcept {
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    double value = 0.0;
+    const auto [ptr, ec] = std::from_chars(slice.data(), slice.data() + slice.size(), value);
+    if (ec != std::errc{} || ptr != slice.data() + slice.size()) return std::unexpected(ErrorCode::invalid_argument);
+    return value;
+#else
+    static const locale_t c_locale = newlocale(LC_ALL_MASK, "C", locale_t{});
+    if (c_locale == locale_t{}) return std::unexpected(ErrorCode::evaluation_failed);
+    try {
+        const std::string terminated(slice); // strtod_l 은 NUL 종료 문자열을 읽는다.
+        char* end = nullptr;
+        errno = 0;
+        const double value = strtod_l(terminated.c_str(), &end, c_locale);
+        if (errno == ERANGE || end != terminated.c_str() + terminated.size())
+            return std::unexpected(ErrorCode::invalid_argument);
+        return value;
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(ErrorCode::out_of_memory);
+    }
+#endif
+}
+
 class JsonParser {
 public:
     explicit JsonParser(std::string_view input) noexcept : text_(input) {}
@@ -249,17 +286,24 @@ private:
         const std::size_t start = pos_;
         if (text_[pos_] == '-') ++pos_;
         bool is_float = false;
-        while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
+        // RFC 8259 수 문법: 정수부·소수부·지수부마다 숫자가 최소 1개 있어야 한다 ("1." · "1e" · "-" 거부).
+        // 부동소수 변환 경로(from_chars / strtod_l)가 받는 모양이 달라도 같은 입력을 같게 판정하도록 여기서 먼저 검사한다.
+        const auto skipDigits = [this]() noexcept {
+            const std::size_t first = pos_;
+            while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
+            return pos_ != first;
+        };
+        if (!skipDigits()) return std::unexpected(ErrorCode::invalid_argument);
         if (pos_ < text_.size() && text_[pos_] == '.') {
             is_float = true;
             ++pos_;
-            while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
+            if (!skipDigits()) return std::unexpected(ErrorCode::invalid_argument);
         }
         if (pos_ < text_.size() && (text_[pos_] == 'e' || text_[pos_] == 'E')) {
             is_float = true;
             ++pos_;
             if (pos_ < text_.size() && (text_[pos_] == '+' || text_[pos_] == '-')) ++pos_;
-            while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
+            if (!skipDigits()) return std::unexpected(ErrorCode::invalid_argument);
         }
         const std::string_view slice = text_.substr(start, pos_ - start);
         if (!is_float) {
@@ -267,12 +311,9 @@ private:
             const auto [ptr, ec] = std::from_chars(slice.data(), slice.data() + slice.size(), v);
             if (ec == std::errc{} && ptr == slice.data() + slice.size()) return JsonValue{v};
         }
-        double d = 0.0;
-        const auto [ptr, ec] = std::from_chars(slice.data(), slice.data() + slice.size(), d);
-        if (ec != std::errc{} || ptr != slice.data() + slice.size()) {
-            return std::unexpected(ErrorCode::invalid_argument);
-        }
-        return JsonValue{d};
+        auto d = parseJsonDouble(slice);
+        if (!d) return std::unexpected(d.error());
+        return JsonValue{*d};
     }
 
     Result<JsonValue> parseArray(int depth) {

@@ -3,7 +3,7 @@
 
     python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit <40자 해시>
 
-`git archive <commit>` 로 Core 의 공개 헤더 (include/graphics-ui/core) · 구현 (src/core) · 버전 헤더 틀
+`git archive <commit>` 로 Core 의 공개 헤더 (include/graphics-ui/core · C ABI 헤더 include/graphics-ui/c_api) · 구현 (src/core) · 버전 헤더 틀
 (cmake/GraphicsUIVersion.hpp.in) · LICENSE · Unicode 데이터 라이선스 · GXML 컴파일러의 Core 모드 6 파일 (tools/ — ADR-0175) 을 external/graphics-ui 에 풀고, 그 커밋의 CMakeLists.txt
 에서 GraphicsUICore 의 소스 목록과 project VERSION 을 읽어 CORE_SOURCES.txt · VERSION 에 적는다. Genesyra 는 GraphicsUI 의
 최상위 CMakeLists 를 add_subdirectory 하지 않는다 (연구 · 예제 · Python 도구 · SDK 스냅숏 검사가 함께 붙는다) —
@@ -32,6 +32,8 @@ import tarfile
 
 PATHS = [
     "include/graphics-ui/core",
+    # Core 타깃의 C ABI (src/core/c_api.cpp — 4906ae6 부터 GraphicsUICore 소스) 가 쓰는 공개 C 헤더. Genesyra 는 C ABI 를 쓰지 않는다
+    "include/graphics-ui/c_api",
     "src/core",
     "cmake/GraphicsUIVersion.hpp.in",
     "LICENSE",

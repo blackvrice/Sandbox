@@ -244,7 +244,7 @@ gfx::Color clearColor(RenderColor color) noexcept {
     return {color.red / 255.0f, color.green / 255.0f, color.blue / 255.0f, color.alpha / 255.0f};
 }
 
-struct Pipelines { gfx::PipelinePtr solid, textured, opaque_viewport, accumulate, glyphs, viewport, resolve, image, modern_rhi_rect, stencil_mask, stencil_clipped_rect; };
+struct Pipelines { gfx::PipelinePtr solid, textured, opaque_viewport, accumulate, glyphs, viewport, resolve, image, modern_rhi_rect, stencil_mask, stencil_clipped_rect, material_surface; };
 struct NativeSurfacePipelines { gfx::PipelinePtr solid, opaque_viewport, resolve; };
 
 gfx::ShaderBinary shaderProgram(gfx::Device& device, std::string_view source, std::string_view entry,
@@ -408,6 +408,112 @@ float4 ModernPS(VertexOutput input) : SV_Target0 { return tint; }
     return {std::move(mask_pipe), std::move(clip_pipe)};
 }
 
+gfx::PipelinePtr createMaterialSurfacePipeline(gfx::Device& device) {
+    if (device.caps().backend != gfx::Backend::D3D12) return {};
+    constexpr std::string_view material_shader = R"(
+cbuffer MaterialParams : register(b1, space0) {
+    float4 rectNdc;       // x0, y0, x1, y1 in NDC
+    float4 rectPx;        // x, y, width, height in target px
+    float4 tintRgba;      // r, g, b, tintOpacity
+    float4 effectParams;  // cornerRadius, blurRadius, noiseOpacity, specularHighlight
+    float4 texelAndMode;  // 1/targetW, 1/targetH, tapLevel (0=solid,1=9tap,2=13tap), glossyFlag
+};
+Texture2D backdropTex : register(t0, space0);
+SamplerState linearClamp : register(s0, space0);
+
+struct Vertex { float2 unitPos : POSITION; };
+struct VertexOutput {
+    float4 position : SV_Position;
+    float2 localUnit : TEXCOORD0;
+    float2 screenUv : TEXCOORD1;
+};
+
+VertexOutput MaterialVS(Vertex input) {
+    VertexOutput output;
+    float2 ndc = lerp(rectNdc.xy, rectNdc.zw, input.unitPos);
+    output.position = float4(ndc, 0.0, 1.0);
+    output.localUnit = input.unitPos;
+    output.screenUv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    return output;
+}
+
+float sdRoundBox(float2 p, float2 halfExtents, float r) {
+    float2 q = abs(p) - halfExtents + float2(r, r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+float hashNoise(float2 px) {
+    float h = dot(px, float2(12.9898, 78.233));
+    return frac(sin(h) * 43758.5453) - 0.5;
+}
+
+float4 MaterialPS(VertexOutput input) : SV_Target0 {
+    float2 halfExt = rectPx.zw * 0.5;
+    float2 localP = (input.localUnit - 0.5) * rectPx.zw;
+    float radius = min(effectParams.x, min(halfExt.x, halfExt.y));
+    float sdf = sdRoundBox(localP, halfExt, radius);
+    float coverage = saturate(0.5 - sdf);
+    if (coverage <= 0.001) discard;
+
+    float3 rgb = tintRgba.rgb;
+    float tapLevel = texelAndMode.z;
+    float blurPx = effectParams.y;
+    if (tapLevel > 0.5 && blurPx > 0.1) {
+        float2 stepUv = texelAndMode.xy * (blurPx * 0.5);
+        float3 acc = backdropTex.Sample(linearClamp, input.screenUv).rgb * 2.0;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2( stepUv.x,  stepUv.y)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2(-stepUv.x,  stepUv.y)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2( stepUv.x, -stepUv.y)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2(-stepUv.x, -stepUv.y)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2( stepUv.x * 1.5, 0.0)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2(-stepUv.x * 1.5, 0.0)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2(0.0,  stepUv.y * 1.5)).rgb;
+        acc += backdropTex.Sample(linearClamp, input.screenUv + float2(0.0, -stepUv.y * 1.5)).rgb;
+        float weightSum = 10.0;
+        if (tapLevel > 1.5) {
+            acc += backdropTex.Sample(linearClamp, input.screenUv + float2( stepUv.x * 2.2,  stepUv.y * 2.2)).rgb * 0.75;
+            acc += backdropTex.Sample(linearClamp, input.screenUv + float2(-stepUv.x * 2.2,  stepUv.y * 2.2)).rgb * 0.75;
+            acc += backdropTex.Sample(linearClamp, input.screenUv + float2( stepUv.x * 2.2, -stepUv.y * 2.2)).rgb * 0.75;
+            acc += backdropTex.Sample(linearClamp, input.screenUv + float2(-stepUv.x * 2.2, -stepUv.y * 2.2)).rgb * 0.75;
+            weightSum += 3.0;
+        }
+        float3 blurred = acc / weightSum;
+        rgb = lerp(blurred, tintRgba.rgb, saturate(tintRgba.a));
+    }
+
+    if (texelAndMode.w > 0.5) {
+        // Glossy / Aero 상단 광택 그라데이션.
+        float gloss = saturate(1.0 - input.localUnit.y * 2.2) * effectParams.w;
+        rgb = saturate(rgb + float3(gloss, gloss, gloss));
+    } else if (effectParams.w > 0.001) {
+        // 유리 림 하이라이트 (SDF -1.5..0 구간).
+        float rim = saturate(1.0 - abs(sdf + 0.75) * 1.2) * effectParams.w;
+        rgb = saturate(rgb + float3(rim, rim, rim));
+    }
+
+    if (effectParams.z > 0.001) {
+        float n = hashNoise(input.position.xy) * effectParams.z;
+        rgb = saturate(rgb + float3(n, n, n));
+    }
+    return float4(rgb, coverage);
+}
+)";
+    gfx::GraphicsPipelineDesc desc;
+    desc.colorFormat = gfx::Format::RGBA8UNorm;
+    desc.alphaBlend = true;
+    desc.vertex = checked(gfx::compileHlsl(material_shader, "MaterialVS", gfx::ShaderStage::Vertex), "Compile GPU material vertex shader");
+    desc.fragment = checked(gfx::compileHlsl(material_shader, "MaterialPS", gfx::ShaderStage::Fragment), "Compile GPU material pixel shader");
+    desc.vertexLayout.buffers = {{0, static_cast<std::uint32_t>(sizeof(float) * 2)}};
+    desc.vertexLayout.attributes = {{"POSITION", 0, gfx::VertexFormat::Float2, 0, 0}};
+    desc.bindingLayout.entries = {
+        {gfx::BindingType::Texture2D, 0, 1, 0, gfx::ShaderVisibility::Fragment, false},
+        {gfx::BindingType::ConstantBuffer, 1, 1, 0, gfx::ShaderVisibility::All, true},
+    };
+    desc.bindingLayout.samplers = {{0, 0, gfx::ShaderVisibility::Fragment, gfx::SamplerFilter::Linear, gfx::SamplerAddress::Clamp,
+        gfx::SamplerMipFilter::Nearest, 1, gfx::SamplerCompareOp::None, gfx::SamplerBorderColor::TransparentBlack}};
+    return checked(device.createGraphicsPipeline(desc), "Create GPU Material & Effect pipeline");
+}
+
 Pipelines createPipelines(gfx::Device& device, const gfx::DeviceCaps& caps, bool supports_text) {
     auto desc = geometryPipelineDescription(device);
     desc.fragment = shaderProgram(device, shader, "SolidPS", gfx::ShaderStage::Fragment, detail::spirv::solid_ps, "Compile solid pixel shader");
@@ -415,6 +521,7 @@ Pipelines createPipelines(gfx::Device& device, const gfx::DeviceCaps& caps, bool
     pipelines.solid = checked(device.createGraphicsPipeline(desc), "Create RGBA8 solid pipeline");
     if (caps.bindingLayouts) {
         pipelines.modern_rhi_rect = createModernRhiRectPipeline(device);
+        pipelines.material_surface = createMaterialSurfacePipeline(device);
         if (caps.depthAttachment) {
             auto [sm, sc] = createStencilClipPipelines(device);
             pipelines.stencil_mask = std::move(sm);
@@ -1253,10 +1360,12 @@ Capabilities capabilitiesFor(const gfx::DeviceCaps& caps, const Pipelines& pipel
     const bool modern_rhi = bool(pipelines.modern_rhi_rect);
     const bool gpu_copy = caps.backend == gfx::Backend::D3D12 || caps.backend == gfx::Backend::Vulkan;
     const bool stencil_clip = bool(pipelines.stencil_mask && pipelines.stencil_clipped_rect);
+    const bool gpu_material = bool(pipelines.material_surface);
     return {true, true, true, bool(pipelines.textured), bool(pipelines.resolve), bool(pipelines.glyphs),
             caps.swapChain, caps.deviceRecovery, options.enable_device_loss_testing && caps.deviceLossInjection,
             bool(pipelines.viewport), caps.timestampQueries, bool(pipelines.viewport) && caps.depthAttachment,
-            false, false, false, modern_rhi, modern_rhi, gpu_copy, stencil_clip, options.allow_concurrent_resource_creation};
+            false, false, false, modern_rhi, modern_rhi, gpu_copy, stencil_clip, options.allow_concurrent_resource_creation,
+            gpu_material};
 }
 } // namespace
 
@@ -2425,6 +2534,176 @@ Result<OffscreenImage> Renderer::renderModernRhiBatches(std::span<const ModernRh
     });
 }
 
+Result<OffscreenImage> Renderer::renderMaterialPanels(
+    const ViewportImage& backdrop,
+    std::span<const MaterialPanelItem> panels,
+    OffscreenTarget target,
+    core::EffectQuality quality) {
+    return adapterOperation<OffscreenImage>([&]() -> Result<OffscreenImage> {
+        impl_->requireDevice();
+        if (!impl_->selection.capabilities.gpu_material_effects || !impl_->pipelines.material_surface ||
+            !impl_->pipelines.textured) {
+            return std::unexpected(Error{ErrorCode::unsupported_capability, "GPU Material & Effect pipeline is unavailable"});
+        }
+        if (auto valid = validateTarget(target); !valid) return std::unexpected(std::move(valid.error()));
+        if (target.format != Format::rgba8_unorm)
+            return std::unexpected(Error{ErrorCode::unsupported_target, "Material panels target must be RGBA8"});
+        validateGpuTarget(target);
+        if (!backdrop.state_ || !backdrop.state_->texture || backdrop.state_->owner != impl_->renderer_id ||
+            backdrop.state_->generation != impl_->device_generation) {
+            return std::unexpected(Error{ErrorCode::stale_viewport, "Backdrop ViewportImage is invalid or stale"});
+        }
+        if (panels.size() > 1024)
+            return std::unexpected(Error{ErrorCode::limit_exceeded, "Material panel count exceeds limit (1024)"});
+        for (const auto& item : panels) {
+            if (!std::isfinite(item.rect.x) || !std::isfinite(item.rect.y) ||
+                !std::isfinite(item.rect.width) || !std::isfinite(item.rect.height) ||
+                item.rect.width < 0.0 || item.rect.height < 0.0 ||
+                !std::isfinite(item.corner_radius) || item.corner_radius < 0.0) {
+                return std::unexpected(Error{ErrorCode::invalid_argument, "Invalid MaterialPanelItem bounds or radius"});
+            }
+        }
+
+        auto& device = *impl_->device;
+        checked(device.checkStatus(), "Check graphics device");
+        if (impl_->options.reuse_command_lists) impl_->command_cache.prepareCompleted(device);
+
+        auto color = checked(device.createTexture({target.width, target.height, gfx::Format::RGBA8UNorm, true}),
+                             "Create GPU material offscreen target");
+        const auto footprint = checkedFootprint(*color, target.width, target.height);
+        auto readback = checked(device.createBuffer({footprint.size, gfx::Memory::Readback}),
+                                "Create GPU material readback buffer");
+
+        auto lease = impl_->command_cache.acquire(device, impl_->options.reuse_command_lists);
+        auto& commands = lease.commands;
+        UploadBufferPool::Batch uploads(impl_->upload_pool, device, impl_->options.reuse_upload_buffers);
+
+        // 풀스크린 backdrop quad (pipelines.textured의 VS는 NDC -1..1 좌표를 사용한다).
+        const float fw = static_cast<float>(target.width);
+        const float fh = static_cast<float>(target.height);
+        const core::RenderColor white{255, 255, 255, 255};
+        const std::array<GeometryVertex, 4> bg_verts{{
+            {-1.0f,  1.0f, 0.0f, 0.0f, white},
+            { 1.0f,  1.0f, 1.0f, 0.0f, white},
+            { 1.0f, -1.0f, 1.0f, 1.0f, white},
+            {-1.0f, -1.0f, 0.0f, 1.0f, white},
+        }};
+        const std::array<std::uint32_t, 6> bg_indices{0, 1, 2, 0, 2, 3};
+        auto bg_vb = uploads.stage(std::as_bytes(std::span{bg_verts}));
+        auto bg_ib = uploads.stage(std::as_bytes(std::span{bg_indices}));
+        checked(commands->transition(bg_vb, gfx::ResourceState::VertexBuffer), "Transition backdrop VB");
+        checked(commands->transition(bg_ib, gfx::ResourceState::IndexBuffer), "Transition backdrop IB");
+
+        // 각 패널의 GPU Material CB (256B aligned dynamic offset).
+        struct MaterialCb {
+            std::array<float, 4> rect_ndc;
+            std::array<float, 4> rect_px;
+            std::array<float, 4> tint_rgba;
+            std::array<float, 4> effect_params;
+            std::array<float, 4> texel_and_mode;
+        };
+        constexpr std::size_t cb_stride = 256;
+        constexpr std::array<float, 12> unit_quad{
+            0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f,
+            0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f,
+        };
+        gfx::BufferPtr unit_vb;
+        gfx::BufferPtr dynamic_cb;
+        const bool is_software_adapter = impl_->selection.adapter.has_value() &&
+                                         impl_->selection.adapter->kind == AdapterClass::software;
+        const core::EffectQuality resolved_quality = (quality == core::EffectQuality::auto_detect)
+            ? (is_software_adapter ? core::EffectQuality::medium : core::EffectQuality::high)
+            : quality;
+
+        if (!panels.empty()) {
+            unit_vb = uploads.stage(std::as_bytes(std::span{unit_quad}));
+            std::vector<std::byte> cb_bytes(panels.size() * cb_stride, std::byte{0});
+            for (std::size_t i = 0; i < panels.size(); ++i) {
+                const auto& p = panels[i];
+                const auto eff = core::resolveEffectiveMaterial(p.material, resolved_quality);
+                const auto [x0, y0] = clipPosition(p.rect.x, p.rect.y, target);
+                const auto [x1, y1] = clipPosition(p.rect.x + p.rect.width, p.rect.y + p.rect.height, target);
+
+                const bool is_fallback_solid = (resolved_quality == core::EffectQuality::disabled ||
+                                                eff.kind == core::MaterialKind::solid);
+                const core::RenderColor chosen_tint = is_fallback_solid ? eff.fallback_color : p.tint;
+                const float tap_level = (is_fallback_solid || eff.blur_radius <= 0.1)
+                    ? 0.0f
+                    : ((resolved_quality == core::EffectQuality::high || resolved_quality == core::EffectQuality::ultra)
+                           ? 2.0f
+                           : 1.0f);
+                const float glossy_flag = (!is_fallback_solid &&
+                                           (eff.kind == core::MaterialKind::glossy ||
+                                            eff.kind == core::MaterialKind::aero_glass))
+                                              ? 1.0f
+                                              : 0.0f;
+
+                MaterialCb cb{};
+                cb.rect_ndc = {static_cast<float>(x0), static_cast<float>(y0),
+                               static_cast<float>(x1), static_cast<float>(y1)};
+                cb.rect_px = {static_cast<float>(p.rect.x), static_cast<float>(p.rect.y),
+                              static_cast<float>(p.rect.width), static_cast<float>(p.rect.height)};
+                cb.tint_rgba = {chosen_tint.red / 255.0f, chosen_tint.green / 255.0f,
+                                chosen_tint.blue / 255.0f, static_cast<float>(eff.tint_opacity)};
+                cb.effect_params = {static_cast<float>(p.corner_radius),
+                                    static_cast<float>(eff.blur_radius),
+                                    static_cast<float>(eff.noise_opacity),
+                                    static_cast<float>(eff.specular_highlight)};
+                cb.texel_and_mode = {1.0f / fw, 1.0f / fh, tap_level, glossy_flag};
+                std::memcpy(cb_bytes.data() + i * cb_stride, &cb, sizeof(cb));
+            }
+            dynamic_cb = uploads.stage(cb_bytes);
+            checked(commands->transition(unit_vb, gfx::ResourceState::VertexBuffer), "Transition material unit VB");
+            checked(commands->transition(dynamic_cb, gfx::ResourceState::ConstantBuffer), "Transition material dynamic CB");
+        }
+
+        checked(commands->transition(backdrop.state_->texture, gfx::ResourceState::ShaderRead), "Transition backdrop SRV");
+        checked(commands->transition(color, gfx::ResourceState::RenderTarget), "Transition material color target");
+        checked(commands->beginRenderPass(color, clearColor(target.clear)), "Begin GPU material render pass");
+
+        // 1) 배경 텍스처를 풀스크린으로 그린다.
+        checked(commands->setPipeline(impl_->pipelines.textured), "Set backdrop textured pipeline");
+        checked(commands->bindVertexBuffer(0, bg_vb, static_cast<std::uint32_t>(sizeof(GeometryVertex))), "Bind backdrop VB");
+        checked(commands->bindIndexBuffer(bg_ib, gfx::IndexFormat::UInt32), "Bind backdrop IB");
+        gfx::ResourceBindings bg_bindings;
+        bg_bindings.textures = {{0, 0, backdrop.state_->texture}};
+        checked(commands->bindResources(bg_bindings), "Bind backdrop SRV");
+        checked(commands->drawIndexed(6), "Draw backdrop quad");
+
+        // 2) GPU Material 패널들을 단일 descriptor binding + Dynamic Buffer Offset으로 배치 드로우.
+        if (!panels.empty()) {
+            checked(commands->setPipeline(impl_->pipelines.material_surface), "Set GPU material pipeline");
+            checked(commands->bindVertexBuffer(0, unit_vb, static_cast<std::uint32_t>(sizeof(float) * 2)), "Bind material unit VB");
+            gfx::ResourceBindings mat_bindings;
+            mat_bindings.textures = {{0, 0, backdrop.state_->texture}};
+            mat_bindings.constants = {{1, 0, dynamic_cb, 0, cb_stride}};
+            checked(commands->bindResources(mat_bindings), "Bind GPU material CB and backdrop SRV");
+            for (std::size_t i = 0; i < panels.size(); ++i) {
+                const std::array<std::uint32_t, 1> dyn_offset{static_cast<std::uint32_t>(i * cb_stride)};
+                checked(commands->setDynamicOffsets(dyn_offset), "Set material dynamic CB offset");
+                checked(commands->draw(6), "Draw GPU material panel");
+            }
+        }
+
+        checked(commands->endRenderPass(), "End GPU material render pass");
+        checked(commands->transition(color, gfx::ResourceState::CopySource), "Transition material target for readback");
+        checked(commands->transition(readback, gfx::ResourceState::CopyDestination), "Transition material readback");
+        checked(commands->copyTextureToBuffer(color, readback), "Copy material target to readback");
+        checked(commands->end(), "Close GPU material command list");
+
+        FrameStatistics stats;
+        stats.draw_calls = static_cast<std::uint32_t>(panels.size() + 1);
+        stats.submissions = 1;
+        stats.readback_bytes = footprint.size;
+        const auto fence = impl_->submitCommands(*commands, "Submit GPU material panels");
+        uploads.submitted(fence, &stats);
+        impl_->command_cache.submitted(lease.reused, &stats);
+        impl_->command_cache.retain(std::move(commands), fence, false, impl_->options.reuse_command_lists);
+        const PendingFrame frame{fence, std::move(readback), footprint, target, 0, 0, stats, false, nullptr, nullptr};
+        return impl_->complete(frame);
+    });
+}
+
 Result<OffscreenImage> Renderer::copyTextureRegionGpu(const ViewportImage& source, OffscreenTarget target, TextureRegionCopy region) {
     return adapterOperation<OffscreenImage>([&]() -> Result<OffscreenImage> {
         impl_->requireDevice();
@@ -2492,6 +2771,7 @@ Result<OffscreenImage> Renderer::copyTextureRegionGpu(const ViewportImage& sourc
         return impl_->complete(frame);
     });
 }
+
 
 Result<OffscreenImage> Renderer::renderStencilClippedBatches(
     GeometryView mask_geometry, std::span<const ModernRhiBatchItem> batches, OffscreenTarget target) {
@@ -2636,6 +2916,7 @@ Result<OffscreenImage> Renderer::renderStencilClippedBatches(
         return impl_->complete(frame);
     });
 }
+
 
 Result<std::vector<ViewportImage>> Renderer::uploadViewportBatchConcurrent(std::span<const TextureView> sources) {
     return adapterOperation<std::vector<ViewportImage>>([&]() -> Result<std::vector<ViewportImage>> {

@@ -25,7 +25,7 @@ Genesyra 의 Dear ImGui 기반 Studio UI 와 자체 게임 UI 표현 계층을, 
 ## 한눈에
 
 ```text
-GraphicsUI Core (external/graphics-ui · 고정 4d54489)  ─►  uihost/ (GenesyraUiHost — 응용 호스트 · 입력 변환)
+GraphicsUI Core (external/graphics-ui · 고정 4906ae6)  ─►  uihost/ (GenesyraUiHost — 응용 호스트 · 입력 변환)
         ─►  apps/client (GuiStudioHome — --ui graphicsui)  ─►  DisplayList → ImDrawList (과도기)  ─►  기존 ImGui 렌더러 (GraphicsSDK)
 GraphicsUI 의 GPU 렌더러는 아직 쓰지 않는다 — SDK 고정은 같아졌고 (둘 다 681f0b33, ADR-0254) 가져오는 일이 남았다 (UI-R1-10 · GUI-UP-01)
 ```

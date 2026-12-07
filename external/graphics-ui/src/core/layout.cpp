@@ -940,12 +940,36 @@ struct LayoutPass {
         return result;
     }
 
-    static Result<LayoutFrame> arrange(const LayoutMeasurement& measurement, LayoutPoint origin) {
+    static Result<LayoutFrame> arrange(const LayoutMeasurement& measurement, LayoutPoint origin,
+                                       std::span<const LayoutScroll> scrolls) {
         if (!std::isfinite(origin.x) || !std::isfinite(origin.y)) return std::unexpected(ErrorCode::invalid_argument);
         LayoutFrame frame;
         frame.tree_revision_ = measurement.tree_revision_;
         const auto& nodes = measurement.nodes_;
-        if (nodes.empty()) return frame;
+        if (nodes.empty()) return scrolls.empty() ? Result<LayoutFrame>{std::move(frame)}
+                                                  : std::unexpected(ErrorCode::invalid_argument);
+
+        // Content offset per measurement node. Children of a scrolled node are placed at -offset; the overflow pass below
+        // keeps using the unscrolled offsets so the reported content extent does not depend on the current scroll.
+        std::vector<LayoutPoint> scroll_of;
+        if (!scrolls.empty()) {
+            std::unordered_map<std::uint64_t, std::size_t> node_by_generation;
+            node_by_generation.reserve(nodes.size());
+            for (std::size_t index = 0; index < nodes.size(); ++index)
+                node_by_generation.emplace(nodes[index].component.generation(), index);
+            scroll_of.assign(nodes.size(), {});
+            std::vector<char> seen(nodes.size());
+            for (const auto& scroll : scrolls) {
+                if (!std::isfinite(scroll.offset.x) || !std::isfinite(scroll.offset.y))
+                    return std::unexpected(ErrorCode::invalid_argument);
+                const auto found = node_by_generation.find(scroll.component.generation());
+                if (found == node_by_generation.end() || nodes[found->second].component != scroll.component ||
+                    seen[found->second])
+                    return std::unexpected(ErrorCode::invalid_argument);
+                seen[found->second] = 1;
+                scroll_of[found->second] = scroll.offset;
+            }
+        }
 
         struct Placed { std::size_t box_index{}; double cursor{}; };
         std::vector<Placed> placed(nodes.size());
@@ -975,6 +999,10 @@ struct LayoutPass {
                 }
                 const auto& parent_rect = frame.boxes_[*parent_index].bounds;
                 position = {parent_rect.x + offset.x, parent_rect.y + offset.y};
+                if (!scroll_of.empty()) {
+                    position.x -= scroll_of[node.parent].x;
+                    position.y -= scroll_of[node.parent].y;
+                }
             }
             const LayoutRect bounds{position.x, position.y, node.size.width, node.size.height};
             if (!validRect(bounds))
@@ -1032,8 +1060,13 @@ Result<LayoutMeasurement> measureLayout(const ComponentSnapshot& tree, std::span
 }
 
 Result<LayoutFrame> arrangeLayout(const LayoutMeasurement& measurement, LayoutPoint origin) {
+    return arrangeLayout(measurement, origin, {});
+}
+
+Result<LayoutFrame> arrangeLayout(const LayoutMeasurement& measurement, LayoutPoint origin,
+                                  std::span<const LayoutScroll> scrolls) {
     try {
-        return detail::LayoutPass::arrange(measurement, origin);
+        return detail::LayoutPass::arrange(measurement, origin, scrolls);
     } catch (const std::bad_alloc&) {
         return std::unexpected(ErrorCode::out_of_memory);
     } catch (const std::length_error&) {

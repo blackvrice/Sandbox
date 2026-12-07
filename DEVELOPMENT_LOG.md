@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-08 — external · cmake · docs: GraphicsUI 4906ae6 — GXML 스크롤 그리기 · 부동소수 from_chars (ADR-0281)
+
+**무엇을**
+- `external/graphics-ui` 를 `4906ae6d` 로 다시 가져왔다 (`tools/vendor_graphics_ui.py --commit 4906ae6d…`). Core 소스 42 → 69, SDK 렌더러 2 · SDK 요구 버전
+  0.0.1 그대로. `tools/vendor_graphics_ui.py` 가 C ABI 헤더 `include/graphics-ui/c_api` 도 가져온다 (새 Core 소스 c_api.cpp — 첫 빌드가 그 헤더가 없어 실패했다). 업스트림의 GUI-UP-15 (DocumentSession 스크롤을 배치 · 그리기 · hit-test 에) · GUI-UP-16 (부동소수 from_chars 없이) 은 사용자 요청으로
+  GraphicsUI 저장소에서 직접 고쳐 push 한 커밋이다.
+- `cmake/SbxGraphicsUi.cmake`: `SBX_HAS_FLOAT_FROM_CHARS` 검사와 `language_service.cpp` 빼기를 지웠다.
+- `tests/unit/uihost/test_document_view.cpp` "wheel": 휠 뒤 다음 frame 에 `ok` 가 한 칸 (kWheelStep) 위로, `main` 은 그대로. `uihost/DocumentView.hpp` 주석 ·
+  MIGRATION_GUIDE 의 "스크롤은 C++" 제한을 고쳤다.
+- 문서: ADR-0281 (새) · ADR-0174 상태 줄 · external/README · DEPENDENCY_CONTRACT · ARCHITECTURE · graphics-ui-refactor README · CURRENT_STATUS · UPSTREAM_REQUIREMENTS
+  (15 · 16 충족).
+
+**왜** — ImGui 를 GraphicsUI 로 대체하는 다음 단계 (SDK 렌더러로 창 그리기) 가 이 커밋의 렌더러를 쓰고, GXML 화면의 스크롤 · macOS 빌드 걸림돌이 풀렸다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs. macOS 의 strtod_l 경로는
+빌드하지 않았다 (ADR-0279).
+
+**남은 일** — SDK 렌더러로 창 그리기 (UI-R1-10 — D3D12 · Vulkan · Metal, 뒤 둘은 미검증으로).
+
+---
+
 ## 2026-12-07 — samples · tests: 노코드 HUD 데모 samples/hud_guard (v0.13 M7-T2)
 
 **무엇을**

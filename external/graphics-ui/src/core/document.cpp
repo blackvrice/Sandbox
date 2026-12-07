@@ -495,11 +495,16 @@ struct DocumentSession::Impl {
         return false;
     }
 
+    // 스크롤 범위는 오프셋을 적용하지 않은 배치(content_frame)로 계산한다 — 현재 오프셋과 무관하게 같은 범위.
     DocumentScrollOffset maxScrollFor(std::size_t container_index) const noexcept {
-        if (frame.boxes().empty() || container_index >= controls.size()) return {};
+        return maxScrollIn(content_frame, container_index);
+    }
+
+    DocumentScrollOffset maxScrollIn(const LayoutFrame& content, std::size_t container_index) const noexcept {
+        if (content.boxes().empty() || container_index >= controls.size()) return {};
         const auto target_handle = controls[container_index].handle;
         const LayoutRect* viewport = nullptr;
-        for (const auto& box : frame.boxes()) {
+        for (const auto& box : content.boxes()) {
             if (box.component == target_handle) {
                 viewport = &box.bounds;
                 break;
@@ -508,7 +513,7 @@ struct DocumentSession::Impl {
         if (viewport == nullptr) return {};
         double max_right = viewport->x + viewport->width;
         double max_bottom = viewport->y + viewport->height;
-        for (const auto& box : frame.boxes()) {
+        for (const auto& box : content.boxes()) {
             const auto it = index_by_generation.find(box.component.generation());
             if (it == index_by_generation.end()) continue;
             if (!isDescendantOf(it->second, container_index)) continue;
@@ -522,10 +527,15 @@ struct DocumentSession::Impl {
     }
 
     DocumentScrollOffset clampScroll(std::size_t index, DocumentScrollOffset requested) const noexcept {
-        if (frame.boxes().empty()) {
+        return clampScrollIn(content_frame, index, requested);
+    }
+
+    DocumentScrollOffset clampScrollIn(
+        const LayoutFrame& content, std::size_t index, DocumentScrollOffset requested) const noexcept {
+        if (content.boxes().empty()) {
             return {std::max(0.0, requested.x), std::max(0.0, requested.y)};
         }
-        const auto max_offset = maxScrollFor(index);
+        const auto max_offset = maxScrollIn(content, index);
         return {
             std::clamp(requested.x, 0.0, max_offset.x),
             std::clamp(requested.y, 0.0, max_offset.y),
@@ -641,7 +651,19 @@ struct DocumentSession::Impl {
             styles.push_back(style);
             layout.push_back({controls[index].handle, box, {}, {}});
         }
-        auto positioned = checked(arrangeLayout(checked(measureLayout(mounted, layout, offer))));
+        const auto measured = checked(measureLayout(mounted, layout, offer));
+        auto unscrolled = checked(arrangeLayout(measured));
+        // 스크롤 오프셋(GUI-UP-15): 새 콘텐츠 범위로 다시 클램프한 뒤, 0 이 아닌 컨테이너의 자손을 -오프셋만큼 옮겨 배치한다.
+        // 옮긴 상자의 hit 영역은 조상 상자로 잘리고, 그리기는 컨테이너의 clip_to_bounds 로 잘린다 — 배치·그리기·hit-test 가 같은 자리.
+        auto next_scrolls = scroll_offsets;
+        std::vector<LayoutScroll> scrolls;
+        for (std::size_t index = 0; index < next_scrolls.size(); ++index) {
+            auto& offset = next_scrolls[index];
+            if (offset.x == 0.0 && offset.y == 0.0) continue; // 0 은 어떤 범위로 클램프해도 0
+            offset = clampScrollIn(unscrolled, index, offset);
+            if (offset.x != 0.0 || offset.y != 0.0) scrolls.push_back({controls[index].handle, {offset.x, offset.y}});
+        }
+        auto positioned = scrolls.empty() ? unscrolled : checked(arrangeLayout(measured, {}, scrolls));
         std::vector<LayoutRect> next_bounds(count);
         for (const auto& item : positioned.boxes()) {
             const auto index = index_by_generation.at(item.component.generation());
@@ -698,6 +720,8 @@ struct DocumentSession::Impl {
         }
         auto recorded = checked(buildDisplayList(positioned, paint));
         frame = std::move(positioned);
+        content_frame = std::move(unscrolled);
+        scroll_offsets = std::move(next_scrolls);
         display = std::move(recorded);
         resolved_bounds = std::move(next_bounds);
         last_breakpoint_width = viewport_width;
@@ -844,6 +868,11 @@ struct DocumentSession::Impl {
             prepareRuleOrder();
             checked(tree_ref->commit(merged_specs));
             bindHostAndControls({}, snapshot_offset);
+            // 같은 ID 의 스크롤 오프셋을 그리기 전에 되살린다 — draw 가 새 콘텐츠 범위로 클램프하고 첫 프레임부터 반영한다.
+            for (std::size_t i = 0; i < document.nodes.size(); ++i) {
+                if (const auto sit = prev_scrolls.find(document.nodes[i].id); sit != prev_scrolls.end())
+                    scroll_offsets[i] = sit->second;
+            }
             draw(offer);
         } catch (...) {
             detachHandlersNoThrow();
@@ -871,9 +900,6 @@ struct DocumentSession::Impl {
             const auto& nid = document.nodes[i].id;
             if (const auto it = prev_handles.find(nid); it != prev_handles.end() && it->second == controls[i].handle) {
                 ++preserved_nodes;
-            }
-            if (const auto sit = prev_scrolls.find(nid); sit != prev_scrolls.end()) {
-                scroll_offsets[i] = clampScroll(i, sit->second);
             }
         }
 
@@ -933,7 +959,8 @@ struct DocumentSession::Impl {
     std::unordered_map<std::uint64_t, std::size_t> index_by_generation;
     std::optional<ActiveComposition> active_composition;
     std::uint64_t next_composition_token{1};
-    LayoutFrame frame;
+    LayoutFrame frame;          // 스크롤 오프셋을 적용한 배치 — layout() · hit-test · 그리기.
+    LayoutFrame content_frame;  // 같은 측정의 오프셋 없는 배치 — 스크롤 범위 계산.
     DisplayList display;
     std::vector<LayoutRect> resolved_bounds;
     double last_breakpoint_width{};

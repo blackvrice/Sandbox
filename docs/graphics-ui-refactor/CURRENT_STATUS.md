@@ -1,6 +1,6 @@
 # GraphicsUI 통합 — 현황
 
-> 마지막 갱신: 2026-12-07 · 브랜치 `refactor/graphics-ui-integration` (master `0f97fbc` 에서). 정본 상태는 [TASK_REGISTRY](TASK_REGISTRY.md).
+> 마지막 갱신: 2026-12-08 · 브랜치 `refactor/graphics-ui-integration` (master `0f97fbc` 에서). 정본 상태는 [TASK_REGISTRY](TASK_REGISTRY.md).
 > 검증한 것만 통과로 적는다 — 못 한 것은 5장.
 
 ## 1. 요약
@@ -10,7 +10,7 @@
 | 단계 | UI-R0 ✅ (창 FPS 기준선만 실기 대기) · UI-R1 🟡 9 / 12 (남음: 창 실행 실기 · 렌더러 공유 · 장치 손실) · UI-R2 🟡 9 / 10 (R2-04 · R2-08 완료 — 툴바 눌린 모양 · Studio 팔레트, ADR-0269 · 2026-12-07; R2-01 화면 자리 · R2-02 GXML AOT · R2-03 테마 토큰 · R2-05 Dock 작업 공간 · R2-07 배치 저장 · R2-09 홈 · R2-10 상태 · 알림 · 진행 ✅, R2-04 상태 표시줄 · R2-08 단축키 · 키 패널 일부 — ADR-0189 · 0190 · 0194) · UI-R3 🟡 9 / 12 (R3-01 프로젝트 탐색기 — ADR-0271 · R3-03 인스펙터 끌기 · 고르기 — ADR-0273 · R3-05 콘텐츠 트리거 키 · 연결 — ADR-0274 · 0277 · R3-10 끌어다 놓기 — 패널 사이 ADR-0272 · 바깥 파일 ADR-0275 · 2026-12-07, R3-02 목록 · R3-06 콘솔 · R3-09 진단 · R3-11 맥락 메뉴 · 툴팁 · R3-12 Undo · 부분 갱신 ✅ — ADR-0191 · 0270, R3-07 빌드 · R3-08 테스트 QA) · UI-R4 🟡 R4-03 장면 칸 편집 도구 · 모드 띠 (ADR-0193) · R4-04 입력 나누기 ✅ (ADR-0187) · R4-01 과도기 (통과 장면 — ADR-0179) · R4-06 월드 패널 (테스트 플레이 — ADR-0185) · UI-R9 🟡 R9-03 대량 목록 · 바인딩 ✅ (목록 패널 10 만 개체 29.6 → 4.7 ms — ADR-0188, 콘텐츠 보기는 바뀔 때만 15.1 → 0.09 ms — ADR-0200) · UI-R8 🟡 R8-06 비정상 종료 복구 ✅ (알림 패널의 복구 카드 — ADR-0195) · UI-R6 🟡 R6-01 게임 UI 형식 = Genesyra 유지 ✅ (ADR-0196) · R6-02 디자이너 왕복 시험 ✅ · R6-03 UI 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) · UI-R5 🟡 R5-01 코드 편집 컨트롤 ✅ (Genesyra Custom Control — ADR-0202, 콘텐츠 패널 · 구문 색 — ADR-0203, 접기 — ADR-0210) · R5-02 실시간 진단 · 완성 · hover · 서명 · 색인 · F2 (ADR-0204 ~ 0208) · 포맷 ✅ (2026-12-07) · R5-04 찾기 · 바꾸기 · 여러 파일 ✅ (ADR-0209 · 0213) · R5-03 디버거 ✅ (ADR-0211 · 0212) · UI-R7 · R10 ⬜ (🔴) |
 | 작업 진행 | 81 중 49 Done (60 %) — **작업 수 비율이지 기능 완료가 아니다** |
 | 화면 이전 | Studio 화면 26 중 1 (홈 — ImGui 홈의 행동 전부) + 새 GXML 화면 1 (Studio 설정 — 테마 · 간격 · 개발자 창) + Dock 작업 공간 미리보기 1 (정보 · 단축키 · 콘솔 패널 — 분할 · 탭 · 끌기). 기본 UI 는 여전히 ImGui (`--ui graphicsui` 로 고른다) |
-| GraphicsUI 고정 | Core 만 `4d54489` (GraphicsUI 1.0.0, 2026-12-03 — ADR-0253, 앞은 `1e071e6` · `fa1e371`) — OverlayManager · DragDropManager · CodeEditorModel · 다중 선택 · 속성 표 · 노드 그래프 · DrawImage 를 쓸 수 있다 (SDK 렌더러는 GraphicsSDK 고정이 달라 아직) |
+| GraphicsUI 고정 | `4906ae6` (GraphicsUI 1.0.0 뒤 — 2026-12-08, ADR-0281, 앞은 `4d54489` · `1e071e6` · `fa1e371`) — Core + SDK 렌더러 (ADR-0256). OverlayManager · DragDropManager · CodeEditorModel · 다중 선택 · 속성 표 · 노드 그래프 · DrawImage · GXML 스크롤 (GUI-UP-15) 을 쓸 수 있다 |
 | GPU 렌더 | 과도기 — DisplayList → ImDrawList → 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드). GraphicsUI 렌더러 (SdkRenderer) 는 Genesyra 장치 위에서 텍스처까지 (ADR-0256, Windows · D3D12) — 창 합성 남음 |
 | 실행 | `GenesyraClient --ui graphicsui` (헤드리스 검증 ✅ · Linux X11 창은 CI 시험 등록 · Windows · macOS 창은 사람 QA) |
 
@@ -33,7 +33,6 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 끌어다 놓기 (OS 파일 — Linux · macOS) | 패널 안 · 패널 사이 · Windows 의 바깥 파일 놓기는 들어왔다 (ADR-0271 · 0272 · 0275). X11 XDND · Wayland · Cocoa 의 파일 놓기 이벤트는 아직 | Linux · macOS 플랫폼 단계 |
 | Script IDE | 여러 줄 코드 편집 컨트롤은 Genesyra Custom Control 로 (ADR-0202), 콘텐츠 패널의 스크립트 · JSON 편집 · 구문 색 (ADR-0203), 실시간 진단 (ADR-0204), 완성 (ADR-0205 — 편집기 안의 떠 있는 목록), hover · 서명 (ADR-0206), 정의 · 참조 · 빠른 수정 (ADR-0207), drafts · F2 (ADR-0208), 찾기 · 바꾸기 (ADR-0209), 접기 (ADR-0210 — R5-01 완료), 디버거 (ADR-0211 · 0212 — R5-03 완료), 여러 파일 찾기 (ADR-0213 — R5-04 완료) — 실기 IME (R5-05) 는 QA | GUI-UP-04 (대신) |
 | 게임 런타임 UI | GraphicsUI P9-07 미진행 | GUI-UP-11 |
-| GXML 화면의 스크롤 그리기 | 1.0.0 의 DocumentSession 은 스크롤 오프셋을 보관만 하고 render 에 반영하지 않는다 | GUI-UP-15 |
 | 분리 창 · 반복 resize | Genesyra 다중 OS 창 없음 (S-01), GraphicsUI P9-06 물리 GPU resize 메모리 증가 (진행 중) | S-01 · GUI-UP-10 |
 
 ## 4. 다음 작업 (순서)
@@ -77,6 +76,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 스크립트 포맷 (2026-12-07, UI-R5-02) | 전체 CTest · /WX 빌드, `unit_client_dock` content panel (UI-R5-02 — 맞춤 · 한 되돌리기 · 이미 맞음 · 문법 오류 · 보기만) | 같은 명령 |
 | Studio 팔레트 · 켜진 상태 (2026-12-07, ADR-0269) | 전체 CTest · /WX 빌드, `unit_editor` command service 켜진 상태 · `unit_client_dock` workspace command palette · toolbar (눌린 모양 · 메뉴 체크) · app (홈 → 작업 공간 → 팔레트로 테마) | 같은 명령 |
 | 맥락 메뉴 · 툴팁 (2026-12-07, ADR-0270) | 전체 CTest · /WX 빌드, `unit_client_dock` hierarchy panel (UI-R3-11 — 개체 · 그룹 · 고르지 않은 줄 · 꺼진 지우기 · 빈 곳 · Esc) · workspace toolbar (툴팁 30 frame · 누르면 숨김 · setTooltip · 창 끝) | 같은 명령 |
+| GraphicsUI 4906ae6 (2026-12-08, ADR-0281) | /WX 빌드 · 서버 · 도구 전용 구성 · 전체 CTest (`unit_uihost` document view 휠 — 다음 frame 에 자식이 한 칸 위로), check_includes · check_docs | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4906ae6d32a9a8230cccff4cea32edaf2f87d1b3` |
 | GraphicsUI Core 1.0.0 4d54489 (2026-12-03, ADR-0253) | /WX 빌드 · 서버 · 도구 전용 구성 · 전체 CTest (GXML 화면 · client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기 · 주석) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` — Core 만, SdkRenderer 는 아직 |
 | GraphicsUI Core 1e071e6 (2026-11-30, ADR-0214) | /WX 빌드 · 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기뿐 · DrawImage) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` 뒤 같은 명령 |
 | 여러 파일 찾기 (2026-11-30, ADR-0213) | /WX 빌드 · 전체 CTest, `unit_client` content panel (ADR-0213 — 팩 두 파일 · 처음 글 · 4 곳 파일 2 · 대소문자 · 누르면 그 파일 · drafts 에서 · 없음) | 같은 명령 |

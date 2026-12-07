@@ -29,8 +29,9 @@
 5. 시험: tests/data/gxml 의 문서를 GenesyraTests 에 sbx_gxml_core 로 — DocumentView 에 입력 주입 (tests/unit/uihost/test_document_view.cpp)
 ```
 
-GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립보드 (창의 것 — `DocumentView::setClipboard`) · IME 캐럿 자리는 된다. 휠은 스크롤 오프셋만
-움직이고 1.0.0 의 render 가 그리기에 반영하지 않는다 (GUI-UP-15) — 목록 · 표 · 트리 · 스크롤이 필요한 화면은 아직 C++ 로.
+GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립보드 (창의 것 — `DocumentView::setClipboard`) · IME 캐럿 자리는 된다. 휠 스크롤은
+다음 frame 의 배치 · 그리기 · hit-test 에 반영된다 (GUI-UP-15 — GraphicsUI 4906ae6, ADR-0281) — 긴 설정 · 대화상자는 GXML 로 된다. 큰 목록 · 표 · 트리
+(가상화) 는 여전히 C++ 로.
 
 ## 1c. Dock 작업 공간의 패널 (UI-R2-05, ADR-0177)
 

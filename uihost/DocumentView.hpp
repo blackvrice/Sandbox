@@ -8,8 +8,8 @@
 //   Tab · Shift+Tab   아무도 처리하지 않은 Tab 이면 moveFocus (UiHost 와 같은 호스트 몫)
 //   IME 자리          selection(id) 의 캐럿 바이트 위치 → 그 TextBox 가 그린 글자 (DisplayList 의 DrawText) 의 앞부분 너비 (ITextMeasure)
 //   클립보드          DocumentHost::read/write_clipboard — 화면이 주지 않았으면 이 뷰의 setClipboard (창의 것) 로 잇는다 (Ctrl+C · X · V)
-//   휠               scroll(포인터 자리, dx, dy) — 오프셋은 Core 가 클램프 · 보관한다. 1.0.0 의 render 는 오프셋을 그리기에
-//                    반영하지 않는다 (GUI-UP-15) — 스크롤이 필요한 화면은 아직 C++ (MIGRATION_GUIDE)
+//   휠               scroll(포인터 자리, dx, dy) — 오프셋은 Core 가 클램프 · 보관하고 다음 frame 의 배치 · 그리기 · hit-test 에
+//                    반영한다 (GUI-UP-15 — GraphicsUI 4906ae6, ADR-0281)
 // 호스트 트리에 문서를 마운트 (DocumentSession::mount — C++ 화면과 한 트리) 는 쓰지 않는다: 혼합 트리의 배치 · 그리기를 누가 하나가
 // 업스트림에서 계획 (P14-03 · 04) 이라 문서는 자기 트리로 돈다 (ADR-0255).
 

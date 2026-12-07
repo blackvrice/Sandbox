@@ -11,6 +11,7 @@
 #include <new>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 
 namespace graphics_ui::core {
 namespace {
@@ -294,8 +295,24 @@ struct DockLayout::Impl {
     std::uint64_t revision = 1;
     std::vector<DockPaneId> catalog;
     State state;
+    std::vector<DockAutoHidePane> auto_hide;
+    DockDragSession drag;
+    std::unordered_map<DockPaneId, std::string> window_themes;
+    std::unordered_map<DockPaneId, double> window_dpis;
 
     void checkThread() const { require(owner == std::this_thread::get_id(), ErrorCode::wrong_thread); }
+
+    bool hasPane(DockPaneId pane) const noexcept {
+        return std::ranges::binary_search(catalog, pane);
+    }
+
+    void checkWindowPane(DockPaneId window_pane) const {
+        require(window_pane == 0 || hasPane(window_pane));
+    }
+
+    void clearAutoHideFor(DockPaneId pane) {
+        std::erase_if(auto_hide, [pane](const DockAutoHidePane& entry) { return entry.pane == pane; });
+    }
 
     void change() {
         require(revision != std::numeric_limits<std::uint64_t>::max(), ErrorCode::limit_exceeded);
@@ -396,6 +413,7 @@ Result<void> DockLayout::undock(DockPaneId pane, DockFloatingBounds bounds) {
         next.floating.push_back({pane, bounds});
         next.focused = pane;
         impl_->publish(std::move(next));
+        impl_->clearAutoHideFor(pane);
         return {};
     });
 }
@@ -457,7 +475,182 @@ Result<void> DockLayout::restore(std::span<const std::byte> bytes) {
     return guarded([&]() -> Result<void> {
         impl_->checkThread();
         impl_->publish(decode(bytes));
+        impl_->drag = {};
+        std::erase_if(impl_->auto_hide, [&](const DockAutoHidePane& entry) {
+            return floatingPane(impl_->state, entry.pane) != impl_->state.floating.end();
+        });
         return {};
+    });
+}
+
+Result<void> DockLayout::setAutoHide(DockPaneId pane, DockAutoHideEdge edge) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        require(impl_->hasPane(pane));
+        require(edge == DockAutoHideEdge::none || edge == DockAutoHideEdge::left || edge == DockAutoHideEdge::right ||
+                edge == DockAutoHideEdge::top || edge == DockAutoHideEdge::bottom);
+        if (edge == DockAutoHideEdge::none) {
+            const auto before = impl_->auto_hide.size();
+            impl_->clearAutoHideFor(pane);
+            if (impl_->auto_hide.size() != before) impl_->change();
+            return {};
+        }
+        // 플로팅 창으로 분리된 패널은 메인 창 Auto-Hide 가장자리에 고정할 수 없다.
+        require(floatingPane(impl_->state, pane) == impl_->state.floating.end());
+        auto it = std::ranges::find(impl_->auto_hide, pane, &DockAutoHidePane::pane);
+        if (it != impl_->auto_hide.end()) {
+            if (it->edge != edge) {
+                it->edge = edge;
+                it->expanded = false;
+                impl_->change();
+            }
+        } else {
+            impl_->auto_hide.push_back(DockAutoHidePane{pane, edge, false});
+            impl_->change();
+        }
+        return {};
+    });
+}
+
+Result<void> DockLayout::expandAutoHide(DockPaneId pane) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        auto it = std::ranges::find(impl_->auto_hide, pane, &DockAutoHidePane::pane);
+        require(it != impl_->auto_hide.end());
+        bool changed = false;
+        for (auto& entry : impl_->auto_hide) {
+            const bool target = (entry.pane == pane);
+            if (entry.expanded != target) {
+                entry.expanded = target;
+                changed = true;
+            }
+        }
+        if (changed) impl_->change();
+        return {};
+    });
+}
+
+Result<void> DockLayout::collapseAutoHide() {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        bool changed = false;
+        for (auto& entry : impl_->auto_hide) {
+            if (entry.expanded) {
+                entry.expanded = false;
+                changed = true;
+            }
+        }
+        if (changed) impl_->change();
+        return {};
+    });
+}
+
+Result<std::vector<DockAutoHidePane>> DockLayout::autoHidePanes() const {
+    return guarded([&]() -> Result<std::vector<DockAutoHidePane>> {
+        impl_->checkThread();
+        return impl_->auto_hide;
+    });
+}
+
+Result<DockDragSession> DockLayout::beginDrag(DockPaneId pane) {
+    return guarded([&]() -> Result<DockDragSession> {
+        impl_->checkThread();
+        require(!impl_->drag.active, ErrorCode::busy);
+        require(impl_->hasPane(pane));
+        impl_->drag = DockDragSession{pane, impl_->revision, true};
+        return impl_->drag;
+    });
+}
+
+Result<void> DockLayout::completeDragToFloating(DockFloatingBounds bounds) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        require(impl_->drag.active, ErrorCode::stale_handle);
+        const DockPaneId pane = impl_->drag.pane;
+        auto res = undock(pane, bounds);
+        if (!res) return res;
+        impl_->drag = {};
+        return {};
+    });
+}
+
+Result<void> DockLayout::completeDragToDock(DockPaneId target, DockSide side) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        require(impl_->drag.active, ErrorCode::stale_handle);
+        const DockPaneId pane = impl_->drag.pane;
+        auto res = dock(pane, target, side);
+        if (!res) return res;
+        impl_->drag = {};
+        return {};
+    });
+}
+
+Result<void> DockLayout::cancelDrag() {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        impl_->drag = {};
+        return {};
+    });
+}
+
+Result<DockDragSession> DockLayout::dragSession() const {
+    return guarded([&]() -> Result<DockDragSession> {
+        impl_->checkThread();
+        return impl_->drag;
+    });
+}
+
+Result<void> DockLayout::setWindowThemeOverride(DockPaneId window_pane, std::string_view theme_id) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        impl_->checkWindowPane(window_pane);
+        if (theme_id.empty()) {
+            if (impl_->window_themes.erase(window_pane) > 0) impl_->change();
+            return {};
+        }
+        auto& slot = impl_->window_themes[window_pane];
+        if (slot != theme_id) {
+            slot.assign(theme_id.begin(), theme_id.end());
+            impl_->change();
+        }
+        return {};
+    });
+}
+
+Result<std::string> DockLayout::effectiveWindowTheme(DockPaneId window_pane, std::string_view global_theme_id) const {
+    return guarded([&]() -> Result<std::string> {
+        impl_->checkThread();
+        impl_->checkWindowPane(window_pane);
+        if (auto it = impl_->window_themes.find(window_pane); it != impl_->window_themes.end()) {
+            return it->second;
+        }
+        return std::string(global_theme_id);
+    });
+}
+
+Result<void> DockLayout::setWindowDpiScale(DockPaneId window_pane, double dpi_scale) {
+    return guarded([&]() -> Result<void> {
+        impl_->checkThread();
+        impl_->checkWindowPane(window_pane);
+        require(std::isfinite(dpi_scale) && dpi_scale >= 0.5 && dpi_scale <= 4.0);
+        auto& slot = impl_->window_dpis[window_pane];
+        if (slot != dpi_scale) {
+            slot = dpi_scale;
+            impl_->change();
+        }
+        return {};
+    });
+}
+
+Result<double> DockLayout::windowDpiScale(DockPaneId window_pane) const {
+    return guarded([&]() -> Result<double> {
+        impl_->checkThread();
+        impl_->checkWindowPane(window_pane);
+        if (auto it = impl_->window_dpis.find(window_pane); it != impl_->window_dpis.end()) {
+            return it->second;
+        }
+        return 1.0;
     });
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <graphics-ui/core/render.hpp>
+#include <graphics-ui/core/theme_engine.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -99,6 +100,7 @@ struct Capabilities {
     bool gpu_texture_copy{};
     bool stencil_clipping{};
     bool concurrent_resource_creation{};
+    bool gpu_material_effects{};
 };
 
 struct Selection {
@@ -122,6 +124,14 @@ struct ModernRhiBatchItem {
     core::LayoutRect rect{};
     core::RenderColor tint{255, 255, 255, 255};
     bool operator==(const ModernRhiBatchItem&) const = default;
+};
+
+struct MaterialPanelItem {
+    core::LayoutRect rect{};
+    double corner_radius{8.0};
+    core::RenderColor tint{32, 36, 46, 255};
+    core::ThemeMaterialSpec material{};
+    bool operator==(const MaterialPanelItem&) const = default;
 };
 
 struct TextureRegionCopy {
@@ -306,6 +316,13 @@ public:
     // Non-rectangular UI clipping via GraphicsSDK 0.2.0 D24S8 Stencil State + StoreOp::DontCare + PushConstants/DynamicOffsets.
     [[nodiscard]] Result<OffscreenImage> renderStencilClippedBatches(
         GeometryView mask_geometry, std::span<const ModernRhiBatchItem> batches, OffscreenTarget target);
+    // P22-01: GPU Material & Effect pass (Rounded SDF, Multi-Tap Kawase Backdrop Blur, Acrylic/Mica/Frosted/Glossy,
+    // and EffectQuality automatic fallback) over a GPU backdrop ViewportImage.
+    [[nodiscard]] Result<OffscreenImage> renderMaterialPanels(
+        const ViewportImage& backdrop,
+        std::span<const MaterialPanelItem> panels,
+        OffscreenTarget target,
+        core::EffectQuality quality = core::EffectQuality::auto_detect);
     // Batch-upload multiple RGBA8 textures by creating GPU textures & staging buffers concurrently on worker threads
     // (requires Options::allow_concurrent_resource_creation == true) and submitting one command list on the UI thread.
     [[nodiscard]] Result<std::vector<ViewportImage>> uploadViewportBatchConcurrent(std::span<const TextureView> sources);

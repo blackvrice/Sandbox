@@ -184,6 +184,8 @@ public:
     [[nodiscard]] Result<std::optional<DocumentCompositionState>> composition() const;
 
     /// 포인터 위치 기준 휠 스크롤 및 노드별 스크롤 오프셋 조회/설정(콘텐츠 범위 클램프).
+    /// 오프셋은 다음 render() 에서 컨테이너의 자손 상자를 -오프셋만큼 옮겨 layout()·display()·hit-test 에 함께 반영된다.
+    /// (그리기는 컨테이너 경계로 잘림). render() 는 바뀐 콘텐츠 범위로 오프셋을 다시 클램프한다.
     [[nodiscard]] Result<DocumentScrollOffset> scroll(LayoutPoint point, double delta_x, double delta_y);
     [[nodiscard]] Result<DocumentScrollOffset> scrollOffset(std::string_view id) const;
     [[nodiscard]] Result<DocumentScrollOffset> setScrollOffset(std::string_view id, DocumentScrollOffset offset);

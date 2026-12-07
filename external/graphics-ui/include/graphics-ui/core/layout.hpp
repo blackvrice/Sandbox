@@ -218,4 +218,16 @@ private:
 // Arrange a measurement at a logical origin. Re-measure if size constraints change.
 [[nodiscard]] Result<LayoutFrame> arrangeLayout(const LayoutMeasurement& measurement, LayoutPoint origin = {});
 
+// A scroll container's content offset: the container keeps its box, and its descendants move by -offset.
+struct LayoutScroll {
+    ComponentHandle component;
+    LayoutPoint offset;
+    bool operator==(const LayoutScroll&) const = default;
+};
+// Arrange with scroll offsets. Moved descendants keep hit bounds clipped to their ancestors, and every box's overflow
+// still describes the unscrolled content, so the same measurement yields the same scroll range at any offset.
+// Fails with invalid_argument for a non-finite offset, a component outside the measurement, or a duplicate component.
+[[nodiscard]] Result<LayoutFrame> arrangeLayout(const LayoutMeasurement& measurement, LayoutPoint origin,
+                                                std::span<const LayoutScroll> scrolls);
+
 } // namespace graphics_ui::core

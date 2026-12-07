@@ -2,11 +2,29 @@
 
 #include <graphics-ui/core/layout.hpp>
 
+#include <string>
+#include <string_view>
+
 namespace graphics_ui::core {
 
 using DockPaneId = std::uint32_t;
 enum class DockSide { tab_before, tab_after, left, right, top, bottom };
 enum class DockAxis { horizontal, vertical };
+enum class DockAutoHideEdge { none, left, right, top, bottom };
+
+struct DockAutoHidePane {
+    DockPaneId pane{};
+    DockAutoHideEdge edge{DockAutoHideEdge::none};
+    bool expanded{false};
+    bool operator==(const DockAutoHidePane&) const = default;
+};
+
+struct DockDragSession {
+    DockPaneId pane{};
+    std::uint64_t start_revision{};
+    bool active{false};
+    bool operator==(const DockDragSession&) const = default;
+};
 
 struct DockFloatingBounds {
     std::int32_t x{}, y{}, width{}, height{};
@@ -79,6 +97,25 @@ public:
     // Save owns its bytes. Restore accepts exactly the pane catalog supplied at creation.
     [[nodiscard]] Result<std::vector<std::byte>> save() const;
     [[nodiscard]] Result<void> restore(std::span<const std::byte> bytes);
+
+    // Auto-Hide edge registration and overlay expansion for docked panes.
+    [[nodiscard]] Result<void> setAutoHide(DockPaneId pane, DockAutoHideEdge edge);
+    [[nodiscard]] Result<void> expandAutoHide(DockPaneId pane);
+    [[nodiscard]] Result<void> collapseAutoHide();
+    [[nodiscard]] Result<std::vector<DockAutoHidePane>> autoHidePanes() const;
+
+    // Cross-window drag session for tearing off tabs or re-docking floating panes.
+    [[nodiscard]] Result<DockDragSession> beginDrag(DockPaneId pane);
+    [[nodiscard]] Result<void> completeDragToFloating(DockFloatingBounds bounds);
+    [[nodiscard]] Result<void> completeDragToDock(DockPaneId target, DockSide side);
+    [[nodiscard]] Result<void> cancelDrag();
+    [[nodiscard]] Result<DockDragSession> dragSession() const;
+
+    // Per-window theme override and multi-monitor DPI scale (window_pane == 0 targets the main window).
+    [[nodiscard]] Result<void> setWindowThemeOverride(DockPaneId window_pane, std::string_view theme_id);
+    [[nodiscard]] Result<std::string> effectiveWindowTheme(DockPaneId window_pane, std::string_view global_theme_id) const;
+    [[nodiscard]] Result<void> setWindowDpiScale(DockPaneId window_pane, double dpi_scale);
+    [[nodiscard]] Result<double> windowDpiScale(DockPaneId window_pane) const;
 
 private:
     struct Impl;
