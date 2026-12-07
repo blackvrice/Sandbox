@@ -1,6 +1,6 @@
 # ADR-0278. 개발 순서 — Windows 먼저, Linux · macOS 는 Windows 개발 완료 뒤 장비를 갖추고 차근차근
 
-- 상태: **Accepted** · 날짜: 2026-12-07
+- 상태: **Accepted** (결정 3 의 "CI 의 Linux · macOS 잡은 계속 돈다" 는 [ADR-0279](0279-ci-windows-only-until-linux-macos-devices.md) 로 Superseded) · 날짜: 2026-12-07
 - 관련: [16-ROADMAP](../16-ROADMAP.md) (Phase 13 Linux · Phase 14 macOS), [18-PLATFORM](../18-PLATFORM.md), [CURRENT_STATUS](../overview/CURRENT_STATUS.md) 4장 B2,
   [graphics-ui-refactor TASK_REGISTRY](../graphics-ui-refactor/TASK_REGISTRY.md) UI-R1-12 · UI-R3-10 · UI-R8-02 · UI-R8-03
 

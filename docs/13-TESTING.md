@@ -448,6 +448,9 @@ CI: Windows WARP, Linux lavapipe, macOS Apple Silicon 러너
 
 ## 8. CI 매트릭스
 
+> **지금 (ADR-0279, 2026-12-07)**: CI 는 Windows 만 — `windows-msvc` 와 `server-only` (windows-2022 러너로 옮김). 아래 표의 linux · macos 잡은
+> `if: false` 로 꺼 두었다. 장비가 생겨 그 플랫폼 개발을 시작할 때 다시 켠다. 그때까지 아래 "Phase 1 부터 세 OS" 원칙은 멈춘다.
+
 `.github/workflows/ci.yml` (push master · PR). 모든 잡이 경고 = 오류 (`-D SBX_WARNINGS_AS_ERRORS=ON`) 로 구성하고, 빌드는
 `-- -k 0` (실패해도 끝까지 컴파일 — 오류를 한 번에 본다, v0.5 M1-T4).
 
@@ -458,6 +461,7 @@ CI: Windows WARP, Linux lavapipe, macOS Apple Silicon 러너
 | linux (linux-gcc)          | ubuntu-24.04 GCC 13    | 같음                                                                |
 | linux (linux-clang-asan)   | ubuntu-24.04 clang 19  | ASan · UBSan, 같음                                                  |
 | macos                      | macos-15 (arm64)       | Debug, 전체 ctest                                                   |
+| server-only                | windows-2022 (ADR-0279) | 서버 · 도구 전용 구성 (APP-C-03) RelWithDebInfo, 서버 · sbx 실행 — linux · macos 는 꺼짐 |
 
 TSan 프리셋 (linux-clang-tsan) 은 CI 에 없다 [계획 v0.22 RH-22-3]. 퍼저 · nightly Soak · Actions SHA 고정도 [계획 v0.22 · v0.23] — [roadmap/stabilization](roadmap/stabilization.md).
 

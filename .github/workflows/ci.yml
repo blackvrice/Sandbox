@@ -1,4 +1,5 @@
-# CI — docs/13-TESTING.md 8장. 세 OS 에서 빌드 · 테스트한다. 빌드는 -k 0 (Ninja — 실패해도 끝까지 컴파일해 오류를
+# CI — docs/13-TESTING.md 8장. 지금은 Windows 만 빌드 · 테스트한다 (ADR-0279 — Linux · macOS 잡은 꺼 둔다. 장비가 생겨 그 플랫폼
+# 개발을 시작할 때 아래 linux · macos 잡의 "if: false" 를 지워 다시 켠다). 빌드는 -k 0 (Ninja — 실패해도 끝까지 컴파일해 오류를
 # 한 번에 모은다, v0.5 M1-T4). 로컬 재현: 경고 = 오류 (-D SBX_WARNINGS_AS_ERRORS=ON) — 13 8장.
 # Linux 는 창(X11 · Wayland)과 Vulkan 까지: Xvfb(xvfb-run) · weston headless(tools/wayland/run_headless.sh) · lavapipe 로
 # 화면 없이 platform_x11 · platform_wayland · client_*_world_smoke · render_tests_lavapipe 가 돈다 (Phase 13, ADR-0033 · 0034).
@@ -53,6 +54,7 @@ jobs:
           retention-days: 14
 
   linux:
+    if: false                                # ADR-0279 — Linux 개발은 Windows 개발 완료 · 장비 확보 뒤. 그때 이 줄을 지운다
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -94,12 +96,17 @@ jobs:
 
   server-only:
     # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244) — Client · IDE · 시험 · 벤치를 끄면 창 · GPU · X11 · Wayland · Vulkan 개발 파일 · Python
-    # (GXML) · DXC 없이 구성 · 빌드되고 서버 · sbx 가 돈다. 그래서 이 잡은 ninja 말고 아무것도 설치하지 않는다 (러너 기본 g++)
-    runs-on: ubuntu-24.04
+    # (GXML) · DXC 없이 구성 · 빌드되고 서버 · sbx 가 돈다. 그래서 이 잡은 컴파일러 환경 말고 아무것도 설치하지 않는다.
+    # Windows 러너 (ADR-0279 — Linux 잡을 끈 동안. 전에는 ubuntu-24.04 · g++) — Ninja 는 VS 개발 환경에 들어 있다
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: Configure
         run: >-
           cmake -S . -B build/server-only -G Ninja -D CMAKE_BUILD_TYPE=RelWithDebInfo -D SBX_WARNINGS_AS_ERRORS=ON
@@ -116,6 +123,7 @@ jobs:
           build/server-only/bin/sandbox server stop
 
   macos:
+    if: false                                # ADR-0279 — macOS 개발은 Windows 개발 완료 · 장비 확보 뒤. 그때 이 줄을 지운다
     runs-on: macos-15                        # Apple Silicon, Xcode 16 (Apple Clang)
     steps:
       - uses: actions/checkout@v4

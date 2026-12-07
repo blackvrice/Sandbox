@@ -51,7 +51,8 @@
   CI 는 헤드리스 빌드 · 시험이다 — 실기 (창 · GPU · 입력) 를 대신하지 않는다
 - macOS: Phase 14 의 CI macOS 잡 ✅ (빌드 · 시험). 남음: MANUAL-QA 14B · 14C (실기 · Metal 창)
 - 순서 (ADR-0278): Windows 를 먼저 끝낸다. Linux · macOS 개발 · 실기 QA (Phase 13 Linux 실기 · MANUAL-QA 14B · 14C · 플랫폼 전용
-  [계획] 구현) 는 Windows 개발 완료 뒤 장비를 갖추고 플랫폼 하나씩 한다. 그동안 CI 의 Linux · macOS 헤드리스 잡은 계속 돈다
+  [계획] 구현) 는 Windows 개발 완료 뒤 장비를 갖추고 플랫폼 하나씩 한다. CI 의 Linux · macOS 잡도 그때까지 꺼 둔다 (ADR-0279 — CI 는
+  windows-msvc · server-only 만)
 - 초안 v0.1 요구 4 "LAN · 신뢰 환경 제약을 UI 에 노출": 서버 도움말 · 08 · 16 R6 에 있다. 클라이언트 접속 화면 문구는 v0.7 전에
 ```
 

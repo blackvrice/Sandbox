@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-07 — ci · docs: CI 는 Windows 만 — Linux · macOS 잡을 끈다 (ADR-0279)
+
+**무엇을**
+- `.github/workflows/ci.yml`:
+  - `linux` (gcc · clang · clang-asan) · `macos` 잡에 `if: false`. 정의는 남기고, 다시 켤 때 그 줄만 지운다.
+  - `server-only` 는 windows-2022 러너 (msvc-dev-cmd · bash) 로 옮겼다.
+- ADR-0279 (ADR-0278 결정 3 의 CI 유지를 대체).
+- 13-TESTING 8장, 18-PLATFORM 0장, CURRENT_STATUS, graphics-ui TASK_REGISTRY UI-R1-12 에 반영.
+
+**왜**
+- 사용자 결정 (2026-12-07): Linux 쪽 개발은 장비가 생기면 한다 — Linux · macOS 빌드는 아예 하지 않는다 (CI 포함).
+- PR #1 에서 Linux · macOS 잡 오류를 쫓다 로컬 Docker 재현에 많은 시간 · 비용을 썼다.
+
+**어떻게 검증했나**
+- check_docs. ci.yml 의 결과는 PR #1 CI: windows-msvc · server-only 가 돌고, linux · macos 는 건너뜀.
+
+**남은 일**
+- 장비가 생겨 다시 켤 때는 첫 실행의 GCC · Clang · Apple 전용 오류부터 고친다.
+
+---
+
 ## 2026-12-07 — ide · platform: PR #1 리뷰 — 설정 키 타입 · IDE 창마다 터미널 로그 · 멈출 때 자손까지
 
 **무엇을**
