@@ -7,6 +7,7 @@
 
 #include "editor/gui/InspectorPanel.hpp"
 #include "editor/gui/PanelKit.hpp"
+#include "script/tools/Formatter.hpp"
 
 namespace sbx::editor::gui {
 
@@ -801,6 +802,24 @@ void ContentPanel::stashDraft() {
     rebuildItems();
 }
 
+void ContentPanel::formatScript() {
+    if (!scriptEditing()) {
+        return;
+    }
+    if (!m_view.editable || m_code.readOnly()) {
+        m_formError = "서식 맞추기 — 보기만 하는 스크립트다";
+        return;
+    }
+    // IDE 와 같은 서식기 (script/tools — ADR-0234 · 0268). 바뀐 줄 구역만 한 되돌리기 단계 → Changed 가 m_text · 진단을 따라간다
+    auto formatted = script::formatSource(m_text, m_selected);
+    if (!formatted) {
+        m_formError = "서식을 맞추지 못했다 — " + formatted.error().message;
+        return;
+    }
+    const bool changed = m_code.assignText(*formatted); // Changed 가 메시지를 지우므로 그 뒤에 적는다
+    m_formError = changed ? "서식을 맞췄다 (Ctrl+Z 로 되돌린다)" : "서식이 이미 맞다";
+}
+
 void ContentPanel::startRename() {
     if (!scriptEditing() || !m_view.editable) {
         return;
@@ -1456,6 +1475,10 @@ Expected<void> ContentPanel::mount(uihost::UiHost& host) {
             if (k.chord.key == 'F' && (k.chord.modifiers == (gui::KeyModifiers::control | gui::KeyModifiers::shift) ||
                                        k.chord.modifiers == (gui::KeyModifiers::meta | gui::KeyModifiers::shift))) {
                 startSearch();
+                return true;
+            }
+            if (k.chord.key == 'F' && k.chord.modifiers == (gui::KeyModifiers::shift | gui::KeyModifiers::alt)) {
+                formatScript(); // Shift+Alt+F — IDE 와 같은 키 (ADR-0234)
                 return true;
             }
             constexpr gui::KeyCode kF2 = 0x71;

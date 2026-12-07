@@ -7,6 +7,21 @@
 
 ---
 
+## 2026-12-07 — UI-R5-02: GraphicsUI 콘텐츠 패널의 스크립트 포맷 (Shift+Alt+F)
+
+**무엇을**
+- ContentPanel 의 스크립트 편집기에서 Shift+Alt+F = `script::formatSource` (IDE 와 같은 서식기 — ADR-0234, script/tools — ADR-0268). 바뀐 줄 구역만
+  한 되돌리기 단계 (`CodeEditor::assignText`), 이미 맞음 · 문법 오류 · 보기만은 알림 줄.
+
+**왜**
+- R5-02 의 마지막 칸 "포맷" — 언어 서비스에 포맷터가 없던 때의 남은 일. IDE-P7-03 의 서식기가 생겨 같은 것을 쓴다.
+
+**어떻게 검증했나**
+- `unit_client_dock` content panel (UI-R5-02) — 맞춤 · Ctrl+Z / Y · 다시 맞춤 = 이미 맞음 · 문법 오류는 글 그대로 · 보기만. 전체 CTest.
+
+**남은 일**
+- UI-R5-05 (한국어 IME · 대용량 실기 — QA).
+
 ## 2026-12-07 — APP-B-03: 스크립트 언어 도구를 SandboxScriptTools 로 — 런타임 링크 · include 금지 (ADR-0268)
 
 **무엇을**

@@ -269,6 +269,7 @@ private:
     void updateTip();      // 서명 · hover → 편집기의 떠 있는 설명 (layout 마다)
     void applyQuickFix(usize index);
     void stashDraft();     // 지금 스크립트의 고친 글을 drafts 에 (같으면 지운다)
+    void formatScript();   // Shift+Alt+F — 서식 맞추기 (script::formatSource, UI-R5-02)
     void startRename();    // F2
     void startSearch();    // Ctrl+Shift+F
     void closeSignature();

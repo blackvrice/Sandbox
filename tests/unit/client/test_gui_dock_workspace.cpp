@@ -2360,6 +2360,80 @@ TEST_SUITE("graphics ui dock workspace") {
         std::filesystem::remove_all(root, ec);
     }
 
+    TEST_CASE("content panel (UI-R5-02): Shift+Alt+F 서식 맞추기 — IDE 와 같은 서식기, 한 되돌리기 단계, 이미 맞음 · 문법 오류 · 보기만") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        std::string current = "export function twice(x: number): number {\nreturn x * 2\n}\n";
+        bool editable = true;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = editable;
+            v.kind = cp.kind();
+            v.groups = {{"rpg · 프로젝트", {{"rpg.util", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "rpg.util") {
+                v.current = current;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto at = [&](gui::ComponentHandle listHandle, std::optional<gui::LayoutRect> r) {
+            REQUIRE(r);
+            const gui::DockGroupBox g = groupOf(d, kContent);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+                if (b.component == listHandle) {
+                    list = b.bounds;
+                }
+            }
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(4))));
+        view();
+        f.feed(click(at(cp.itemListHandle(), cp.itemBounds(0))));
+        view();
+        view();
+        REQUIRE(cp.selected() == "rpg.util");
+        const std::string original = cp.code().text();
+        REQUIRE(original == current);
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::F, Modifiers::kShift | Modifiers::kAlt));
+        const std::string formatted = "export function twice(x: number): number {\n  return x * 2\n}\n";
+        CHECK(cp.code().text() == formatted);
+        CHECK(cp.text() == formatted); // 고친 글 = 보낼 글
+        CHECK(cp.dirty());
+        CHECK(cp.message() == "서식을 맞췄다 (Ctrl+Z 로 되돌린다)");
+        // 한 되돌리기 단계
+        f.feed(key(Key::Z, Modifiers::kCtrl));
+        CHECK(cp.code().text() == original);
+        f.feed(key(Key::Y, Modifiers::kCtrl));
+        CHECK(cp.code().text() == formatted);
+        // 다시 — 이미 맞다
+        f.feed(key(Key::F, Modifiers::kShift | Modifiers::kAlt));
+        CHECK(cp.code().text() == formatted);
+        CHECK(cp.message() == "서식이 이미 맞다");
+        // 문법 오류 — 글을 그대로 두고 알린다
+        f.feed(key(Key::End, Modifiers::kCtrl));
+        f.feed(typed(U"function ("));
+        const std::string broken = cp.code().text();
+        f.feed(key(Key::F, Modifiers::kShift | Modifiers::kAlt));
+        CHECK(cp.code().text() == broken);
+        CHECK(cp.message().starts_with("서식을 맞추지 못했다 — "));
+        // 보기만 — 맞추지 않는다
+        f.feed(click(paneCenter(d, kContent, cp.discardHandle())));
+        editable = false;
+        view();
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::F, Modifiers::kShift | Modifiers::kAlt));
+        CHECK(cp.code().text() == original);
+        CHECK(cp.message() == "서식 맞추기 — 보기만 하는 스크립트다");
+    }
+
     TEST_CASE("content panel (ADR-0211): 디버거 — 줄 번호 칸 왼쪽 끝 = 중단점 (ImGui 와 같은 서비스), 칠하기, showScriptLine, 디버거 탭 자리") {
         Fixture f;
         DockWorkspace& d = f.dock();
