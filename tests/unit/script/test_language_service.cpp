@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "script/lang/LanguageService.hpp"
-#include "script/lang/MemberCatalog.hpp"
+#include "script/tools/LanguageService.hpp"
+#include "script/tools/MemberCatalog.hpp"
 #include "script/vm/Intrinsics.hpp"
 
 using namespace sbx;

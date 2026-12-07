@@ -42,7 +42,8 @@ add_library(SandboxEditorServices STATIC
     services/StudioTokens.hpp # → theme/DesignTokens (옛 이름 — ADR-0249)
 )
 add_library(Sandbox::EditorServices ALIAS SandboxEditorServices)
-target_link_libraries(SandboxEditorServices PUBLIC SandboxCore SandboxDesignTokens PRIVATE sbx_warnings)
+# SandboxScriptTools — 스크립트 도움 (ScriptAssist — 완성 · 서식 · 색인, ADR-0268). 게임 런타임은 이것을 모른다
+target_link_libraries(SandboxEditorServices PUBLIC SandboxCore SandboxScriptTools SandboxDesignTokens PRIVATE sbx_warnings)
 
 # 아래 (GraphicsUI 컨트롤 · Studio 화면 · ImGui 편집기) 는 제작 화면 스택이 있을 때만 — 서버 · 도구 전용 구성 (APP-C-03) 과 게임만 구성
 # (APP-G-01, ADR-0266) 은 Editor Services 만

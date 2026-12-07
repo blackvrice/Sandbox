@@ -22,8 +22,8 @@
 
 #include "editor/services/IdeLink.hpp"
 #include "foundation/types/Types.hpp"
-#include "script/lang/LanguageIndex.hpp" // 정의 · 참조 · 빠른 수정 — 작업 공간 패널도 이 헤더로 (ADR-0207)
-#include "script/lang/LanguageService.hpp"
+#include "script/tools/LanguageIndex.hpp" // 정의 · 참조 · 빠른 수정 — 작업 공간 패널도 이 헤더로 (ADR-0207)
+#include "script/tools/LanguageService.hpp"
 
 namespace sbx::content {
 class ContentDatabase;

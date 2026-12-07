@@ -95,6 +95,11 @@ SUBPATH_ALLOWED = [
     ("theme/imgui/", ("foundation/", "theme/")),
 ]
 
+# 스크립트 언어 도구 (SandboxScriptTools — APP-B-03, ADR-0268): 언어 서비스 · 색인 · 서식은 제작 프로그램 쪽. 게임 런타임 (Core · Network ·
+# 게임 UI · 공통 서비스 · Server · Client 의 런타임 · 게임 층) 과 컴파일러 · VM (script/ 의 나머지) 은 include 하지 않는다
+SCRIPT_TOOLS = "script/tools/"
+SCRIPT_TOOLS_FORBIDDEN_IN = ("script/", "core/", "network/", "ui/", "appservices/", "apps/server/") + CLIENT_RUNTIME + CLIENT_GAME
+
 # 그래픽 API · OS 창 · UI · 오디오 · 전송 헤더 (꺾쇠 include 기준, 소문자 비교)
 PLATFORM_HEADERS = [
     r"d3d12", r"d3dx12", r"dxgi", r"d3dcompiler", r"dxcapi", r"pix3", r"vulkan/", r"vk_mem_alloc", r"volk\.h",
@@ -188,6 +193,10 @@ def check_file(path: Path, rel: str) -> list[str]:
         head = target.split("/", 1)[0]
         if delim == '"' and head in ALL and allowed_modules is not None and head not in allowed_modules:
             problems.append(f"{where}: module-direction — '{module}' 는 '{head}' 를 include 할 수 없습니다 ({target})")
+            continue
+        if (delim == '"' and target.startswith(SCRIPT_TOOLS) and rel.startswith(SCRIPT_TOOLS_FORBIDDEN_IN)
+                and not rel.startswith(SCRIPT_TOOLS)):
+            problems.append(f"{where}: script-tools — 게임 런타임 · 컴파일러 · VM 은 언어 도구 ({SCRIPT_TOOLS}) 를 모른다 ({target})")
             continue
         sub_rule = subpath_rule_for(rel)
         if delim == '"' and head in ALL and sub_rule is not None and not target.startswith(sub_rule[1]):

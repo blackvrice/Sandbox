@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **28건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **30건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -28,4 +28,6 @@
 | `theme/BadTokens.hpp` | banned-header(imgui) + module-direction(core) + subpath-direction(theme/imgui) = 3 — 디자인 토큰은 Foundation 만 (APP-B-02, ADR-0249) |
 | `theme/imgui/ThemeOk.cpp` | 0 — ImGui 테마 · 위젯은 ImGui · 토큰 · Foundation |
 | `apps/client/player/BadPlayer.cpp` | subpath-direction(editor/ui · apps/client/Application) = 2 — 게임 앱 층은 ImGui · 테마는 되고 제작 코드 · Studio 쪽 파일은 모른다 (APP-B-02, ADR-0250) |
-| **합계** | **28** |
+| `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
+| `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
+| **합계** | **30** |

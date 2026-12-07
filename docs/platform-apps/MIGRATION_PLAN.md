@@ -12,7 +12,7 @@ A 분석 · 경계 · 검사 규칙 ─┬─> C-03 서버 전용 빌드 검증 
                           └─> B-01 ClientRuntime 추출 ─> B-02 Application 나누기 ─> C-02 Client 가 제작 코드를 링크하지 않음
                                                                                 (가장 크다 — 작은 조각 여럿: 아래)
 F-01 프로그램별 묶음 ✅ (ADR-0264) ─> F-02 버전 매니페스트 ✅ (ADR-0265) ─> G-01 통합 시나리오 시험 ✅ (ADR-0266 · 0267)
-D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-03 Script 경계는 그 사이 · 뒤 (각자 독립)
+D-04 Studio 바깥 변경 · D-06 Debug Protocol · C-04 패키지 분리 · B-03 Script 경계 ✅ (ADR-0268) 는 그 사이 · 뒤 (각자 독립)
 ```
 
 ## B-01 · B-02 · C-02 의 조각 (Client 분리)

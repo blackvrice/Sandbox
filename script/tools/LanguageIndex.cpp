@@ -1,10 +1,10 @@
-#include "script/lang/LanguageIndex.hpp"
+#include "script/tools/LanguageIndex.hpp"
 
 #include <algorithm>
 #include <format>
 
 #include "script/lang/Lexer.hpp"
-#include "script/lang/ProgramCache.hpp"
+#include "script/tools/ProgramCache.hpp"
 
 namespace sbx::script {
 

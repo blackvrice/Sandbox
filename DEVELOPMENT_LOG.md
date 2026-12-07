@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-12-07 — APP-B-03: 스크립트 언어 도구를 SandboxScriptTools 로 — 런타임 링크 · include 금지 (ADR-0268)
+
+**무엇을**
+- `script/lang/` 의 LanguageService · LanguageIndex · MemberCatalog · ProgramCache · Formatter 를 `script/tools/` 로 (git mv) — 새 정적 라이브러리
+  SandboxScriptTools (PUBLIC SandboxScript). SandboxEditorServices 가 PUBLIC 으로 링크 (ScriptAssist).
+- 링크 금지: Core · Network · Server · ClientRuntime · ClientGame · SandboxClient · sbx_sim_check · sbx_net_probe (sbx_forbid_link).
+- check_includes `script-tools` 규칙 + 픽스처 둘 (script/vm/BadTools · core/BadScriptTools) — selftest 기대 28 → 30.
+- include 경로 13 파일, 문서 (19 · 17 · 15 · 25 · 27 · 13 · MODULE_DEPENDENCIES D4 · PLATFORM_ROADMAP B-03 Done · MIGRATION_PLAN · AGENTS.md 경계).
+
+**왜**
+- 게임 런타임은 패키지의 .ts 를 열 때 컴파일러 · VM 만 쓴다. 언어 도구는 제작 프로그램만 쓰는데 경계가 강제되지 않았다 (D4).
+
+**어떻게 검증했나**
+- 측정 (game-only Release, 전 = 뒤): Server 3,656,192 · Client 5,772,288 · sandbox 3,881,472 · sbx 3,800,576 바이트 — 정적 링크가 이미 쓰지 않는
+  오브젝트를 빼고 있었다. 링크 줄: Server · Client 에 ScriptTools 없음. Debug lib: SandboxScript 22,271,808 · SandboxScriptTools 4,596,074.
+- check_includes 실제 트리 0 · 픽스처 30. 전체 CTest · ci-werror · 서버 전용 구성 · check_docs.
+
+**남은 일**
+- Client / Server 패키지 분리 (APP-C-04).
+
 ## 2026-12-07 — APP-C-05: 일반 Client 실행에 개발 화면이 없다 — 끝 보고 "ImGui 창:" 과 시험
 
 **무엇을**

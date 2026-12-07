@@ -190,6 +190,11 @@ sbx_forbid_link(SandboxClientRuntime SandboxEditor SandboxEditorServices Sandbox
 # Studio 화면 · 공용 컨트롤) · IDE 를 링크하지 않는다 — 실행 파일의 링크 목록이 경계를 증명한다
 sbx_forbid_link(SandboxClient        SandboxStudioApp SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
                                      SandboxIdeServices)
+# 스크립트 언어 도구 (APP-B-03, ADR-0268) — 게임 런타임은 컴파일러 · VM (SandboxScript) 만. 언어 서비스 · 색인 · 서식 (SandboxScriptTools) 은
+# 제작 프로그램 (Editor Services 를 거쳐 Studio · IDE) 만
+foreach(_sbx_runtime SandboxCore SandboxNetwork SandboxServer SandboxClientRuntime SandboxClientGame SandboxClient sbx_sim_check sbx_net_probe)
+    sbx_forbid_link(${_sbx_runtime} SandboxScriptTools)
+endforeach()
 
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다

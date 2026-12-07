@@ -82,7 +82,7 @@
 | 게임 UI 런타임 · 다국어 | ✅ [20](../20-CREATOR-ALPHA.md) 2 · 6장 | ✅ `ui/` (SandboxGameUI) | ✅ `unit_ui` | 🟡 7 / 19 줄 | ✅ 완료 (0.7.0) | [모듈](MODULES.md#게임-ui-런타임) |
 | 월드 에디터 | ✅ [10](../10-EDITOR.md) | ✅ `editor/` (툴 5 · Inspector · 목록 · Undo · 콘텐츠 창) | ✅ `unit_editor` · `det_edit_session` | ⚠️ Phase 12 줄 미확인 | ✅ 완료 (자동) — 회전 · 크기 전용 툴은 없다 | [모듈](MODULES.md#에디터--studio) |
 | Studio 셸 · 서비스 | ✅ [25](../25-STUDIO-ARCHITECTURE.md) · [29](../29-STUDIO-UI.md) | ✅ `editor/services` · `apps/client/studio` | ✅ `studio_*` 7 개 (`studio_gui_smoke` 는 창이 없으면 SKIP) | 🟡 1 / 13 줄 | 🟡 진행 중 — 창 QA (UI-4) 뒤 0.8.0 | [v0.8](../roadmap/versions/v0.8.md) |
-| Script IDE | ✅ [27](../27-SCRIPT-IDE.md) | ✅ `script/lang/LanguageService` · `editor/ui/ScriptEditor` · `ScriptDebugPanel` | ✅ `unit_script` · `unit_editor` | ⬜ 0 / 5 줄 | 🟡 진행 중 — 창 QA 뒤 0.9.0 | [v0.9](../roadmap/versions/v0.9.md) |
+| Script IDE | ✅ [27](../27-SCRIPT-IDE.md) | ✅ `script/tools/LanguageService` · `editor/ui/ScriptEditor` · `ScriptDebugPanel` | ✅ `unit_script` · `unit_editor` | ⬜ 0 / 5 줄 | 🟡 진행 중 — 창 QA 뒤 0.9.0 | [v0.9](../roadmap/versions/v0.9.md) |
 | 에셋 파이프라인 | ✅ [26](../26-ASSET-PIPELINE.md) | 🟡 `core/asset` (.meta 안정 id · 그룹) · `render/asset` (아틀라스 · 비동기 로드) | ✅ `project_assets` · `project_own_png` | 해당 없음 | ✅ "에셋" 창 (ST-06-3 — ADR-0146), 파일 감시 [계획] | [v0.10](../roadmap/versions/v0.10.md) |
 | 프로젝트 · 패키지 · 패키지 관리자 | ✅ [18](../18-PLATFORM.md) 5장 · 09 9장 | ✅ `core/project` · `core/package` · `tools/sbx` | ✅ `project_*` · `tech_alpha_e2e` | 해당 없음 | ✅ 완료 — 서명 · 레지스트리는 v0.14 | [모듈](MODULES.md#프로젝트--패키지) |
 | 진단 · 충돌 보고 | ✅ 20 7장 | ✅ `foundation/diag` · `platform/crash` | ✅ `crash_report_*` · `project_doctor` | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#프로젝트--패키지) |

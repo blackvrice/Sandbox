@@ -12,7 +12,7 @@
 #include "editor/services/TestService.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
-#include "script/lang/Formatter.hpp"
+#include "script/tools/Formatter.hpp"
 
 namespace sbx::ide::gui {
 

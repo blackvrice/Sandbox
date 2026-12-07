@@ -45,6 +45,8 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 ```text
 - foundation/ script/ core/ network/ 는 그래픽 API·OS 창·ImGui·오디오 헤더를 include 하지 않는다.
 - script/ (SandboxScript) 는 core/ 이상을 모른다 — Foundation 만. (ADR-0056)
+  그 제작 도구 script/tools/ (SandboxScriptTools — 언어 서비스 · 서식) 는 편집기 · IDE · CLI 만 — script/ 나머지 · core/ · network/ · ui/ ·
+  appservices/ · 서버 · 게임 런타임은 include · 링크하지 않는다. (ADR-0268)
 - ui/ (SandboxGameUI — 게임 UI) 도 Foundation 만 — core · render · ImGui 를 모른다. (ADR-0079 · 0101)
 - editor/services/ (SandboxEditorServices — Studio 서비스) 는 Foundation · Script · ui (게임 UI 모델 — ADR-0145) · Core 만 — render · platform · ImGui ·
   나머지 editor/ 를 모른다. (ADR-0089 · 0108)

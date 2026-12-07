@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "script/lang/Codegen.hpp"
-#include "script/lang/Formatter.hpp"
+#include "script/tools/Formatter.hpp"
 #include "script/vm/Bytecode.hpp"
 
 using namespace sbx;

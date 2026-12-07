@@ -1,10 +1,10 @@
-#include "script/lang/LanguageService.hpp"
+#include "script/tools/LanguageService.hpp"
 
 #include <algorithm>
 #include <format>
 
-#include "script/lang/MemberCatalog.hpp"
-#include "script/lang/ProgramCache.hpp"
+#include "script/tools/MemberCatalog.hpp"
+#include "script/tools/ProgramCache.hpp"
 #include "script/vm/Intrinsics.hpp"
 
 namespace sbx::script {

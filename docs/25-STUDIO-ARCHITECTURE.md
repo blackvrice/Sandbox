@@ -66,7 +66,7 @@ SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)   
 │    SelectionService   선택 (개체 netId · 에셋 id · 파일) — 지금 Editor 안의 선택을 옮긴다
 │    UndoService        월드 편집 기록 (기존 editor/Undo) + 문서 편집 기록을 한 줄로 (사용자에게는 Ctrl+Z 하나) ✅ 줄 · 문서 (ST-06-1 (2)) · 월드 참여자 (ST-06-1 (3), ADR-0110)
 │    AssetDatabase      core/asset/  (26 — 패키징 · 서버 검사도 쓰므로 Core 쪽, 시뮬레이션 밖)
-│    LanguageService    script/lang/LanguageService  (27 — 프로토타입 있음)
+│    LanguageService    script/tools/LanguageService  (27 — 프로토타입 있음)
 │    BuildService       core::buildPackage + 누락 검사 + 배포 묶음 (Worker Job) ✅ 검사 · 빌드 · 일꾼 (v0.8 M6-T3, ADR-0112 — 배포 묶음은 [계획])
 │    TestService        로컬 서버 · 클라이언트 실행 (SandboxProcess 재사용) · 지연 모의 설정 ✅ 서버 + 1 ~ 4 · --net-sim (v0.8 ST-06-9, ADR-0115)
 │                       클라이언트는 프로젝트 content/ 를 읽는다 · 자동 시험의 서버는 멈춤 파일로 끝 (APP-G-01, ADR-0267)

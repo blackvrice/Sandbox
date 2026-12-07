@@ -13,7 +13,7 @@
 #include "foundation/text/TextPosition.hpp"
 #include "foundation/text/Utf8.hpp"
 #include "script/lang/Checker.hpp"
-#include "script/lang/ProgramCache.hpp"
+#include "script/tools/ProgramCache.hpp"
 
 namespace sbx::editor {
 

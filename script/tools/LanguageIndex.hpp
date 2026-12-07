@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-#include "script/lang/LanguageService.hpp"
+#include "script/tools/LanguageService.hpp"
 
 namespace sbx::script {
 

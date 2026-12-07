@@ -13,7 +13,7 @@
 #include "editor/ui/TriggerForm.hpp"
 #include "editor/services/ScriptAssist.hpp"
 #include "foundation/text/TextPosition.hpp"
-#include "script/lang/LanguageIndex.hpp"
+#include "script/tools/LanguageIndex.hpp"
 
 namespace sbx::client {
 

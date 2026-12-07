@@ -123,6 +123,8 @@ sbx_nlohmann_json         INTERFACE  external/nlohmann_json (SYSTEM include, JSO
 sbx_doctest               INTERFACE  external/doctest (SYSTEM include), DOCTEST_CONFIG_USE_STD_HEADERS (5A, MSVC)
 SandboxScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_flags (v0.3 — 컴파일러 · 검증기 · VM · Host 표 · SDK 생성).
                                      Core · Network · Render · Platform · Editor 를 모른다 (sbx_forbid_link · check_includes.py — ADR-0056 9)
+SandboxScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
+                                     PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · SandboxClient 는 링크하지 않는다
 SandboxCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags
 SandboxPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
