@@ -26,7 +26,7 @@ Host 표    script/api/HostApi kHostFunctions — { id, owner (ServerContext · 
            — 검사기 · d.ts · 지문이 같이 읽는다 (ADR-0057)
 VM         트랩 = 함수 번호 · pc → 줄 표로 "파일:줄:열 (함수)" + 호출 경로 (lastTrap — ✅ v0.9 M6-T4, ADR-0124 · 0126). 진단은 코드마다
            고치는 법 (DiagnosticHelp — 콘텐츠 창 · sbx check)
-프로토타입  script/lang/LanguageService (이번 감사) — contextMembers(domain) · completeAt(source, offset, domain): "ctx." 뒤 후보를 Host 표에서
+프로토타입  script/tools/LanguageService (이번 감사) — contextMembers(domain) · completeAt(source, offset, domain): "ctx." 뒤 후보를 Host 표에서
            도메인으로 거른다 (서버 콜백에 label · print 없음, 클라이언트 콜백에 write · spawn 없음). 시험 test_language_service (unit_script)
 ```
 
@@ -141,7 +141,7 @@ Debug 는 약 30 배 (113 · 565 ms). 입력 멈춤 300 ms 안 — 파일 단위
 | [적용 (오버레이)] / [저장 (팩 파일)] 구분 (줄 끝 보존 · 바깥 변경 · 새 파일) | ✅ v0.9 M6-T8 조각 3 (ContentPanel · saveScriptFile → DocumentService — ADR-0131) |
 | 구문 색 · 마우스로 팝업 고르기 · 저절로 여는 이름 완성 · 트랩 메시지 (스크립트 창) 에서 편집기 그 줄로 | [계획] (ADR-0130 결과) |
 | 줄 표 · 트랩 줄 · 함수별 프로파일 | ✅ v0.9 M6-T4 — 줄 표 · 트랩 줄 (ADR-0124), 함수별 자기 연료 프로파일 (ADR-0125) |
-| 정의 · 참조 · 이름 바꾸기 · 빠른 수정 (언어 서비스) · 검사 결과 기억 | ✅ v0.9 ST-06-8 조각 1 (script/lang/LanguageIndex · ProgramCache — ADR-0135) |
+| 정의 · 참조 · 이름 바꾸기 · 빠른 수정 (언어 서비스) · 검사 결과 기억 | ✅ v0.9 ST-06-8 조각 1 (script/tools/LanguageIndex · ProgramCache — ADR-0135) |
 | Studio 의 정의로 (F12) · 참조 (Shift+F12) · 이름 바꾸기 (F2 — 다른 파일은 drafts) · 빠른 수정 (Ctrl+.) · 스니펫 · 파일마다 고친 글 | ✅ v0.9 ST-06-8 조각 2 (ContentPanel · ScriptEditor — ADR-0136) |
 | 파일 단위 증분 분석 · 필드 이름 바꾸기 | [계획] (ADR-0135 결과) |
 | 재생 디버거 — VM 쪽 (BRK 패치 · 지역 이름 표 형식 12 · 중단점 · 단계 · 감시 경로 · logpoint) | ✅ v0.9 ST-06-7 조각 1 (script/vm/Debug — ADR-0132) |

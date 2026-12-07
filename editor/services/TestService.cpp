@@ -1,7 +1,11 @@
 #include "editor/services/TestService.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
+#include <system_error>
+
+#include "foundation/io/FileIo.hpp"
 
 namespace sbx::editor::services {
 
@@ -13,6 +17,10 @@ std::string pathArg(const std::filesystem::path& p) {
 }
 
 } // namespace
+
+std::filesystem::path serverStopFile(const TestPlan& plan) {
+    return plan.logDir / "server.stop";
+}
 
 std::string NetSimSettings::arg() const {
     return std::format("latency={},jitter={},loss={}", latencyMs, jitterMs, lossRate);
@@ -40,21 +48,27 @@ Expected<std::vector<TestLaunch>> planTestSession(const TestPlan& plan) {
     TestLaunch server{"서버",
                       {pathArg(plan.serverExe), "--world", pathArg(plan.project), "--port", std::to_string(plan.port),
                        "--bind", "127.0.0.1"},
-                      plan.logDir / "server.log"};
+                      plan.logDir / "server.log",
+                      {}};
     if (n.active()) {
         server.argv.insert(server.argv.end(), {"--net-sim", n.arg()});
     }
     if (plan.headlessFrames > 0) {
-        // 클라이언트가 F 프레임 (60 fps — F/60 초) 뒤 끝난다. 서버는 30 TPS 로 그보다 10 초 더 — 접속 · 끝 여유
-        const u64 ticks = u64{plan.headlessFrames} / 2 + 300;
-        server.argv.insert(server.argv.end(), {"--ticks", std::to_string(ticks), "--exit"});
+        // 클라이언트가 모두 끝나면 TestService::poll 이 이 파일을 쓴다 → 서버가 깨끗이 끝난다 (종료 코드 0)
+        server.argv.insert(server.argv.end(), {"--stop-file", pathArg(serverStopFile(plan))});
     }
     out.push_back(std::move(server));
     for (u32 i = 1; i <= plan.clients; ++i) {
         const std::string name = std::format("player-{}", i);
         TestLaunch c{name,
                      {pathArg(plan.clientExe), "--connect", std::format("127.0.0.1:{}", plan.port), "--name", name},
-                     plan.logDir / (name + ".log")};
+                     plan.logDir / (name + ".log"),
+                     {}};
+        // 게임 프로젝트의 팩은 그 프로젝트의 content/ 에 있다 (ADR-0041) — 클라이언트의 기본 콘텐츠 (엔진 content/) 에는 없으니
+        // 서버가 그 팩을 알리면 클라이언트가 여기서 읽는다. 없으면 (세이브 폴더 · 시나리오) 기본 그대로
+        if (std::error_code ec; std::filesystem::is_directory(plan.project / "content", ec)) {
+            c.argv.insert(c.argv.end(), {"--content", pathArg(plan.project / "content")});
+        }
         if (n.active()) {
             c.argv.insert(c.argv.end(), {"--net-sim", n.arg()});
         }
@@ -79,6 +93,12 @@ Expected<void> TestService::start(const TestPlan& plan) {
         return std::unexpected(launches.error());
     }
     m_processes.clear();
+    m_serverStopRequested = false;
+    m_serverStopFile = plan.headlessFrames > 0 ? serverStopFile(plan) : std::filesystem::path();
+    if (!m_serverStopFile.empty()) {
+        std::error_code ec; // 앞 세션이 남긴 멈춤 파일이면 새 서버가 바로 끝난다
+        std::filesystem::remove(m_serverStopFile, ec);
+    }
     for (const TestLaunch& l : *launches) {
         Expected<u32> h = m_launcher.launch(l);
         if (!h) {
@@ -101,6 +121,19 @@ std::vector<std::string> TestService::poll() {
             p.state = TestProcessState::Exited;
             p.exitCode = *code;
             events.push_back(std::format("{} 끝남 (종료 코드 {}) — 로그 {}", p.label, *code, pathArg(p.log)));
+        }
+    }
+    // 자동 시험: 클라이언트 (서버 뒤의 모두) 가 끝났고 서버가 돌면 — 멈춤 파일로 서버를 깨끗이 끝낸다
+    if (!m_serverStopFile.empty() && !m_serverStopRequested && m_processes.size() > 1 &&
+        m_processes.front().state == TestProcessState::Running &&
+        std::ranges::none_of(m_processes.begin() + 1, m_processes.end(),
+                             [](const TestProcess& p) { return p.state == TestProcessState::Running; })) {
+        m_serverStopRequested = true;
+        if (Expected<void> w = io::writeFileAtomic(m_serverStopFile, "stop\n"); w) {
+            events.push_back("클라이언트가 모두 끝났다 — 서버를 멈춘다 (멈춤 파일)");
+        } else {
+            events.push_back(std::format("서버 멈춤 파일을 쓰지 못했다 — {} (끝내기로 멈춘다)", w.error().describe()));
+            stopAll();
         }
     }
     return events;

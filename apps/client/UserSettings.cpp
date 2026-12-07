@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "foundation/io/AppPaths.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "ui/strings/UiStrings.hpp"
 
@@ -16,18 +17,6 @@ namespace sbx::client {
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string env(const char* name) {
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4996) // getenv — 읽기만, 시작할 때 한 번
-#endif
-    const char* v = std::getenv(name);
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
-    return v != nullptr ? std::string(v) : std::string();
-}
 
 std::string utcStamp() {
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
@@ -138,27 +127,7 @@ ClientSettingsParse parseClientSettings(std::string_view jsonText) {
 }
 
 fs::path defaultConfigRoot() {
-    if (const std::string d = env("SBX_CONFIG_DIR"); !d.empty()) {
-        return fs::path(d);
-    }
-#ifdef _WIN32
-    if (const std::string d = env("APPDATA"); !d.empty()) {
-        return fs::path(d) / "sandbox";
-    }
-#elif defined(__APPLE__)
-    if (const std::string d = env("HOME"); !d.empty()) {
-        return fs::path(d) / "Library" / "Application Support" / "sandbox"; // 07 8장
-    }
-#else
-    if (const std::string d = env("XDG_CONFIG_HOME"); !d.empty()) {
-        return fs::path(d) / "sandbox";
-    }
-    if (const std::string d = env("HOME"); !d.empty()) {
-        return fs::path(d) / ".config" / "sandbox";
-    }
-#endif
-    std::error_code ec;
-    return fs::temp_directory_path(ec) / "sandbox-config";
+    return io::userConfigDir(); // 규칙은 foundation (SandboxIDE 와 같이 — ADR-0221)
 }
 
 Expected<fs::path> moveAside(const fs::path& file) {

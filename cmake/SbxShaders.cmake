@@ -16,7 +16,9 @@ set(SBX_DXC_SHA256 "73cfa082245918c2cc1ec6740250eb7377e83a757b3b3a3e16e0d71535bf
 # 렌더 백엔드가 있는 플랫폼에서 기본으로 켠다. Windows 는 고정 버전 DXC 를 내려받는다. Linux(Vulkan, Phase 13)는 고정
 # 버전을 내려받지 않는다 — PATH 의 dxc (Vulkan SDK · 배포판 패키지) 가 있으면 켜고, 없으면 끈다 (그리기 시험 · 클라이언트
 # 렌더러가 빠진다 — 구성 메시지). 다른 dxc 는 -D SBX_DXC=<경로>.
-if(WIN32)
+if(NOT SBX_BUILD_GUI)
+    set(_sbx_shaders_default OFF) # 서버 · 도구 전용 구성 (APP-C-03) — 렌더가 없다. DXC 를 내려받지 않는다
+elseif(WIN32)
     set(_sbx_shaders_default ON)
 elseif(SBX_ENABLE_VULKAN OR APPLE)
     find_program(SBX_DXC_ON_PATH dxc)

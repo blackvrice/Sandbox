@@ -12,6 +12,7 @@
 // checkReleaseFeed 는 로그를 쓰지 않는다 — 클라이언트가 백그라운드 스레드에서 부르고 (URL 은 몇 초 걸린다) 결과를
 // 프레임에서 받는다 (Application — 알림 창 · 로그).
 
+#include <future>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -54,5 +55,10 @@ struct FeedCheck {
 };
 
 [[nodiscard]] FeedCheck checkReleaseFeed(std::string_view feed, const SemVer& current);
+
+// 백그라운드로 읽는 피드 (URL — main 이 떼어 낸 스레드로 checkReleaseFeed) 가 끝났으면 한 번만 받는다: detail 은 로그, 새 버전이면
+// 알림 (경고 로그 + notices 끝에). 알림이 늘었으면 true (앱이 "알림" 창을 연다). 끝나지 않았거나 · 이미 받았으면 아무것도 하지 않는다
+// (프레임에서 부른다 — Player · Studio 같은 길, APP-C-02 ADR-0262)
+bool takeLateFeed(std::shared_future<FeedCheck>& feed, std::vector<std::string>& notices);
 
 } // namespace sbx::client

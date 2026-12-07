@@ -2,7 +2,10 @@
 #   - SHA256SUMS.txt 가 zip 과 맞는다, 묶음에 BUILD.txt · content/ · assets/ · samples/ · sdk/ 가 있고 .sandbox 는 없다
 #   - 푼 SandboxServer 가 그 옆의 content/ 를 쓴다 ("콘텐츠 루트 <푼 폴더>/content") · 시나리오와 샘플 프로젝트를 돌린다
 #   - 푼 sbx doctor samples/rabbit_guard 가 오류 0, 푼 SandboxClient (있으면) --headless 로 샘플을 돌린다
-#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] -DVERSION=<x.y.z>
+#   - 푼 SandboxIDE (있으면 — IDE-P15-01) 가 --headless 로 샘플 프로젝트 · 스크립트를 열고 진단 오류 0
+#   - 푼 sandbox (있으면 — APP-E-03) 의 version 이 옆의 서버 · sbx 를 찾는다
+#   - 푼 SandboxHub (있으면 — APP-E-01) 가 --headless 로 옆의 프로그램을 찾는다 (서버 · sbx · sandbox 의 판)
+#   cmake -DSOURCE=<저장소> -DOUT=<작업 폴더> -DSERVER=<exe> -DSBX=<exe> [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<exe>] [-DHUB=<exe>] -DVERSION=<x.y.z>
 #         -P release_bundle.cmake
 foreach(v SOURCE OUT SERVER SBX VERSION)
     if(NOT DEFINED ${v})
@@ -15,7 +18,7 @@ set(name "sandbox-${VERSION}-${platform}")
 
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${SOURCE}" "-DOUT=${OUT}/dist" "-DVERSION=${VERSION}"
                         "-DPLATFORM=${platform}" -DCONFIG=test -DCOMMIT=test -DTOOLCHAIN=test
-                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}"
+                        "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}" "-DSTUDIO=${STUDIO}" "-DIDE=${IDE}" "-DCLI=${CLI}" "-DHUB=${HUB}"
                         -P "${SOURCE}/tools/release/make_release.cmake"
                 RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
 message("make_release → ${rc}\n${o}${e}")
@@ -38,7 +41,7 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "zip 을 풀지 못했다")
 endif()
 set(root "${OUT}/unpacked/${name}")
-foreach(p BUILD.txt README.md content assets samples/rabbit_guard/sandbox.project.json sdk/sandbox.d.ts docs)
+foreach(p BUILD.txt README.md components/full.json content assets samples/rabbit_guard/sandbox.project.json sdk/sandbox.d.ts docs)
     if(NOT EXISTS "${root}/${p}")
         message(FATAL_ERROR "묶음에 ${p} 가 없다")
     endif()
@@ -72,11 +75,48 @@ run_in_bundle(out "${root}/${sbxName}" doctor samples/rabbit_guard)
 if(NOT out MATCHES "진단: 오류 0")
     message(FATAL_ERROR "sbx doctor 오류")
 endif()
+if(DEFINED CLI AND NOT CLI STREQUAL "")
+    get_filename_component(cliName "${CLI}" NAME)
+    run_in_bundle(out "${root}/${cliName}" version)
+    if(NOT out MATCHES "SandboxServer +SandboxServer ${VERSION}" OR NOT out MATCHES "sbx +sbx ${VERSION}")
+        message(FATAL_ERROR "묶음의 sandbox version 이 옆의 서버 · sbx 를 찾지 못했다")
+    endif()
+endif()
+if(DEFINED HUB AND NOT HUB STREQUAL "")
+    get_filename_component(hubName "${HUB}" NAME)
+    run_in_bundle(out "${root}/${hubName}" --headless --frames 5 --log-level info)
+    if(NOT out MATCHES "SandboxServer SandboxServer ${VERSION}" OR NOT out MATCHES "sandbox sandbox ${VERSION}"
+       OR NOT out MATCHES "SandboxHub 끝: frames 5")
+        message(FATAL_ERROR "묶음의 SandboxHub 가 옆의 프로그램을 찾지 못했다")
+    endif()
+endif()
 if(DEFINED CLIENT AND NOT CLIENT STREQUAL "")
     get_filename_component(clientName "${CLIENT}" NAME)
     run_in_bundle(out "${root}/${clientName}" --headless --world samples/rabbit_guard --frames 30)
     if(NOT out MATCHES "SandboxClient 끝: frames 30")
         message(FATAL_ERROR "클라이언트가 끝까지 돌지 않았다")
+    endif()
+endif()
+if(DEFINED IDE AND NOT IDE STREQUAL "")
+    get_filename_component(ideName "${IDE}" NAME)
+    if(NOT EXISTS "${root}/${ideName}")
+        message(FATAL_ERROR "묶음에 ${ideName} 가 없다")
+    endif()
+    run_in_bundle(out "${root}/${ideName}" --headless --frames 30 --log-level info --project samples/mana_regen
+                  --open content/ecosystem/scripts/mana.ts)
+    if(NOT out MATCHES "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\" · 분석 1 · 진단 오류 0")
+        message(FATAL_ERROR "묶음의 SandboxIDE 가 샘플 스크립트를 열고 검사하지 못했다")
+    endif()
+    file(READ "${root}/BUILD.txt" build)
+    if(NOT build MATCHES "SandboxIDE --project")
+        message(FATAL_ERROR "BUILD.txt 에 SandboxIDE 안내가 없다")
+    endif()
+endif()
+if(DEFINED STUDIO AND NOT STUDIO STREQUAL "")
+    get_filename_component(studioName "${STUDIO}" NAME)
+    run_in_bundle(out "${root}/${studioName}" --headless --world samples/rabbit_guard --frames 30)
+    if(NOT out MATCHES "SandboxStudio 끝: frames 30")
+        message(FATAL_ERROR "묶음의 SandboxStudio 가 끝까지 돌지 않았다")
     endif()
 endif()
 file(REMOVE_RECURSE "${OUT}")

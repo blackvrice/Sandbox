@@ -34,7 +34,9 @@ void install(CrashConfig config);
 // 아무 스레드에서나 부른다
 void setContext(std::string key, std::string value);
 
-// 시험용 — 일부러 잘못된 메모리에 쓴다 (--crash-test). 돌아오지 않는다
+#if SBX_TEST_HOOKS
+// 시험 훅 (ADR-0216 — SBX_ENABLE_TEST_HOOKS) — 일부러 잘못된 메모리에 쓴다 (--crash-test). 돌아오지 않는다. 배포 구성에는 없다
 [[noreturn]] void crashForTest();
+#endif
 
 } // namespace sbx::crash

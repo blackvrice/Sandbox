@@ -58,6 +58,11 @@ struct RecentProject {
     std::string openedAt; // 마지막으로 만들거나 연 때 (UTC "2026-11-10T09:12:03Z", v0.8 UI-2 — 옛 목록이면 빈 글자)
 };
 
+// studio.json 의 최근 목록만 읽는다 — 파일을 고치지 않는다 (SandboxHub 같은 다른 프로그램 — APP-E-01, ADR-0246). ProjectService 도 이것으로
+// 읽는다 (같은 해석). 없으면 빈 목록. JSON 이 깨졌으면 ParseError, recentProjects 가 배열이 아니면 ValidationFailed. kMaxRecent 개까지,
+// 폴더가 없으면 missing, 있으면 매니페스트의 지금 이름 · 판
+[[nodiscard]] Expected<std::vector<RecentProject>> readRecentProjects(const std::filesystem::path& studioJson);
+
 // 예제 (v0.8 UI-2): 배포 묶음 · 저장소의 samples/ 아래 게임 프로젝트. 홈이 복사해서 연다 (예제 폴더는 고치지 않는다)
 struct ExampleProject {
     std::filesystem::path dir;

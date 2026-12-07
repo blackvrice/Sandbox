@@ -43,7 +43,7 @@ if(WIN32)
     # 유니코드 API, Windows 10 API (GetDpiForWindow · AdjustWindowRectExForDpi · Per-Monitor v2)
     target_compile_definitions(SandboxPlatform PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
                                                        _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-    target_link_libraries(SandboxPlatform PRIVATE user32 imm32)
+    target_link_libraries(SandboxPlatform PRIVATE user32 imm32 shell32)
 elseif(SBX_ENABLE_X11 OR SBX_ENABLE_WAYLAND)
     # Linux 창: X11 (Phase 13B, ADR-0033) · Wayland (Phase 13C, ADR-0034). 둘 다 켜면 실행 중에 고른다
     # (WAYLAND_DISPLAY 가 있으면 Wayland, 안 되면 X11 — --platform 으로 강제).

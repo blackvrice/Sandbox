@@ -140,4 +140,30 @@ TEST_SUITE("server") {
         CHECK(sbx::server::serverUsage().find("--script") != std::string::npos);
     }
 
+    TEST_CASE("server options: --crash-test 는 시험 훅 구성에만 (ADR-0216)") {
+        const std::vector<std::string_view> args{"--crash-test"};
+        const auto o = parseServerOptions(args);
+#if SBX_TEST_HOOKS
+        REQUIRE(o.has_value());
+        CHECK(o->crashTest);
+        CHECK(sbx::server::serverUsage().find("--crash-test") != std::string::npos);
+#else
+        CHECK_FALSE(o.has_value()); // 배포 구성 — 모르는 옵션
+        CHECK(sbx::server::serverUsage().find("--crash-test") == std::string::npos);
+#endif
+    }
+
+    TEST_CASE("server options: --ready-file · --stop-file (APP-E-03 — sandbox server) 는 --world 와") {
+        constexpr std::array<std::string_view, 6> ok{"--world", "w", "--ready-file", "r.json", "--stop-file", "s.stop"};
+        const auto o = parseServerOptions(ok);
+        REQUIRE(o.has_value());
+        CHECK(o->readyFile == "r.json");
+        CHECK(o->stopFile == "s.stop");
+        constexpr std::array<std::string_view, 4> noWorld{"--scenario", "random_walk_1k", "--stop-file", "s"};
+        CHECK_FALSE(parseServerOptions(noWorld).has_value());
+        constexpr std::array<std::string_view, 4> empty{"--world", "w", "--ready-file", ""};
+        CHECK_FALSE(parseServerOptions(empty).has_value());
+        CHECK(sbx::server::serverUsage().find("--stop-file") != std::string::npos);
+    }
+
 } // TEST_SUITE

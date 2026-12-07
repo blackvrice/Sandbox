@@ -61,10 +61,11 @@
 | 27 | [스크립트 IDE](27-SCRIPT-IDE.md)              | 언어 서비스 · 자동 완성 · 재생 디버거 · LSP                                 | 설계 · 계획   |
 | 28 | [제작자 흐름 기준](28-CREATOR-UX-GATES.md)    | 알파 G1 ~ G9 (CLI 없이) · 사용성 시험 계획 · 양식                           | 계획 · 규범   |
 | 29 | [Studio UI](29-STUDIO-UI.md)                  | 셸 · 워크스페이스 · 디자인 시스템 · 배치 프리셋 · 감사 · 벤치마킹 (v0.8 UI) | 설계 · 현행   |
-| —  | [감사 (audit/)](audit/SANDBOX-GAP-MATRIX.md)  | 벤치마크 · Gap Matrix · 구조 위험 · 알파 준비 · 검증 결과 (2026-11-03), [문서 체계 감사](audit/DOCS-AUDIT-2026-11-12.md) (2026-11-12 — 설계와 구현의 차이) | 감사          |
+| —  | [감사 (audit/)](audit/SANDBOX-GAP-MATRIX.md)  | 벤치마크 · Gap Matrix · 구조 위험 · 알파 준비 · 검증 결과 (2026-11-03), [문서 체계 감사](audit/DOCS-AUDIT-2026-11-12.md) (2026-11-12 — 설계와 구현의 차이), [레거시 시험 코드 조사](audit/LEGACY-TEST-CODE.md) (2026-11-30 — 제품 경로의 데모 · 시험 훅) | 감사          |
 | —  | [로드맵 (roadmap/)](roadmap/README.md)        | **로드맵 정본** — 버전 체계 (v0.10 > v0.9) · 태스크 등록부 · 버전별 목표 · 출시 기준 · 안정화 · RC · GA (ADR-0096 · 0099 · 0100) | 계획 · 규범   |
 | —  | [릴리스 노트](releases/v0.7.0.md)             | 버전마다 들어간 것 · 호환성 번호 · 미룬 것 (0.2.0 ~ 0.7.0)                 | 이력          |
 | —  | [수동 QA 체크리스트](qa/MANUAL-QA.md) · [QA 증거 양식](qa/QA-EVIDENCE.md) · [Studio UX 감사](qa/STUDIO-UX-AUDIT.md)         | 마일스톤 QA (실기 · 창 · GPU)                                              | 절차          |
+| —  | [GraphicsSDK 리팩터링](graphics-sdk-refactor/README.md) · [GraphicsUI 통합 리팩터링](graphics-ui-refactor/README.md) | 렌더 백엔드를 GraphicsSDK 로 (병합됨, ADR-0168 ~ 0173) · UI 를 GraphicsUI 로 (UI-R0 ~ R10 — 브랜치 `refactor/graphics-ui-integration`, ADR-0174). 리팩터링 줄은 제품 태스크 등록부와 따로. [SandboxIDE](ide/README.md) — 독립 개발 환경 (IDE-P0 ~ P15, ADR-0217). [플랫폼 프로그램 분리](platform-apps/README.md) — Hub · Client · Studio · IDE · Server · CLI (APP-A ~ G, ADR-0243) | 계획 · 이력   |
 | —  | [결정 기록 (ADR)](adr/README.md)              | "왜 이렇게 했지?"                                                          | 이력          |
 | —  | [원본 설계서](design/SANDBOX_ARCHITECTURE.md) | RTS 분석 결과, v0.1 설계의 출처                                            | 이력 (동결)   |
 | —  | [플랫폼 설계 초안](platform/START_HERE.md)    | 플랫폼 비전 · v0.1~v1.0 요구사항의 출처 (2026-10-13)                       | 이력 (동결)   |

@@ -58,6 +58,8 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.showHelp = true;
         } else if (a == "--version") {
             opts.showVersion = true;
+        } else if (a == "--version-json") {
+            opts.showVersionJson = true;
         } else if (a == "--log-level") {
             const auto v = value();
             if (!v) {
@@ -71,12 +73,17 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.logLevel = level;
         } else if (a == "--scenario" || a == "--world" || a == "--content-root" || a == "--bind" ||
                    a == "--default-role" || a == "--owner-key" || a == "--saves" || a == "--script" ||
-                   a == "--net-sim" || a == "--record") {
+                   a == "--net-sim" || a == "--record" || a == "--ready-file" || a == "--stop-file") {
             const auto v = value();
             if (!v) {
                 return std::unexpected(v.error());
             }
-            if (a == "--record") {
+            if (a == "--ready-file" || a == "--stop-file") {
+                if (v->empty()) {
+                    return makeError(ErrorCode::InvalidArgument, std::format("{} 에 빈 값", a));
+                }
+                (a == "--ready-file" ? opts.readyFile : opts.stopFile) = std::string(*v);
+            } else if (a == "--record") {
                 if (!net::isValidSaveName(*v)) {
                     return makeError(ErrorCode::InvalidArgument,
                                      std::format("--record '{}' — 세이브 이름 규칙 (영숫자 · - · _ , 48 바이트)", *v));
@@ -149,8 +156,10 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.exitAtTicks = true;
         } else if (a == "--start-game") {
             opts.startGame = true;
-        } else if (a == "--crash-test") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--crash-test") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             opts.crashTest = true;
+#endif
         } else {
             return makeError(ErrorCode::InvalidArgument, std::format("unknown option '{}'", a));
         }
@@ -189,6 +198,9 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
         if (opts.script) {
             return makeError(ErrorCode::InvalidArgument, "--script 는 --world 와 함께 씁니다");
         }
+        if (!opts.readyFile.empty() || !opts.stopFile.empty()) {
+            return makeError(ErrorCode::InvalidArgument, "--ready-file · --stop-file 은 --world 와 함께 씁니다");
+        }
     }
     return opts;
 }
@@ -197,6 +209,7 @@ std::string serverUsage() {
     return "사용법: SandboxServer [옵션]\n"
            "  -h, --help               이 도움말\n"
            "      --version            버전과 빌드 정보\n"
+           "      --version-json       버전 · 형식 판 (시뮬레이션 · 프로토콜 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
            "      --log-level <lvl>    trace|debug|info|warn|error|off (기본 info)\n"
            "      --content-root <d>   콘텐츠 팩 루트 (기본: 저장소의 content/)\n"
            "      --seed <n>           월드 시드 (기본 1)\n"
@@ -215,6 +228,8 @@ std::string serverUsage() {
            "      --snapshot-kbps <n>  클라이언트당 복제 예산 KB/s (기본 256, 0 = 제한 없음)\n"
            "      --record <이름>    첫 틱부터 세이브 폴더의 <이름> 에 기록 (끝나면 replay.sbxr — v0.8)\n"
            "      --net-sim <글>     보내는 쪽 지연 · 손실 흉내 — latency=80,jitter=10,loss=0.05,kbps=512 (v0.8)\n"
+           "      --ready-file <파일>  듣기 시작하면 {\"port\", \"world\"} 를 쓴다 (sandbox server start — 실제 포트)\n"
+           "      --stop-file <파일>   그 파일이 생기면 깨끗이 멈추고 지운다 (sandbox server stop)\n"
            "      --ticks <n> --exit   그 틱에 도달하면 (또는 게임이 끝나면 — 자동 재시작 모드 말고) 접속자를 끊고\n"
            "                           끝낸다 (CI)\n"
            "      --script <파일>      자동 플레이 스크립트 (v0.2 M6-T1) — 정한 단계에 명령을 넣고, 게임이 끝나거나\n"
@@ -223,7 +238,9 @@ std::string serverUsage() {
            "      --start-game         게임 모드가 있는 프로젝트를 Lobby 에서 바로 시작 (없으면 admin 이 \"게임\" "
            "창에서)\n"
            "      Ctrl+C               접속자에게 서버 종료를 알리고 끝낸다\n"
-           "      --crash-test         (시험용) 일부러 충돌 (--world 면 연 뒤) — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#if SBX_TEST_HOOKS
+           "      --crash-test         (시험 훅) 일부러 충돌 (--world 면 연 뒤) — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#endif
            "\n"
            "헤드리스 시나리오 (Phase 3 — 네트워크 없이 최대 속도로)\n"
            "      --scenario <name>    시나리오 실행 (sbx_sim_check --list-scenarios)\n"

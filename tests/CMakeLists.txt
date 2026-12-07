@@ -7,6 +7,7 @@
 # ---------------------------------------------------------------------------
 add_executable(SandboxTests
     main.cpp
+    unit/ide/test_ide.cpp
     unit/foundation/test_hash.cpp
     unit/foundation/test_sha256.cpp
     unit/foundation/test_text_position.cpp
@@ -24,6 +25,7 @@ add_executable(SandboxTests
     unit/script/test_parser.cpp
     unit/script/test_checker.cpp
     unit/script/test_language_service.cpp
+    unit/script/test_formatter.cpp
     unit/script/test_runtime_contract.cpp
     unit/script/test_bytecode.cpp
     unit/script/test_vm.cpp
@@ -105,6 +107,8 @@ add_executable(SandboxTests
     unit/ui/test_ui_textinput.cpp
     unit/ui/test_ui_choice.cpp
     unit/ui/test_ui_scroll.cpp
+    unit/uihost/test_ui_host.cpp
+    unit/uihost/test_document_view.cpp
     unit/project/test_export_profile.cpp
     unit/project/test_pack_source.cpp
     unit/project/test_git_source.cpp
@@ -127,6 +131,9 @@ add_executable(SandboxTests
     unit/server/test_server_options.cpp
     unit/tools/test_sim_check_options.cpp
     unit/tools/test_sbx_options.cpp
+    unit/tools/test_sandbox_cli.cpp
+    unit/tools/test_program_version.cpp # APP-F-02 (ADR-0265)
+    unit/hub/test_hub.cpp # APP-E-01 (ADR-0246)
     unit/tools/test_net_probe_options.cpp
     unit/platform/test_input.cpp
     unit/platform/test_gamepad.cpp
@@ -156,6 +163,7 @@ add_executable(SandboxTests
     unit/editor/test_data_form.cpp
     unit/editor/test_command_service.cpp
     unit/editor/test_document_service.cpp
+    unit/editor/test_ide_link.cpp
     unit/editor/test_editor_undo_line.cpp
     unit/editor/test_project_service.cpp
     unit/editor/test_ui_design_service.cpp
@@ -183,6 +191,8 @@ add_executable(SandboxTests
     "${PROJECT_SOURCE_DIR}/tools/sim_check/SimCheckOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/SbxOptions.cpp"
     "${PROJECT_SOURCE_DIR}/tools/sbx/Process.cpp"
+    "${PROJECT_SOURCE_DIR}/tools/sandbox/SandboxCliOptions.cpp" # APP-E-03 (ADR-0245)
+    "${PROJECT_SOURCE_DIR}/apps/hub/HubOptions.cpp" # APP-E-01 (ADR-0246)
     "${PROJECT_SOURCE_DIR}/tools/net_probe/NetProbeOptions.cpp"
 )
 if(SBX_BUILD_CLIENT)
@@ -209,37 +219,49 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_user_settings.cpp
         unit/client/test_font_fallback.cpp
         unit/client/test_key_bindings.cpp
-        "${PROJECT_SOURCE_DIR}/apps/client/Application.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/NetworkSession.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/SpriteExtraction.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/SelectionOverlay.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/ScriptDraws.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/PackSounds.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/Animation.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/PackMaterials.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/presentation/GameUiLayer.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/GameUiImGui.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/FontFallback.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/KeysPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ImGuiLayer.cpp"
+        unit/client/test_app_states.cpp
+        unit/client/test_world_controls.cpp
+        unit/client/test_world_step.cpp
+        unit/client/test_game_world_frame.cpp
+        unit/client/test_game_app.cpp
+        unit/client/test_replay_viewer.cpp
+        unit/client/test_gui_studio_home.cpp
+        unit/client/test_gui_dock_workspace.cpp
+        unit/client/test_gui_code_editor.cpp
+        unit/client/test_gui_debugger.cpp
+        "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioApplication.cpp" # Studio 앱 (ADR-0260)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/DebugPanels.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/PlayersPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/WorldPanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GamePanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioHome.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiStatsModel.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiInspectorModel.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiToolModel.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiContentModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerLibrary.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/player/PlayerScreens.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ActionPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/PlayKeys.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/UserSettings.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ReleaseFeed.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ClientOptions.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/DefaultInput.cpp")
-    # ClientRenderer.cpp 는 넣지 않는다 — 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다
+        "${PROJECT_SOURCE_DIR}/apps/client/studio/EditChannel.cpp"
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp") # 명령줄 (ClientOptions) · GameLaunch 는 게임 층 라이브러리에서 (ADR-0263)
+    target_link_libraries(SandboxTests PRIVATE SandboxClientRuntime) # 게임 런타임 (APP-B-01, ADR-0248) — 앱과 같은 라이브러리
+    target_link_libraries(SandboxTests PRIVATE SandboxClientGame) # 게임 앱 층 (APP-B-02, ADR-0250) — Player 화면 · 게임 UI 그리기 · 키 창
+    # 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다 (ClientRenderer 는 게임 앱 층에 있지만 부르지 않는다)
 endif()
-target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess sbx_imgui sbx_doctest sbx_warnings)
+target_link_libraries(SandboxTests PRIVATE SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxProcess SandboxAppServices SandboxUiHost SandboxStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
+target_link_libraries(SandboxTests PRIVATE SandboxIdeGui) # SandboxIDE 서비스 · 화면 (ADR-0217)
+target_link_libraries(SandboxTests PRIVATE SandboxHubGui) # SandboxHub 서비스 · 화면 (ADR-0246)
+if(TARGET SandboxAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
+    target_link_libraries(SandboxTests PRIVATE SandboxAppShell)
+endif()
+# MSVC: 큰 시험 파일 (test_gui_dock_workspace.cpp — doctest SUBCASE · 람다가 많다) 은 RelWithDebInfo 에서 COFF 섹션 한도
+# (65,279) 를 넘는다 → C1128. /bigobj 는 개체 파일 형식만 넓힌다 (코드 · 동작은 같다)
+if(MSVC)
+    target_compile_options(SandboxTests PRIVATE /bigobj)
+endif()
+# GXML 시험 폼 → 빌드 때 C++ (UI-R2-02 — uihost::DocumentView 시험, cmake/SbxGxml.cmake). Python ≥ 3.11 이 없으면 그 시험이 빠진다
+sbx_gxml_core(SandboxTests NAME test_form
+    MARKUP "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.gxml"
+    STYLE "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.gcss"
+    MODEL "${CMAKE_CURRENT_SOURCE_DIR}/data/gxml/test_form.model.json")
 # 커밋된 테스트 데이터 (샘플 세이브 등). 빌드 폴더로 복사하지 않고 소스 트리에서 읽는다.
 target_compile_definitions(SandboxTests PRIVATE SBX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                                SBX_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
@@ -254,7 +276,7 @@ if(TARGET SandboxServer)
 endif()
 
 # 스위트별로 등록해 라벨로 고를 수 있게 한다
-set(_sbx_suites foundation script ui core ecs persist content project network server tools platform render editor)
+set(_sbx_suites foundation script ui uihost core ecs persist content project network server tools platform render editor ide hub game)
 if(SBX_BUILD_CLIENT)
     list(APPEND _sbx_suites client)
 endif()
@@ -309,6 +331,14 @@ foreach(suite IN ITEMS ${_sbx_suites})
     # 케이스가 0 개면 실패 (예: 스위트를 등록했는데 실행 파일이 옛것 — doctest 는 0 개도 성공으로 친다)
     set_tests_properties(unit_${suite} PROPERTIES LABELS "unit" FAIL_REGULAR_EXPRESSION "test cases: +0 \\|")
 endforeach()
+# 패키지 빌드의 임시 폴더 (.sbx-build-*) 를 세는 시험 (unit_project — 빌드 스냅숏) 과 패키지를 빌드하는 IDE 시험 (unit_ide "ide build" — ADR-0222)
+# 이 함께 돌면 셈이 어긋난다 — 같이 돌리지 않는다 (-j 에서도)
+set_tests_properties(unit_project unit_ide PROPERTIES RESOURCE_LOCK sbx_package_staging)
+# GraphicsUI Dock 작업 공간 (ADR-0177 ~) — 스위트 이름에 빈칸이 있어 따로 등록한다 (unit_client 는 "client" 만 고른다)
+if(SBX_BUILD_CLIENT)
+    add_test(NAME unit_client_dock COMMAND SandboxTests "--test-suite=graphics ui dock workspace" --no-intro --no-version)
+    set_tests_properties(unit_client_dock PROPERTIES LABELS "unit" FAIL_REGULAR_EXPRESSION "test cases: +0 \\|")
+endif()
 
 # 복제 수렴 (08 12장 L3′): 서버 + 클라이언트, Loopback 과 Simulated(100 ms ± 20, 5 % 손실, 예산) — 수 초
 add_test(NAME net_convergence COMMAND SandboxTests --test-suite=net --no-intro --no-version)
@@ -335,13 +365,18 @@ if(TARGET SandboxServer)
     if(TARGET sbx)
         set(_sbx_report_arg "-DSBX=$<TARGET_FILE:sbx>")
     endif()
-    add_test(NAME crash_report_server
-        COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxServer> -DAPP=SandboxServer
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_server"
-                "-DARGS=--world;ecosystem_small;--port;0;--owner-key;SECRETKEY123"
-                "-DCONTEXT=world;packs" ${_sbx_report_arg}
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
-    set_tests_properties(crash_report_server PROPERTIES LABELS "unit;server" TIMEOUT 120)
+    if(SBX_ENABLE_TEST_HOOKS) # --crash-test 는 시험 훅 (ADR-0216)
+        add_test(NAME crash_report_server
+            COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxServer> -DAPP=SandboxServer
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_server"
+                    "-DARGS=--world;ecosystem_small;--port;0;--owner-key;SECRETKEY123"
+                    "-DCONTEXT=world;packs" ${_sbx_report_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
+        set_tests_properties(crash_report_server PROPERTIES LABELS "unit;server" TIMEOUT 120)
+    else() # 배포 구성 — 옵션이 없어야 한다 (모르는 옵션 = 실패 종료)
+        add_test(NAME server_rejects_crash_test COMMAND SandboxServer --crash-test)
+        set_tests_properties(server_rejects_crash_test PROPERTIES LABELS "unit;server" WILL_FAIL TRUE)
+    endif()
 
     add_test(NAME server_scenario_smoke COMMAND SandboxServer --scenario random_walk_1k --ticks 60)
     set_tests_properties(server_scenario_smoke PROPERTIES LABELS "unit;server"
@@ -388,6 +423,66 @@ endif()
 # ---------------------------------------------------------------------------
 # SandboxClient 실행 파일 스모크 (Phase 6). --headless: OS 창 없이 앱 루프 — 모든 OS·CI 에서 돈다.
 # 실제 창(Win32)은 수동 QA (docs/qa/MANUAL-QA.md Phase 6).
+# SandboxIDE (ADR-0217) — 클라이언트 없이 시작 · 프로젝트 · 파일 열기 (헤드리스 — 창 · GPU 없이 같은 frame)
+# ---------------------------------------------------------------------------
+# SandboxHub (APP-E-01, ADR-0246) — 플랫폼 런처. 헤드리스: 읽기 · 판 · 행동 명령 (띄우지 않는다) · 설정 파일 그대로
+if(TARGET SandboxHub)
+    add_test(NAME hub_version COMMAND SandboxHub --version)
+    set_tests_properties(hub_version PROPERTIES LABELS "unit;hub" PASS_REGULAR_EXPRESSION "SandboxHub ${PROJECT_VERSION} ")
+    add_test(NAME hub_rejects_unknown_option COMMAND SandboxHub --no-such-option)
+    set_tests_properties(hub_rejects_unknown_option PROPERTIES LABELS "unit;hub" WILL_FAIL TRUE)
+    add_test(NAME hub_headless COMMAND SandboxHub --headless --frames 30 --no-probe --log-level info)
+    set_tests_properties(hub_headless PROPERTIES LABELS "unit;hub" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxHub 끝: frames 30 · 갈래 프로그램")
+    if(TARGET sbx)
+        add_test(NAME hub_headless_actions
+            COMMAND "${CMAKE_COMMAND}" -DHUB=$<TARGET_FILE:SandboxHub> -DSBX=$<TARGET_FILE:sbx>
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/hub_headless" -P "${CMAKE_CURRENT_SOURCE_DIR}/project/hub_headless.cmake")
+        set_tests_properties(hub_headless_actions PROPERTIES LABELS "unit;hub;content" TIMEOUT 300)
+    endif()
+endif()
+
+if(TARGET SandboxIDE)
+    add_test(NAME ide_version COMMAND SandboxIDE --version)
+    set_tests_properties(ide_version PROPERTIES LABELS "unit;ide" PASS_REGULAR_EXPRESSION "SandboxIDE ${PROJECT_VERSION} ")
+    add_test(NAME ide_rejects_unknown_option COMMAND SandboxIDE --no-such-option)
+    set_tests_properties(ide_rejects_unknown_option PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+    add_test(NAME ide_headless_no_project COMMAND SandboxIDE --headless --frames 10 --log-level info)
+    set_tests_properties(ide_headless_no_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 10 · 문서 0 · 제목 \"SandboxIDE\"")
+    add_test(NAME ide_headless_project COMMAND SandboxIDE --headless --frames 30 --log-level info
+             --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts)
+    set_tests_properties(ide_headless_project PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "SandboxIDE 끝: frames 30 · 문서 1 · 제목 \"SandboxIDE — mana_regen — mana.ts\" · 분석 1 · 진단 오류 0")
+    # 설치 패키지 (.sandbox/packages/inventory) 를 import 하는 스크립트 — 월드 없이 검사 오류 0 (ADR-0218)
+    # 저장소의 samples/stash 를 복사해 빈 캐시로 sbx install 한 뒤 연다 — 개발자가 설치해 둔 .sandbox 에 기대지 않는다 (CI 는 깨끗한 checkout)
+    if(TARGET sbx)
+        add_test(NAME ide_headless_installed_package
+            COMMAND "${CMAKE_COMMAND}" -DIDE=$<TARGET_FILE:SandboxIDE> -DSBX=$<TARGET_FILE:sbx> "-DSAMPLES=${PROJECT_SOURCE_DIR}/samples"
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ide_installed_package" -P "${CMAKE_CURRENT_SOURCE_DIR}/project/ide_installed_package.cmake")
+        set_tests_properties(ide_headless_installed_package PROPERTIES LABELS "unit;ide" TIMEOUT 300)
+    endif()
+    # Studio 가 IDE 를 띄울 때의 인자 (ADR-0235) — 그 파일의 줄 · 칸
+    add_test(NAME ide_headless_open_line COMMAND SandboxIDE --headless --frames 5 --log-level info
+             --project "${PROJECT_SOURCE_DIR}/samples/mana_regen" --open content/ecosystem/scripts/mana.ts --line 3 --column 2)
+    set_tests_properties(ide_headless_open_line PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "문서: content/ecosystem/scripts/mana.ts:3")
+    add_test(NAME ide_rejects_line_without_open COMMAND SandboxIDE --headless --line 3)
+    set_tests_properties(ide_rejects_line_without_open PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+    add_test(NAME ide_headless_missing_project COMMAND SandboxIDE --headless --frames 5 --project "${PROJECT_SOURCE_DIR}/no/such/dir")
+    set_tests_properties(ide_headless_missing_project PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+    # 사용자 설정 (ADR-0221) — 헤드리스는 --settings 를 줄 때만 (빌드 폴더의 파일 — 사용자 설정 폴더를 건드리지 않는다).
+    # 프로젝트를 열면 최근 목록에 들어가고 끝날 때 저장한다
+    add_test(NAME ide_headless_settings COMMAND SandboxIDE --headless --frames 5 --log-level info
+             --settings "${CMAKE_CURRENT_BINARY_DIR}/ide_headless_settings.json" --project "${PROJECT_SOURCE_DIR}/samples/mana_regen")
+    set_tests_properties(ide_headless_settings PROPERTIES LABELS "unit;ide" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "설정: .*ide_headless_settings.json · 최근 프로젝트 [0-9]+")
+    add_test(NAME ide_headless_no_settings COMMAND SandboxIDE --headless --frames 3 --log-level info)
+    set_tests_properties(ide_headless_no_settings PROPERTIES LABELS "unit;ide" TIMEOUT 60 PASS_REGULAR_EXPRESSION "설정: 없음 · 최근 프로젝트 0")
+    add_test(NAME ide_settings_conflict COMMAND SandboxIDE --settings x.json --no-settings)
+    set_tests_properties(ide_settings_conflict PROPERTIES LABELS "unit;ide" WILL_FAIL TRUE)
+endif()
+
 # ---------------------------------------------------------------------------
 if(TARGET SandboxClient)
     add_test(NAME client_version COMMAND SandboxClient --version)
@@ -395,22 +490,58 @@ if(TARGET SandboxClient)
         PASS_REGULAR_EXPRESSION "SandboxClient ${PROJECT_VERSION} .*window (Win32|X11|Wayland|Wayland · X11|Cocoa|none), render (D3D12|Vulkan|Metal|none)")
     add_test(NAME client_rejects_unknown_option COMMAND SandboxClient --no-such-option)
     set_tests_properties(client_rejects_unknown_option PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
-    add_test(NAME crash_report_client
-        COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxClient> -DAPP=SandboxClient
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_client"
-                "-DARGS=--headless;--connect;127.0.0.1:1;--owner-key;SECRETKEY123"
-                "-DCONTEXT=connect" ${_sbx_report_arg}
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
-    set_tests_properties(crash_report_client PROPERTIES LABELS "unit;client" TIMEOUT 120)
+    if(SBX_ENABLE_TEST_HOOKS) # --crash-test 는 시험 훅 (ADR-0216)
+        add_test(NAME crash_report_client
+            COMMAND "${CMAKE_COMMAND}" -DEXE=$<TARGET_FILE:SandboxClient> -DAPP=SandboxClient
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crash_report_client"
+                    "-DARGS=--headless;--connect;127.0.0.1:1;--owner-key;SECRETKEY123"
+                    "-DCONTEXT=connect" ${_sbx_report_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/crash_report.cmake")
+        set_tests_properties(crash_report_client PROPERTIES LABELS "unit;client" TIMEOUT 120)
+    else() # 배포 구성 — 옵션이 없어야 한다
+        add_test(NAME client_rejects_crash_test COMMAND SandboxClient --headless --crash-test)
+        set_tests_properties(client_rejects_crash_test PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+    endif()
     # 안전 모드 · 사용자 설정 (깨지면 옮김) · 새 버전 알림 (피드 파일) — v0.5 M1-T3
     add_test(NAME client_safe_mode
         COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient>
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/client_safe_mode"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/project/client_safe_mode.cmake")
     set_tests_properties(client_safe_mode PROPERTIES LABELS "unit;client" TIMEOUT 300)
+    # SandboxStudio (IDE-P13-01, ADR-0241) — 같은 앱 코드, 이름 · 게임 열기 거절
+    if(TARGET SandboxStudio)
+        add_test(NAME studio_version COMMAND SandboxStudio --version)
+        set_tests_properties(studio_version PROPERTIES LABELS "unit;client" PASS_REGULAR_EXPRESSION "SandboxStudio ${PROJECT_VERSION} ")
+        add_test(NAME studio_rejects_player COMMAND SandboxStudio --player --headless)
+        set_tests_properties(studio_rejects_player PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+        add_test(NAME studio_headless_smoke COMMAND SandboxStudio --headless --frames 30 --fps 120)
+        set_tests_properties(studio_headless_smoke PROPERTIES LABELS "unit;client"
+            PASS_REGULAR_EXPRESSION "SandboxStudio 끝: frames 30 state Shutdown")
+    endif()
+    # SandboxClient 는 게임 (IDE-P14-01, ADR-0242) — 제작 옵션은 거절하고 SandboxStudio 로 안내한다
+    add_test(NAME client_rejects_studio_options COMMAND SandboxClient --headless --new-project x --frames 5)
+    set_tests_properties(client_rejects_studio_options PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+    add_test(NAME client_rejects_studio_options_message COMMAND SandboxClient --headless --run-command studio.build)
+    set_tests_properties(client_rejects_studio_options_message PROPERTIES LABELS "unit;client"
+        PASS_REGULAR_EXPRESSION "SandboxClient 는 게임이다 — 제작 옵션 \\(--run-command\\) 은 SandboxStudio 로")
     add_test(NAME client_headless_smoke COMMAND SandboxClient --headless --frames 30 --fps 120)
     set_tests_properties(client_headless_smoke PROPERTIES LABELS "unit;client"
         PASS_REGULAR_EXPRESSION "SandboxClient 끝: frames 30 state Shutdown")
+    # UI-R1 (ADR-0174): --ui graphicsui — Studio 홈을 GraphicsUI 호스트 · 화면 · 과도기 브리지로 (헤드리스: ImGui 레이어는 있고
+    # 렌더러는 없다 — 배치 · 입력 · DisplayList · ImDrawList 까지). 실패해 기존 UI 로 돌아가면 FAIL
+    add_test(NAME client_graphicsui_home_headless COMMAND SandboxStudio --headless --ui graphicsui --frames 30 --fps 120) # Studio 화면 — ADR-0242
+    set_tests_properties(client_graphicsui_home_headless PROPERTIES LABELS "unit;client"
+        PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+ · 그리기 명령 [1-9][0-9]*.*GraphicsUI 평균 \\([0-9]+ 프레임\\).*버린 입력 0 · 작업자 오류 0.*SandboxStudio 끝: frames 30 state Shutdown"
+        FAIL_REGULAR_EXPRESSION "기존 UI 로:")
+    # ADR-0179: --ui graphicsui 로 월드에 들어가면 ImGui 셸 대신 작업 공간 (장면 통과). --safe-mode — 사용자의 지금 레이아웃
+    # (studio.json · studio/layouts) 을 읽지도 쓰지도 않는다 (그 이름의 프리셋에 따라 그룹 수가 달라진다)
+    add_test(NAME client_graphicsui_world_headless
+        COMMAND SandboxStudio --headless --safe-mode --ui graphicsui --world ecosystem_small --frames 90 --fps 120)
+    set_tests_properties(client_graphicsui_world_headless PROPERTIES LABELS "unit;client"
+        PASS_REGULAR_EXPRESSION "GraphicsUI 작업 공간 \\(프로젝트 안 — 장면 통과, 그룹 4 · 패널 21\\).*SandboxStudio 끝: frames 90"
+        FAIL_REGULAR_EXPRESSION "작업 공간을 만들지 못했다")
+    add_test(NAME client_ui_rejects_unknown COMMAND SandboxClient --ui qt)
+    set_tests_properties(client_ui_rejects_unknown PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
     # Phase 10B: --world 가 같은 프로세스의 서버(헤드리스는 프레임 안에서 — 프레임마다 1/60 초)에 접속해 첫 스냅숏을 받고
     # InWorld 로 들어가 그린다. 같은 dt 열이라 틱 수가 고정된다
     add_test(NAME client_local_world_headless
@@ -436,6 +567,14 @@ if(TARGET SandboxClient)
             set_tests_properties(client_x11_world_smoke PROPERTIES
                 PASS_REGULAR_EXPRESSION "GraphicsSDK 스왑체인.*창 X11.*SandboxClient 끝: frames 90 state Shutdown"
                 FAIL_REGULAR_EXPRESSION "렌더러 없이 계속합니다"
+                ENVIRONMENT "VK_DRIVER_FILES=${SBX_LAVAPIPE_ICD};VK_ICD_FILENAMES=${SBX_LAVAPIPE_ICD}")
+            # UI-R1 (ADR-0174): 실제 X11 창 · lavapipe 스왑체인 위에서 GraphicsUI 홈 (과도기 경로 = ImGui 렌더러가 GPU 로 그린다)
+            add_test(NAME client_x11_graphicsui_home
+                COMMAND "${SBX_XVFB_RUN}" -a -s "-screen 0 1280x800x24 -noreset"
+                        $<TARGET_FILE:SandboxStudio> --ui graphicsui --frames 60 --width 800 --height 500) # Studio 화면 — ADR-0242
+            set_tests_properties(client_x11_graphicsui_home PROPERTIES LABELS "client" RUN_SERIAL TRUE
+                PASS_REGULAR_EXPRESSION "GraphicsSDK 스왑체인.*GraphicsUI 홈: 컴포넌트 [0-9]+.*SandboxStudio 끝: frames 60 state Shutdown"
+                FAIL_REGULAR_EXPRESSION "렌더러 없이 계속합니다;기존 UI 로:"
                 ENVIRONMENT "VK_DRIVER_FILES=${SBX_LAVAPIPE_ICD};VK_ICD_FILENAMES=${SBX_LAVAPIPE_ICD}")
             # 자기 PNG 게임 (v0.6 M6-T9) — 패키지만 다른 폴더 · 빈 캐시로, 창 클라이언트 (렌더러) 가 그 그림을 올린다.
             # 렌더러가 있어야 하므로 lavapipe 가 있을 때만
@@ -566,41 +705,78 @@ if(TARGET sbx)
         COMMAND "${CMAKE_COMMAND}" -DSBX=$<TARGET_FILE:sbx> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/project_new_empty"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/project/project_new.cmake")
     set_tests_properties(project_new_empty PROPERTIES LABELS "content" TIMEOUT 120)
+    # 플랫폼 명령줄 sandbox (APP-E-03, ADR-0245) — sbx 명령 · publish 서비스 없음 · run / open 명령줄 · 분리된 서버 start · list · stop
+    if(TARGET sandbox)
+        add_test(NAME sandbox_cli
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sandbox_cli"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sandbox_cli.cmake")
+        set_tests_properties(sandbox_cli PROPERTIES LABELS "content;server" TIMEOUT 300)
+    endif()
+    # 판이 섞인 설치 (APP-F-02, ADR-0265) — sandbox version · Hub 가 형식 판 (프로토콜) 이 다른 프로그램 · 옛 빌드를 알아챈다.
+    # 가짜 프로그램 sbx_version_stub 은 이 시험만 쓴다 (엔진을 링크하지 않는다)
+    if(TARGET sandbox AND TARGET SandboxClient)
+        add_executable(sbx_version_stub stub/version_stub.cpp)
+        target_link_libraries(sbx_version_stub PRIVATE sbx_warnings)
+        set(_sbx_compat_hub "")
+        if(TARGET SandboxHub)
+            set(_sbx_compat_hub "-DHUB=$<TARGET_FILE:SandboxHub>")
+        endif()
+        add_test(NAME version_compat
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> -DSERVER=$<TARGET_FILE:SandboxServer>
+                    -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUB=$<TARGET_FILE:sbx_version_stub> ${_sbx_compat_hub}
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/version_compat"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/version_compat.cmake")
+        set_tests_properties(version_compat PROPERTIES LABELS "unit;hub" TIMEOUT 120)
+    endif()
+    # 프로그램마다 --version-json (APP-F-02) — 한 줄, 이름 · 판 · Core 형식, 서버와 이야기하는 프로그램은 protocol 도
+    foreach(_sbx_prog SandboxHub SandboxClient SandboxStudio SandboxIDE SandboxServer sbx sandbox)
+        if(TARGET ${_sbx_prog})
+            set(_sbx_vj "^\\{\"schema\":1,\"program\":\"${_sbx_prog}\",\"version\":\"${PROJECT_VERSION}\",.*\"formats\":\\{\"sim\":[0-9]+,\"bytecode\":[0-9]+")
+            if(_sbx_prog MATCHES "^Sandbox(Client|Studio|Server)$")
+                string(APPEND _sbx_vj ".*\"protocol\":[0-9]+\\}\\}")
+            endif()
+            add_test(NAME version_json_${_sbx_prog} COMMAND ${_sbx_prog} --version-json)
+            set_tests_properties(version_json_${_sbx_prog} PROPERTIES LABELS "unit" TIMEOUT 60 PASS_REGULAR_EXPRESSION "${_sbx_vj}")
+        endif()
+    endforeach()
     # Studio 홈의 새 프로젝트 (v0.8 M6-T1 — 28 3장 G1): 헤드리스 클라이언트의 명령 studio.new-project → InWorld → sbx check 0 · 0
     if(TARGET SandboxClient)
         add_test(NAME studio_new_project
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_new_project"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_new_project.cmake")
         set_tests_properties(studio_new_project PROPERTIES LABELS "content;client" TIMEOUT 300)
         # Studio 빌드 (v0.8 M6-T3 — 28 G8): 명령 studio.build (일꾼) → 패키지 · A8 경고 → 빈 캐시에서 sbx check → 누락 에셋 A6
         add_test(NAME studio_build
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_build"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_build.cmake")
         set_tests_properties(studio_build PROPERTIES LABELS "content;client" TIMEOUT 600)
         # 자동 저장 · 크래시 복구 (v0.8 M6-T7 — 28 3장 "복구", 24 D3): 강제 종료 → --recover → 같은 tick · 해시의 세이브 → 깨끗하면 제안 없음
-        add_test(NAME studio_recovery
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
-                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_recovery"
-                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
-        set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
+        if(SBX_ENABLE_TEST_HOOKS) # --abort-after-autosaves 는 시험 훅 (ADR-0216)
+            add_test(NAME studio_recovery
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
+                        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_recovery"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
+            set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
+        endif()
         # 레이아웃 · Studio 설정 (v0.8 M6-T6 — 25 4장): 저장한 배치 → 적용 · 꺼내기 왕복 · 기억 · 기본 배치로 · 깨진 ini · 안전 모드
         add_test(NAME studio_layout
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_layout"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_layout.cmake")
         set_tests_properties(studio_layout PROPERTIES LABELS "content;client" TIMEOUT 900)
         # Studio 시험 층 (v0.8 NG-07 — 28 3.1): 층 2 흐름 E2E (새 프로젝트 → 가져오기 → 빌드 → 패키지 플레이)
         add_test(NAME studio_flow_e2e
-            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+            COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DPLAYER=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_flow_e2e"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_flow_e2e.cmake")
         set_tests_properties(studio_flow_e2e PROPERTIES LABELS "content;client" TIMEOUT 900)
         # v0.10 통합 시험 NG-18 (ADR-0147): 버튼 · 판 게임 — 생성 (board) → UI (sbx ui) → 스크립트 → 저장 → 실행 → 재실행 → 패키지
         if(TARGET SandboxServer)
             add_test(NAME ng18_board_flow
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSERVER=$<TARGET_FILE:SandboxServer>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUDIO=$<TARGET_FILE:SandboxStudio>
+                        -DSERVER=$<TARGET_FILE:SandboxServer>
                         -DSBX=$<TARGET_FILE:sbx> "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/ng18_board_flow"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/ng18_board_flow.cmake")
             set_tests_properties(ng18_board_flow PROPERTIES LABELS "content;client" TIMEOUT 900
@@ -609,7 +785,7 @@ if(TARGET sbx)
         # 층 3 GUI smoke — 실제 창 · 렌더러 (Windows D3D12 WARP). CI 또는 SBX_GUI_TESTS=1 일 때만 창을 띄우고, 아니면 "건너뜀" (SKIPPED)
         if(WIN32)
             add_test(NAME studio_gui_smoke
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_gui_smoke"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_gui_smoke.cmake")
             set_tests_properties(studio_gui_smoke PROPERTIES LABELS "client;gui" TIMEOUT 600
@@ -641,7 +817,7 @@ if(TARGET sbx)
         # 테스트 세션 (v0.8 ST-06-9 — 25 3장): Studio 가 서버 + 2 헤드리스 클라이언트를 프로세스로 · 흉내 · 모두 스스로 끝 (서버가 있을 때)
         if(TARGET SandboxServer)
             add_test(NAME studio_test_session
-                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxClient> -DSBX=$<TARGET_FILE:sbx>
+                COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:SandboxStudio> -DSBX=$<TARGET_FILE:sbx>
                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_test_session" -DPORT=47913
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_test_session.cmake")
             set_tests_properties(studio_test_session PROPERTIES LABELS "content;client;net" TIMEOUT 600)
@@ -695,12 +871,43 @@ if(TARGET sbx)
         if(TARGET SandboxClient)
             set(_sbx_release_client_arg "-DCLIENT=$<TARGET_FILE:SandboxClient>")
         endif()
+        set(_sbx_release_ide_arg "")
+        if(TARGET SandboxIDE) # 묶음의 SandboxIDE (IDE-P15-01)
+            set(_sbx_release_ide_arg "-DIDE=$<TARGET_FILE:SandboxIDE>")
+        endif()
+        if(TARGET SandboxStudio) # 묶음의 SandboxStudio (IDE-P13-01)
+            list(APPEND _sbx_release_ide_arg "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
+        endif()
+        if(TARGET sandbox) # 묶음의 sandbox (APP-E-03)
+            list(APPEND _sbx_release_ide_arg "-DCLI=$<TARGET_FILE:sandbox>")
+        endif()
+        if(TARGET SandboxHub) # 묶음의 SandboxHub (APP-E-01)
+            list(APPEND _sbx_release_ide_arg "-DHUB=$<TARGET_FILE:SandboxHub>")
+        endif()
         add_test(NAME release_bundle
             COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_bundle"
                     "-DVERSION=${PROJECT_VERSION}" -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx>
-                    ${_sbx_release_client_arg}
+                    ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_bundle.cmake")
         set_tests_properties(release_bundle PROPERTIES LABELS "content" TIMEOUT 600)
+        # 프로그램별 배포 묶음 (APP-F-01, ADR-0264) — 종류마다 실행 파일 · 데이터가 정확히 그것뿐 · 묶음 안에서 돈다 · 한 곳에 풀면 합쳐진다
+        add_test(NAME release_components
+            COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_components"
+                    "-DVERSION=${PROJECT_VERSION}" -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx>
+                    ${_sbx_release_client_arg} ${_sbx_release_ide_arg}
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/release_components.cmake")
+        set_tests_properties(release_components PROPERTIES LABELS "content" TIMEOUT 600)
+        # 플랫폼 통합 시나리오 (APP-G-01) — 묶음 여섯을 합친 새 설치 · 빈 사용자 폴더에서 create → Studio · 테스트 세션 → IDE → package →
+        # 분리 서버 · 접속 → 플레이 → Hub 가 띄우고 먼저 끝남, 프로젝트 · 설치 폴더 바이트 그대로
+        if(TARGET SandboxHub AND TARGET SandboxClient AND TARGET SandboxStudio AND TARGET SandboxIDE AND TARGET sandbox)
+            add_test(NAME platform_e2e
+                COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/platform_e2e"
+                        "-DVERSION=${PROJECT_VERSION}" -DPORT=47937 -DHUB=$<TARGET_FILE:SandboxHub>
+                        -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUDIO=$<TARGET_FILE:SandboxStudio> -DIDE=$<TARGET_FILE:SandboxIDE>
+                        -DSERVER=$<TARGET_FILE:SandboxServer> -DSBX=$<TARGET_FILE:sbx> -DCLI=$<TARGET_FILE:sandbox>
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/project/platform_e2e.cmake")
+            set_tests_properties(platform_e2e PROPERTIES LABELS "content;client;net;hub" TIMEOUT 900)
+        endif()
         # Technical Alpha A → B (v0.5 M7-T6) — A 의 프로젝트 (스크립트 + 의존 패키지) 에서 .sbpkg 하나만 B 에게, B 는 배포 묶음 엔진 ·
         # 빈 사용자 폴더 · 다른 작업 폴더로 같은 게임 결과 (WorldHash)
         add_test(NAME tech_alpha_e2e
@@ -827,7 +1034,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 15
+            --expect 30
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)
@@ -842,6 +1049,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME docs_roadmap_generated
         COMMAND ${Python3_EXECUTABLE} -X utf8 ${CMAKE_SOURCE_DIR}/tools/gen_roadmap.py --root ${CMAKE_SOURCE_DIR} --check)
     set_tests_properties(docs_consistency docs_consistency_selftest docs_roadmap_generated PROPERTIES LABELS "arch")
+    # Studio 디자인 토큰 (UI-R2-03, ADR-0176) — 커밋한 theme/DesignTokens.cpp 가 정본 theme/design_tokens.json 과 같은가 (ADR-0249 에 옮김)
+    add_test(NAME studio_tokens_sync
+        COMMAND ${Python3_EXECUTABLE} -X utf8 ${CMAKE_SOURCE_DIR}/tools/gen_studio_tokens.py --root ${CMAKE_SOURCE_DIR} --check)
+    set_tests_properties(studio_tokens_sync PROPERTIES LABELS "arch")
     # 셰이더 코드 생성기 자체 검사 (손으로 만든 SPIR-V 로 리플렉션·병합 규칙) — dxc 없이 모든 OS 에서 (ADR-0019)
     add_test(NAME shader_gen_selftest
         COMMAND ${Python3_EXECUTABLE} -X utf8 ${CMAKE_SOURCE_DIR}/tools/shader/sbx_shader_gen.py --self-test)
@@ -893,5 +1104,71 @@ if(SBX_BUILD_SERVER)
         if(_selftest_env)
             set_tests_properties(arch_link_boundary_selftest PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
         endif()
+    endif()
+endif()
+
+# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): Client · IDE · 시험 · 벤치를 끈 구성이 GUI 스택 (창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui ·
+# 편집기 / IDE 화면) 없이 구성된다 — 루트 CMakeLists 끝의 검사가 그 타깃이 생기면 구성을 멈춘다. 구성만 한다 (전체 빌드 · 서버 실행은
+# CI 의 server-only 잡 — 이 시험은 그 경계가 깨지면 로컬에서 바로 알린다). 위 시험과 같은 컴파일러 · 생성기 · 환경 전달.
+if(SBX_BUILD_SERVER)
+    set(_headless_args
+        -S "${PROJECT_SOURCE_DIR}"
+        -B "${CMAKE_BINARY_DIR}/headless-configure"
+        -G "${CMAKE_GENERATOR}"
+        -D CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -D SBX_BUILD_CLIENT=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF
+        -D SBX_BUILD_BENCH=OFF)
+    if(CMAKE_MAKE_PROGRAM)
+        list(APPEND _headless_args -D "CMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND _headless_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
+    add_test(NAME arch_headless_configure COMMAND "${CMAKE_COMMAND}" ${_headless_args})
+    set_tests_properties(arch_headless_configure PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX headless build: no GUI targets"
+        FAIL_REGULAR_EXPRESSION "SBX headless build violation|CMake Error"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_headless_configure PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
+    endif()
+endif()
+
+# 게임만 구성 (APP-G-01, ADR-0266): Studio · IDE · Hub · 시험 · 벤치를 끈 구성이 Client · Server · 도구만 — 편집기 · 공용 컨트롤 · Studio · IDE ·
+# Hub 화면 타깃 없이 구성된다 (루트 CMakeLists 끝의 검사). 구성만 (빌드 · 실행 확인은 DEVELOPMENT_LOG · BUILD_AND_PACKAGING 의 명령).
+if(SBX_BUILD_SERVER AND SBX_BUILD_CLIENT)
+    set(_game_only_args
+        -S "${PROJECT_SOURCE_DIR}"
+        -B "${CMAKE_BINARY_DIR}/game-only-configure"
+        -G "${CMAKE_GENERATOR}"
+        -D CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -D SBX_BUILD_STUDIO=OFF -D SBX_BUILD_IDE=OFF -D SBX_BUILD_HUB=OFF -D SBX_BUILD_TESTS=OFF -D SBX_BUILD_BENCH=OFF)
+    if(CMAKE_MAKE_PROGRAM)
+        list(APPEND _game_only_args -D "CMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND _game_only_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
+    if(SBX_SYSTEM_GRAPHICS_SDK) # Client 는 GUI 스택을 쓴다 — 바깥 구성과 같은 Graphics SDK 공급 (ADR-0169)
+        list(APPEND _game_only_args -D SBX_SYSTEM_GRAPHICS_SDK=ON -D "GraphicsSDK_DIR=${GraphicsSDK_DIR}")
+    endif()
+    add_test(NAME arch_game_only_configure COMMAND "${CMAKE_COMMAND}" ${_game_only_args})
+    set_tests_properties(arch_game_only_configure PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX game-only build: no authoring targets"
+        FAIL_REGULAR_EXPRESSION "SBX game-only build violation|CMake Error"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_game_only_configure PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
+    endif()
+    # 시험을 켠 채 Studio 를 끄면 구성이 멈춘다 (시험이 SandboxStudio 를 쓴다)
+    set(_studio_off_args ${_game_only_args})
+    list(TRANSFORM _studio_off_args REPLACE "game-only-configure$" "studio-off-tests-configure")
+    list(TRANSFORM _studio_off_args REPLACE "^SBX_BUILD_TESTS=OFF$" "SBX_BUILD_TESTS=ON")
+    add_test(NAME arch_studio_off_needs_tests_off COMMAND "${CMAKE_COMMAND}" ${_studio_off_args})
+    set_tests_properties(arch_studio_off_needs_tests_off PROPERTIES LABELS "arch"
+        PASS_REGULAR_EXPRESSION "SBX_BUILD_STUDIO=OFF 는 SBX_BUILD_TESTS=OFF 와 함께"
+        SKIP_REGULAR_EXPRESSION "is not able to compile a simple test program")
+    if(MSVC AND _selftest_env)
+        set_tests_properties(arch_studio_off_needs_tests_off PROPERTIES ENVIRONMENT_MODIFICATION "${_selftest_env}")
     endif()
 endif()

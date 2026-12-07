@@ -6,6 +6,7 @@
 #include <string>
 
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "editor/Editor.hpp"
 
 using namespace sbx;
@@ -51,6 +52,7 @@ TEST_SUITE("client") {
         REQUIRE(made.has_value());
         NetworkSession& ns = **made;
         editor::Editor ed;
+        const auto host = attachEditChannel(ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns.update(kDt);
@@ -59,7 +61,7 @@ TEST_SUITE("client") {
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns.ready(); ++i) {
             frame();
@@ -67,7 +69,7 @@ TEST_SUITE("client") {
         REQUIRE(ns.ready());
         CHECK(ns.localServer()->host().world().clientEventKinds() == 0); // 구독이 없으면 모으지도 보내지도 않는다
 
-        REQUIRE(ed.editContent(ns, ContentKind::Script, "eco.fx",
+        REQUIRE(ed.editContent(*host, ContentKind::Script, "eco.fx",
                                nlohmann::json{{"id", "eco.fx"}, {"source", std::string(kFx)}}));
         for (int i = 0; i < 60 && (ns.clientScripts() == nullptr || !ns.clientScripts()->started()); ++i) {
             frame();

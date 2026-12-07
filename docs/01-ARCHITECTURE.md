@@ -73,6 +73,8 @@ A3. 아래 계층은 위 계층을 모른다. 의존은 2장의 방향으로만.
    SandboxScript (v0.3)           = Foundation 만 — 스크립트 컴파일러 · VM · Host 표. Core 가 링크한다 (core/script — 바인딩 · 시스템)
    SandboxGameUI (v0.7)           = Foundation 만 — 게임 UI 문서 모델 · 검사 (ui/). Core 가 링크한다 (프로젝트 검사 — ADR-0101)
    sbx (exe)                      = Core (+ Script) — 게임 프로젝트 도구 (v0.2)
+   SandboxUiHost (UI-R1)          = Foundation + Platform (common 타입) + GraphicsUI::Core — GraphicsUI 통합 계층 (uihost/).
+                                    Client · 시험만 링크한다 (ADR-0174)
 ```
 
 | 타깃              | 종류   | 책임                                                                           | 의존 (PUBLIC)                           | 절대 의존 금지                                    |
@@ -80,6 +82,7 @@ A3. 아래 계층은 위 계층을 모른다. 의존은 2장의 방향으로만.
 | SandboxFoundation | static | 기본 타입, 수학, 핸들, 컨테이너, 로그, 해시, 파일 IO, Job System, UTF-8, SemVer | 없음                                    | 그 외 전부                                        |
 | SandboxScript     | static | SandboxScript 컴파일러 (렉서 · 파서 · 검사기 · 코드 생성) · 바이트코드 검증기 · VM · Host 표 · SDK 생성 (v0.3) | Foundation                              | Core, Network, Platform, Render, Editor, 그래픽/OS 헤더 |
 | SandboxGameUI     | static | 게임 UI (HUD · 메뉴 · 버튼) 문서 모델 · 검사 U1 ~ U8 · 배치 · 그리기 명령 · 포인터 라우팅 (v0.7 M3-T1 ~ T3 — ADR-0079 · 0101). 바인딩 · 문자열은 [계획] M3-T4 ~ M4 | Foundation                              | Core, Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
+| SandboxDesignTokens | static | 디자인 토큰 — 색의 정본 (theme/ — UI 기술과 무관, Studio · IDE · Hub · Client 가 같이 — APP-B-02, ADR-0249) | Foundation | Core 이상, Platform, Render, ImGui, GraphicsUI |
 | SandboxCore       | static | ECS, Simulation, World, Content, Command, Serialization, Replay, Random, 게임 · 트리거 · 프로젝트 · 패키지, 스크립트 Host 바인딩 · 시스템 (core/script) | Foundation, Script (+ GameUI — PRIVATE, 프로젝트 검사) | Platform, Render, Editor, Network, 그래픽/OS 헤더 |
 | SandboxNetwork    | static | Transport, Protocol, Session, Snapshot, Replication, Interest, ServerHost      | Core                                    | Platform, Render, Editor                          |
 | SandboxPlatform   | static | IWindow, Input, IAudioBackend, 플랫폼 구현                                     | Foundation                              | Core, Render, Network                             |
@@ -87,9 +90,12 @@ A3. 아래 계층은 위 계층을 모른다. 의존은 2장의 방향으로만.
 | SandboxProcess    | static | 셸 없는 프로세스 실행 (sbx 의 git · 클라이언트의 curl, v0.5 M1-T4 — platform/process, ADR-0084) | Foundation                              | Core, Network, Platform, Render, Editor, ImGui    |
 | SandboxRender     | static | RHI + 백엔드, Renderer, Shader, Asset, ImGui 렌더러                            | Platform                                | **Core**, Network, Editor                         |
 | SandboxEditorServices | static | UI 를 모르는 Studio 서비스 (editor/services — v0.8 ST-06-1, ADR-0089 · 0108): 명령 표 (CommandService) · 파일 문서 (DocumentService) · 하나의 되돌리기 줄 (UndoService — Editor 가 World 참여자, ADR-0110) · Game UI Designer 모델 (UiDesignService — ui/ 의 문서 모델 · 배치를 쓴다, v0.10 ST-06-4, ADR-0145) | Core                                    | Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
+| SandboxUiHost     | static | GraphicsUI 통합 계층 (uihost/ — UI-R1, ADR-0174): GraphicsUI Core 의 트리 · 상태 · 입력을 소유하는 응용 호스트 · PlatformEvent → GraphicsUI 입력 · 글자 측정 계약 | Foundation, Platform, GraphicsUI::Core (external/graphics-ui) | Core, Network, Render, Editor, EditorServices, ImGui |
+| SandboxStudioGui  | static | GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175): 홈 (StudioHomeScreen) | EditorServices, UiHost (GraphicsUI::Core) | Network, Render, Editor, ImGui |
+| SandboxImGuiTheme | static | ImGui 테마 (토큰 → ImGuiStyle) · 공통 위젯 (theme/imgui — Studio 패널 · Client 의 Player 화면, ADR-0249) | DesignTokens, ImGui | Core 이상, Platform, Render, Editor, Studio 서비스 · 화면 |
 | SandboxEditor     | static | 패널, 툴, 선택, Inspector, 편집 명령 빌더                                      | Core, Render, EditorServices            | Network (ICommandSink로 분리)                     |
 | SandboxClient     | exe    | 앱 상태기계, Presentation(Extraction/Interpolation), LocalServerHost           | Editor, Network, Render, Platform, Core, Crash, Process | —                                          |
-| SandboxServer     | exe    | 인자 파싱 → ServerHost                                                         | Network, Core, Crash                    | Platform, Render, Editor, ImGui                   |
+| SandboxServer     | exe    | 인자 파싱 → ServerHost                                                         | Network, Core, Crash                    | Platform, Render, Editor, ImGui, UiHost · GraphicsUI |
 
 ### 2.1 원본 요구와 다른 점: Render는 Core를 모른다
 
@@ -117,6 +123,7 @@ include 루트가 저장소 루트라 링크하지 않은 모듈의 헤더도 �
 | GameUI(SandboxGameUI)가 Core · Render · ImGui 를 include 하지 않음 (v0.7, ADR-0079 3) | `check_includes.py` (ui/ → foundation · ui, ui/ 아래 그래픽 · ImGui 헤더 금지) | 테스트 실패                 |
 | EditorServices 가 Render · Platform · ImGui · 나머지 editor/ 를 모름 (v0.8 ST-06-1, ADR-0108) | 링크 경계 (sbx_forbid_link) + `check_includes.py` 하위 경로 규칙 (editor/services/ → foundation · script · ui · core · editor/services — ui 는 v0.10 ADR-0145) | 구성 오류 · 테스트 실패 |
 | Render가 Core를 링크하지 않음                                               | 같은 검사                                                | `FATAL_ERROR` |
+| GraphicsUI (`<graphics-ui/…>` · SandboxUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만 — 아래 계층 · 서비스 · Render · Server 금지, uihost 는 Render · ImGui · Core 를 모름 (UI-R1, ADR-0174) | 링크 경계 (sbx_forbid_link — 같은 타깃의 규칙은 더한다) + `check_includes.py` (graphics-ui 규칙 · uihost 모듈 방향) | 구성 오류 · 테스트 실패 |
 | foundation/script/core/network 및 render/rhi·render/renderer에 그래픽·OS 헤더 없음 | `tools/check_includes.py` (CTest 라벨 `arch`)            | 테스트 실패   |
 | 플랫폼 소스가 다른 OS에서 컴파일되지 않음                                   | CMake `if(WIN32)/APPLE/UNIX` + 백엔드 헤더 `#error` 가드 | 컴파일 에러   |
 

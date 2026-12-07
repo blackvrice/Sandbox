@@ -21,11 +21,12 @@ namespace sbx::client {
 struct ClientOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     std::optional<log::Level> logLevel;
 
     bool console = false;   // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
     bool headless = false;  // OS 창 없이 HeadlessWindow 로 (CI·창 없는 OS)
-    bool crashTest = false; // --crash-test: 충돌 처리기를 단 뒤 일부러 충돌 (v0.5 M1-T1 — 보고 묶음 시험)
+    bool crashTest = false; // --crash-test (시험 훅 — SBX_TEST_HOOKS, ADR-0216): 충돌 처리기를 단 뒤 일부러 충돌 (보고 묶음 시험)
     bool safeMode = false;  // --safe-mode: 사용자 설정 · 키 설정 · UI 배율 · 패키지 캐시 없이 (v0.5 M1-T3)
     std::string updateFeed; // --update-feed <파일>: 릴리스 피드 (client.json updateFeed 보다 먼저 — v0.5 M1-T3)
     std::string locale;     // --locale <BCP 47>: 게임 UI 문자열 표 (client.json locale · OS 보다 먼저 — v0.7 M4-T1)
@@ -73,8 +74,7 @@ struct ClientOptions {
     // 제안을 바로 받아들인다 (헤드리스 시험 studio_recovery · 자동화)
     std::optional<f64> autosaveSeconds;
     bool recover = false;
-    u32 abortAfterAutosaves =
-        0; // (시험용) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 강제 종료 · 충돌 흉내 (studio_recovery)
+    u32 abortAfterAutosaves = 0; // 시험 훅 (SBX_TEST_HOOKS, ADR-0216): n 번째 자동 저장 뒤 정리 없이 끝낸다 (studio_recovery)
     // 레이아웃 (v0.8 M6-T6): --layout <이름> = 이 레이아웃으로 시작하고 지금 것으로 기억한다 (studio.json — 안전 모드면
     // 이 실행만). 이름 [a-z0-9_-] 1 ~ 32
     std::string layout;
@@ -91,6 +91,8 @@ struct ClientOptions {
     // 받는 사람으로 연다 (편집 · 개발 창 없음), --player = 최근 게임 화면. 열지 못하면 오류 화면 (헤드리스면 종료 코드
     // 2)
     bool player = false;
+    // 제작 옵션 (IDE-P14-01, ADR-0242) — 받은 차례로. SandboxClient (게임) 는 이것이 있으면 거절하고 SandboxStudio 로 안내한다
+    std::vector<std::string> studioOnly;
     bool reportOnExit = false;
     // --net-sim <글>: --connect 의 보내는 쪽 지연 · 손실 흉내 (v0.8 ST-06-9 — Studio 테스트 세션)
     std::optional<net::SimulatedLinkDesc> netSim;
@@ -109,12 +111,14 @@ struct ClientOptions {
     // UI (Phase 8C)
     std::string font;     // --font <ttf|ttc>: ImGui 폰트 (비면 OS 한글 폰트 → 내장)
     bool noUi = false;    // --no-ui: ImGui 패널 없이
+    // --ui imgui|graphicsui (UI-R1, ADR-0174): Studio 홈을 GraphicsUI 로. 기본 imgui — 프로젝트 안은 어느 쪽이든 ImGui
+    bool graphicsUi = false;
     bool noAudio = false; // --no-audio: 소리 장치를 열지 않는다 (Null — v0.11 NG-17)
 };
 
 [[nodiscard]] Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> args);
 
-[[nodiscard]] std::string clientUsage();
+[[nodiscard]] std::string clientUsage(std::string_view app = "SandboxClient"); // app = 실행 파일 이름 (SandboxStudio — ADR-0241)
 
 // 싱글플레이(--world)의 세이브 폴더 · Ctrl+S 기본 이름 (v0.2 M1-T5, ADR-0044). --saves 가 있으면 그것, 게임 프로젝트면
 // <프로젝트>/worlds 와 시작 월드 이름(entryWorld 가 worlds/<이름> 일 때), 아니면 saves · quicksave

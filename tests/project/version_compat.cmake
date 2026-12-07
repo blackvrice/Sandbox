@@ -1,0 +1,96 @@
+# 판이 섞인 설치 (APP-F-02, ADR-0265): 프로그램을 빈 폴더에 모아 sandbox version (· --json) 과 Hub 가 형식 판을 비교하는지.
+#   same     sandbox · SandboxServer · SandboxClient (+ Hub) — 진짜 프로그램 → "호환: 형식 판이 같다", 종료 0, --json 의 compatible true
+#   mixed    진짜 SandboxClient (protocol N) + 가짜 SandboxServer (sbx_version_stub — 진짜 서버의 JSON 에서 protocol 을 N+1, 판 0.0.1) →
+#            "호환 안 됨: 형식 판이 다르다 — protocol", 판이 섞였다는 참고, 종료 1. Hub 헤드리스 로그에 "프로그램 호환 안 됨"
+#   old      가짜 SandboxServer 에 JSON 이 없다 (옛 빌드) → --version 첫 줄을 보이고 "형식 판을 알 수 없다" 참고, 종료 0
+#   cmake -DSANDBOX=<exe> -DSERVER=<exe> -DCLIENT=<exe> -DSTUB=<exe> [-DHUB=<exe>] -DOUT=<폴더> -P version_compat.cmake
+cmake_minimum_required(VERSION 3.28)
+foreach(v SANDBOX SERVER CLIENT STUB OUT)
+    if(NOT DEFINED ${v} OR "${${v}}" STREQUAL "")
+        message(FATAL_ERROR "${v} 가 필요합니다")
+    endif()
+endforeach()
+file(REMOVE_RECURSE "${OUT}")
+get_filename_component(ext "${SANDBOX}" EXT)
+
+function(run out code dir)
+    execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${dir}" RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e TIMEOUT 120)
+    message("${ARGN} → ${rc}\n${o}${e}")
+    set(${out} "${o}${e}" PARENT_SCOPE)
+    set(${code} "${rc}" PARENT_SCOPE)
+endfunction()
+
+function(place dir exe as)
+    file(MAKE_DIRECTORY "${dir}")
+    file(COPY_FILE "${exe}" "${dir}/${as}${ext}")
+endfunction()
+
+# 진짜 서버의 --version-json (가짜를 만들 바탕)
+execute_process(COMMAND "${SERVER}" --version-json RESULT_VARIABLE rc OUTPUT_VARIABLE serverJson)
+string(STRIP "${serverJson}" serverJson)
+string(JSON protocol GET "${serverJson}" formats protocol)
+if(NOT rc EQUAL 0 OR NOT protocol MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "SandboxServer --version-json 에 protocol 이 없다: ${serverJson}")
+endif()
+
+# same — 진짜 프로그램끼리
+set(d "${OUT}/same")
+place("${d}" "${SANDBOX}" sandbox)
+place("${d}" "${SERVER}" SandboxServer)
+place("${d}" "${CLIENT}" SandboxClient)
+if(DEFINED HUB AND NOT HUB STREQUAL "")
+    place("${d}" "${HUB}" SandboxHub)
+endif()
+run(out rc "${d}" "${d}/sandbox${ext}" version)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "호환: 형식 판이 같다" OR out MATCHES "호환 안 됨")
+    message(FATAL_ERROR "같은 빌드끼리 호환이라고 하지 않았다")
+endif()
+run(out rc "${d}" "${d}/sandbox${ext}" version --json)
+string(JSON compatible GET "${out}" compatible)
+string(JSON n LENGTH "${out}" programs)
+string(JSON first GET "${out}" programs 0 program)
+if(NOT rc EQUAL 0 OR NOT compatible STREQUAL "ON" OR n LESS 3 OR NOT first STREQUAL "sandbox")
+    message(FATAL_ERROR "version --json 이 틀렸다 (compatible ${compatible} · 프로그램 ${n} · 첫 ${first})")
+endif()
+
+# mixed — 프로토콜이 다른 서버
+math(EXPR otherProtocol "${protocol} + 1")
+string(JSON fakeJson SET "${serverJson}" formats protocol "${otherProtocol}")
+string(JSON fakeJson SET "${fakeJson}" version "\"0.0.1\"")
+string(REGEX REPLACE "\n[ \t]*" "" fakeJson "${fakeJson}") # string(JSON) 은 여러 줄로 쓴다 — --version-json 은 한 줄
+set(d "${OUT}/mixed")
+place("${d}" "${SANDBOX}" sandbox)
+place("${d}" "${CLIENT}" SandboxClient)
+place("${d}" "${STUB}" SandboxServer)
+file(WRITE "${d}/SandboxServer.json" "${fakeJson}\n")
+if(DEFINED HUB AND NOT HUB STREQUAL "")
+    place("${d}" "${HUB}" SandboxHub)
+endif()
+run(out rc "${d}" "${d}/sandbox${ext}" version)
+if(NOT rc EQUAL 1 OR NOT out MATCHES "호환 안 됨: 형식 판이 다르다 — protocol: ${protocol} \\(SandboxClient\\) · ${otherProtocol} \\(SandboxServer\\)"
+   OR NOT out MATCHES "참고: 판이 섞였다")
+    message(FATAL_ERROR "프로토콜이 다른 서버를 알아채지 못했다 (종료 ${rc})")
+endif()
+run(out rc "${d}" "${d}/sandbox${ext}" version --json)
+string(JSON compatible GET "${out}" compatible)
+string(JSON nErrors LENGTH "${out}" errors)
+if(NOT rc EQUAL 1 OR NOT compatible STREQUAL "OFF" OR NOT nErrors EQUAL 1)
+    message(FATAL_ERROR "version --json 이 섞인 설치를 호환이라고 했다")
+endif()
+if(DEFINED HUB AND NOT HUB STREQUAL "")
+    run(out rc "${d}" "${d}/SandboxHub${ext}" --headless --frames 3 --log-level info)
+    if(NOT rc EQUAL 0 OR NOT out MATCHES "프로그램 호환 안 됨: 형식 판이 다르다 — protocol")
+        message(FATAL_ERROR "Hub 가 섞인 설치를 알리지 않았다")
+    endif()
+endif()
+
+# old — --version-json 이 없는 옛 서버
+set(d "${OUT}/old")
+place("${d}" "${SANDBOX}" sandbox)
+place("${d}" "${STUB}" SandboxServer)
+run(out rc "${d}" "${d}/sandbox${ext}" version)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "SandboxServer +SandboxServer 0\\.0\\.1 \\(stub\\)"
+   OR NOT out MATCHES "참고: SandboxServer 의 형식 판을 알 수 없다")
+    message(FATAL_ERROR "옛 빌드 (--version-json 없음) 를 다루지 못했다 (종료 ${rc})")
+endif()
+file(REMOVE_RECURSE "${OUT}")

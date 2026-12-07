@@ -3,6 +3,7 @@
 // 창은 콜백을 부르지 않고 PlatformEventQueue 를 채운다. 앱이 프레임마다 비운다.
 // 좌표는 논리 단위(픽셀 ÷ contentScale)다. Resized 만 픽셀(framebuffer)과 논리(window)를 함께 싣는다.
 
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -61,9 +62,15 @@ struct ContentScaleChanged {
     f32 scale = 1.f;
 };
 struct CloseRequested {};
+// 바깥 (OS 파일 관리자) 에서 창에 놓은 파일들 (UI-R3-10, ADR-0275). 창의 setFileDropEnabled(true) 동안에만 온다.
+// 경로는 UTF-8 절대 경로 (놓은 차례), position 은 놓은 자리 (논리 좌표). Win32 만 — X11 XDND · Wayland · Cocoa 는 [계획]
+struct FilesDropped {
+    Vec2 position;
+    std::vector<std::string> paths;
+};
 
 using PlatformEvent = std::variant<KeyDown, KeyUp, TextInput, MouseMove, MouseButtonDown, MouseButtonUp, MouseWheel,
-                                   FocusGained, FocusLost, Resized, ContentScaleChanged, CloseRequested>;
+                                   FocusGained, FocusLost, Resized, ContentScaleChanged, CloseRequested, FilesDropped>;
 
 // 프레임 하나 분량의 이벤트. 도착 순서를 보존한다.
 class PlatformEventQueue {

@@ -91,12 +91,14 @@ Windows 첫 구성은 셰이더 컴파일러 DXC (NuGet, 약 53 MB) 를 `.cache\
 실행 파일은 `build\windows-msvc\bin\Debug\` 에 있습니다. 옵션 전체는 [15-BUILD](docs/15-BUILD.md) 7장.
 
 ```text
-SandboxClient --world ecosystem_survival                 싱글플레이 생태계 (WASD · 휠 · Space · 클릭 선택 · 1~5 편집 툴)
+SandboxStudio --world ecosystem_survival                 생태계를 편집 (WASD · 휠 · Space · 클릭 선택 · 1~5 편집 툴) — 제작 도구
+SandboxClient --world ecosystem_survival                 같은 월드를 게임으로 (편집 창 없음 — SandboxClient 는 게임, ADR-0242)
+SandboxIDE --project samples/mana_regen                  스크립트 · 데이터 편집기 (게임 월드 없이)
 SandboxClient --world samples/rabbit_guard               v0.2 데모 미니게임 "토끼 지키기" ("게임" 패널의 시작 → Q · E)
 SandboxClient --world samples/mana_regen                 v0.3 스크립트 데모 "마나 재생" (토끼 위 마나 · R 기운 주기 · F1 프로파일)
 sbx install samples/stash && SandboxClient --world samples/stash   v0.4 패키지 데모 "보관함" (설치한 inventory 패키지를 쓰는 게임)
 SandboxServer --world ecosystem_survival                 헤드리스 전용 서버
-SandboxClient --connect 127.0.0.1:7777 --name 철수       서버 접속 (함께 편집)
+SandboxStudio --connect 127.0.0.1:7777 --name 철수       서버 접속 (함께 편집 — 게임만이면 SandboxClient)
 
 sbx new MyGame --id studio.mygame --from ecosystem_small 새 게임 프로젝트 (sdk/sandbox.d.ts · tsconfig.json 포함)
 sbx check MyGame                                         프로젝트 검사 (콘텐츠 · 스크립트 진단 · 시작 월드)

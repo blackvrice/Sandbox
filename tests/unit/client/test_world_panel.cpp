@@ -13,6 +13,7 @@
 #include "apps/client/ClientOptions.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
@@ -185,6 +186,7 @@ TEST_SUITE("client") {
         render::MaterialLibrary mats;
         auto ns = local(mats, dir.path);
         editor::Editor ed;
+        const auto host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns->update(kDt);
@@ -193,7 +195,7 @@ TEST_SUITE("client") {
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, *ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns->ready(); ++i) {
             frame();
@@ -213,7 +215,7 @@ TEST_SUITE("client") {
         // 콘텐츠 하나를 바꾸고 (기록 한 칸) 저장
         ecs::Json rule = ns->content()->findRule("eco.rabbit_grazes")->raw;
         rule["effects"][0]["value"] = 33;
-        REQUIRE(ed.editContent(*ns, content::ContentKind::Rule, "eco.rabbit_grazes", rule));
+        REQUIRE(ed.editContent(*host, content::ContentKind::Rule, "eco.rabbit_grazes", rule));
         for (int i = 0; i < 30 && !ed.canUndo(); ++i) {
             frame();
         }
@@ -230,7 +232,7 @@ TEST_SUITE("client") {
         CHECK(fs::is_directory(dir.path / "a" / "overlay"));
 
         // 되돌려 오버레이를 비운 뒤 불러오면 세이브의 오버레이가 돌아온다
-        ed.undo(*ns);
+        ed.undo(*host);
         for (int i = 0; i < 30 && !ns->content()->overlay().empty(); ++i) {
             frame();
         }

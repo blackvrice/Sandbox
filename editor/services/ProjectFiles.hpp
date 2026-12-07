@@ -14,6 +14,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,6 +48,10 @@ inline constexpr usize kMaxProjectFiles = 20000; // 넘으면 자른다 (창이 
 // parentRel 아래 (빈 글자 = 프로젝트 맨 위) 에 폴더 name. 새 rel
 [[nodiscard]] Expected<std::string> createProjectFolder(const std::filesystem::path& projectDir,
                                                         std::string_view parentRel, std::string_view name);
+// parentRel 아래에 새 파일 name (글 = contents — 원자적 쓰기). 이름 · 경로 규칙은 새 폴더와 같고, 이미 있으면 거절 (덮어쓰지 않는다).
+// 새 rel (SandboxIDE 탐색기 — IDE-P4-05, ADR-0220)
+[[nodiscard]] Expected<std::string> createProjectFile(const std::filesystem::path& projectDir, std::string_view parentRel,
+                                                      std::string_view name, std::string_view contents = {});
 // 같은 폴더에서 이름만. 새 rel
 [[nodiscard]] Expected<std::string> renameProjectEntry(const std::filesystem::path& projectDir, std::string_view rel,
                                                        std::string_view newName);
@@ -56,6 +61,17 @@ inline constexpr usize kMaxProjectFiles = 20000; // 넘으면 자른다 (창이 
 // 같은 폴더에 "<이름>_copy[N]<확장자>". 새 rel
 [[nodiscard]] Expected<std::string> duplicateProjectEntry(const std::filesystem::path& projectDir,
                                                           std::string_view rel);
+// 바깥 (OS) 파일 가져오기 (OS 파일 끌어 놓기 — UI-R3-10, ADR-0275)
+struct ExternalImport {
+    std::vector<std::string> imported; // 새 rel (놓은 차례)
+    std::vector<std::string> skipped;  // "이름 — 이유" (그 파일만 건너뛴다)
+};
+// files (절대 경로) 를 destFolderRel (빈 글자 = 맨 위) 에 복사한다. 일반 파일만 (폴더 · 심볼릭 링크 · .meta 는 건너뜀), 이름은 경로
+// 규칙 (checkRelativePath) 을 지나야 하고, 같은 이름이 있으면 "<이름>_2<확장자>" … (덮어쓰지 않는다). assets/ 아래에 넣은 것이
+// 있으면 새 id (.meta — importAssets). 폴더 자체가 틀리면 (없음 · 고칠 수 없음) 오류
+[[nodiscard]] Expected<ExternalImport> importExternalFiles(const std::filesystem::path& projectDir,
+                                                           std::string_view destFolderRel,
+                                                           std::span<const std::filesystem::path> files);
 // 휴지통으로. 에셋 (또는 에셋을 담은 폴더) 을 부르는 곳이 있으면 force 가 아니면 거절. 옮긴 자리
 [[nodiscard]] Expected<std::filesystem::path> trashProjectEntry(const std::filesystem::path& projectDir,
                                                                 std::string_view rel, bool force = false);

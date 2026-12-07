@@ -4,6 +4,14 @@
 # sbx_warnings — 엔진 코드 전체에 적용하는 경고 수준
 # ---------------------------------------------------------------------------
 add_library(sbx_warnings INTERFACE)
+
+# sbx_test_hooks — SBX_TEST_HOOKS=1|0 (ADR-0216). 시험 훅을 담는 코드 (클라이언트 · 서버의 옵션 · SandboxCrash · 시험) 만 링크한다
+add_library(sbx_test_hooks INTERFACE)
+if(SBX_ENABLE_TEST_HOOKS)
+    target_compile_definitions(sbx_test_hooks INTERFACE SBX_TEST_HOOKS=1)
+else()
+    target_compile_definitions(sbx_test_hooks INTERFACE SBX_TEST_HOOKS=0)
+endif()
 if(MSVC)
     # /utf-8 : 소스에 한국어 주석이 있다. 없으면 MSVC 가 코드 페이지로 읽어 C4819 와 오컴파일이 난다.
     # /Zc:__cplusplus : __cplusplus 가 실제 표준 값을 보고하도록.

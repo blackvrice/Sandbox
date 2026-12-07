@@ -13,9 +13,49 @@
 #include "foundation/text/TextPosition.hpp"
 #include "foundation/text/Utf8.hpp"
 #include "script/lang/Checker.hpp"
-#include "script/lang/ProgramCache.hpp"
+#include "script/tools/ProgramCache.hpp"
 
 namespace sbx::editor {
+
+std::optional<services::IdeOpenRequest> ideRequestForScript(const content::ContentDatabase& db, std::string_view scriptId,
+                                                            const std::filesystem::path& project, u32 line, u32 column) {
+    namespace fs = std::filesystem;
+    const std::optional<content::ScriptOverlayPath> where = content::scriptOverlayPath(scriptId);
+    if (!where || db.sources() == nullptr || project.empty()) {
+        return std::nullopt;
+    }
+    for (const content::ContentSourcePack& sp : db.sources()->packs) {
+        if (sp.info.id != where->pack || sp.dir.empty()) {
+            continue;
+        }
+        std::error_code ec;
+        const fs::path file = fs::weakly_canonical(sp.dir / fs::path(where->rel), ec);
+        const fs::path rel = file.lexically_relative(fs::weakly_canonical(project, ec));
+        const std::u8string r = rel.generic_u8string();
+        if (rel.empty() || r.starts_with(u8"..") || rel.is_absolute()) {
+            return std::nullopt; // 프로젝트 밖의 팩 (다른 폴더에서 읽은 의존 팩)
+        }
+        services::IdeOpenRequest q;
+        q.project = fs::weakly_canonical(project, ec);
+        q.path = std::string(r.begin(), r.end());
+        q.line = line;
+        q.column = line > 0 ? column : 0;
+        q.from = "SandboxStudio";
+        return q;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> scriptIdOfWorkspaceFile(const ScriptWorkspace& ws, usize file, std::string_view ownPack) {
+    if (file >= ws.files.size()) {
+        return std::nullopt;
+    }
+    const std::string_view path = ws.files[file].path;
+    if (const std::string_view pack = script::foreignPackOf(path); !pack.empty()) {
+        return content::scriptOverlayId(pack, path.substr(pack.size() + 2));
+    }
+    return content::scriptOverlayId(ownPack, path);
+}
 
 namespace {
 

@@ -13,6 +13,25 @@ gfx::Device* queryGraphicsSdkDevice(IRenderDevice& device) noexcept {
     return &sdkDev->sdkDevice();
 }
 
+std::shared_ptr<gfx::Device> shareGraphicsSdkDevice(IRenderDevice& device) noexcept {
+    auto* sdkDev = dynamic_cast<GraphicsSdkDevice*>(&device);
+    if (sdkDev == nullptr || sdkDev->isDeviceLost()) {
+        return nullptr;
+    }
+    return sdkDev->sharedSdkDevice();
+}
+
+bool noteExternalTextureState(IRenderDevice& device, RhiTexture target, ResourceState state) noexcept {
+    auto* sdkDev = dynamic_cast<GraphicsSdkDevice*>(&device);
+    GraphicsSdkTexture* tex = sdkDev != nullptr ? sdkDev->texture(target) : nullptr;
+    if (tex == nullptr) {
+        return false;
+    }
+    tex->trackedState = state;
+    tex->initialized = true; // 외부 패스가 내용을 다 썼다
+    return true;
+}
+
 std::optional<GraphicsSdkUiTarget> resolveGraphicsSdkTarget(IRenderDevice& device, RhiTexture target) {
     auto* sdkDev = dynamic_cast<GraphicsSdkDevice*>(&device);
     if (sdkDev == nullptr || !target.valid()) {

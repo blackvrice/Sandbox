@@ -5,6 +5,10 @@
 
 ## Phase 6 — 창·입력
 
+> **2026-11-30 (ADR-0216):** F2 · F3 · F4 · Ctrl+C/V · Esc · Backspace 의 시험 액션 (`debug.*`) 은 지웠다. 아래 항목은 이력이다 — 지금은
+> 제목 줄 (개발자 진단 — `--console` · 개발자 창) 이 마우스 · 키 · 휠 · "글자 입력" · "캡처" 를 보이고, 한글 IME · 클립보드는 게임 UI 글자 칸 ·
+> Studio 콘텐츠 편집기에서 확인한다.
+
 렌더러가 아직 없어 **창 제목 줄이 입력 모니터**입니다 (Phase 8 부터는 화면 오버레이). 실행:
 
 ```powershell
@@ -41,7 +45,7 @@ ctest --test-dir cmake-build-debug -L render --output-on-failure             # W
 ```
 
 ```text
-[ ] 창이 회색이 아니라 천천히 색이 바뀌는 어두운 색으로 칠해진다 (30초에 한 바퀴). 제목 줄 끝 "D3D12 60 fps VSync 켬"
+[ ] 창이 회색이 아니라 천천히 색이 바뀌는 어두운 색으로 칠해진다 (30초에 한 바퀴 — 2026-11-30 ADR-0216 부터는 고정 바탕색 RGB 32,34,38). 제목 줄 끝 "D3D12 60 fps VSync 켬"
     (모니터 주사율에 맞는 fps). --console 로그 첫 줄에 GPU 이름 · FL 12_x
 [ ] 크기 조절 중·후 깨짐·검은 띠 없음, 최대화·복원 후 정상
 [ ] 최소화 → 복원 후 계속 그린다. 최소화 중 CPU·GPU 사용률이 거의 0
@@ -53,6 +57,9 @@ ctest --test-dir cmake-build-debug -L render --output-on-failure             # W
 ```
 
 ## Phase 7B — 셰이더 · 파이프라인 (삼각형 · 텍스처)
+
+> **2026-11-30 (ADR-0216):** 클라이언트의 도는 삼각형은 지웠다 — 아래 삼각형 항목은 이력이다. 같은 셰이더 · 파이프라인은 `sbx_render_tests`
+> (test_rhi_draw — triangle 기준 이미지) 가 검사한다.
 
 ```powershell
 # 첫 구성(CLion 의 CMake 다시 불러오기)에서 "DXC 1.9.2609.5 내려받는 중" 이 한 번 보인다 (약 53 MB, .cache\dxc\)
@@ -648,6 +655,8 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 [ ] (v0.10 NG-18) 창으로 같은 흐름 — 홈 › 새 프로젝트 (board 템플릿) → UI 디자이너로 [기권] 버튼 (on.click 신호) → 콘텐츠 창에서 신호 표 ·
     rules.ts 고치기 → Ctrl+S → F5 테스트 플레이에서 칸을 누르고 [기권] → 패배 화면 → 빌드 창에서 패키지 → 다른 폴더 · 빈 캐시의
     SandboxClient --play 로 같은 결과 (걸린 시간 · 막힌 곳을 QA-EVIDENCE 에)
+[ ] (APP-C-05) 창으로 SandboxClient (인자 없음 · --play <패키지> · --world ecosystem_small) — 진단 창 (시뮬레이션 · 통계 · 네트워크) 이 없고
+    F 키 · 메뉴로도 열리지 않는다, Player 홈 뒤 배경은 고정 색 (색이 흐르는 데모 없음). 자동 시험은 끝 보고 "ImGui 창:" (player_mode)
 [ ] (v0.8 NG-03) 창으로 SandboxClient --play <패키지> — Studio 창 없이 게임 · 제목 "… — Sandbox Player", --player 의 최근 게임 카드 · 빼기,
     망가진 파일의 오류 화면 (제목 · 할 일 · 자세히) · [보고 묶음 만들기] 경로 · [다른 게임 열기]
 [ ] (v0.13 ST-08-2) 창으로 프로젝트를 처음 열면 (studio.json 없음) 목록 · 인스펙터 · 편집 · 콘솔 · 에셋만 — 빌드 · 테스트 · 월드 · 게임 창이 없다,

@@ -10,6 +10,11 @@ if(SBX_BUILD_SHADERS)
 endif()
 target_link_libraries(sbx_render_tests PRIVATE SandboxRender SandboxPlatform sbx_imgui sbx_doctest sbx_warnings)
 target_link_libraries(sbx_render_tests PRIVATE GraphicsSDK::Core) # Graphics UI 브리지 시험 (render/ 가 찾은 SDK — ADR-0169)
+# GraphicsUI SDK 렌더러 (GUI-UP-01, ADR-0256) — Windows 빌드에만 있다 (cmake/SbxGraphicsUiSdk.cmake). 앱 셸의 어댑터를 시험한다
+if(TARGET GraphicsUISdkRenderer AND TARGET SandboxAppShell)
+    target_sources(sbx_render_tests PRIVATE test_graphics_ui_sdk.cpp)
+    target_link_libraries(sbx_render_tests PRIVATE SandboxAppShell)
+endif()
 target_compile_definitions(sbx_render_tests PRIVATE SBX_RENDER_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/references")
 
 set(SBX_RENDER_TEST_FILTER)

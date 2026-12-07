@@ -83,6 +83,7 @@ add_library(SandboxCore STATIC
     content/PrefabDiff.cpp
 
     command/SimCommand.hpp
+    command/EditChannel.hpp
     command/CommandQueue.hpp
     command/CommandQueue.cpp
     command/CommandJson.hpp
@@ -114,6 +115,9 @@ add_library(SandboxCore STATIC
     replay/WorldHash.cpp
     replay/Replay.hpp
     replay/Replay.cpp
+
+    version/ProgramVersion.hpp # --version-json (APP-F-02, ADR-0265)
+    version/ProgramVersion.cpp
 
     persist/ChunkFile.hpp
     persist/ChunkFile.cpp

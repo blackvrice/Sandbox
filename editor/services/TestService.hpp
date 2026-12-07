@@ -4,12 +4,14 @@
 // 있음 · 끝남 · 끝냄 · 못 띄움) 를 맡고, 띄우기 · 끝내기는 앱이 넘긴 IProcessLauncher (SandboxProcess 의 spawnProcess)
 // 가 한다.
 //
-//   서버      SandboxServer --world <프로젝트> --port <p> --bind 127.0.0.1 [--net-sim …] [--ticks T --exit]
+//   서버      SandboxServer --world <프로젝트> --port <p> --bind 127.0.0.1 [--net-sim …] [--stop-file <로그 폴더>/server.stop]
 //             (저장한 프로젝트 — 디스크의 시작 월드. 저장하지 않은 편집은 들어가지 않는다)
-//   클라이언트 SandboxClient --connect 127.0.0.1:<p> --name player-<i> [--net-sim …] [--headless --frames F --fps 60]
+//   클라이언트 SandboxClient --connect 127.0.0.1:<p> --name player-<i> [--content <프로젝트>/content] [--net-sim …]
+//             [--headless --frames F --fps 60]  (프로젝트의 팩은 그 content/ 에 — 있으면 넘긴다, APP-G-01)
 //             (1 ~ 4 개. 지연 · 손실은 양쪽 보내는 쪽에 — 한 방향 값)
-//   자동 시험 headlessFrames > 0 이면 클라이언트는 헤드리스로 F 프레임 (60 fps 로 F/60 초) 뒤 끝, 서버는 그보다 길게
-//             (T = F/2 + 300 틱 — 30 TPS) 돌고 끝 — 세션이 스스로 끝난다 (CTest studio_test_session)
+//   자동 시험 headlessFrames > 0 이면 클라이언트는 헤드리스로 F 프레임 (60 fps 로 F/60 초) 뒤 끝, 클라이언트가 모두 끝나면
+//             poll 이 서버의 멈춤 파일을 써서 서버도 깨끗이 끝난다 — 세션이 스스로 끝난다 (CTest studio_test_session ·
+//             platform_e2e). 틱 수로 끝내지 않는다 — 차례 게임은 틱이 가지 않는다 (APP-G-01)
 //   끝내기    stopAll = 모두 끝낸다 (Roblox End Session 과 같은 사용 모양 — 벤치마크 E2). 앱이 끝나면 런처가
 //             남은 자식을 끝낸다
 
@@ -29,6 +31,7 @@ struct NetSimSettings {
     [[nodiscard]] bool active() const noexcept { return latencyMs > 0 || jitterMs > 0 || lossRate > 0; }
     // --net-sim 의 글 ("latency=80,jitter=10,loss=0.05")
     [[nodiscard]] std::string arg() const;
+    bool operator==(const NetSimSettings&) const = default; // IdeRunConfig == (설정 비교)
 };
 
 struct TestPlan {
@@ -46,10 +49,13 @@ struct TestLaunch {
     std::string label; // "서버" · "player-1"
     std::vector<std::string> argv;
     std::filesystem::path log;
+    std::filesystem::path cwd; // 비면 부르는 프로그램의 작업 폴더 (IDE 터미널은 프로젝트 — ADR-0239)
 };
 
 // 띄울 차례 (서버 먼저). 틀린 계획 (클라이언트 수 · 포트 0 · 흉내 범위 · 빈 경로) 은 InvalidArgument
 [[nodiscard]] Expected<std::vector<TestLaunch>> planTestSession(const TestPlan& plan);
+// 자동 시험의 서버 멈춤 파일 (<로그 폴더>/server.stop)
+[[nodiscard]] std::filesystem::path serverStopFile(const TestPlan& plan);
 
 class IProcessLauncher {
 public:
@@ -67,6 +73,7 @@ struct TestProcess {
     u32 handle = 0;
     TestProcessState state = TestProcessState::Running;
     int exitCode = 0;
+    bool operator==(const TestProcess&) const = default; // 화면이 바뀐 목록만 다시 그린다
 };
 
 class TestService {
@@ -93,6 +100,8 @@ public:
 private:
     IProcessLauncher& m_launcher;
     std::vector<TestProcess> m_processes;
+    std::filesystem::path m_serverStopFile; // 자동 시험 — 클라이언트가 모두 끝나면 쓴다 (비면 사람이 끝낸다)
+    bool m_serverStopRequested = false;
 };
 
 } // namespace sbx::editor::services

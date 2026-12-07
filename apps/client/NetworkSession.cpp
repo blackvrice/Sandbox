@@ -8,11 +8,10 @@
 #include <iterator>
 #include <utility>
 
+#include "apps/client/SessionFormat.hpp"
 #include "apps/client/presentation/PackMaterials.hpp"
 #include "apps/client/presentation/ScriptDraws.hpp"
 #include "apps/client/presentation/SelectionOverlay.hpp"
-#include "apps/client/ui/GamePanel.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/components/core/Identity.hpp"
 #include "core/components/core/Tags.hpp"
@@ -637,7 +636,7 @@ void NetworkSession::selectBox(render::WorldRect area, bool additive) {
     selectionChanged();
 }
 
-// ---- IEditorHost (12A) ----
+// ---- 편집 통로 (12A) ----
 
 u32 NetworkSession::submit(cmd::CommandPayload payload) {
     const u32 seq = send(std::move(payload));
@@ -647,7 +646,7 @@ u32 NetworkSession::submit(cmd::CommandPayload payload) {
     return seq;
 }
 
-std::vector<editor::CommandOutcome> NetworkSession::takeOutcomes() {
+std::vector<edit::CommandOutcome> NetworkSession::takeOutcomes() {
     return std::exchange(m_outcomes, {});
 }
 
@@ -665,6 +664,7 @@ void NetworkSession::refreshOverlay(const net::ClientWorld& world) {
     }
     m_overlaySession = m_session.get();
     m_overlayRevision = m_session->overlayRevision();
+    ++m_contentRevision; // 아래의 모든 길이 m_overlaid (= content()) 를 바꾼다 — 비우기 · 실패 · 새 DB
     const content::ContentOverlay& overlay = m_session->overlay();
     if (overlay.empty()) {
         m_overlaid.reset();
@@ -897,9 +897,9 @@ std::optional<ScriptOverlayInfo> NetworkSession::scriptOverlay() const {
     return out;
 }
 
-editor::EditPermissions NetworkSession::permissions() const {
+edit::EditPermissions NetworkSession::permissions() const {
     const net::Role role = m_session ? m_session->role() : net::Role::Observer;
-    editor::EditPermissions p;
+    edit::EditPermissions p;
     p.entities = net::roleAllows(role, net::CommandClass::EntityEdit);
     p.terrain = net::roleAllows(role, net::CommandClass::TerrainEdit);
     p.content = net::roleAllows(role, net::CommandClass::ContentEdit);
@@ -1290,9 +1290,9 @@ void NetworkSession::setSelection(std::vector<NetEntityId> ids) {
     }
 }
 
-void NetworkSession::setPreview(std::span<const editor::PreviewOffset> offsets) {
+void NetworkSession::setPreview(std::span<const edit::PreviewOffset> offsets) {
     m_preview.assign(offsets.begin(), offsets.end());
-    std::ranges::sort(m_preview, {}, &editor::PreviewOffset::id);
+    std::ranges::sort(m_preview, {}, &edit::PreviewOffset::id);
 }
 
 void NetworkSession::applyPreview() {
@@ -1300,7 +1300,7 @@ void NetworkSession::applyPreview() {
         return;
     }
     const auto offsetOf = [&](NetEntityId id) -> const Vec2* {
-        const auto it = std::ranges::lower_bound(m_preview, id, {}, &editor::PreviewOffset::id);
+        const auto it = std::ranges::lower_bound(m_preview, id, {}, &edit::PreviewOffset::id);
         return it != m_preview.end() && it->id == id ? &it->offset : nullptr;
     };
     for (SnapshotSprite& s : m_snapshot.sprites) {
@@ -1315,8 +1315,8 @@ void NetworkSession::applyPreview() {
     }
 }
 
-std::vector<editor::ComponentState> NetworkSession::components(NetEntityId id) const {
-    std::vector<editor::ComponentState> out;
+std::vector<edit::ComponentState> NetworkSession::components(NetEntityId id) const {
+    std::vector<edit::ComponentState> out;
     const net::ClientWorld* w = clientWorld();
     const ecs::EntityId e = w != nullptr ? w->find(id) : ecs::kNullEntity;
     if (e == ecs::kNullEntity) {
@@ -1365,7 +1365,7 @@ std::optional<std::filesystem::path> NetworkSession::savedWorldFolder(std::strin
     return m_desc.savesRoot / std::filesystem::path(std::string(name));
 }
 
-void NetworkSession::listEntities(std::vector<editor::EntityRow>& out) const {
+void NetworkSession::listEntities(std::vector<edit::EntityRow>& out) const {
     out.clear();
     const net::ClientWorld* w = clientWorld();
     if (w == nullptr) {
@@ -1382,7 +1382,7 @@ void NetworkSession::listEntities(std::vector<editor::EntityRow>& out) const {
                            tags != nullptr ? tags->set : content::TagSet{}});
         }
     });
-    std::ranges::sort(out, {}, &editor::EntityRow::id);
+    std::ranges::sort(out, {}, &edit::EntityRow::id);
 }
 
 std::optional<Vec2> NetworkSession::positionOf(NetEntityId id) const {

@@ -1,5 +1,5 @@
 // Studio 테스트 세션 (v0.8 ST-06-9 — editor/services/TestService · platform/process spawnProcess, ADR-0115): 계획의
-// 인자 (서버 먼저 · 127.0.0.1 · 흉내는 양쪽 · 자동 시험의 헤드리스 · 서버 틱), 틀린 계획 거절, 상태 (돌고 있음 → 끝남 ·
+// 인자 (서버 먼저 · 127.0.0.1 · 흉내는 양쪽 · 자동 시험의 헤드리스 · 서버 멈춤 파일 · 프로젝트 content/), 틀린 계획 거절, 상태 (돌고 있음 → 끝남 ·
 // 끝냄), 두 번 시작 거절, 못 띄우면 띄운 것을 끝낸다, 성공 판정. 진짜 프로세스: 서버를 띄우고 · 끝내고 (돌던 것) ·
 // 스스로 끝나기 (--ticks --exit) · 로그
 #include <doctest/doctest.h>
@@ -84,6 +84,7 @@ TEST_CASE("테스트 세션: 계획 — 서버 먼저 · 127.0.0.1 · 흉내 양
     CHECK(has((*l)[2].argv, "--connect", "127.0.0.1:7790"));
     CHECK(has((*l)[2].argv, "--name", "player-2"));
     CHECK(std::ranges::find((*l)[2].argv, "--headless") == (*l)[2].argv.end());
+    CHECK(std::ranges::find((*l)[2].argv, "--content") == (*l)[2].argv.end()); // content/ 가 없는 곳 — 기본 콘텐츠
 
     // 흉내 · 자동 시험
     p.clients = 4;
@@ -93,13 +94,32 @@ TEST_CASE("테스트 세션: 계획 — 서버 먼저 · 127.0.0.1 · 흉내 양
     l = planTestSession(p);
     REQUIRE(l->size() == 5);
     CHECK(has(l->front().argv, "--net-sim", "latency=80,jitter=10,loss=0.05"));
-    CHECK(has(l->front().argv, "--ticks", "600")); // 600 / 2 + 300
-    CHECK(std::ranges::find(l->front().argv, "--exit") != l->front().argv.end());
+    // 서버는 틱 수가 아니라 멈춤 파일로 끝난다 (차례 게임은 틱이 가지 않는다 — APP-G-01)
+    CHECK(has(l->front().argv, "--stop-file", "logs/server.stop"));
+    CHECK(std::ranges::find(l->front().argv, "--ticks") == l->front().argv.end());
     for (usize i = 1; i < l->size(); ++i) {
         CHECK(has((*l)[i].argv, "--net-sim", "latency=80,jitter=10,loss=0.05"));
         CHECK(has((*l)[i].argv, "--frames", "600"));
         CHECK(has((*l)[i].argv, "--fps", "60"));
         CHECK(has((*l)[i].argv, "--connect", "127.0.0.1:9000"));
+    }
+
+    // 프로젝트에 content/ 가 있으면 클라이언트가 그 팩을 읽는다 (APP-G-01 — 프로젝트 팩 게임에 접속하지 못하던 것)
+    {
+        const fs::path dir = fs::temp_directory_path() / "sbx-test-service-content";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "content", ec);
+        TestPlan withContent = basePlan();
+        withContent.project = dir;
+        l = planTestSession(withContent);
+        REQUIRE(l.has_value());
+        const std::u8string c = (dir / "content").generic_u8string();
+        for (usize i = 1; i < l->size(); ++i) {
+            CHECK(has((*l)[i].argv, "--content", std::string(c.begin(), c.end())));
+        }
+        CHECK(std::ranges::find(l->front().argv, "--content") == l->front().argv.end()); // 서버는 프로젝트를 연다
+        fs::remove_all(dir, ec);
     }
 
     // 틀린 계획
@@ -177,7 +197,58 @@ TEST_CASE("테스트 세션: 상태 · 두 번 시작 · 못 띄움 · 모두 �
     CHECK_FALSE(t.running());
 }
 
+TEST_CASE("테스트 세션: 자동 시험 — 클라이언트가 모두 끝나면 서버 멈춤 파일 (APP-G-01)") {
+    std::random_device rd;
+    const fs::path dir = fs::temp_directory_path() / std::format("sbx_test_stop_{:08x}", rd());
+    fs::create_directories(dir);
+    TestPlan p = basePlan();
+    p.logDir = dir;
+    p.headlessFrames = 120;
+    const fs::path stop = dir / "server.stop";
+    REQUIRE(io::writeFileAtomic(stop, "old\n").has_value()); // 앞 세션이 남긴 것 — start 가 지운다
+    FakeLauncher fake;
+    TestService t(fake);
+    REQUIRE(t.start(p).has_value());
+    CHECK_FALSE(fs::exists(stop));
+    fake.exits[2] = 0; // player-1 만 끝남 — 아직
+    (void)t.poll();
+    CHECK_FALSE(fs::exists(stop));
+    fake.exits[3] = 0; // 모두 끝남 → 멈춤 파일
+    const std::vector<std::string> e = t.poll();
+    CHECK(fs::exists(stop));
+    CHECK(std::ranges::any_of(e, [](const std::string& s) { return s.find("서버를 멈춘다") != std::string::npos; }));
+    CHECK(t.running()); // 서버는 파일을 보고 스스로 끝난다
+    fake.exits[1] = 0;
+    (void)t.poll();
+    CHECK(t.succeeded());
+    CHECK(fake.stopped.empty()); // 강제로 끝낸 것 없음
+
+    // 사람이 쓰는 세션 (headlessFrames 0) 은 멈춤 파일을 쓰지 않는다
+    std::error_code ec;
+    fs::remove(stop, ec);
+    p.headlessFrames = 0;
+    REQUIRE(t.start(p).has_value());
+    fake.exits[5] = 0;
+    fake.exits[6] = 0;
+    (void)t.poll();
+    CHECK_FALSE(fs::exists(stop));
+    t.stopAll();
+    fs::remove_all(dir, ec);
+}
+
 #if defined(SBX_SERVER_EXE)
+TEST_CASE("프로세스: 띄우고 놓기 (ADR-0235 spawnDetached — Studio 가 SandboxIDE 를) · 없는 실행 파일") {
+    const std::vector<std::string> argv{SBX_SERVER_EXE, "--version"};
+    const Expected<u64> pid = proc::spawnDetached(argv);
+    REQUIRE(pid.has_value());
+    CHECK(*pid != 0);
+    const std::vector<std::string> none{"sbx-no-such-program-xyz"};
+    const Expected<u64> missing = proc::spawnDetached(none);
+    REQUIRE_FALSE(missing.has_value());
+    CHECK(missing.error().code == ErrorCode::NotFound);
+    CHECK_FALSE(proc::spawnDetached(std::vector<std::string>{}).has_value());
+}
+
 TEST_CASE("프로세스: 띄우기 · 돌던 것 끝내기 · 스스로 끝나기 · 로그 (v0.8 ST-06-9 spawnProcess)") {
     std::random_device rd;
     const fs::path dir = fs::temp_directory_path() / std::format("sbx_spawn_{:08x}", rd());

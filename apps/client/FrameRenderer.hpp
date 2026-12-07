@@ -1,7 +1,7 @@
 #pragma once
 // Application ↔ 렌더러 경계. Application 은 RHI 를 모른다 — 단위 테스트가 가짜 렌더러를 끼운다.
-// Phase 7A: 스왑체인을 지우기만. 7B: 셰이더가 내장된 빌드는 도는 삼각형도. Phase 8A: ClientRenderer —
-// RenderWorld 가 오면 render::Renderer(아틀라스 스프라이트)로 그리고, 없으면(메뉴) 지우기 + 삼각형.
+// ClientRenderer — RenderWorld 가 오면 render::Renderer(아틀라스 스프라이트)로 그리고, 없으면(홈 · 메뉴) 고정 바탕색으로
+// 지운다 (Phase 7B 의 데모 삼각형은 ADR-0216 에서 지웠다).
 // Phase 8C: ImGui 그리기 거리(ImDrawData)를 받아 맨 위에 UIPass 로 (render::ImGuiRenderer), 패널용 info().
 
 #include <filesystem>

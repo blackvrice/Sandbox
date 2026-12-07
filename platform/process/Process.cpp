@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <format>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -201,7 +202,11 @@ std::optional<int> ChildProcess::poll() {
 
 void ChildProcess::terminate() {
     if (!poll()) {
-        TerminateProcess(m_impl->process, 1);
+        // Job 전체 — 셸 (IDE 터미널의 cmd /c …) 이 띄운 자손까지 지금 끝낸다 (PR #1 리뷰). 프로세스만 끝내면 자손은 이 객체가 사라져
+        // Job 이 닫힐 때까지 (KILL_ON_JOB_CLOSE) 돈다. Job 에 넣지 못했으면 (오래된 OS 의 겹친 Job) 그 프로세스만
+        if (m_impl->job == nullptr || TerminateJobObject(m_impl->job, 1) == FALSE) {
+            TerminateProcess(m_impl->process, 1);
+        }
     }
 }
 
@@ -273,13 +278,71 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
     CloseHandle(pi.hThread);
     return std::make_unique<ChildProcess>(std::move(impl));
 }
+
+Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd) {
+    if (argv.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "실행할 프로그램이 없다");
+    }
+    std::wstring cmd;
+    for (usize i = 0; i < argv.size(); ++i) {
+        if (i > 0) {
+            cmd += L' ';
+        }
+        appendQuoted(cmd, widen(argv[i]));
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    const std::wstring dir = cwd.empty() ? std::wstring() : cwd.wstring();
+    // 부모가 KILL_ON_JOB_CLOSE Job 안이면 (IDE 가 띄운 Studio 테스트 세션 등) 자식도 같이 죽는다 — 밖으로 나가 보고, 막혀 있으면 그 안에서.
+    // CREATE_NO_WINDOW: 콘솔 프로그램 (SandboxServer — sandbox server start) 이 부모의 콘솔에 붙지 않는다 — 출력이 사용자의 터미널에 섞이거나
+    // 터미널을 닫을 때 같이 끝나지 않게 (창 프로그램에는 효과 없음)
+    DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW;
+    BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);
+    if (!ok && GetLastError() == ERROR_ACCESS_DENIED) {
+        flags &= ~static_cast<DWORD>(CREATE_BREAKAWAY_FROM_JOB);
+        ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi);
+    }
+    if (!ok) {
+        const DWORD err = GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+            return makeError(ErrorCode::NotFound, std::format("'{}' 를 찾을 수 없다", argv[0]));
+        }
+        return makeError(ErrorCode::IoError, std::format("'{}' 를 띄울 수 없다 (오류 {})", argv[0], err));
+    }
+    const u64 pid = pi.dwProcessId;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return pid;
+}
+
+bool processAlive(u64 pid) {
+    if (pid == 0 || pid > 0xFFFFFFFFull) {
+        return false;
+    }
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (h == nullptr) {
+        return GetLastError() == ERROR_ACCESS_DENIED; // 있지만 열 수 없다 (다른 사용자 · 보호된 프로세스)
+    }
+    DWORD code = 0;
+    const BOOL ok = GetExitCodeProcess(h, &code);
+    CloseHandle(h);
+    return ok != FALSE && code == STILL_ACTIVE;
+}
+
+u64 currentProcessId() {
+    return GetCurrentProcessId();
+}
 #else
 struct ChildProcess::Impl {
     pid_t pid = 0;
     std::optional<int> exit;
     ~Impl() {
         if (pid > 0 && !exit) {
-            kill(pid, SIGKILL);
+            // 프로세스 그룹 전체 (spawnProcess 가 자식을 자기 그룹의 우두머리로 띄운다 — 셸의 자손까지)
+            if (kill(-pid, SIGKILL) != 0) {
+                kill(pid, SIGKILL);
+            }
             int status = 0;
             waitpid(pid, &status, 0);
         }
@@ -301,7 +364,10 @@ std::optional<int> ChildProcess::poll() {
 
 void ChildProcess::terminate() {
     if (!poll()) {
-        kill(m_impl->pid, SIGTERM);
+        // 그룹 전체 — IDE 터미널의 sh -c … 가 띄운 자손까지 (PR #1 리뷰). 그룹을 만들지 못했으면 그 프로세스만
+        if (kill(-m_impl->pid, SIGTERM) != 0) {
+            kill(m_impl->pid, SIGTERM);
+        }
     }
 }
 
@@ -337,8 +403,14 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
         cargs.push_back(a.data());
     }
     cargs.push_back(nullptr);
+    // 자식을 새 프로세스 그룹의 우두머리로 (pgid = 자식 pid) — terminate · 소멸이 kill(-pid) 로 자손까지 끝낸다
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
     pid_t pid = 0;
-    const int rc = posix_spawnp(&pid, cargs[0], &actions, nullptr, cargs.data(), environ);
+    const int rc = posix_spawnp(&pid, cargs[0], &actions, &attr, cargs.data(), environ);
+    posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) {
         if (rc == ENOENT) {
@@ -349,6 +421,63 @@ Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string
     auto impl = std::make_unique<ChildProcess::Impl>();
     impl->pid = pid;
     return std::make_unique<ChildProcess>(std::move(impl));
+}
+
+Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd) {
+    if (argv.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "실행할 프로그램이 없다");
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+    const std::string dir = cwd.string();
+    if (!dir.empty()) {
+        posix_spawn_file_actions_addchdir_np(&actions, dir.c_str());
+    }
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+#if defined(POSIX_SPAWN_SETSID)
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID); // 새 세션 — 부모의 터미널 · 신호 묶음 밖
+#endif
+    std::vector<std::string> args(argv.begin(), argv.end());
+    std::vector<char*> cargs;
+    for (std::string& a : args) {
+        cargs.push_back(a.data());
+    }
+    cargs.push_back(nullptr);
+    pid_t pid = 0;
+    const int rc = posix_spawnp(&pid, cargs[0], &actions, &attr, cargs.data(), environ);
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&actions);
+    if (rc != 0) {
+        if (rc == ENOENT) {
+            return makeError(ErrorCode::NotFound, std::format("'{}' 를 찾을 수 없다", argv[0]));
+        }
+        return makeError(ErrorCode::IoError, std::format("'{}' 를 띄울 수 없다: {}", argv[0], std::strerror(rc)));
+    }
+    return static_cast<u64>(pid);
+}
+
+bool processAlive(u64 pid) {
+    if (pid == 0 || pid > static_cast<u64>(std::numeric_limits<pid_t>::max())) {
+        return false;
+    }
+    const auto p = static_cast<pid_t>(pid);
+    int status = 0;
+    const pid_t reaped = waitpid(p, &status, WNOHANG); // 이 프로세스의 자식이면 거둔다 — 좀비는 kill(0) 에 산 것으로 보인다
+    if (reaped == p) {
+        return false;
+    }
+    if (reaped == 0) {
+        return true; // 자식이고 아직 돈다
+    }
+    return kill(p, 0) == 0 || errno == EPERM; // 자식이 아니다 (ECHILD) — 있는지만
+}
+
+u64 currentProcessId() {
+    return static_cast<u64>(getpid());
 }
 #endif
 

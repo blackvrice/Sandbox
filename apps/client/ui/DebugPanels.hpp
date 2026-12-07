@@ -11,6 +11,7 @@
 
 #include "apps/client/FrameRenderer.hpp"
 #include "apps/client/WorldSession.hpp"
+#include "apps/client/ui/NoticesPanel.hpp"
 
 namespace sbx::client {
 
@@ -18,7 +19,6 @@ struct FrameTimings;
 
 struct PanelState {
     bool visible = true; // F1
-    bool demo = false;   // ImGui 데모 창 (통계 패널의 체크)
     static constexpr usize kHistory = 120;
     std::array<float, kHistory> frameMs{}; // 고리 버퍼
     usize head = 0;
@@ -50,7 +50,6 @@ struct PanelActions {
 // 패널을 그린다 (ImGui::NewFrame 과 Render 사이). visible 이 false 면 아무것도 안 그리고 입력을 그대로 돌려준다
 [[nodiscard]] PanelActions drawDebugPanels(PanelState& state, const PanelInputs& in);
 
-// "알림" 창 (v0.5 M1-T3 — 안전 모드 · 깨진 설정 · 새 버전). F1 로 패널을 숨겨도 보인다. 닫으면 open = false
-void drawNotices(std::span<const std::string> notices, bool& open);
+// "알림" 창 (drawNotices) 은 게임 층 ui/NoticesPanel (Player 도 그린다 — ADR-0262)
 
 } // namespace sbx::client

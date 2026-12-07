@@ -15,62 +15,6 @@ namespace sbx::editor {
 namespace fs = std::filesystem;
 using Json = nlohmann::ordered_json;
 
-std::vector<fs::path> uiDocumentFiles(const fs::path& projectDir) {
-    std::vector<fs::path> out;
-    std::error_code ec;
-    const fs::path content = projectDir / "content";
-    if (!fs::is_directory(content, ec)) {
-        return out;
-    }
-    for (fs::directory_iterator pack(content, ec), end; !ec && pack != end; pack.increment(ec)) {
-        const fs::path ui = pack->path() / "presentation" / "ui";
-        if (!fs::is_directory(ui, ec)) {
-            continue;
-        }
-        for (fs::directory_iterator it(ui, ec), e; !ec && it != e; it.increment(ec)) {
-            const fs::path& p = it->path();
-            if (it->is_regular_file(ec) && p.extension() == ".json" && p.filename() != "styles.json") {
-                out.push_back(p);
-            }
-        }
-    }
-    std::ranges::sort(out);
-    return out;
-}
-
-UiPreviewFit fitPreview(f32 canvasW, f32 canvasH, i32 width, i32 height) {
-    UiPreviewFit f;
-    if (width <= 0 || height <= 0 || canvasW <= 0 || canvasH <= 0) {
-        return f;
-    }
-    f.zoom = std::min(1.0f, std::min(canvasW / static_cast<f32>(width), canvasH / static_cast<f32>(height)));
-    f.x = (canvasW - static_cast<f32>(width) * f.zoom) * 0.5f;
-    f.y = (canvasH - static_cast<f32>(height) * f.zoom) * 0.5f;
-    return f;
-}
-
-std::optional<services::UiNodePath> pickNode(const std::vector<services::UiDesignRect>& rects, f32 x, f32 y) {
-    std::optional<services::UiNodePath> best;
-    u32 bestDepth = 0;
-    for (const services::UiDesignRect& r : rects) {
-        const bool inside = x >= static_cast<f32>(r.rect.x) && y >= static_cast<f32>(r.rect.y) &&
-                            x < static_cast<f32>(r.rect.x + r.rect.w) && y < static_cast<f32>(r.rect.y + r.rect.h);
-        if (inside && (!best || r.depth >= bestDepth)) {
-            best = r.path;
-            bestDepth = r.depth;
-        }
-    }
-    return best;
-}
-
-std::array<f32, 4> dragOffset(const std::array<f32, 4>& offset, f32 dx, f32 dy, f32 scale) {
-    // 배치는 오프셋에 배율을 곱한다 — 화면에서 끈 거리를 배율로 나눠 문서 값으로
-    const f32 s = scale > 0 ? scale : 1;
-    const f32 ox = std::round(dx / s);
-    const f32 oy = std::round(dy / s);
-    return {offset[0] + ox, offset[1] + oy, offset[2] + ox, offset[3] + oy};
-}
-
 namespace {
 
 std::string pathKey(const services::UiNodePath& path) {
@@ -115,19 +59,7 @@ void report(UiDesignerPanelState& state, const Expected<void>& r, std::string_vi
 } // namespace
 
 Expected<void> dropAssetOnImage(UiDesignerPanelState& state, services::UiDesignService& design, std::string_view id) {
-    // 문서 = <프로젝트>/content/<팩 폴더>/presentation/ui/<이름>.json
-    const fs::path packDir = state.file.parent_path().parent_path().parent_path();
-    const fs::path projectDir = packDir.parent_path().parent_path();
-    const asset::AssetScan scan = asset::scanProjectAssets(projectDir);
-    const asset::AssetEntry* e = scan.find(id);
-    if (e == nullptr) {
-        return makeError(ErrorCode::NotFound, std::format("에셋 id '{}' 가 프로젝트에 없다", id));
-    }
-    const std::string name = std::format("{}/{}", packDir.filename().string(), fs::path(e->path).stem().string());
-    if (auto r = asset::ensureAssetMaterial(projectDir, packDir.filename().string(), id, name); !r) {
-        return r;
-    }
-    return design.setProperty(state.selected, "material", name);
+    return services::dropAssetOnUiImage(design, state.file, state.selected, id); // GraphicsUI 패널과 같은 서비스 (UI-R3-10)
 }
 
 void drawUiDesignerPanel(UiDesignerPanelState& state, services::UiDesignService& design,

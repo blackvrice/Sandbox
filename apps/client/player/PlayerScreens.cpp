@@ -5,14 +5,14 @@
 
 #include <imgui.h>
 
-#include "editor/ui/StudioWidgets.hpp"
+#include "theme/imgui/ImGuiWidgets.hpp" // 프로그램들이 같이 쓰는 ImGui 테마 · 위젯 (ADR-0249)
 
 namespace sbx::client {
 
 namespace {
 
-namespace th = editor::theme;
-namespace ui = editor::ui;
+namespace th = ::sbx::theme;
+namespace ui = ::sbx::theme::widgets;
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string u = p.generic_u8string();
@@ -65,7 +65,7 @@ void endPage(bool open) {
 
 } // namespace
 
-std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const PlayerLibrary& library,
+std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const apps::PlayerLibrary& library,
                                            std::string_view version) {
     std::optional<PlayerAction> action;
     const bool open = beginPage("Sandbox Player");
@@ -89,7 +89,7 @@ std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const PlayerL
             ui::emptyState("아직 연 게임이 없다", "받은 .sbpkg 파일을 열면 여기 남는다");
         }
         for (usize i = 0; i < library.recent().size(); ++i) {
-            const RecentGame& g = library.recent()[i];
+            const apps::RecentGame& g = library.recent()[i];
             const float h = ImGui::GetTextLineHeightWithSpacing() * 3.f + th::space(th::Space::Md, sc()) * 2.f;
             const ui::CardResult c = ui::beginCard(std::format("##game{}", i), ImVec2(0.f, h));
             if (c.visible) {
@@ -118,7 +118,7 @@ std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const PlayerL
     return action;
 }
 
-std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const PlayError& error) {
+std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const apps::PlayError& error) {
     std::optional<PlayerAction> action;
     const bool open = beginPage("Sandbox Player — 오류");
     if (open) {

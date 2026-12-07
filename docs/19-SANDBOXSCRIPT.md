@@ -221,6 +221,12 @@ script/                SandboxScript (정적 라이브러리) — 의존 Foundat
   vm/Interpreter       Interpreter (call · 아레나 · 예산 · 트랩) · Value · IHost · IScriptExecutor (실행 경계 — v0.9 M6-T4)
   vm/ScriptExecutor    makeScriptExecutor (종류 → 실행자) · describeCallDifference (실행자 계약 비교 — ADR-0127), vm/ExecutorKind
   sdk/SdkGenerator     sandbox.d.ts 생성 (Host 표 · 불투명 타입 · SDK 내장)
+script/tools/          SandboxScriptTools (정적 라이브러리 — SandboxScript 위, APP-B-03 · ADR-0268): 제작 프로그램의 언어 도구.
+                       게임 런타임 (Core · Network · Server · Client 런타임 · 게임 층) 은 링크 · include 하지 않는다
+  tools/LanguageService  완성 · hover · 서명 · 이름 바꾸기 · 빠른 고침 (27 장)
+  tools/LanguageIndex    작업 공간 색인 — 정의 · 참조 · 기호 (ADR-0207)   tools/ProgramCache  검사 결과 기억
+  tools/MemberCatalog    내장 타입 멤버 표 (배열 · 문자열 · Map · Set · 컬렉션 · Math · vec2)
+  tools/Formatter        서식 맞추기 — 배치를 지키는 포매터 (줄바꿈 · 낱말 · 주석 그대로, 낱말열이 같아야 적용 — ADR-0234)
 core/script/          엔진 쪽 (SandboxCore — SandboxScript 를 링크한다)
   ScriptHost           Host 바인딩 목록 · 계약 검사 (도메인마다) · ScriptHost (IHost — 호출마다 ctx 핸들, 로그)
   ScriptValues         컴포넌트 값 바이트 → VM 칸 (서버 · 클라이언트 Host 공용)
@@ -231,8 +237,10 @@ core/script/          엔진 쪽 (SandboxCore — SandboxScript 를 링크한다
   ScriptSystemAdapter  단계 16b — 팩 바이트코드마다 인터프리터, (팩 순서, id) 차례로 onTick (17장) · 17d — onStart · onEvent ·
                        onStop (18장)
 sdk/sandbox.d.ts      생성한 SDK 선언 (커밋 — 시험이 생성 결과와 같은지 본다)
-경계                   cmake: sbx_forbid_link(SandboxScript SandboxCore …), tools/check_includes.py: script/ → foundation · script,
-                       그래픽 · OS 헤더 금지 (픽스처 tests/arch/fixtures/script)
+경계                   cmake: sbx_forbid_link(SandboxScript SandboxCore …) · (Core · Network · Server · Client 런타임 · 게임 층
+                       SandboxScriptTools), tools/check_includes.py: script/ → foundation · script, 그래픽 · OS 헤더 금지,
+                       script/tools 는 script/ 나머지 · core · network · 게임 런타임이 include 하지 않는다 (script-tools —
+                       픽스처 tests/arch/fixtures/script · core/BadScriptTools)
 시험                   tests/unit/script (unit_script) — 낱말 · 우선순위 · ASI · 선언 · 타입 · 부분집합 S3xx 전부 · 회복 · 상한 ·
                        잘린 소스와 의사 난수 바이트열 (죽지 않는다), 검사기 (test_checker — 규칙마다 받는 · 거절하는 예, 모듈
                        사이, Host 표 지문)

@@ -97,6 +97,30 @@ bool listed(const std::vector<ProjectFileEntry>& entries, std::string_view rel) 
 } // namespace
 
 TEST_SUITE("editor") {
+    TEST_CASE("project files: 바깥에서 만든 한글 이름은 UTF-8 — 목록 이름 · 경로 · 이름 바꾸기 · 휴지통 (Windows ANSI 코드 페이지로 바꾸지 않는다)") {
+        Project p("hangul");
+        std::ofstream(p.root() / fs::path(u8"메모-한글.md"), std::ios::binary) << "x";
+        fs::create_directories(p.root() / fs::path(u8"그림"));
+        std::ofstream(p.root() / fs::path(u8"그림") / fs::path(u8"하나.txt"), std::ios::binary) << "1";
+        const std::vector<ProjectFileEntry> all = listProjectFiles(p.root());
+        // 앞에는 이름이 코드 페이지 (CP949) 바이트였다 — GraphicsUI 가 UTF-8 이 아닌 글을 그리지 않아 IDE 그리기가 실패했다
+        CHECK(listed(all, "메모-한글.md"));
+        CHECK(listed(all, "그림"));
+        CHECK(listed(all, "그림/하나.txt"));
+        const auto it = std::ranges::find_if(all, [](const ProjectFileEntry& e) { return e.rel == "메모-한글.md"; });
+        REQUIRE(it != all.end());
+        CHECK(it->name == "메모-한글.md");
+        // 새 이름은 프로젝트 경로 규칙 ([A-Za-z0-9_.-]) — 한글 이름에서 바꾸기는 된다
+        auto renamed = renameProjectEntry(p.root(), "메모-한글.md", "memo.md");
+        REQUIRE_MESSAGE(renamed.has_value(), (renamed ? std::string() : renamed.error().describe()));
+        CHECK(*renamed == "memo.md");
+        CHECK(fs::exists(p.root() / "memo.md"));
+        CHECK_FALSE(fs::exists(p.root() / fs::path(u8"메모-한글.md")));
+        CHECK_FALSE(renameProjectEntry(p.root(), "memo.md", "새-이름.md").has_value()); // 규칙 밖
+        REQUIRE(trashProjectEntry(p.root(), "그림").has_value());
+        CHECK_FALSE(fs::exists(p.root() / fs::path(u8"그림")));
+    }
+
     TEST_CASE("project files (v0.13 ST-08-3): 트리 · 숨김 · 차례 · 종류 · 거르기") {
         Project p("tree");
         const std::vector<ProjectFileEntry> all = listProjectFiles(p.root());
@@ -151,6 +175,18 @@ TEST_SUITE("editor") {
         CHECK_FALSE(createProjectFolder(p.root(), ".sandbox", "a").has_value());         // 숨김 폴더
         CHECK_FALSE(createProjectFolder(p.root(), "C:/Windows", "a").has_value());       // 절대 경로
         CHECK(createProjectFolder(p.root(), "", "docs").has_value());                    // 맨 위
+        // 새 파일 (IDE 탐색기 — ADR-0220): 같은 이름 · 경로 규칙, 이미 있으면 거절 (덮어쓰지 않는다)
+        const auto file = createProjectFile(p.root(), "docs", "readme.md", "# hi\n");
+        REQUIRE_MESSAGE(file.has_value(), file.error().describe());
+        CHECK(*file == "docs/readme.md");
+        CHECK(io::readFile(p.root() / "docs" / "readme.md").value_or("") == "# hi\n");
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "readme.md", "x").has_value());    // 이미 있음
+        CHECK(io::readFile(p.root() / "docs" / "readme.md").value_or("") == "# hi\n");   // 그대로
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "a/b.md").has_value());            // 마디 하나
+        CHECK_FALSE(createProjectFile(p.root(), "docs", "").has_value());                  // 빈 이름
+        CHECK_FALSE(createProjectFile(p.root(), "../x", "a.md").has_value());              // 부모 탈출
+        CHECK_FALSE(createProjectFile(p.root(), ".sandbox", "a.md").has_value());          // 숨김 폴더
+        CHECK_FALSE(createProjectFile(p.root(), "nowhere", "a.md").has_value());           // 없는 폴더
 
         // 이름 바꾸기 — 일반 파일 · 지킴
         const auto renamed = renameProjectEntry(p.root(), "content/game/scripts/rules.ts", "logic.ts");
@@ -210,6 +246,60 @@ TEST_SUITE("editor") {
         CHECK(fs::exists(p.root() / "assets" / "chars_copy" / "art" / "player.png"));
         CHECK_FALSE(fs::exists(p.root() / "assets" / "chars_copy" / "art" / "player.png.meta"));
         CHECK_FALSE(duplicateProjectEntry(p.root(), std::string(project::kManifestFile)).has_value());
+    }
+
+    TEST_CASE("project files (UI-R3-10, ADR-0275): 바깥 파일 가져오기 — 복사 · 같은 이름은 _2 · 폴더 · .meta · 없는 것 · 이름 규칙은 건너뜀, "
+              "assets 는 새 id, 틀린 폴더는 오류") {
+        Project p("import");
+        TempDir outside("outside");
+        REQUIRE(render::savePng(outside.path / "pic.png", render::Image::filled(4, 4, 0, 0, 255)));
+        write(outside.path / "pic.png.meta", "{}");
+        write(outside.path / "bad name!.png", "x");
+        write(outside.path / "notes.txt", "n");
+        fs::create_directories(outside.path / "dir");
+        const std::vector<fs::path> files{outside.path / "pic.png", outside.path / "pic.png.meta", outside.path / "dir",
+                                          outside.path / "bad name!.png", outside.path / "missing.png"};
+        auto r = importExternalFiles(p.root(), "assets/art", files);
+        REQUIRE(r.has_value());
+        CHECK(r->imported == std::vector<std::string>{"assets/art/pic.png"});
+        REQUIRE(r->skipped.size() == 4);
+        CHECK(r->skipped[0].starts_with("pic.png.meta — "));
+        CHECK(r->skipped[1].starts_with("dir — 파일이 아니다"));
+        CHECK(r->skipped[2].starts_with("bad name!.png — "));
+        CHECK(r->skipped[3].starts_with("missing.png — 파일이 아니다"));
+        CHECK(fs::exists(p.root() / "assets" / "art" / "pic.png"));
+        CHECK(fs::exists(p.root() / "assets" / "art" / "pic.png.meta")); // 새 id (원본의 .meta 는 가져오지 않았다)
+        CHECK(fs::exists(outside.path / "pic.png")); // 복사 — 원본은 그대로
+
+        // 같은 이름 — 덮어쓰지 않고 _2, id 는 서로 다르다
+        auto again = importExternalFiles(p.root(), "assets/art", std::vector<fs::path>{outside.path / "pic.png"});
+        REQUIRE(again.has_value());
+        CHECK(again->imported == std::vector<std::string>{"assets/art/pic_2.png"});
+        std::string a, b;
+        for (const asset::AssetEntry& e : asset::scanProjectAssets(p.root()).assets) {
+            if (e.path == "assets/art/pic.png") {
+                a = e.id;
+            } else if (e.path == "assets/art/pic_2.png") {
+                b = e.id;
+            }
+        }
+        CHECK_FALSE(a.empty());
+        CHECK_FALSE(b.empty());
+        CHECK(a != b);
+
+        // assets 밖 · 맨 위 — .meta 없이
+        auto top = importExternalFiles(p.root(), "", std::vector<fs::path>{outside.path / "notes.txt"});
+        REQUIRE(top.has_value());
+        CHECK(top->imported == std::vector<std::string>{"notes.txt"});
+        CHECK_FALSE(fs::exists(p.root() / "notes.txt.meta"));
+        auto pack = importExternalFiles(p.root(), "content/game", std::vector<fs::path>{outside.path / "notes.txt"});
+        REQUIRE(pack.has_value());
+        CHECK(pack->imported == std::vector<std::string>{"content/game/notes.txt"});
+
+        // 틀린 폴더 — 없음 · 탈출 · 파일
+        CHECK_FALSE(importExternalFiles(p.root(), "nope", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
+        CHECK_FALSE(importExternalFiles(p.root(), "../x", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
+        CHECK_FALSE(importExternalFiles(p.root(), "notes.txt", std::vector<fs::path>{outside.path / "notes.txt"}).has_value());
     }
 
     TEST_CASE("project files (v0.13 ST-08-3): 휴지통 — 참조가 있는 에셋 거절 · force · 폴더 · 되살릴 자리") {

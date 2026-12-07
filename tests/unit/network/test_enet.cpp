@@ -152,4 +152,46 @@ TEST_SUITE("network") {
         CHECK(host.world().clock().speed() == 2.0f);
     }
 
+    TEST_CASE("enet: a client that starts before the server binds still connects (Windows ICMP reset, ADR-0261)") {
+        // 빈 포트를 하나 얻고 닫는다 — 클라이언트가 먼저 보낼 때 그 포트에는 아무도 없다
+        u16 port = 0;
+        {
+            auto probe = EnetTransport::create();
+            REQUIRE(probe.has_value());
+            REQUIRE((*probe)->listen({"127.0.0.1", 0}, 1).has_value());
+            port = (*probe)->boundPort();
+        }
+        REQUIRE(port != 0);
+
+        auto client = EnetTransport::create();
+        REQUIRE(client.has_value());
+        const auto c = (*client)->connect({"127.0.0.1", port});
+        REQUIRE(c.has_value());
+        std::vector<TransportEvent> ce;
+        const auto t0 = std::chrono::steady_clock::now();
+        while (secondsSince(t0) < 0.7) { // CONNECT 와 첫 재전송이 빈 포트로 간다
+            (*client)->wait(10);
+            (*client)->poll(ce);
+        }
+        REQUIRE(ce.empty());
+
+        auto server = EnetTransport::create();
+        REQUIRE(server.has_value());
+        REQUIRE((*server)->listen({"127.0.0.1", port}, 4).has_value());
+        std::vector<TransportEvent> se;
+        // ENet 재전송 간격이 두 배씩 는다 (0.5 · 1 · 2 · 4 초…) — 다음 재전송까지 넉넉히
+        const auto t1 = std::chrono::steady_clock::now();
+        while (secondsSince(t1) < 8 && (se.empty() || ce.empty())) {
+            (*server)->wait(2);
+            (*server)->poll(se);
+            (*client)->wait(2);
+            (*client)->poll(ce);
+        }
+        REQUIRE(!ce.empty());
+        CHECK(ce[0].type == Type::Connected);
+        CHECK(ce[0].connection == *c);
+        REQUIRE(!se.empty());
+        CHECK(se[0].type == Type::Connected);
+    }
+
 } // TEST_SUITE

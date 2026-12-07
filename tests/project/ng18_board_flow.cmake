@@ -6,7 +6,7 @@
 #   5. 실행     헤드리스 서버 자동 플레이 (돌 하나 → 기권 = lose) + 기록, 원래 자동 플레이 (win) 도 그대로
 #   6. 재실행   로컬 플레이 (같은 결과 줄) · 기록 재생 (해시 일치)
 #   7. 패키지   sbx build → 빈 캐시에서 헤드리스 서버 · 로컬 플레이가 같은 결과 줄
-#   cmake -DCLIENT=<SandboxClient> -DSERVER=<SandboxServer> -DSBX=<sbx> -DOUT=<작업 폴더> -P ng18_board_flow.cmake
+#   cmake -DCLIENT=<SandboxClient> [-DSTUDIO=<SandboxStudio>] -DSERVER=<SandboxServer> -DSBX=<sbx> -DOUT=<작업 폴더> -P ng18_board_flow.cmake
 cmake_minimum_required(VERSION 3.25)
 foreach(v CLIENT SERVER SBX OUT)
     if(NOT DEFINED ${v})
@@ -29,7 +29,11 @@ function(run expect what)
 endfunction()
 
 # 1. 생성 (Studio 홈 — 게임 템플릿 board)
-run(0 "새 프로젝트 (studio.new-project · board)" "${CLIENT}" --headless --new-project "${game}" --game-id ctest.omok
+# 새 프로젝트는 제작 도구 (SandboxStudio — ADR-0242), 플레이 · 기록 재생은 게임 (SandboxClient)
+if(NOT DEFINED STUDIO OR STUDIO STREQUAL "")
+    set(STUDIO "${CLIENT}")
+endif()
+run(0 "새 프로젝트 (studio.new-project · board)" "${STUDIO}" --headless --new-project "${game}" --game-id ctest.omok
     --template board --project-name Omok --frames 120 --autosave-seconds 0)
 if(NOT last MATCHES "Connecting → InWorld" OR NOT EXISTS "${game}/${hud}")
     message(FATAL_ERROR "board 템플릿으로 새 프로젝트에 들어가지 않았다")

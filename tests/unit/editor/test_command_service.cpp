@@ -125,4 +125,22 @@ TEST_SUITE("editor") {
         CHECK(c[1].first == "scene.frame");
         CHECK(c[1].second == "scene.focus");
     }
+    TEST_CASE("command service: 켜진 상태 (ADR-0269) — 등록한 명령에만 · 다시 달면 바꿈 · 없는 상태는 false") {
+        CommandService s;
+        bool paused = false;
+        REQUIRE(s.add({"world.pause", "일시정지", "", "global", {}, [] {}, "Space"}));
+        REQUIRE(s.add({"world.step", "한 틱", "", "global", {}, [] {}, "."}));
+        CHECK_FALSE(s.setChecked("world.nothing", [] { return true; })); // 없는 명령
+        CHECK_FALSE(s.setChecked("world.pause", {}));                   // 빈 함수
+        CHECK_FALSE(s.checkable("world.pause"));
+        REQUIRE(s.setChecked("world.pause", [&] { return paused; }));
+        CHECK(s.checkable("world.pause"));
+        CHECK_FALSE(s.checkable("world.step"));
+        CHECK_FALSE(s.checked("world.pause"));
+        paused = true;
+        CHECK(s.checked("world.pause"));
+        CHECK_FALSE(s.checked("world.step"));
+        REQUIRE(s.setChecked("world.pause", [] { return false; })); // 바꾼다 (둘이 되지 않는다)
+        CHECK_FALSE(s.checked("world.pause"));
+    }
 }

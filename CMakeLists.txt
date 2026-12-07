@@ -49,29 +49,64 @@ endif()
 add_subdirectory(foundation)
 add_subdirectory(script)
 add_subdirectory(ui)
+add_subdirectory(theme) # 디자인 토큰 · ImGui 테마 (APP-B-02, ADR-0249)
 add_subdirectory(core)
 # Network 는 Core 위. 서버 · 클라이언트 · 테스트가 쓴다 (헤드리스 — OS 창 · GPU 없음)
 add_subdirectory(network)
-# Platform 은 항상 만든다: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
-add_subdirectory(platform)
-# Render 도 항상 만든다: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
-# 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
-add_subdirectory(render)
-# Editor 도 항상 만든다 (Phase 12): 툴 로직을 단위 테스트가 가짜 IEditorHost 로 돌린다. Network 는 모른다.
+# GUI 스택 (SBX_BUILD_GUI — cmake/SbxOptions.cmake, APP-C-03 · ADR-0244): 창을 가진 프로그램 · 시험 · 벤치가 하나라도 있으면 만든다.
+# 서버 · 도구 전용 구성은 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 — Platform 은 크래시 · 프로세스 하위 라이브러리만 (서버 · sbx 가 쓴다)
+if(SBX_BUILD_GUI)
+    # Platform: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
+    add_subdirectory(platform)
+    # GraphicsUI 통합 (UI-R1 — ADR-0174): GraphicsUI Core (external/graphics-ui) 와 응용 호스트 SandboxUiHost.
+    # GPU · OS 창 의존이 없어 단위 테스트가 헤드리스로 돈다. 쓰는 곳은 클라이언트 · 시험뿐 (Server 는 링크하지 않는다)
+    include(SbxGraphicsUi)
+    include(SbxGxml) # GXML · GCSS → C++ (UI-R2-02, ADR-0175)
+    add_subdirectory(uihost)
+    # Render: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
+    # 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
+    add_subdirectory(render)
+    include(SbxGraphicsUiSdk) # GraphicsUI SDK 렌더러 — render/ 의 GraphicsSDK::Core 와 (EXTERNAL, Windows — ADR-0256)
+else()
+    add_subdirectory(platform/crash)
+    add_subdirectory(platform/process)
+endif()
+# Editor (Phase 12): 툴 로직을 단위 테스트가 가짜 IEditorHost 로 돌린다. Network 는 모른다. 서버 · 도구 전용 구성은 Editor Services
+# (UI 없는 Studio 서비스 — sbx 가 쓴다) 만 (editor/CMakeLists.txt)
 add_subdirectory(editor)
+# IDE 라이브러리 (ADR-0217) — 서비스 · 화면. 시험이 헤드리스로 쓴다 (실행 파일은 SBX_BUILD_IDE). 화면은 GUI 스택이 있을 때만
+add_subdirectory(ide)
+# 프로그램들이 같이 쓰는 UI 없는 서비스 (APP-E-01, ADR-0246) — 게임 라이브러리 · 서버 기록 · 프로그램 찾기 (Client · Hub · sandbox)
+add_subdirectory(appservices)
+# SandboxHub 라이브러리 (APP-E-01, ADR-0246) — 서비스 (UI 없음 — 시험이 쓴다) · 화면 (GUI 스택이 있을 때만)
+add_subdirectory(hub)
 
 if(SBX_BUILD_SERVER)
     add_subdirectory(apps/server)
+endif()
+
+# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · Studio · IDE · Hub) 이 같이 쓰는 ImGuiLayer · 과도기 렌더 경로
+if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB)
+    add_subdirectory(apps/shell)
 endif()
 
 if(SBX_BUILD_CLIENT)
     add_subdirectory(apps/client)
 endif()
 
+if(SBX_BUILD_IDE)
+    add_subdirectory(apps/ide)
+endif()
+
+if(SBX_BUILD_HUB)
+    add_subdirectory(apps/hub)
+endif()
+
 if(SBX_BUILD_TOOLS)
     add_subdirectory(tools/sim_check)
     add_subdirectory(tools/net_probe)
     add_subdirectory(tools/sbx)
+    add_subdirectory(tools/sandbox) # 플랫폼 명령줄 (APP-E-03, ADR-0245) — sbx 명령 + 프로그램 실행 · 서버 시작 / 멈춤
     # 배포 묶음 타깃 sbx_release (v0.5 M1-T4) — 서버 · sbx (+ 클라이언트) 가 있어야 한다
     if(SBX_BUILD_SERVER)
         add_subdirectory(tools/release)
@@ -103,9 +138,88 @@ sbx_forbid_link(SandboxProcess    SandboxCore SandboxNetwork SandboxPlatform San
 sbx_forbid_link(SandboxRender     SandboxCore SandboxNetwork SandboxEditor)
 sbx_forbid_link(SandboxEditor     SandboxNetwork)
 sbx_forbid_link(SandboxEditorServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor sbx_imgui)
-sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor imgui)
+sbx_forbid_link(SandboxServer     SandboxPlatform SandboxRender SandboxEditor imgui SandboxUiHost GraphicsUICore SandboxStudioGui
+                                  SandboxGuiKit SandboxAppShell SandboxIdeServices SandboxIdeGui)
+# GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (SandboxUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
+foreach(_sbx_lower SandboxFoundation SandboxScript SandboxGameUI SandboxCore SandboxNetwork SandboxPlatform SandboxRender
+                   SandboxEditorServices SandboxCrash SandboxProcess sbx_net_probe sbx SandboxCliCore sandbox SandboxAppServices
+                   SandboxHubServices)
+    sbx_forbid_link(${_sbx_lower} SandboxUiHost GraphicsUICore)
+endforeach()
+sbx_forbid_link(SandboxUiHost     SandboxCore SandboxNetwork SandboxRender SandboxEditor SandboxEditorServices imgui sbx_imgui)
+sbx_forbid_link(SandboxStudioGui  SandboxNetwork SandboxRender SandboxEditor imgui sbx_imgui)  # UI-R2-01 (ADR-0175)
+# 공용 GraphicsUI 컨트롤 (ADR-0217) — Studio 화면 · IDE 가 같이. 앱 셸 — ECS · 네트워크 · 편집기 · Studio 화면을 모른다
+sbx_forbid_link(SandboxGuiKit     SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui imgui sbx_imgui)
+sbx_forbid_link(SandboxAppShell   SandboxCore SandboxNetwork SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit)
+# SandboxIDE (ADR-0217) — 게임 월드 · 세션 · ImGui 패널 · Studio 화면을 링크하지 않는다. 서비스는 UI 를, 화면은 Studio · ImGui 를 모른다
+sbx_forbid_link(SandboxIDE         SandboxNetwork SandboxEditor SandboxStudioGui)
+sbx_forbid_link(SandboxIdeServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxUiHost GraphicsUICore SandboxGuiKit
+                                   SandboxAppShell imgui sbx_imgui)
+sbx_forbid_link(SandboxIdeGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxAppShell imgui sbx_imgui)
 sbx_forbid_link(sbx_net_probe     SandboxPlatform SandboxRender SandboxEditor imgui)
 sbx_forbid_link(sbx               SandboxNetwork SandboxPlatform SandboxRender SandboxEditor imgui)
+# 플랫폼 명령줄 (APP-E-03, ADR-0245) — 다른 프로그램은 따로 띄운다 (링크하지 않는다). 그래픽 · 창 · 네트워크 · GUI 없음
+# 프로그램들이 같이 쓰는 서비스 (APP-E-01, ADR-0246) — UI · 창 · 렌더 · 네트워크 · 다른 앱을 모른다
+sbx_forbid_link(SandboxAppServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices SandboxStudioGui
+                                   SandboxGuiKit SandboxIdeGui SandboxIdeServices SandboxAppShell SandboxStudioApp imgui sbx_imgui)
+# SandboxHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · ImGui 패널 · Studio · IDE 화면 ·
+# 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · ImGui · 렌더를 모른다
+sbx_forbid_link(SandboxHub         SandboxNetwork SandboxEditor SandboxStudioGui SandboxIdeGui SandboxStudioApp SandboxClientGame)
+sbx_forbid_link(SandboxHubServices SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxUiHost GraphicsUICore SandboxGuiKit
+                                   SandboxStudioGui SandboxIdeGui SandboxAppShell SandboxStudioApp imgui sbx_imgui)
+sbx_forbid_link(SandboxHubGui      SandboxNetwork SandboxRender SandboxEditor SandboxStudioGui SandboxIdeGui SandboxAppShell
+                                   SandboxStudioApp imgui sbx_imgui)
+sbx_forbid_link(SandboxCliCore    SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
+                                  SandboxIdeGui SandboxAppShell imgui sbx_imgui)
+sbx_forbid_link(sandbox           SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxStudioGui SandboxGuiKit
+                                  SandboxIdeGui SandboxAppShell SandboxStudioApp imgui sbx_imgui)
+# 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 토큰은 Foundation 만, ImGui 테마 · 위젯은 토큰 · ImGui 만
+sbx_forbid_link(SandboxDesignTokens SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices
+                                    SandboxUiHost GraphicsUICore imgui sbx_imgui)
+sbx_forbid_link(SandboxImGuiTheme   SandboxCore SandboxNetwork SandboxPlatform SandboxRender SandboxEditor SandboxEditorServices
+                                    SandboxUiHost GraphicsUICore SandboxStudioGui SandboxAppShell SandboxStudioApp)
+# 게임 앱 층 (APP-B-02, ADR-0250) — 런타임 위의 게임 화면 (Player · 게임 UI 그리기 · 키 창 · 프레임 렌더러 · GameApp). ImGui · 앱 셸 · 테마는 되고
+# 제작 코드 · IDE · Studio 앱 (ADR-0260) 은 링크하지 않는다
+sbx_forbid_link(SandboxClientGame  SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui SandboxIdeServices
+                                   SandboxStudioApp)
+# 게임 런타임 (APP-B-01, ADR-0248) — SandboxClient 와 SandboxStudio 가 같이 쓰는 게임 쪽. 제작 코드 (Editor · Studio 화면 · Studio 서비스) ·
+# IDE · 앱 셸 · Studio 앱을 링크하지 않는다. ImGui 는 include 만 막는다 (check_includes) — Render 의 과도기 ImGui 렌더 백엔드로 링크에는 들어온다
+sbx_forbid_link(SandboxClientRuntime SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
+                                     SandboxIdeServices SandboxAppShell SandboxStudioApp)
+# SandboxClient 실행 파일 (APP-C-02, ADR-0263) — 게임만 (GameLaunch + PlayerApplication). Studio 앱 · 제작 코드 (Editor · Studio 서비스 ·
+# Studio 화면 · 공용 컨트롤) · IDE 를 링크하지 않는다 — 실행 파일의 링크 목록이 경계를 증명한다
+sbx_forbid_link(SandboxClient        SandboxStudioApp SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui
+                                     SandboxIdeServices)
+# 스크립트 언어 도구 (APP-B-03, ADR-0268) — 게임 런타임은 컴파일러 · VM (SandboxScript) 만. 언어 서비스 · 색인 · 서식 (SandboxScriptTools) 은
+# 제작 프로그램 (Editor Services 를 거쳐 Studio · IDE) 만
+foreach(_sbx_runtime SandboxCore SandboxNetwork SandboxServer SandboxClientRuntime SandboxClientGame SandboxClient sbx_sim_check sbx_net_probe)
+    sbx_forbid_link(${_sbx_runtime} SandboxScriptTools)
+endforeach()
+
+# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
+# 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
+if(NOT SBX_BUILD_GUI)
+    foreach(_sbx_gui_target SandboxPlatform SandboxRender GraphicsSDKCore SandboxUiHost GraphicsUICore GraphicsUISdkRenderer sbx_imgui SandboxAppShell
+                            SandboxGuiKit SandboxStudioGui SandboxEditor SandboxImGuiTheme SandboxIdeGui SandboxClientRuntime SandboxClientGame SandboxStudioApp SandboxClient SandboxStudio SandboxIDE
+                            SandboxHubGui SandboxHub)
+        if(TARGET ${_sbx_gui_target})
+            message(FATAL_ERROR "SBX headless build violation: GUI 타깃 ${_sbx_gui_target} 이 서버 · 도구 전용 구성에 생겼다 (APP-C-03)")
+        endif()
+    endforeach()
+    message(STATUS "SBX headless build: no GUI targets — 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 구성 (APP-C-03)")
+endif()
+
+# 게임만 구성 (APP-G-01, ADR-0266): GUI 스택은 있지만 (Client) 제작 화면 스택이 없는 구성 — Studio · IDE · Hub · 시험 · 벤치를 끔.
+# 제작 타깃이 하나라도 생겼으면 구성을 멈춘다. 아래 줄은 CTest arch_game_only_configure 가 판정에 쓴다
+if(SBX_BUILD_GUI AND NOT SBX_BUILD_AUTHORING_GUI)
+    foreach(_sbx_authoring_target SandboxEditor SandboxGuiKit SandboxStudioGui SandboxStudioApp SandboxStudio SandboxIdeGui SandboxIDE
+                                  SandboxHubGui SandboxHub)
+        if(TARGET ${_sbx_authoring_target})
+            message(FATAL_ERROR "SBX game-only build violation: 제작 타깃 ${_sbx_authoring_target} 이 게임만 구성에 생겼다 (APP-G-01)")
+        endif()
+    endforeach()
+    message(STATUS "SBX game-only build: no authoring targets — Client · Server · 도구만, 편집기 · Studio · IDE · Hub 화면 없이 구성 (APP-G-01)")
+endif()
 
 if(SBX_BOUNDARY_SELFTEST)
     include(SbxBoundarySelftest)

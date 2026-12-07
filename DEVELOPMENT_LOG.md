@@ -7,6 +7,3249 @@
 
 ---
 
+## 2026-12-07 — tests: CI 에서만 깨지던 IDE 시험 둘 — 8.3 짧은 TEMP 경로 · 저장소에 설치해 둔 패키지
+
+**무엇을**
+- `tests/unit/ide/test_ide.cpp` TempProject: 만든 폴더를 `fs::canonical` 로.
+- `ide_headless_installed_package`: `tests/project/ide_installed_package.cmake` 로 바꿨다. samples/stash 를 `.sandbox` 없이 복사하고
+  빈 캐시로 `sbx install` 한 뒤 IDE 헤드리스로 연다 (sample_stash 와 같은 방식).
+
+**왜**
+- PR #1 CI windows-msvc 의 Test (Debug) 에서 두 시험이 실패했다. 로컬에서는 둘 다 통과했다.
+  - CI 러너의 TEMP 는 8.3 짧은 이름 (`C:/Users/RUNNER~1/…`) 이다. IDE 가 연 프로젝트의 정규 경로 (`runneradmin`) 와 글이 달랐다.
+  - 깨끗한 checkout 에는 `samples/stash/.sandbox/packages/inventory` 가 없다 (개발 PC 에만 설치돼 있었다). 그래서 진단 오류가 1 이었다.
+
+**어떻게 검증했나**
+- Windows: `unit_ide` · `ide_headless_installed_package` 통과. ci-werror · Debug · CTest 전체 · 서버 전용.
+
+**남은 일**
+- 없음.
+
+---
+
+## 2026-12-07 — ci · docs: CI 는 Windows 만 — Linux · macOS 잡을 끈다 (ADR-0279)
+
+**무엇을**
+- `.github/workflows/ci.yml`:
+  - `linux` (gcc · clang · clang-asan) · `macos` 잡에 `if: false`. 정의는 남기고, 다시 켤 때 그 줄만 지운다.
+  - `server-only` 는 windows-2022 러너 (msvc-dev-cmd · bash) 로 옮겼다.
+- ADR-0279 (ADR-0278 결정 3 의 CI 유지를 대체).
+- 13-TESTING 8장, 18-PLATFORM 0장, CURRENT_STATUS, graphics-ui TASK_REGISTRY UI-R1-12 에 반영.
+
+**왜**
+- 사용자 결정 (2026-12-07): Linux 쪽 개발은 장비가 생기면 한다 — Linux · macOS 빌드는 아예 하지 않는다 (CI 포함).
+- PR #1 에서 Linux · macOS 잡 오류를 쫓다 로컬 Docker 재현에 많은 시간 · 비용을 썼다.
+
+**어떻게 검증했나**
+- check_docs. ci.yml 의 결과는 PR #1 CI: windows-msvc · server-only 가 돌고, linux · macos 는 건너뜀.
+
+**남은 일**
+- 장비가 생겨 다시 켤 때는 첫 실행의 GCC · Clang · Apple 전용 오류부터 고친다.
+
+---
+
+## 2026-12-07 — ide · platform: PR #1 리뷰 — 설정 키 타입 · IDE 창마다 터미널 로그 · 멈출 때 자손까지
+
+**무엇을**
+- `ide/services/IdeSettings`: `textOf` · `flagOf` · `integerOf` — 타입이 틀린 키는 없는 것으로 (기본값). `format` 이 문자열이 아니면 깨진 파일 경로.
+- `ide/gui/IdeWorkspace::runTerminal`: 로그 폴더를 작업 공간 (IDE 창) 마다 `sandbox-ide/term-<무작위>` 로 (`create_directory` 가 새로 만든 때만 — 다른
+  프로세스와도 겹치지 않는다).
+- `platform/process` `ChildProcess::terminate`: Windows = `TerminateJobObject` (Job 전체 — 없거나 실패하면 그 프로세스만), POSIX = 자식을
+  새 프로세스 그룹 우두머리로 띄우고 (`POSIX_SPAWN_SETPGROUP`) `kill(-pid, SIGTERM)` (소멸은 SIGKILL).
+
+**왜**
+- PR #1 의 자동 리뷰 (P2 셋):
+  - `ide.json` 이 `{"format":1}` 이면 nlohmann `value()` 가 type_error 를 던진다. IDE 와 (읽기만 하는) Hub 둘 다 뜨지 못한다.
+  - 두 IDE 창이 같은 `terminal-1.log` 를 비우고 섞어 쓴다.
+  - 터미널 [중지] 가 셸만 끝낸다. Windows 는 IDE 가 닫혀 Job 이 닫힐 때까지, POSIX 는 계속 자손이 돈다.
+
+**어떻게 검증했나**
+- `unit_ide` "ide settings (ADR-0221)": `{"format":1}` → 던지지 않고 `.broken`. 타입이 틀린 키 열 개 → 기본값 (`loadReadOnly` 도).
+- `unit_ide` "ide terminal (ADR-0239)": 한 창은 한 폴더, 다른 작업 공간은 다른 폴더 (둘 다 `terminal-1.log`).
+- `unit_editor` 의 진짜 프로세스 시험: 서버를 띄우고 `terminate` (Job · 그룹 경로) → 끝남 · 종료 코드.
+- Windows MSVC ci-werror · Debug, CTest 139/139, 서버 전용. Linux · macOS 는 PR #1 CI.
+
+**남은 일**
+- 손자 프로세스가 실제로 끝나는지의 자동 시험은 없다 (손자 pid 를 알 길이 없다). 실기에서 IDE 터미널로 `ping -t` 같은 것을 멈춰 본다.
+
+---
+
+## 2026-12-07 — build · editor · ide · apps: GCC · Clang · Apple libc++ 빌드 고침 (PR #1 CI)
+
+**무엇을**
+- `editor/gui/CommandPalette`: `Options` 를 클래스 밖 `CommandPaletteOptions` 로 (`using Options = …`).
+  중첩 클래스의 기본 멤버 초기화를 바깥 클래스 안 기본 인자 `= {}` 에서 쓰면 GCC · Clang 이 받지 않는다.
+- `editor/services/TestService` `NetSimSettings::operator==` (= default) — `IdeRunConfig ==` 가 Clang 에서 지워졌다.
+- `ide/gui/IdeWorkspace`:
+  - `Problem` 의 `lineCol` 초기화를 적었다 (-Wmissing-field-initializers).
+  - 쓰이지 않는 `note` 람다를 지웠다.
+  - 섀도잉 (-Wshadow): `text` · `ws` → `source` · `sw`, 설정의 `theme` → `chosen`.
+- `apps/hub` · `apps/ide` main: 람다 인자 `argv` → `command` (main 의 argv 를 가렸다).
+- `editor/services/TriggerNodes` · `editor/gui/InspectorPanel`: 부동소수 `from_chars` 가 없으면 C 로케일 `strtod_l` (Lexer · NetProbe 와 같은 길).
+- `cmake/SbxGraphicsUi.cmake`: 부동소수 `from_chars` 가 없는 표준 라이브러리 (`SBX_HAS_FLOAT_FROM_CHARS` 검사) 에서는 vendored
+  `src/core/language_service.cpp` 를 GraphicsUICore 에서 뺀다. Sandbox 는 그 기호를 쓰지 않는다. 상류 요구 GUI-UP-16 (UPSTREAM_REQUIREMENTS).
+
+**왜**
+- PR #1 (refactor/graphics-ui-integration → master) 의 CI 가 linux-gcc · linux-clang · linux-clang-asan · macos 의 Build (Debug) 에서 멈췄다.
+  이 브랜치의 128 커밋은 Windows 에서만 빌드했다. ADR-0278 3: CI 의 Linux · macOS 잡이 공용 코드에서 깨지면 고친다.
+
+**어떻게 검증했나**
+- Windows MSVC ci-werror (/WX) · Debug · 서버 전용, CTest 139/139.
+- Linux · macOS 는 PR #1 CI 로 본다. 로컬 Docker 는 끝내지 못했다: Docker Desktop 엔진이 빌드 중 응답을 멈췄고 (API 500),
+  가진 이미지의 libstdc++ 14 는 Clang 19 와 맞지 않아 (sstream.tcc `!=` 모호) CI 와 다르다.
+
+**남은 일**
+- GraphicsUI 상류에서 GUI-UP-16 (부동소수 `from_chars` 없이 빌드) 을 고치면 CMake 의 빼기를 지운다.
+
+---
+
+## 2026-12-07 — docs: 개발 순서 — Windows 먼저, Linux · macOS 는 나중 (ADR-0278)
+
+**무엇을**
+- ADR-0278: Windows 를 먼저 끝낸다. Linux · macOS 개발 · 실기 QA 는 Windows 개발 완료 뒤 장비를 갖추고 플랫폼 하나씩 차근차근.
+  그동안 CI 의 Linux · macOS 헤드리스 잡은 유지하고, 새 플랫폼 기능은 다른 OS 에서 "켜도 아무 일 없음" 으로 안전하게 둔다.
+- 반영: 16-ROADMAP 원칙 4, 18-PLATFORM 0장 남은 일, CURRENT_STATUS 차단 요인 ② · B2 · 검증하지 못한 것,
+  graphics-ui-refactor TASK_REGISTRY UI-R1-12 · UI-R3-10 · UI-R8-02 · UI-R8-03.
+
+**왜**
+- 사용자 결정 (2026-12-07): Linux · macOS 는 Windows 쪽 개발 완료 후 장비가 생기면 차근차근 한다. 장비 없이 따라가면 확인할 수 없는
+  코드만 쌓인다.
+
+**어떻게 검증했나**
+- check_docs 0 문제.
+
+**남은 일**
+- Windows 개발 완료 · 장비 확보 뒤: 18-PLATFORM 1.1 · MANUAL-QA Phase 13 · 14 → UI-R8-02 · 03 → [계획] 플랫폼 구현 (XDND · Wayland · Cocoa 파일 놓기 …).
+
+---
+
+## 2026-12-07 — tests: SandboxTests 에 MSVC /bigobj (RelWithDebInfo C1128)
+
+**무엇을**
+- `tests/CMakeLists.txt`: MSVC (cl · clang-cl) 이면 `SandboxTests` 에 `/bigobj`.
+
+**왜**
+- master 병합 전 회귀 시험 (PR #1) 에서 RelWithDebInfo 빌드가 `test_gui_dock_workspace.cpp` (6,500 줄 — doctest SUBCASE · 람다) 에서
+  C1128 (COFF 섹션 수 한도 초과) 로 멈췄다. Debug 는 통과해 그동안 드러나지 않았다. CI windows-msvc 는 RelWithDebInfo 도 빌드한다.
+- /bigobj 는 개체 파일 형식만 넓힌다 — 코드 · 동작 · WorldHash 는 같다.
+
+**어떻게 검증했나**
+- Windows MSVC: ci-werror (/WX) · Debug · RelWithDebInfo 빌드, CTest Debug · RelWithDebInfo (`-E project_doctor` — 이 PC 의 패키지
+  캐시 경로 가상화로 실패하는 알려진 환경 문제, CI 가 본다), 서버 전용 구성 · 빌드, check_includes · check_docs.
+
+**남은 일**
+- 없음.
+
+---
+
+## 2026-12-07 — UI-R3-05: GraphicsUI 콘텐츠 패널의 트리거 키 · 연결 양식 (ADR-0277)
+
+**무엇을**
+- `editor/services/TriggerNodes` 에 다음을 더했다 (ImGui 폼과 같은 규칙).
+  - 키 글 ↔ 값: `triggerParamText` · `triggerParamHint` · `parseTriggerParam` — 범위 자르기 · 정수 반올림 · Tags 식 · Prefab / 태그 db 검사.
+  - 키 쓰기 / 빼기: `setTriggerParam` · `unsetTriggerParam` (선택 키만 뺀다).
+  - 연결: `describeTriggerLink` · `addTriggerLink` (else 는 조건만, 같은 연결 · 자기 자신 · 없는 노드는 오류) · `removeTriggerLink`.
+- `ContentPanel` 트리거 모드:
+  - 편집기 위 55 % 에 노드 머리 (접기) · 키 줄 · 연결 머리 · 연결 줄을 둔다.
+  - 키 줄을 고르면 편집 줄로 값을 바꾼다 ([바꾸기] · Enter · Bool Space). [키 빼기] 는 선택 키일 때만 켜진다.
+  - 메뉴는 두 단이다: 범주 ▸ · 연결 더하기 ▸ (시작 → 끝 · 조건이면 else). 지우기 메뉴에 연결 줄을 더했다.
+
+**왜**
+- UI-R3-05 의 남은 칸이었다. 노드 키 · 연결은 편집기 JSON 으로만 고칠 수 있었다 (ImGui 트리거 폼은 양식).
+- 종류 전부와 연결 항목을 한 메뉴에 두면 720 창보다 길어져 메뉴가 잘린다 (시험에서 드러남). 그래서 두 단으로 나눴다.
+
+**어떻게 검증했나**
+- `unit_editor` "trigger params (ADR-0277)": 수 · 정수 · Bool · Vec2 · Tags · Op · Result · 이름 · Prefab / 태그 db, 키 쓰기 / 빼기, 연결 더하기 / 오류 / 지우기.
+- `unit_client_dock` "content panel (UI-R3-05, ADR-0274 · 0277)":
+  - 줄 다섯 · 값 바꾸기, 빈 이벤트 이름은 오류이고 필수 키의 [키 빼기] 는 꺼짐, 머리 접기 · 펴기.
+  - 지우기 메뉴 (노드 + 연결), 두 단 더하기 메뉴 · 연결 더하기 · 같은 연결 오류 · 연결 지우기.
+- 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 트리거 그래프 캔버스 (FEATURE_MATRIX 13) — GUI-UP-06 노드 그래프 컨트롤 뒤의 후속.
+
+---
+
+## 2026-12-07 — UI-R4-06: GraphicsUI 월드 패널의 재생 타임라인 막대 (ADR-0276)
+
+**무엇을**
+- `WorldPanel` 상태 줄 아래 타임라인 막대 — 재생 중이면 지나온 부분 · 손잡이, 누르고 끌면 `scrub` 미리 보기 (탐색 줄 글), 놓을 때 한 번 WorldOp Seek,
+  Esc · 취소 = 그만, 포커스면 ← → Home End = 곧 탐색. 재생이 끝나면 끌던 것은 버린다.
+
+**왜**
+- UI-R4-06 의 남은 칸 "탐색 슬라이더" — ImGui 월드 창의 타임라인 슬라이더와 맞춘다 (call 칸만 있었다).
+
+**어떻게 검증했나**
+- `unit_client_dock` "world panel (ADR-0185)" 에 타임라인 — 0.25 · 0.5 자리 (152 · 304), 막대 밖은 끝 (608), 끄는 동안 의도 없음 · 놓을 때 한 번,
+  Esc 뒤 놓기는 아무 일 없음, ← → Home End (101 · 99 · 0 · 608), 재생 아님 = 아무 일 없음. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 게임 칸 플레이는 장면 / 게임 Viewport 분리 (R4-02) 뒤.
+
+## 2026-12-07 — UI-R3-10: 바깥 (OS) 파일 끌어 놓기 (ADR-0275)
+
+**무엇을**
+- 플랫폼: `PlatformEvent::FilesDropped{position, paths}` · `IWindow::setFileDropEnabled` (기본 끔). Win32 `DragAcceptFiles` · `WM_DROPFILES`
+  (shell32), HeadlessWindow 는 켬 상태. X11 · Wayland · Cocoa 는 [계획].
+- 서비스: `services::importExternalFiles` — 일반 파일만 복사 (폴더 · 링크 · .meta · 없는 것 · 이름 규칙은 그 파일만 건너뜀), 같은 이름은 `_2` …,
+  assets/ 아래면 `importAssets` (새 id).
+- Studio: 작업 공간을 그린 frame 에만 켬. `StudioWorkspace::dropExternalFiles` — 탐색기 = 그 자리의 폴더 (`dropFolderAt`), 장면 = assets/ +
+  첫 그림의 개체 (dropSpriteOnWorld), 그 밖 · 프로젝트 밖 = 상태 줄. 앱 `importGuiExternalFiles` 가 서비스 · FilesChanged · 상태 줄.
+
+**왜**
+- UI-R3-10 의 남은 반쪽 — 파일 관리자에서 끌어 넣기. 플랫폼 이벤트도 바깥 파일 복사 서비스도 없었다.
+
+**어떻게 검증했나**
+- `unit_editor` "project files (UI-R3-10, ADR-0275)" (복사 · `_2` · 서로 다른 id · 건너뜀 넷 · assets 밖은 .meta 없음 · 틀린 폴더 셋),
+  `unit_client_dock` "workspace (UI-R3-10, ADR-0275)" (폴더 줄 · 파일 줄 · 빈 곳 · 장면 · 콘솔 · 프로젝트 밖 · 빈 목록), app 시험 (헤드리스 창에
+  FilesDropped — 창이 켜짐, 장면 = assets/pic.png + .meta · 이유 줄, 탐색기 = content/mine · 다시 훑음). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- Linux · macOS 의 파일 놓기 이벤트, 실제 파일 관리자에서 끄는 실기 (R8-01 DnD).
+
+## 2026-12-07 — UI-R3-05: 트리거 노드 일을 Editor Services 로 · 콘텐츠 패널의 노드 메뉴 (ADR-0274)
+
+**무엇을**
+- `editor/ui/TriggerForm` 의 UI 없는 노드 일을 `editor/services/TriggerNodes` 로 옮기고 (이름 그대로) 새 `addTriggerNode` (id · 팩 · 상한).
+- GraphicsUI `ContentPanel::triggerMode` — 트리거 항목이면 아래 줄이 [노드 지우기 ▾] · [노드 더하기 ▾] 패널 메뉴 (범주 머리 · 구분선).
+  고친 JSON 은 편집기 글로, 검사 · 적용은 기존 단추. `ContentView::content` (Prefab · 태그 기본값 — 앱이 빌려 줌).
+
+**왜**
+- UI-R3-05 — GraphicsUI 에서 트리거는 JSON 만이라 노드를 더하려면 필수 키를 손으로 써야 했다. 노드 일이 ImGui 파일에 있어 `editor/gui` 가 못 썼다.
+
+**어떻게 검증했나**
+- `unit_editor` "trigger nodes (ADR-0274)" (id · 팩 이벤트 이름 · 상한 · 깨진 nodes · nodes 없음), 기존 트리거 폼 시험 그대로 통과.
+- `unit_client_dock` "content panel (UI-R3-05, ADR-0274)" — 지우기 메뉴 (연결도) · 편집기 글 따라감 · 더하기 메뉴 (항목 수 · 머리 줄은 아무 일 없음 · 첫 종류) ·
+  깨진 JSON = 오류 줄 · 보기만 = 꺼짐. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 노드별 키 · 연결 양식 (지금은 편집기 JSON), 트리거 그래프 (GUI-UP-06).
+
+## 2026-12-07 — UI-R3-03: GraphicsUI 인스펙터의 값 칸 끌기 · Prefab 고르기 (ADR-0273)
+
+**무엇을**
+- `InspectorPanel` — Int · Number 값 칸을 누르고 끌면 `dragValue` (범위 폭 1000 이하 · Percent = 슬라이더, 아니면 정수 1 · 실수 0.05 · 각도 1° /
+  단위), 끄는 동안 미리 보기, 놓을 때 한 번 `submit` (setFormField 검사 → SetField). Esc · 취소 = 그만. PrefabRef 는 두 번 누르기 · Enter =
+  패널 메뉴로 Prefab id 고르기 (지금 값 꺼짐, 40 개까지).
+
+**왜**
+- UI-R3-03 의 남은 칸 — ImGui 인스펙터의 DragScalar · SliderScalar · 콤보에 맞춘다. 패널 메뉴 (ADR-0271) · 포인터 쥐기 (ADR-0272) 가 생겨 가능해졌다.
+
+**어떻게 검증했나**
+- `unit_client_dock` "inspector panel (UI-R3-03, ADR-0273)" — dragValue (슬라이더 · 끌기 · 각도 · 정수 · 수 아님), maxSpeed 끌기 → 놓을 때 SetField 한 번,
+  Esc 그만, 움직이지 않은 누르기, spawn_point prefab 메뉴 (3 항목 · 지금 값 꺼짐 · eco.wolf 고르기). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 개체 참조 고르기는 ImGui 도 없다 (읽기만). 키보드 ←→ 로 조금씩 바꾸기는 하지 않았다.
+
+## 2026-12-07 — UI-R3-10: Studio 작업 공간의 패널 사이 끌어다 놓기 (ADR-0272)
+
+**무엇을**
+- 탐색기 줄을 목록 밖에 놓으면 `DropProjectFile` → `StudioWorkspace::dropProjectFile` 이 놓은 패널로: UI 디자이너 = 고른 image 의 material
+  (`GameUiDesignerPanel::dropAsset` → 새 `services::dropAssetOnUiImage` — ImGui 창도 이것을 부른다), 장면 = `DropAssetOnScene` → 앱
+  `dropSpriteOnWorld` (ImGui 셸의 월드에 끌어 놓기와 같다). 탐색기는 줄을 누르면 포인터를 쥔다.
+
+**왜**
+- UI-R3-10 — GraphicsUI 작업 공간에 패널 사이 끌기가 없었다 (ImGui 셸에는 두 가지).
+
+**어떻게 검증했나**
+- `unit_client_dock` "project explorer (UI-R3-10)" — UI 디자이너 (material · materials.json) · 에셋 아님 · 장면 의도 (id · 좌표) · 콘솔 (거절) ·
+  Esc, app 시험 (장면에 놓기 → 앱이 dropSpriteOnWorld 의 이유를 상태 줄에). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 바깥 파일 (OS 파일 놓기) — 플랫폼 이벤트가 없다.
+
+## 2026-12-07 — UI-R3-01: Studio GraphicsUI 프로젝트 탐색기 (ADR-0271)
+
+**무엇을**
+- `editor/gui/ProjectExplorerPanel` (탭 "프로젝트") — services::ProjectFiles 위 트리 · 접기 · 거르기 · 맥락 메뉴 (새 폴더 · 새 스크립트 · 이름
+  바꾸기 · 복제 · 휴지통 · 경로 복사) · F2 · Delete · 끌어 놓아 옮기기. 패널 메뉴 `PanelContext::menu` (작업 공간이 연다).
+- 앱: 의도 OpenProjectFile · NewScriptFile · ProjectFilesChanged → `applyGuiProjectFile` (콘텐츠 패널 `openScriptText` · `showScriptLine`).
+
+**왜**
+- UI-R3-01 — GraphicsUI 작업 공간에 프로젝트 파일 트리가 없었다 (ImGui 창만).
+
+**어떻게 검증했나**
+- `unit_client_dock` "project explorer (UI-R3-01)" (228 단언), app 시험 (46 단언 — 앱이 폴더를 주고 열기 의도를 상태 줄로 · 파일 바뀜),
+  탭 수 21. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- R3-10 패널 사이 끌어다 놓기, R3-04 썸네일. 팩 안 스크립트를 실제로 여는 앱 경로는 시험 월드가 프로젝트 팩을 읽지 않아 단위 시험 밖 (QA).
+
+## 2026-12-07 — tests: 빌드 스냅숏 시험의 잠깐 폴더 셈을 그 시험만의 임시 폴더로
+
+**무엇을**
+- `unit_project` "package: 빌드 스냅숏 (v0.6 NG-01)" 이 `.sbx-build-*` 를 시스템 임시 폴더에서 세던 것을, 범위 동안 프로세스의 임시 폴더
+  (`fs::temp_directory_path` — Windows TMP · TEMP, POSIX TMPDIR) 를 그 시험의 폴더로 바꿔서 센다 (`ScopedTempEnv`).
+
+**왜**
+- 전체 CTest (-j 6) 에서 `CHECK( 0 == 1 )` 로 한 번 떨어졌다 — 셈을 시작할 때 다른 ctest 프로세스 (패키지를 빌드하는 project_package ·
+  platform_e2e · Studio 빌드 시험 등) 의 잠깐 폴더가 있었고 끝에는 지워졌다. RESOURCE_LOCK 은 unit_ide 하나만 막아, 빌드하는 시험이 늘 때마다
+  목록을 고쳐야 한다 — 시험이 자기 폴더만 보게 하는 쪽이 맞다. 엔진 코드는 그대로.
+
+**어떻게 검증했나**
+- `unit_project` 단독 통과 (바꾸기 전 단독도 통과 — 겹칠 때만 떨어진다), ci-werror 빌드.
+
+**남은 일**
+- 없음.
+
+## 2026-12-07 — UI-R3-02 · UI-R3-11: Studio 목록 패널의 맥락 메뉴 · 작업 공간의 툴팁 (ADR-0270)
+
+**무엇을**
+- 목록 패널 오른쪽 누르기 → 맥락 (`HierarchyPanel::takeContext` — 고르지 않은 개체 줄이면 그것만 고른다) → 작업 공간이 `openContextMenu`:
+  개체 = 이것만 선택 · 카메라 맞추기 · 지우기, 그룹 = 접기 / 펴기 · 그룹 지우기 (새 의도 RemoveGroup → `EditorGroups::remove`).
+- DockWorkspace 툴팁 — 머문 지 30 frame 뒤 포인터 아래 상자 (`setTooltip` · 툴바 안내), 메뉴 · 떠 있는 창 · 끌기 중에는 없고 누르기 · 키 · 휠 뒤
+  숨김. frame 차례로 센다.
+- TASK_REGISTRY: R3-02 · R3-11 Done, R3-07 · R3-08 은 실제 창만 남아 QA 로.
+
+**왜**
+- R3-02 의 마지막 칸 (ImGui "목록" 창의 맥락 메뉴) 과 R3-11 — OverlayManager 가 들어온 뒤에도 Studio 패널에는 맥락 메뉴 · 툴팁이 없었다.
+
+**어떻게 검증했나**
+- `unit_client_dock` hierarchy panel (UI-R3-11) — 고른 줄 · 고르지 않은 줄 · 지우기 (구분선 뒤 · 권한 없으면 꺼짐) · 그룹 (접기 · 지우기) · 빈 곳 ·
+  Esc, workspace toolbar — 툴팁 30 frame · 누르면 숨김 · setTooltip 이 먼저 · 창 오른쪽 끝. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 콘텐츠 목록 · 인스펙터 섹션의 맥락 메뉴 (같은 길), R3-01 Project Explorer · R3-10 끌어다 놓기.
+
+## 2026-12-07 — UI-R2-04 · UI-R2-08: Studio 작업 공간의 명령 팔레트 · 명령의 켜진 상태 (ADR-0269)
+
+**무엇을**
+- `CommandService::setChecked` · `checked` · `checkable` — 명령에 켜진 상태를 따로 단다 (CommandSpec 칸은 그대로). Studio 가 tool.* · world.pause ·
+  studio.build · view.grid · view.* 켜고 끄기 · 테마에 단다 (ImGui 툴바와 같은 원천).
+- 작업 공간 툴바 단추의 눌린 모양 · 메뉴 명령 항목의 체크 칸. 모드 배지는 상태 표시줄 (ADR-0189) 에 둔다.
+- `StudioWorkspace::openPalette` — 떠 있는 CommandPalette (IDE 와 같은 것), 고르면 RunCommand. `studio.palette` 가 작업 공간이 열려 있으면 이것을.
+
+**왜**
+- UI-R2-04 · R2-08 의 남은 칸 — GraphicsUI 작업 공간에서 팔레트가 ImGui 로 열렸고, 툴바에 지금 툴 · 일시정지 · 빌드 중이 보이지 않았다.
+
+**어떻게 검증했나**
+- `unit_editor` command service 켜진 상태, `unit_client_dock` workspace command palette · toolbar (눌린 모양 · 그 자리 · 메뉴 체크) · app (홈 →
+  작업 공간 → studio.palette → 찾기 → Enter 로 테마 · Esc). 전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 툴바 글이 상태로 바뀌는 것 ("재개" · "빌드 중…") 은 ImGui 만. 실제 창 QA (Q-02).
+
+## 2026-12-07 — UI-R5-02: GraphicsUI 콘텐츠 패널의 스크립트 포맷 (Shift+Alt+F)
+
+**무엇을**
+- ContentPanel 의 스크립트 편집기에서 Shift+Alt+F = `script::formatSource` (IDE 와 같은 서식기 — ADR-0234, script/tools — ADR-0268). 바뀐 줄 구역만
+  한 되돌리기 단계 (`CodeEditor::assignText`), 이미 맞음 · 문법 오류 · 보기만은 알림 줄.
+
+**왜**
+- R5-02 의 마지막 칸 "포맷" — 언어 서비스에 포맷터가 없던 때의 남은 일. IDE-P7-03 의 서식기가 생겨 같은 것을 쓴다.
+
+**어떻게 검증했나**
+- `unit_client_dock` content panel (UI-R5-02) — 맞춤 · Ctrl+Z / Y · 다시 맞춤 = 이미 맞음 · 문법 오류는 글 그대로 · 보기만. 전체 CTest.
+
+**남은 일**
+- UI-R5-05 (한국어 IME · 대용량 실기 — QA).
+
+## 2026-12-07 — APP-B-03: 스크립트 언어 도구를 SandboxScriptTools 로 — 런타임 링크 · include 금지 (ADR-0268)
+
+**무엇을**
+- `script/lang/` 의 LanguageService · LanguageIndex · MemberCatalog · ProgramCache · Formatter 를 `script/tools/` 로 (git mv) — 새 정적 라이브러리
+  SandboxScriptTools (PUBLIC SandboxScript). SandboxEditorServices 가 PUBLIC 으로 링크 (ScriptAssist).
+- 링크 금지: Core · Network · Server · ClientRuntime · ClientGame · SandboxClient · sbx_sim_check · sbx_net_probe (sbx_forbid_link).
+- check_includes `script-tools` 규칙 + 픽스처 둘 (script/vm/BadTools · core/BadScriptTools) — selftest 기대 28 → 30.
+- include 경로 13 파일, 문서 (19 · 17 · 15 · 25 · 27 · 13 · MODULE_DEPENDENCIES D4 · PLATFORM_ROADMAP B-03 Done · MIGRATION_PLAN · AGENTS.md 경계).
+
+**왜**
+- 게임 런타임은 패키지의 .ts 를 열 때 컴파일러 · VM 만 쓴다. 언어 도구는 제작 프로그램만 쓰는데 경계가 강제되지 않았다 (D4).
+
+**어떻게 검증했나**
+- 측정 (game-only Release, 전 = 뒤): Server 3,656,192 · Client 5,772,288 · sandbox 3,881,472 · sbx 3,800,576 바이트 — 정적 링크가 이미 쓰지 않는
+  오브젝트를 빼고 있었다. 링크 줄: Server · Client 에 ScriptTools 없음. Debug lib: SandboxScript 22,271,808 · SandboxScriptTools 4,596,074.
+- check_includes 실제 트리 0 · 픽스처 30. 전체 CTest · ci-werror · 서버 전용 구성 · check_docs.
+
+**남은 일**
+- Client / Server 패키지 분리 (APP-C-04).
+
+## 2026-12-07 — APP-C-05: 일반 Client 실행에 개발 화면이 없다 — 끝 보고 "ImGui 창:" 과 시험
+
+**무엇을**
+- AppShell `ImGuiLayer::shownWindows` — 처음부터 Begin 한 최상위 창 이름 (기본 창 · 자식 · 툴팁 · 팝업 · "##" 뒤 빼고).
+- 게임 층 GameLaunch 의 끝 보고에 "ImGui 창: <이름 · 이름 | 없음>" (SandboxClient · SandboxStudio 둘 다 — Studio 는 셸 · 도킹 창).
+- 시험: test_imgui_layer (센다 · 빼는 것), player_mode 가 Player 홈 · --world · --play 에서 개발 · 진단 창 (시뮬레이션 · 통계 · 네트워크 ·
+  스크립트 프로파일 · 접속자 · 콘텐츠 · 인스펙터 · 테스트 · ImGui 데모) 이 없는지 — 홈은 "Sandbox Player" 하나.
+- 문서: PLATFORM_ROADMAP C-05 Done, APPLICATION_BOUNDARIES ✅, MANUAL-QA 에 창 확인 칸.
+
+**왜**
+- C-05 의 남은 칸은 "진단 창 없음 (시험)" 과 창 QA. 진단 창 코드는 C-02 뒤 Studio 앱에만 있어 링크로는 막혀 있었지만, 실행 중에 무엇이 그려지는지
+  본 시험은 없었다. 메뉴 배경은 고정 색 (kMenuClear) — 지우기 색 데모는 남아 있지 않다.
+
+**어떻게 검증했나**
+- 손으로: SandboxClient 홈 "ImGui 창: Sandbox Player", --play · --world "없음", Studio --world "WindowOverViewport_…" (도킹 바탕).
+- CTest player_mode · unit_client · client_* · platform_e2e 통과. 전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 실제 창 QA (MANUAL-QA — 창을 띄우지 않는 작업 환경).
+
+## 2026-12-07 — APP-G-01 조각 2: 플랫폼 통합 시나리오 platform_e2e · 테스트 세션 고침 · Hub `--launch-append` (ADR-0267, G-01 완료)
+
+**무엇을**
+- CTest `platform_e2e` (tests/project/platform_e2e.cmake): 묶음 여섯을 합친 새 설치 · 빈 사용자 폴더에서 sandbox version → create (board) ·
+  validate · test → Studio 열기 · 테스트 세션 → IDE → package → 분리 서버 · Client 접속 → --play → Hub 읽기 · 띄우고 먼저 끝남. 프로젝트 ·
+  설치 폴더 바이트 그대로.
+- editor/services/TestService: 클라이언트에 프로젝트 `--content <프로젝트>/content` (있으면), 자동 시험의 서버는 `--stop-file` — 클라이언트가
+  모두 끝나면 poll 이 쓴다 (전에는 `--ticks F/2+300 --exit`).
+- Hub `--launch-append "<인자 …>"` (헤드리스 시험 — 행동이 실제로 따로 띄운다, 명령 끝에 그 인자들).
+- PLATFORM_TEST_MATRIX: 모든 줄이 ✅ 또는 사유. "통합 시나리오" 줄을 더했다.
+
+**왜**
+- G-01 완료 조건. 손으로 흐름을 돌리다 찾은 결함 둘: (1) 테스트 세션 클라이언트가 프로젝트 팩 게임에 접속하지 못했다 ("팩 'ttt' 을 찾을 수
+  없다" — studio_test_session 은 엔진 팩 프로젝트라 몰랐다), (2) 차례 게임은 틱이 가지 않아 자동 테스트 세션의 서버가 끝나지 않았다 (Studio 가
+  영원히 기다림).
+
+**어떻게 검증했나**
+- 손으로 (build/windows-msvc 실행 파일 · 빈 사용자 폴더): 고치기 전 테스트 세션 player-1 로그 "팩 'ttt' 을 찾을 수 없다" · 서버 "tick 0 · 접속 0"
+  반복 → 고친 뒤 player-1 · 2 InWorld · "클라이언트가 모두 끝났다 — 서버를 멈춘다" · 모두 종료 0. Hub 가 띄운 Client 의 보고 묶음이 Hub 가 끝난
+  뒤 2 초 안에 생김.
+- CTest platform_e2e 39 초 (Debug), studio_test_session · unit_editor (멈춤 파일 · content 단위 시험) · unit_hub (`--launch-append`).
+  전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 패키지만 가진 플레이어의 접속에는 아직 `--content <프로젝트>/content` 가 필요하다 (APP-C-04). 실제 창 · Linux · macOS (G-03).
+
+## 2026-12-07 — APP-G-01 조각 1: 게임만 구성 — `SBX_BUILD_STUDIO` · 제작 화면 라이브러리의 조건 (ADR-0266)
+
+**무엇을**
+- `SBX_BUILD_STUDIO` (기본 ON — SandboxStudio · SandboxStudioApp, Client 가 켜졌을 때만). Studio OFF + 시험 ON 은 구성이 멈춘다 (시험이 Studio 를 쓴다).
+- 내부 값 `SBX_BUILD_AUTHORING_GUI` — OFF 면 editor/ (Editor · GuiKit · StudioGui) · ide/gui · hub/gui 를 만들지 않는다. 서비스 라이브러리는 그대로.
+- 루트 CMakeLists 의 검사 `SBX game-only build` (제작 타깃이 생기면 멈춤), CTest `arch_game_only_configure` · `arch_studio_off_needs_tests_off`.
+- apps/client: Studio 앱 · 실행 파일을 `if(SBX_BUILD_STUDIO)` 로, 실행 파일 공통 설정 foreach 는 없는 타깃을 건너뛴다.
+
+**왜**
+- 요청 15 장 "한 프로그램만 빌드할 때 관계없는 것을 빌드하지 않는다" — Client 가 제작 코드를 링크하지 않게 된 뒤 (ADR-0263) 에도 빌드는 제작
+  라이브러리를 늘 컴파일했다. PLATFORM_TEST_MATRIX "프로그램별 독립 빌드" ◐ 의 남은 칸.
+
+**어떻게 검증했나**
+- `build/game-only` (Ninja Multi-Config, MSVC /WX Debug): 383 단계, 실행 파일 SandboxClient · SandboxServer · sbx · sandbox · sbx_sim_check ·
+  sbx_net_probe, .lib 에 Editor · GuiKit · StudioGui · StudioApp · IdeGui · HubGui 없음. `SandboxClient --headless --frames 5`,
+  `SandboxServer --world random_walk_1k --port 7791 --ticks 600 --exit` 에 `SandboxClient --headless --connect 127.0.0.1:7791 --frames 120` (복제 tick 115),
+  `sandbox version` 호환 (Studio · IDE 없음), `sbx_release_components` → client · server · sdk 묶음만.
+- 기본 구성 · ci-werror 빌드, 전체 CTest, 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- APP-G-01 조각 2: 합친 새 설치 · 빈 사용자 설정에서 플랫폼 e2e 시나리오 (create → validate → Studio · IDE 헤드리스 → package → 서버 → Client 접속 →
+  .sbpkg 재생), 표의 남은 ◐ 정리. CI 에 게임만 빌드 잡은 없다 (구성 검사만).
+
+## 2026-12-07 — APP-F-02: 기계가 읽는 프로그램 판 `--version-json` · 섞인 설치의 형식 판 검사 · 묶음의 구성 목록 (ADR-0265)
+
+**무엇을**
+- `core/version/ProgramVersion` — `programVersionJson` 한 곳에서 JSON 한 줄 (판 · 커밋 · 툴체인 · 형식 판 sim · bytecode · hostApi · package · manifest ·
+  world · worldSchema · replay · lock). 일곱 실행 파일에 `--version-json` (Client · Studio · Server 는 protocol 을 더한다). 사람이 읽는 `--version` 그대로.
+- appservices/ProgramCatalog: `parseProgramVersion` · `versionLineOf` · `probeProgramVersion` · `checkCompatibility` (같은 키의 값이 다르면 오류, 판 ·
+  커밋만 다르면 참고, JSON 없는 옛 빌드는 참고). `probeVersions` 는 `--version-json` 먼저, 안 되면 `--version` 첫 줄.
+- `sandbox version` 에 호환 줄 · 종료 1, `version --json`, `--version-json`. Hub 는 다시 읽을 때 경고 "프로그램 호환 안 됨".
+- make_release: 묶음마다 `components/<종류>.json` (묶음 · 데이터 · 실행 파일마다 sha256 · 크기 · 그 파일의 --version-json — 돌려서 받는다).
+- 시험: unit_tools (test_program_version), CTest `version_json_<프로그램>` 일곱 · `version_compat` (가짜 프로그램 `sbx_version_stub` — 시험만),
+  release_components · release_bundle 에 구성 목록.
+
+**왜**
+- APP-F-01 의 묶음을 같은 곳에 풀면 판이 다른 프로그램이 섞일 수 있다 — 지금은 접속 · 패키지 열기에서야 거절된다. 미리 알리고, 설치 · 업데이트
+  (F-03) 가 읽을 목록을 묶음에 둔다.
+
+**동작 변경**
+- `sandbox version` 은 형식 판이 다르면 종료 1 (전에는 늘 0). 판 줄이 `--version-json` 에서 만든 모양 (sbx 줄에 commit · 시스템 · 컴파일러).
+
+**어떻게 검증했나**
+- 일곱 실행 파일 `--version-json` 을 직접 돌림 (같은 빌드 — formats 같음). version_compat 의 첫 판은 가짜 서버 JSON 을 CMake `string(JSON)` 이
+  여러 줄로 써서 "판을 알 수 없다" 로 떨어졌다 — 한 줄로 고쳐 통과 (프로그램이 내는 줄은 한 줄 — probe 는 `{` 로 시작하는 줄 하나를 읽는다).
+  구성 · 빌드 Debug · ci-werror, 서버 전용 구성, 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- 구성 목록을 읽는 쪽 (설치 · 업데이트 — APP-F-03). IPC 판 · Host API 지문은 넣지 않았다 (각자 거절). 통합 시나리오 (APP-G-01).
+
+---
+
+## 2026-12-04 — APP-F-01: 프로그램별 배포 묶음 — make_release 의 COMPONENT, 같은 곳에 풀면 합쳐진다 (ADR-0264)
+
+**무엇을**
+- `tools/release/make_release.cmake` 에 `COMPONENT` (기본 full — 옛 묶음): hub · client · server · studio · ide · sdk. 실행 파일 · 데이터는 그 프로그램이
+  `io::dataDir` 로 읽는 것만 (Hub 없음, Client content · assets, Server content, Studio · IDE · SDK 는 + samples · sdk · docs, Studio 는 테스트
+  세션의 Client · Server 같이). zip 이름 sandbox-<종류>-<버전>-<플랫폼>.zip, 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ (합쳐진다), 안내
+  BUILD-<종류>.txt (프로그램 목록 · 그 묶음의 실행 안내). SHA256SUMS.txt 는 다른 묶음 줄을 남기고 합친다. `SYMBOLS=OFF` 로 기호 zip 끄기.
+  모으는 폴더는 OUT/.stage-<종류> (만든 뒤 지운다).
+- `tools/release/CMakeLists.txt`: `sbx_release_<종류>` (실행 파일 타깃이 있을 때만) · `sbx_release_components` (한 타깃의 명령으로 차례대로).
+  CI windows 잡의 패키지 단계에 sbx_release_components.
+- CTest `release_components` (tests/project/release_components.cmake).
+
+**왜**
+- APP-F-01: Hub · Client · Studio · IDE · Server · SDK + CLI 를 따로 받게. C-02 (ADR-0263) 로 Client 가 제작 코드 없이 서게 되어 가능해졌다.
+
+**어떻게 검증했나**
+- CTest release_components (62 초 — 기호 없이; 처음 기호를 넣은 판은 Debug PDB (SandboxClient.pdb 1.2 GB — 측정) 때문에 490 초여서 SYMBOLS=OFF)
+  · release_bundle (전체 묶음 — 기호 포함) 통과. 빌드 폴더에서 `sbx_release_hub` 타깃을 실제로 돌려 zip · 기호 zip · SHA256SUMS 합치기 (옛 0.4.0 줄을
+  남김) 를 확인. 구성 · 빌드 Debug · ci-werror, 서버 전용 구성 (컴포넌트 타깃은 server · sdk 만 생긴다), 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- 설치 · 업데이트 · 롤백 (APP-F-03), 기계가 읽는 구성 목록 · 판 (components.json — APP-F-02, 다른 판의 묶음을 합쳤을 때 검사), 서버 Dockerfile [계획].
+
+---
+
+## 2026-12-04 — APP-C-02 조각 2: 실행 파일마다 main — 공용 준비 · 끝 보고는 게임 층 GameLaunch, SandboxClient 는 제작 코드를 링크하지 않는다 (ADR-0263, C-02 완료)
+
+**무엇을**
+- `apps/client/GameLaunch.{hpp,cpp}` (SandboxClientGame) — 옛 main 의 공용 부분: 옵션 거절 (앱마다 — Client 는 제작 옵션, Studio 는 게임 열기) ·
+  도움말 · 판 · 충돌 보고 · 사용자 설정 · 안전 모드 · 새 버전 피드 · 키 바인딩 · 창 · 렌더러 · 오디오 · 시작 세션 · ImGui · 게임패드 · 페이싱 →
+  `fill(GameConfig&)` → `run(app, 앱의 끝 보고)` (월드 · 프레임 · 스크립트 · 자동 플레이 · 로컬 서버 · --report-on-exit · 에셋 → 닫기 → 끝 줄).
+- `apps/client/main.cpp` = SandboxClient (GameLaunch + player.json 라이브러리 + PlayerApplication). 새 `apps/client/studio/main.cpp` =
+  SandboxStudio (GameLaunch + studio.json · 프로젝트 · 자동 저장 · 레이아웃 · 테스트 세션 · 빌드 + StudioApplication + GraphicsUI 평균 줄).
+- CMake: 정적 라이브러리 SandboxClientApp 과 `SBX_APP_STUDIO` 를 없앰. ClientOptions · GameLaunch 는 SandboxClientGame (SandboxCrash 를 PUBLIC
+  으로 — 충돌 보고 · 시험 훅), SandboxClient → SandboxClientGame, SandboxStudio → SandboxStudioApp. 새 규칙
+  `sbx_forbid_link(SandboxClient SandboxStudioApp SandboxEditor SandboxEditorServices SandboxStudioGui SandboxGuiKit SandboxIdeGui SandboxIdeServices)`,
+  Hub 금지 목록에 SandboxClientGame. check_includes: main · GameLaunch · ClientOptions 는 `CLIENT_GAME`.
+
+**왜**
+- C-02 의 마지막 막힘: 앱 클래스는 조각 1 로 나뉘었지만 main · 링크가 하나라 SandboxClient 실행 파일이 Editor · StudioGui · EditorServices 를
+  계속 링크했다. 준비 · 끝 보고를 두 main 에 복사하지 않으려 게임 층으로 올렸다.
+
+**어떻게 검증했나**
+- configure 의 링크 목록 (impl-Debug.ninja): SandboxClient 에 Editor · EditorServices · StudioGui · GuiKit · StudioApp 없음 (sbx_forbid_link 통과),
+  SandboxStudio 는 그 다섯을 링크. 구성 · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외 — client_* · studio_* ·
+  player_mode · release_bundle 포함), check_includes · check_docs.
+
+**남은 일**
+- 창 QA (Player 화면 · 알림 · 테마) 는 APP-C-05 와 같이. Linux · macOS 확인은 리팩터링 뒤.
+
+---
+
+## 2026-12-04 — APP-C-02 조각 1: Player 앱 PlayerApplication (게임 층) · 리플레이 뷰어 ReplayViewer (런타임) (ADR-0262)
+
+**무엇을**
+- `apps/client/player/PlayerApplication.{hpp,cpp}` (SandboxClientGame) — `PlayerConfig : GameConfig`, GameApp 위의 IGameAppHost: "알림" 창 ·
+  최근 게임 · 오류 화면 · 게임 열기 · 보고 묶음 · 늦은 피드 · 제목 ("Sandbox Player" · "<게임> — Sandbox Player"). 편집 통로 · Studio 키 · 명령 없음.
+- `apps/client/ReplayViewer.{hpp,cpp}` (SandboxClientRuntime) — Studio 의 replayFrame 을 꺼냄. GameApp 이 렌더 · 호스트 afterRender 뒤에 WorldOp
+  결과를 꺼내 새 훅 `worldOpOutcomes` (Studio 의 편집기 그룹) → 뷰어. `replayName · replayQuitAtEnd · replaySeek` 는 GameConfig 로.
+- 공용: GameConfig 에 `appName · engineVersion · notices · lateFeed`, GameApp.hpp 에 `OpenedWorld · OpenWorldFn`, ReleaseFeed 에 `takeLateFeed`,
+  게임 층 `ui/NoticesPanel` (drawNotices — DebugPanels 에서).
+- StudioApplication 에서 Player 모드 (playerMode · library · playError · playerFrame · playerOpen · playerReport) 를 지움.
+- main: SandboxClient 면 PlayerApplication, SandboxStudio 면 StudioApplication (같은 준비 · 끝 보고 — `fillGame` · `finish`).
+- 시험: `test_replay_viewer` (뷰어 단위 2 · GameApp 통합 1), `test_player_mode` 의 앱 시험을 PlayerApplication 으로 + 게임 열기 (성공 · 실패) ·
+  제목 · 최근 게임 · 늦은 피드 시험.
+
+**왜**
+- C-02 의 막힘: SandboxClient 는 Studio 클래스를 playerMode 로 돌렸다 — 앱 클래스가 제작 코드에 묶여 링크를 뺄 수 없었다. 그 모드에서도 편집
+  통로가 붙어 에디터 키가 살아 있었다 (ADR-0242 "편집 없음" 과 어긋남).
+
+**동작 변경 (의도)**
+- SandboxClient 에서 에디터 키 (월드 클릭의 에디터 선택 · 1~5 · Delete · Ctrl+Z/Y · F · Ctrl+S) 가 듣지 않는다 — 클릭은 게임의 박스 선택.
+  Player 테마는 어두움 고정 (studio.json 을 따르지 않는다). SandboxStudio 는 player.json 경고를 알림에 넣지 않는다.
+
+**어떻게 검증했나**
+- 구성 · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외 — player_mode · client_replay · client_* · studio_* 포함),
+  check_includes (ReplayViewer 는 CLIENT_RUNTIME, NoticesPanel 은 CLIENT_GAME) · check_docs.
+
+**남은 일**
+- C-02 조각 2: main 나누기 (공용 준비 · 끝 보고를 게임 층으로, SandboxClient main = PlayerApplication 만) · SandboxClient 링크 목록에서
+  SandboxStudioApp · Editor · StudioGui · EditorServices 빼기 (sbx_forbid_link). 창 QA (Player 화면 · 알림 · 테마) 는 C-05 와 같이.
+
+---
+
+## 2026-12-04 — network: 서버보다 먼저 뜬 ENet 클라이언트가 접속하지 못하던 Windows 경합 (ADR-0261 — 옆 가지 05f831f 를 가져옴)
+
+**무엇을**
+
+- 2026-12-02 에 옆 가지에서 고친 것 (05f831f) 을 이 가지로 가져왔다 (사용자 결정, 2026-12-04). APP-C-02 조각 1 로 SandboxClient 가
+  Studio 서비스를 만들지 않아 빨리 뜨면서 Studio 테스트 세션의 클라이언트가 서버보다 먼저 보내는 일이 늘 일어났다 (studio_test_session 이
+  매번 떨어짐). 이 가지의 ADR-0174 는 GraphicsUI 통합이라 번호를 0261 로.
+
+- Windows MSVC Debug 에서 `net_server_probe_smoke` (47791) · `studio_test_session` (47913) 이 "접속 실패 … (응답 없음)" 으로 떨어졌다.
+  서버와 클라이언트를 동시에 띄우는 시험이고, Debug 서버의 시작이 느려져 클라이언트의 첫 CONNECT 가 bind 전에 가는 일이 잦아졌다.
+- 원인: 빈 포트로 보낸 UDP 의 ICMP port-unreachable 이 Windows 소켓에 "연결 재설정" 상태를 남겨, 그 뒤 서버가 떠서 답해도 그
+  소켓은 받지 못한다 (ENet 이 `WSAECONNRESET` 을 무시하는 것으로는 회복하지 않는다). .NET UdpClient 로 따로 재현 — 40 초 동안 회복하지
+  않고, `SIO_UDP_CONNRESET = FALSE` 를 건 소켓은 첫 답을 받는다.
+- `EnetTransport` 가 클라이언트 · 서버 소켓을 만든 뒤 Windows 에서 `WSAIoctl(SIO_UDP_CONNRESET, FALSE)` (ADR-0261). 08-NETWORK 2장 표 ·
+  net_smoke.cmake 머리 주석.
+- 회귀 시험 `test_enet` "a client that starts before the server binds still connects" (빈 포트로 0.7 초 보낸 뒤 서버를 띄움).
+
+**검증**
+
+- 이 가지 (2026-12-04): 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest 127/127 (project_doctor 빼고 — test_enet 회귀 시험 · studio_test_session · net_server_probe_* 포함), check_includes · check_docs.
+
+옆 가지에서 (Windows MSVC Debug, 2026-12-02):
+
+- 고치기 전 바이너리: probe 를 서버보다 2 초 먼저 · 동시에 띄우면 접속 못 함, 서버 먼저 1.5 초면 접속 (재현).
+- 새 시험: ioctl 을 막은 빌드에서 실패 (`REQUIRE(!ce.empty())`), 켠 빌드에서 3 번 통과.
+- `ctest -R "net_server_probe|studio_test_session"` 4 번 연속 3/3 통과.
+- 전체 ctest (project_doctor 빼고, -j 4) 96/96 통과 (건너뜀 2 — studio_gui_smoke · arch_link_boundary_selftest, 원래 건너뜀).
+- /WX 빌드 (SandboxNetwork · SandboxTests), check_includes 0 건, check_docs 0 건.
+
+**남은 일**
+
+- Git Bash 에서 ctest 를 돌리면 probe 출력의 한글이 깨져 net_smoke 의 정규식이 맞지 않는다 (PowerShell · cmd 에서는 통과) —
+  이 변경과 무관한 실행 환경 문제, 그대로 둔다.
+
+---
+
+## 2026-12-03 — APP-B-02 조각 8: Studio 앱 라이브러리 SandboxStudioApp — StudioApplication (ADR-0260, B-02 완료)
+
+**무엇을**
+- `apps/client/Application.{hpp,cpp}` → `apps/client/studio/StudioApplication.{hpp,cpp}` (git mv, 클래스 `StudioApplication`). 옛 이름 헤더
+  `apps/client/Application.hpp` = `using Application = StudioApplication` (main · 시험 그대로).
+- 정적 라이브러리 `SandboxStudioApp` — StudioApplication 과 Studio 쪽 창 · 모델 (StudioHome · StudioShell · EditChannel · ProcessLauncher ·
+  DebugPanels · PlayersPanel · WorldPanel · GamePanel · Gui*Model · ScriptPanel). `SandboxClientApp` 은 명령줄 (ClientOptions) + 별칭만.
+- 링크 금지 — 게임 층 · 런타임 · 테마 · 공통 서비스 · Hub · CLI ↛ SandboxStudioApp, 서버 · 도구 전용 구성의 GUI 타깃 목록에 더함.
+- 시험 실행 파일의 앱 소스 목록: StudioApplication 새 경로, ActionPanel 은 게임 층 라이브러리에서 (두 번 넣지 않는다).
+
+**왜**
+- APP-B-02 받아들이기 조건 (게임 앱 클래스 · StudioApplication 라이브러리 · 시험 통과) — Studio 를 빼고 링크할 단위가 생겨 C-02 는 Client main 을
+  GameApp + Player 호스트로 세우는 일이 된다.
+
+**어떻게 검증했나**
+- 구성 (링크 경계 검사 통과) · 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일**
+- C-02: Player 화면 호스트 (Player 홈 · 알림 · "게임" · "행동" 창 · 키 창) 를 게임 층에, SandboxClient main 을 GameApp 위로 — 링크 목록에
+  Editor · StudioGui · EditorServices 없음.
+
+---
+
+## 2026-12-03 — APP-B-02 조각 7: 게임 앱 GameApp — 프레임 루프는 게임 층, Studio 는 IGameAppHost (ADR-0259)
+
+**무엇을**
+- `apps/client/GameApp` (SandboxClientGame) — `GameConfig` (게임 프레임 설정 칸) · `IGameAppHost` (Studio 훅 — 기본은 아무것도 안 함) ·
+  `GameApp` (창 · 입력 · 엔진 키 · 상태 기계 · 프레임 수 · 종료 코드 · 제목 · GameWorldFrame · GameUiFrame · KeyRebinder · "행동" 상태,
+  `frame(host)` · `run` · `statusLine` · `applyKeysRequest`). 차례는 Application::frame 그대로.
+- `Application` — `AppConfig : GameConfig`, `private IGameAppHost` 로 훅만 구현 (레이아웃 · GraphicsUI 작업 공간 캡처 · Studio 키 ·
+  늦은 소식 · 에디터 클릭 훅 · 빠른 저장 · 에디터 오버레이 · drawUi (셸 · 패널 · 홈 · Player 화면) · 홈 · 빌드 · 자동 저장 · 레이아웃 ·
+  리플레이 · 끝낼 때 저장 · 제목 · 에디터 상태). `frame()` · `run()` 은 GameApp 에. 창 이벤트 · 입력 · 상태 기계 · 진단 줄 코드가 빠졌다.
+- `apps/client/ui/ActionPanel` 을 게임 층으로 (쥔 행동 = 게임 입력). 행동 목록이 없어지면 놓기는 GameApp.
+- include 규칙 CLIENT_GAME, 시험 `tests/unit/client/test_game_app.cpp` (3 케이스 — Studio 없이 상태 흐름 · 진행 · 렌더 · 제목 · 닫기 ·
+  종료 키 · maxFrames · quitWhen · 실패 종료 코드 1 · 호스트 훅 차례 · 제목 · 에디터 오버레이).
+
+**왜**
+- C-02 (Client 가 제작 코드를 링크하지 않음) 의 전제 — 게임만 도는 프레임 루프가 Studio 밖에 있어야 한다.
+
+**어떻게 검증했나**
+- client 167 · graphics ui dock workspace 44 · editor 104 케이스 (나누기 전과 같은 시험) + 새 game app 3, 빌드 Debug · ci-werror (/WX),
+  서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs. `studio_test_session` 은 이 변경 전부터의 UDP 문제 (05f831f).
+
+**남은 일**
+- B-02: StudioApplication — Application (Studio 훅 · 셸 · 패널) 을 Studio 라이브러리로, 그 뒤 C-02 (Client 실행 파일이 GameApp 위에서 —
+  Player · --world 게임, 제작 코드 링크 없음).
+
+---
+
+## 2026-12-03 — APP-B-02 조각 6: 게임의 월드 프레임을 한 곳에 — GameWorldFrame (ADR-0258)
+
+**무엇을**
+- `apps/client/GameWorldFrame` (SandboxClientRuntime) — `GameKeys` (종료 · Esc · 카메라 · 선택 · 시뮬레이션 · 격자 · 자세히 — 엔진 키 찾기) ·
+  `GameWorldFrame` (syncViewport · input — 카메라 → 쥔 행동 → 게임 키 → 클릭 (에디터 훅 · 없으면 박스 선택) → 격자 · 자세히 → 휠 →
+  시뮬레이션 키, step = stepWorld + 끄는 박스, addTimings, setDetailOverlay). RenderWorld · CameraControl · BoxSelect · PlayInput · 자세히 보기 ·
+  FrameTimingStats · 스크립트 소리 수를 갖는다.
+- `Application` — 위 멤버 일곱과 게임 키 열여섯을 `m_game` 하나로. `handleWorldInput` 은 입력 값을 담고 편집 통로가 있으면 에디터 훅
+  (툴 · F 초점) 을 넘긴 뒤 빠른 저장만 (Studio 키). Studio 키 (`m_ids`) 는 패널 · 에디터 툴 · 되돌리기 · 초점 · 저장만 남음.
+- include 규칙 CLIENT_RUNTIME, 시험 `tests/unit/client/test_game_world_frame.cpp` (3 케이스 — 가짜 세션).
+
+**왜**
+- 게임 앱 클래스 (B-02 다음) 가 Studio 없이 월드 프레임을 멤버 하나로 돌리게 — 조각 4 · 5 의 부품에 그 상태 · 키 · 차례를 붙였다.
+
+**어떻게 검증했나**
+- 새 시험 3 케이스 + world* 시험, 빌드 Debug · ci-werror (/WX), 서버 전용 구성, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+- `studio_test_session` 은 이 변경 전 커밋 (6575773) 에서도 "서버에 player-1 가 들어오지 않았다" 로 실패한다 — Windows UDP ICMP
+  connreset (Debug 서버가 늦게 뜰 때) 로, 곁가지 커밋 05f831f 가 고치는 문제 (머지는 사용자 결정 대기).
+
+**남은 일**
+- B-02: 게임 앱 클래스 (창 이벤트 · 입력 · 게임 UI · 오디오 · 렌더 · 제목을 GameWorldFrame 위에) · StudioApplication, 그 뒤 C-02.
+
+---
+
+## 2026-12-03 — CTest 밖이던 시험 묶음 등록 (unit_client_dock · unit_game), 콘텐츠 패널 서명 안내 고침
+
+**무엇을**
+- `tests/CMakeLists.txt` — `_sbx_suites` 에 `game` (samples/omok 자동 플레이 — ADR-0166), 클라이언트 빌드에 `unit_client_dock`
+  (`--test-suite=graphics ui dock workspace` — 이름에 빈칸이 있어 따로). 둘 다 같은 "케이스 0 개면 실패" 검사.
+- `editor/gui/ContentPanel.cpp` `scriptHoverDue` — 서명 안내 (`ctx.read(` 를 치면 read 의 설명) 의 물음 글에 `)` 를 넣을 때, 편집기가 자동으로 닫은
+  `)` (ADR-0233) 가 캐럿 뒤에 이미 있으면 넣지 않는다. 그동안은 `ctx.read())` 로 물어 분석이 실패해 서명이 뜨지 않았다. IDE 의
+  `ScriptCodeAssist` 는 ADR-0233 때 고쳤고 Studio 콘텐츠 패널만 빠졌다.
+
+**왜**
+- 조각 5 검증 중 발견: 두 스위트가 CTest 에 등록되지 않아 (unit_client 는 "client" 스위트만 고른다) 콘텐츠 패널 시험 실패가 드러나지 않았다.
+
+**어떻게 검증했나**
+- "graphics ui dock workspace" 44/44 (5735 단언 — 고치기 전 43/44, `REQUIRE(ed.tip())` 서명 단계), "game" 2/2. 진단: hover 의 요청 · 답 ·
+  팁은 정상, 서명 물음 글에서 `script::hover` 가 nullopt. 전체 CTest (project_doctor 제외 — 새 두 줄 포함), Debug · ci-werror.
+
+**남은 일**
+- 없음 (APP-B-02 는 계속).
+
+---
+
+## 2026-12-03 — APP-B-02 조각 5: 월드 진행 · 세션 흐름을 게임 런타임으로, 스크립트 오버레이를 게임 층으로 (ADR-0257)
+
+**무엇을**
+- `apps/client/WorldStep` (SandboxClientRuntime) — `stepWorld` (관심 영역 = 카메라가 보는 곳 → update → client 스크립트 소리 이벤트 세기 ·
+  기록 → RenderWorld 비우고 다시 채우기, 월드 · 추출 시간을 돌려줌) · `advanceSession` (세션 실패 → Shutdown + 실패 글자, MainMenu →
+  Connecting, Connecting · 준비됨 → InWorld, 요청이 이미 있으면 그대로). `Application::frame` 은 두 함수를 같은 차례로 부른다 (오디오 듣는
+  자리는 그 앞, 오버레이 시간은 추출에 더함 — FrameTimingStats 의 뜻 그대로).
+- `apps/client/ui/ScriptOverlay` (SandboxClientGame) — `drawScriptOverlay` 를 ScriptPanel 에서 꺼냄. ScriptPanel 은 "스크립트 프로파일"
+  패널만 (SandboxClientApp).
+- check_includes 의 CLIENT_RUNTIME · CLIENT_GAME 에 새 파일. 시험 `tests/unit/client/test_world_step.cpp` (가짜 세션 — setView · update ·
+  extract 차례, 소리 수, 상태 흐름 · 실패 → Shutdown).
+
+**왜**
+- 게임 앱 클래스 (B-02 다음 조각) 가 Studio 없이 게임 프레임을 돌리려면 월드 진행 · 세션 흐름 · 개체 위 글자가 런타임 · 게임 층에 있어야
+  한다 (조각 3 · 4 에 이어).
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (project_doctor 제외), check_includes (위반 0) · check_docs.
+- 덤으로 찾음: `tests/unit/client/test_gui_dock_workspace.cpp` ("graphics ui dock workspace") · `tests/unit/game/` ("game") 시험 묶음은
+  `_sbx_suites` 에 없어 CTest 가 돌리지 않는다. 그 안의 "content panel (ADR-0206): hover — 0.35 초 …" 가 이번 변경 전부터 실패한다
+  (REQUIRE(ed.tip()) — 이 조각과 무관: DockWorkspace · ContentPanel 만 씀). 따로 고친다.
+
+**남은 일**
+- B-02: 게임 앱 클래스 (런타임 · 게임 층 부품으로 게임 프레임) · StudioApplication, 그 뒤 C-02 (Client 가 제작 코드를 링크하지 않음).
+- 위 CTest 밖 시험 묶음 등록 · hover 시험 고치기.
+
+---
+
+## 2026-12-03 — GUI-UP-01 1 단계: GraphicsUI SDK 렌더러를 Sandbox 의 GraphicsSDK 장치 위에서 (ADR-0256)
+
+**무엇을**
+- `tools/vendor_graphics_ui.py` — 같은 커밋 (4d54489) 에서 SDK 렌더러의 공개 헤더 (include/graphics-ui/sdk) · Windows 구현 4 파일 (src/sdk —
+  renderer · glyph_atlas (DirectWrite) · vulkan_shaders) 도 풀고 `SDK_RENDERER_SOURCES.txt` (그 커밋의 add_library + Windows 글리프) ·
+  `SDK_REQUIRED_VERSION` (gui_sdk_required_version = 0.0.1) 을 적는다. Core 파일은 그대로 (다시 풀어도 diff 없음).
+- `cmake/SbxGraphicsUiSdk.cmake` — Windows · 함께 빌드한 SDK 일 때 `GraphicsUISdkRenderer` (`GraphicsUI::SdkRenderer`, PRIVATE GraphicsSDK::Core ·
+  dwrite). external/graphics-sdk 의 project VERSION ≠ SDK_REQUIRED_VERSION 이면 구성을 멈춘다 (업스트림 EXTERNAL 검사와 같은 판정).
+  서버 · 도구 전용 구성의 GUI 타깃 목록에 더함.
+- render/ — `GraphicsSdkDevice` 의 gfx::Device 를 shared_ptr 로, `GraphicsSdkUiBridge` 에 `shareGraphicsSdkDevice` (강한 참조) ·
+  `noteExternalTextureState` (외부 렌더러가 둔 상태를 Sandbox 추적에). render/ 는 graphics-ui 를 여전히 모른다.
+- `apps/shell/GraphicsUiSdkRenderer` — `Renderer::createExternal` (Sandbox 의 장치 · 그래픽 큐, 렌더러가 제출, 어댑터 종류를 장치에 맞춤 — WARP
+  는 software) · `registerFont` · `render(DisplayList, RGBA8 RhiTexture, clear, scale)` → `submitExternalFrame` (ShaderRead 로). D3D12 밖 ·
+  SDK 렌더러 없는 빌드는 Unsupported.
+- `tests/render/test_graphics_ui_sdk.cpp` (sbx_render_tests — render_tests_warp): UiHost 로 만든 DisplayList (빨간 패널 · 초록 사각형 · "UI"
+  글자) 를 그려 읽기 — 픽셀 색, 글자 칸의 밝은 픽셀, 배율 2, 지우기 색, BGRA 대상 거절.
+
+**왜**
+- 사용자 요청 (GUI-UP-01 · 14). SDK 고정이 같아져 (ADR-0254) 업스트림 EXTERNAL 모드로 한 프로세스 한 SDK 가 된다 — ImGui 제거 (UI-R10) 의
+  선행 조건. 창에 붙이기 전에 장치 공유 · 상태 · 큐 순서를 GPU 시험으로 먼저 증명한다 (창은 사람 QA 가 필요하다).
+
+**어떻게 검증했나**
+- sbx_render_tests --rhi dx12 --warp --debug (새 시험 34 단언 · D3D12 Debug Layer 경고 0 · 오류 0 · 누수 0), 빌드 Debug · ci-werror (/WX),
+  서버 · 도구 전용 구성, 전체 CTest 125/125 (render_tests_warp 39 건), check_includes · check_docs. ci-werror 의 경고 2 는 벤더링 소스
+  (renderer.cpp C4244 — 우리 경고 정책 밖). 첫 시도는 WARP 장치를 하드웨어 어댑터로 요청해 업스트림이 wrong_device 로
+  거절 — 어댑터 종류를 장치 caps 에서 고른다.
+
+**남은 일 (UI-R1-10 · 11)**
+- 창 합성: 그 텍스처를 프레임에 (ImGui 이미지 또는 합성 패스) · Sandbox 글꼴 사슬 ↔ FontId 등록 · `--ui-render sdk` 선택 실행 · 장치 손실
+  (replaceExternalContext) · 사람 QA (Windows 창). Vulkan · Metal 은 업스트림 다음 판 (P11-05 · 06) 까지 ImGui 브리지.
+
+## 2026-12-03 — GUI-UP-14 적용: GXML 화면 호스트를 DocumentSession 1.0.0 API 로 (ADR-0255)
+
+**무엇을**
+- `uihost::DocumentView` — 포커스는 `focusedId()` (누르기 · 키 · Tab · frame 뒤, TextBox 일 때만 글자 대상), 처리되지 않은 Tab · Shift+Tab →
+  `moveFocus`, IME 자리 = `selection(id).caret` 까지의 글자 너비 (그 TextBox 의 DrawText — 패딩 · 글꼴 크기는 Core 가 적용한 값, 측정기는
+  `create(…, const ITextMeasure*)` — 없으면 어림), 클립보드 = Setup 이 주지 않으면 `DocumentHost::read/write_clipboard` 를 뷰가 채워
+  `setClipboard` (창) 로, 휠 = `scroll(포인터 자리, …)` (한 칸 48 UI 단위).
+- Studio 설정 화면 (Application::guiSettingsFrame) 에 창의 클립보드를 준다.
+- 시험 test_document_view 4 건 추가: Tab 순회 (글자 칸 → 단추 → 글자 칸), 캐럿 자리 (글자 뒤 · ← 뒤 · 배율 2), 복사 · 붙여넣기 · 잘라내기
+  (Ctrl+A · C · V · X), 휠 (넘치지 않으면 0, 낮은 창에서 main 이 한 칸, 위로 굴리면 0 에 클램프).
+- 업스트림 GUI-UP-14 를 "Sandbox 적용" 으로, 새 요구 **GUI-UP-15** (스크롤 오프셋이 render 에 반영되지 않는다 — 시험에서 오프셋 48 인데
+  자식 상자 y 그대로) 를 UPSTREAM_REQUIREMENTS 에. ADR-0175 상태 줄 · MIGRATION_GUIDE · UI-R2 · CURRENT_STATUS · DEPENDENCY_CONTRACT.
+
+**왜**
+- 사용자 요청 (GUI-UP-01 · 14 진행). 1.0.0 이 DocumentSession 의 호스트 API 를 열어 ADR-0175 의 어림 (포커스 · IME 자리) 과 빠진 기능
+  (Tab · 클립보드 · 휠) 을 지울 수 있다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest 124/125 (-j6 — unit_project 의 "잠깐 만든 폴더" 검사가 병렬 시험의
+  임시 폴더와 겹쳤다, 단독 재실행 통과 — 이 변경과 무관), test_document_view 7 건, check_includes · check_docs.
+
+**남은 일**
+- 호스트 트리 마운트 (`DocumentSession::mount` — C++ 화면과 한 트리) 는 업스트림 혼합 호스트 (P14-03 · 04) 뒤. IME 조합 미리보기는 S-04 뒤.
+- 캐럿 너비를 렌더러 글꼴로 재기 (지금 Studio 는 측정기를 넘기지 않아 어림) — SdkRenderer 전환 (GUI-UP-01) 때.
+
+## 2026-12-03 — GraphicsSDK 0.5.0 (681f0b33) 다시 가져오기 (ADR-0254)
+
+**무엇을**
+- `python tools/vendor_graphics_sdk.py --sdk D:/source/GraphicsSDK --commit 681f0b33a5c4ae866ccc5bf7a89e77639ddccb5d` — 95967d2e → 0.5.0, 코어만 · 수정 없음
+  (36 파일). 공개 헤더는 더하기 (LoadOp::DontCare · StoreOp · 스텐실 · 형식 10 개 · push constant · 동적 버퍼 오프셋 · copyTextureToTexture ·
+  GFX_VERSION_* 0.5.0), 구조체 필드는 끝에 기본값과 함께 — Sandbox render/graphics_sdk 는 그대로.
+- 고정 커밋 문서: external/README · ADR-0169 · DEPENDENCY_CONTRACT · graphics-ui-refactor ARCHITECTURE · CURRENT_STATUS · README · FEATURE_MATRIX ·
+  ide/CURRENT_STATUS, 과도기 브리지 (apps/shell/GraphicsUiImGuiBridge.hpp) 의 주석 — "SDK 고정 충돌" 이 풀렸다.
+
+**왜**
+- GraphicsUI 1.0.0 (ADR-0253) 이 0.5.0 에 맞춰져 있다. 사용자가 SDK 도 Windows 에 맞춰 0.5.0 으로 올렸다며 요청. 같은 SDK 라야 SdkRenderer 를 한
+  프로세스에 (EXTERNAL 모드) 둘 수 있다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125/125 — project_doctor 제외, studio_gui_smoke 는 실기 전용이라 건너뜀), check_includes · check_docs. SDK 체크아웃의 커밋하지 않은
+  tests/VulkanAllocationBenchmarkTests.cpp 는 건드리지 않았다 (git archive).
+
+**남은 일**
+- 물리 GPU 창 실행 · sbx_bench render 비교 (이 커밋은 헤드리스 · WARP 시험만). SdkRenderer 가져오기 (UI-R1-10 · GUI-UP-01).
+
+## 2026-12-03 — GraphicsUI Core 1.0.0 (4d54489) 다시 가져오기 (ADR-0253)
+
+**무엇을**
+- `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` — GraphicsUI 1.0.0 (Windows GA) 의
+  Core 와 GXML 컴파일러 Core 모드만, 수정 없음. Core 소스 29 → 42, 파일 102. 새 모듈 13 개 (command_bars · dialog_tooltip · semantic_tree ·
+  resources · ide_workspace · workspace_index · build_pipeline · terminal_git · debugger_dap · profiler · package_catalog · designer_engine ·
+  game_runtime) — 아직 쓰지 않는다.
+- 가져오기 도구: 업스트림 gxmlc.py 의 컴파일러 입력 목록 이름이 `compiler_inputs` → `_COMPILER_INPUT_NAMES` (같은 6 파일) — 검사가 둘 다 읽는다.
+- 업스트림 요구 (UPSTREAM_REQUIREMENTS) 를 1.0.0 으로 다시 확인 — 업스트림의 GUI-UP ↔ 작업 표 (DEVELOPMENT_TASKS.json) 와 코드로. 충족: GUI-UP-10 · 13,
+  Windows 충족: 01 · 02 (SdkRenderer EXTERNAL 모드 · DrawImage resolver — D3D12), Core 충족: 14 (DocumentSession mount · 포커스 · 클립보드 · 스크롤).
+  일부: 08 · 11 · 12. 열림: 07 (portable 글자 — v1.1.0 · 1.2.0). 03 · 04 · 05 · 06 · 09 는 전과 같이 Core 에 있음.
+- 고정 커밋 문서: external/README · ADR-0174 · DEPENDENCY_CONTRACT · CURRENT_STATUS · graphics-ui-refactor README · ARCHITECTURE · UPSTREAM_REQUIREMENTS.
+
+**왜**
+- 사용자가 GraphicsUI 를 1.0.0 (Windows) 으로 올렸다 — Core 만 다시 가져오기를 골랐다 (SdkRenderer 전환은 나중, GraphicsSDK 0.5.0 은 다음 커밋).
+
+**어떻게 검증했나**
+- 바뀐 공개 헤더 diff (더하기 · 주석뿐), Sandbox 코드 변경 없이 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest 125 / 125,
+  check_includes · check_docs. 업스트림 작업 트리 (커밋하지 않은 docs/ROADMAP.md) 는 건드리지 않았다.
+
+**남은 일**
+- GraphicsSDK 를 0.5.0 (`681f0b33`) 으로. SdkRenderer (GUI-UP-01) 전환은 그 뒤.
+
+## 2026-12-03 — APP-B-02 조각 4: 월드 입력 부품을 게임 런타임으로 (ADR-0252)
+
+**무엇을**
+- 런타임 `apps/client/WorldControls.{hpp,cpp}` (SandboxClientRuntime): `CameraControl` (처음 자리 · Home · 키 이동 · 끌기 · 휠) · `BoxSelect` (점 · 박스 ·
+  더하기 · Esc · 끄는 박스 그리기) · `PlayInput` (팩 게임 키 · 입력 Context · 트리거 시계 · client 스크립트 입력 · play.action → PlayerAction, 행동 키
+  이름표가 바뀌면 새 표). Application 의 handleWorldInput · handleSelection · handlePlayKeys 에서 그대로 옮김.
+- 부품은 엔진 키를 모른다 — Application 이 그 프레임의 눌림을 값으로 (CameraInput · 불 값). 에디터 · 쥔 행동 · 시뮬레이션 단축키 · 빠른 저장은
+  Application 에 남김. 차례 (처음 자리 → 이동 → 끌기 → 행동 · 게임 키 → 에디터 · 선택 → 휠) 그대로. Application.cpp 2,811 → 2,689 줄.
+- 단위 시험 `tests/unit/client/test_world_controls.cpp` (Application 없이). check_includes CLIENT_RUNTIME 에 새 파일.
+
+**왜**
+- 게임 앱 클래스가 Studio 없이 월드를 움직이려면 UI · 에디터를 모르는 월드 입력이 런타임에 있어야 한다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: 게임 앱 클래스 (상태 · 월드 진행 · 렌더 추출 · 카메라 · 게임 키 · 게임 UI · 오디오 · Player 프레임) 와 StudioApplication (셸 · 패널 ·
+  에디터 · 명령 · 빌드 · 테스트 세션). ScriptPanel 의 개체 위 글자를 프로파일 패널과 나눈다.
+
+## 2026-12-03 — APP-B-02 조각 3: Application 의 게임 프레임 부품을 층으로 (ADR-0251)
+
+**무엇을**
+- 런타임 `apps/client/AppStates.{hpp,cpp}` (SandboxClientRuntime): `AppState` · `WorldMode` · 전이 표 · `AppStateMachine` (요청 → 프레임 경계
+  `applyPending`) · `FrameTimings` · `FrameTimingStats` (0.5 초 평균 · 전체 · 상위 %) · `describeEvent`. Application.cpp 에서 그대로 옮김.
+- 게임 층 (SandboxClientGame): `KeyRebinder` (ui/KeysPanel — 잡기 · Esc 취소 · 패널 요청 · input.json 저장, "포인터가 UI 위" 는 앱이 넘김) ·
+  `GameUiFrame` (ui/GameUiFrame — 게임 UI 층 · 글자 덮기 · 패드 스틱, route · draw · localize).
+- Application 은 부품을 멤버로 같은 차례로 부른다 (3,172 → 2,811 줄). 시험 접근자는 그대로. check_includes 의 CLIENT_RUNTIME · CLIENT_GAME 에 새 파일.
+- 단위 시험 `tests/unit/client/test_app_states.cpp` — 상태 기계 · 구간 시간 · KeyRebinder 를 Application 없이.
+
+**왜**
+- 게임 앱 클래스를 Studio 없이 세우려면 Studio 를 모르는 부품이 먼저 층에 있어야 한다. 한 번에 쪼개면 검증할 수 없어 부품부터.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: 프레임 함수를 게임 앱 클래스 (월드 진행 · 카메라 · 입력 · 오디오 · Player 프레임) 와 StudioApplication (셸 · 패널 · 에디터 ·
+  명령 · 빌드 · 테스트 세션) 으로. ScriptPanel 의 개체 위 글자를 프로파일 패널과 나눈다.
+
+## 2026-12-03 — APP-B-02 조각 2: 게임 앱 층 SandboxClientGame (ADR-0250)
+
+**무엇을**
+- 정적 라이브러리 `SandboxClientGame` (apps/client/CMakeLists): FrameRenderer · ClientRenderer · player/PlayerScreens · ui/GameUiImGui ·
+  ui/FontFallback (앱 셸 이름) · ui/KeysPanel. 링크 ClientRuntime · AppShell · ImGuiTheme · AppServices · Render · Platform · ImGui.
+  SandboxClientApp 이 PUBLIC 으로, SandboxTests 도 같은 라이브러리를 링크 (Player · 게임 UI · 키 창 소스를 다시 컴파일하지 않는다).
+- 경계: `sbx_forbid_link(SandboxClientGame …)` — Editor · EditorServices · StudioGui · GuiKit · IdeGui · IdeServices · ClientApp. check_includes 의
+  `CLIENT_GAME` — 런타임 · 게임 층 파일 · theme · apps/shell · appservices, ImGui 허용 (픽스처 apps/client/player/BadPlayer, 기대 26 → 28).
+  헤드리스 GUI 타깃 검사에 더함.
+- "월드" · "접속자" · "게임" · "행동" · 디버그 · 스크립트 프로파일 패널은 Studio 디버그 UI 라 ClientApp 에 남김 (APPLICATION_BOUNDARIES 1 장).
+
+**왜**
+- Application 의 게임 프레임을 옮기려면 받을 층이 먼저 있어야 하고, 그 층이 제작 코드를 모른다는 것이 증명되어야 한다. ImGui 가 없는
+  런타임 (ADR-0248) 과 Studio 사이에 게임 화면 층을 둔다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 123 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패 (고침은 다른 가지 05f831f), unit_project 는
+  병렬 실행에서 한 번 실패 (임시 폴더의 패키지 staging 수 1 → 0 — 다른 시험 프로세스와 같은 임시 폴더) — 혼자 다시 돌리면 통과, 패키지 코드는 이 변경에 없음), check_includes (트리 0 · 픽스처 28) · check_docs.
+
+**남은 일**
+- B-02 다음 조각: Application 의 게임 프레임 (상태 기계 · 월드 진행 · 카메라 · 입력 · 게임 UI · 오디오 · Player 프레임) 을 게임 층 클래스로,
+  Studio (셸 · 패널 · 에디터 · 명령 · 빌드 · 테스트 세션) 는 그 위 StudioApplication. ScriptPanel 의 개체 위 글자 (게임 화면) 를 프로파일 패널과 나눈다.
+
+## 2026-12-03 — APP-B-02 조각 1: 디자인 토큰 · ImGui 테마 · 공통 위젯을 theme/ 로 (ADR-0249)
+
+**무엇을**
+- 새 최상위 모듈 `theme/`: `SandboxDesignTokens` (DesignTokens · design_tokens.json — editor/services/StudioTokens · studio_tokens.json 에서, Foundation 만,
+  서버 · 도구 전용 구성에도) · `SandboxImGuiTheme` (imgui/ImGuiTheme · ImGuiWidgets — editor/ui/StudioTheme · StudioWidgets 에서, GUI 때만).
+  이름공간 `sbx::theme` · `sbx::theme::widgets`. git mv 로 옮김 (값 · 함수 그대로).
+- 옛 이름은 별칭 헤더: editor/services/StudioTokens.hpp (using), editor/ui/StudioTheme.hpp · StudioWidgets.hpp (이름공간 별칭 editor::theme · editor::ui)
+  — Studio · IDE · Hub 코드는 그대로. EditorServices → DesignTokens, Editor · ClientApp → ImGuiTheme 링크.
+- Player 화면 (apps/client/player) 은 theme/imgui 를 바로 — editor/ include 없음.
+- 생성기 · GXML 변수 · CTest studio_tokens_sync 의 경로 (tools/gen_studio_tokens.py · cmake/SbxGxml.cmake), 주석의 옛 경로.
+- 경계: check_includes 의 theme 모듈 (Foundation · theme 만, 토큰은 ImGui · theme/imgui 금지), editor · ide · hub 는 theme 허용 (서비스 · 화면은
+  토큰만). sbx_forbid_link DesignTokens · ImGuiTheme, 헤드리스 GUI 타깃 검사에 ImGuiTheme, 린터 픽스처 theme/ (기대 23 → 26).
+
+**왜**
+- Player 화면이 Studio 의 ImGui 테마 · 위젯 때문에 Editor 를 알아야 했다 (ADR-0248 이 Player 를 게임 런타임에 넣지 못한 까닭). Hub · IDE 도 색
+  때문에 Studio 서비스 헤더를 봤다. 모양은 프로그램들의 공용 — Studio 의 것이 아니다.
+
+**어떻게 검증했나**
+- gen_studio_tokens.py 로 DesignTokens.cpp 를 다시 만듦 (값 같음 — studio_tokens_sync 통과). 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성,
+  전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0 · 픽스처 26) · check_docs.
+
+**남은 일**
+- B-02 계속: 게임 프레임 · Player 화면 · 게임 UI 의 ImGui 그리기를 게임 쪽 앱 층으로, StudioApplication 을 그 위에.
+- 별칭 헤더 셋은 쓰는 곳을 고칠 때 지운다.
+
+## 2026-12-03 — APP-B-01 조각 2: 게임 런타임 라이브러리 SandboxClientRuntime (ADR-0248)
+
+**무엇을**
+- 정적 라이브러리 `SandboxClientRuntime` (apps/client/CMakeLists): WorldSession · NetworkSession · SessionFormat · presentation/ · DefaultInput ·
+  PlayKeys · UserSettings · ReleaseFeed. 링크 Network · Render · Platform · Core · GameUI · Process. SandboxClientApp 이 PUBLIC 으로 링크,
+  SandboxTests 도 같은 라이브러리를 링크 (런타임 소스를 다시 컴파일하지 않는다). 파일 경로는 그대로.
+- 경계: `sbx_forbid_link(SandboxClientRuntime …)` — Editor · EditorServices · StudioGui · GuiKit · IdeGui · IdeServices · AppShell · ClientApp.
+  check_includes 의 `CLIENT_RUNTIME` — 엔진 모듈 · 런타임 파일만, ImGui · 창 · 그래픽 API 헤더 금지 (자체 시험 픽스처 BadRuntime · RuntimeOk,
+  기대 20 → 23). 서버 · 도구 전용 구성의 GUI 타깃 검사에 SandboxClientRuntime.
+- `apps/client/SessionFormat` — gameStateLine · scoreRows · scoreLine · gameClock (GamePanel 의 clockOf) · scriptProfileRow 를 ImGui 패널 파일에서
+  옮김. 패널 헤더가 이것을 include (부르는 쪽 그대로). NetworkSession 은 패널 헤더를 include 하지 않는다.
+- APP-B-01 Done — Player 화면 (Studio ImGui 테마 · 위젯 · 토큰을 씀) 은 B-02 로 넘김.
+
+**왜**
+- Client 가 제작 코드 없이 링크되려면 (C-02) 게임 쪽 코드가 경계가 증명된 라이브러리여야 한다. ImGui 패널 파일의 순수 함수가 세션을 UI 에
+  묶고 있었다.
+
+**어떻게 검증했나**
+- 처음 구성에서 ImGui 금지가 configure 에 걸렸다 (Render 가 과도기 ImGui 렌더 백엔드를 PRIVATE 링크 — 정적이라 전이) → 링크 규칙에서 빼고
+  include 규칙으로만 막음 (경계 검사가 실제로 동작함을 확인한 셈).
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes (트리 0 · 픽스처 23) · check_docs.
+
+**남은 일**
+- B-02: Application 의 게임 프레임 · Player 화면을 런타임 쪽으로 — 그 전에 ImGui 테마 · 위젯 (editor/ui/StudioTheme · StudioWidgets) 과 디자인
+  토큰 (editor/services/StudioTokens) 을 앱 공용 자리로. 게임 UI 의 ImGui 그리기 (ui/GameUiImGui) 도.
+- C-02 Client 가 제작 코드를 링크하지 않음.
+
+## 2026-12-03 — APP-B-01 조각 1: 편집 통로를 게임 세션 밖으로 (ADR-0247)
+
+**무엇을**
+- 편집 통로의 값 (`CommandOutcome` · `PreviewOffset` · `ComponentState` · `EditPermissions` · `EntityRow`) 을 `core/command/EditChannel.hpp`
+  (`sbx::edit`) 로 — editor/EditorHost.hpp 는 같은 이름의 별칭 (에디터 코드는 그대로).
+- `NetworkSession` 은 `IWorldSession` 만 — `editor::IEditorHost` 상속과 `IWorldSession::editorHost()` 를 지웠다. 편집에 쓰는 기능은 Core 값으로 된
+  공개 함수 그대로 (편집 상태 — 보낸 명령 · 결과 · EditPreview 는 스냅숏 적용 · 그리기와 같은 자리라 세션에 남는다).
+- Studio 의 편집 통로 `apps/client/studio/EditChannel` — `attachEditChannel(IWorldSession&)` 가 NetworkSession 을 감싼 IEditorHost (상태 없는 전달,
+  가짜 세션이면 null). Application 은 `editorHost()` 로 세션마다 붙이고, 세션을 바꾸는 자리 (Studio 홈 · Player 게임 열기) 에서 먼저 뗀다.
+- 시험: 세션을 에디터에 바로 넘기던 곳은 통로를 넘긴다 (editor_session · roles_content · world_panel · client_script_session ·
+  client_event_session · prefab_from_entity · gui_dock_workspace).
+
+**왜**
+- 게임 런타임 라이브러리 (SandboxClientRuntime) 는 Editor 를 링크하지 않아야 하는데, 게임 세션이 에디터 인터페이스를 구현해 에디터 헤더를
+  알았다 (MODULE_DEPENDENCIES D2). 값을 Core 로 옮기면 세션 · 에디터 둘 다 Core 만 알고, 잇는 것은 Studio 의 몫이 된다.
+
+**어떻게 검증했나**
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성, 전체 CTest (125 중 124 통과 — studio_test_session 은 이 기계의 UDP 문제로 전과 같이 실패, 고침은 다른 가지 05f831f), check_includes · check_docs.
+- NetworkSession.{hpp,cpp} · WorldSession.hpp 에 editor/ include 없음 (grep).
+- 동작 · 형식 · 시뮬레이션은 같다 — 편집 시험 (배치 · 이동 · 지형 · 되돌리기 · Prefab · 역할 · 월드 바뀜) 이 통로를 거쳐 그대로 통과.
+
+**남은 일**
+- B-01 조각 2: 런타임 파일을 `SandboxClientRuntime` 정적 라이브러리로 + 링크 금지 (Editor · StudioGui · EditorServices · IdeGui). 그 전에
+  NetworkSession 이 쓰는 패널 헤더 (ui/GamePanel · ScriptPanel — ImGui) 의 순수 함수 (scoreRows · scriptProfileRow) 를 런타임 쪽으로,
+  player/PlayerScreens 의 editor/ui/StudioWidgets 의존을 없앤다.
+- B-02 Application 나누기, C-02 Client 가 제작 코드를 링크하지 않음.
+
+## 2026-12-03 — APP-E-01: SandboxHub — 런처 · 공통 서비스 SandboxAppServices (ADR-0246)
+
+**무엇을**
+- 새 실행 파일 `SandboxHub` (apps/hub): 갈래 탭 — 프로그램 (옆의 실행 파일 · `--version` 판 · 실행) · 프로젝트 (Studio · IDE 최근 목록을 폴더로 합침 ·
+  Studio 로 · IDE 로 열기 · 새 프로젝트 = Studio 홈) · 게임 (player.json · `SandboxClient --play`) · 서버 (sandbox 의 기록 · 살아 있음 · 멈춤 요청) ·
+  계정 · 스토어 (영역마다 "플랫폼 서비스 없음"). 화면 hub/gui (HubScreen — GraphicsUI, SandboxHubGui), 데이터 · 행동 hub/services (HubService — UI 없음).
+  띄우기는 `proc::spawnDetached` (Hub 를 닫아도 돈다) — 헤드리스는 명령만 로그에. 옵션 `SBX_BUILD_HUB` (기본 ON), 배포 묶음에 넣음.
+- 공통 서비스 `SandboxAppServices` (appservices/): PlayerLibrary (apps/client/player 에서) · ServerRegistry (tools/sandbox 에서) 를 옮기고 ProgramCatalog
+  (프로그램 찾기 · 판 · 띄우기 인자 `openInStudio` · `openInIde` · `runGame` · `playPackage`) 를 새로. sandbox 의 open · run · version · server stop 도 이것.
+- 읽기 전용 읽기: `editor::services::readRecentProjects` (ProjectService 도 이것), `IdeSettings::loadReadOnly`, `apps::readRecentGames` (PlayerLibrary 도
+  이것) — 깨진 파일을 옮기지 않고 경고만. `apps::requestServerStop` (sandbox · Hub 같은 멈춤 파일).
+- IDE 렌더러를 `apps/shell/UiRenderer` 로 (IDE · Hub 가 같이). 링크 금지 (SandboxHub · HubServices · HubGui · AppServices) · check_includes 방향
+  (appservices/ · hub/services/ · hub/gui/) · 서버 · 도구 전용 구성의 GUI 타깃 검사에 Hub. AGENTS.md 경계 규칙.
+
+**왜**
+- 플랫폼 분리 요청의 SandboxHub — 프로그램 · 프로젝트 · 게임 라이브러리의 진입점이면서 런타임 · 다른 프로그램을 품지 않아야 한다. 데이터는 이미 다른
+  프로그램에 있으니 같은 파일을 같은 코드로 읽는다 (중복 구현 · 해석 차이 금지). Hub 가 남의 설정을 고치면 (깨진 파일 옮기기 포함) 주인 프로그램의
+  복구 흐름과 겹친다 — 읽기만.
+
+**어떻게 검증했나**
+- 스위트 hub (unit_hub): 목록 합치기 · 설정 셋 · 서버 기록 읽기 (파일 바이트 그대로) · 깨진 설정은 경고만 (주인 프로그램은 옮긴다) · 띄우기 인자 =
+  sandbox 와 같음 · 거절 (그냥 폴더를 Studio 로 · 없는 폴더 · 없는 파일 · 창 없는 프로그램 · 실행 파일 없음 · 끝난 서버) · 멈춤 파일 · 화면 (↑↓ · → 갈래 ·
+  Enter · End · 탭 클릭 · F5) · 명령줄.
+- CTest hub_version · hub_rejects_unknown_option · hub_headless · hub_headless_actions (실제 실행 파일 — sbx new 프로젝트, 읽은 수 · 판, Studio · IDE ·
+  Client · 새 프로젝트 명령, 거절 종료 코드 1, 설정 파일 SHA-256 그대로), release_bundle (푼 Hub 가 옆 프로그램의 판을 찾는다), sandbox_cli (같은 인자).
+- 빌드 Debug · ci-werror (/WX), 서버 · 도구 전용 구성 (Hub 끔 — GUI 타깃 없음), 전체 CTest, check_includes · check_docs.
+- studio_test_session 은 이 기계에서 계속 실패 — 서버보다 먼저 뜬 클라이언트의 UDP (ICMP port-unreachable) 문제로, 고침은 다른 가지 05f831f
+  (병합 결정 대기). 서버를 먼저 띄운 뒤 클라이언트를 띄우면 접속한다 (손으로 확인) — 이 변경과 무관.
+
+**남은 일**
+- 실제 창 QA — Hub 에서 띄운 프로그램이 Hub 를 닫은 뒤에도 도는지 (자동 시험은 헤드리스 — 명령만). Hub 자신의 설정 저장 (테마 · 창 크기).
+- 하나의 프로젝트 목록 서비스 · 가져오기 (APP-B-04). 계정 · 스토어 인터페이스 (APP-F-04) · 서비스 (APP-E-02 — Blocked). Linux · macOS 실행 (IDE-P12-01).
+
+## 2026-12-02 — APP-E-03: 플랫폼 명령줄 `sandbox` (ADR-0245)
+
+**무엇을**
+- `tools/sbx/main.cpp` 의 명령 구현을 `SbxCli.cpp` (`runSbxCli`) 로 옮기고 정적 라이브러리 SandboxCliCore 로 — sbx 실행 파일은 인자만.
+- 새 실행 파일 `sandbox` (tools/sandbox): create · validate · package (= new · check · build), 그 밖의 sbx 명령 그대로, open (Studio · `--ide` 면 IDE) ·
+  run (Client) — `proc::spawnDetached`, `--dry-run`, server start · stop · list, version (옆 프로그램마다 `--version` 첫 줄), publish (서비스 없음 — 종료 3).
+- SandboxServer `--ready-file` (듣기 시작 — 실제 포트 · 월드, 원자적) · `--stop-file` (생기면 깨끗이 멈추고 지운다). 기록 `<사용자 설정>/servers/<이름>.json`.
+- SandboxProcess: `processAlive(pid)` · `currentProcessId()`, `spawnDetached` 에 CREATE_NO_WINDOW (콘솔 프로그램이 부모 터미널에 붙지 않게).
+- 배포 묶음에 sandbox (make_release `-DCLI`), 링크 금지 규칙 (SandboxCliCore · sandbox — Network · Platform · Render · Editor · GUI).
+
+**왜**
+- 플랫폼 분리 요청의 SandboxCLI — 명령 이름 · 서버 시작 / 중지 · 프로그램 실행. sbx 를 복제하지 않고 같은 구현을 공유해야 한다 (중복 금지).
+  창 없는 서버 프로세스에는 Windows 에서 Ctrl+C 를 보낼 수 없어 멈춤 파일로 정리 경로 (접속자 알림 · 기록 마무리) 를 탄다.
+
+**어떻게 검증했나**
+- CTest sandbox_cli (version → create · validate · package → 모르는 명령 → publish 3 → run · open --dry-run → server start (포트 0 — 준비 파일의 실제 포트) ·
+  list · 두 번째 start 거절 · stop · 빈 목록 → 프로젝트 아닌 폴더 start 실패), unit_tools (옵션 · 기록 · processAlive), unit_server (--ready-file · --stop-file),
+  release_bundle (푼 sandbox version 이 옆의 서버 · sbx 를 찾는다). 손으로: 실제 사용자 흐름 (SBX_CONFIG_DIR 임시) 같은 결과.
+- 빌드 Debug · ci-werror, 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- open · run 의 실제 창 QA (자동 시험은 --dry-run). 기계가 읽는 판 매니페스트 (APP-F-02). Hub 가 같은 서버 기록을 읽기 (APP-E-01).
+- POSIX 의 분리된 자식은 sandbox 가 끝나면 init 이 거둔다 — Linux · macOS 실행 확인은 리팩토링 뒤 (IDE-P12-01).
+
+## 2026-12-02 — APP-C-03: 서버 · 도구 전용 구성 — GUI 스택 없이 구성 · 빌드 (ADR-0244)
+
+**무엇을**
+- 내부 값 `SBX_BUILD_GUI` (cmake/SbxOptions.cmake — Client · IDE · 시험 · 벤치 중 하나라도 켜면 ON). OFF 면 루트 · external · editor · ide 가
+  Platform 창 · uihost · GraphicsUI · Render · GraphicsSDK · ImGui · GuiKit · StudioGui · Editor · IdeGui 를 만들지 않고, Platform 은 crash · process 만.
+  셰이더 기본값도 OFF (DXC 내려받기 없음).
+- 루트 CMakeLists 끝: 그 구성에 GUI 타깃이 생기면 `SBX headless build violation` 으로 구성 실패.
+- CTest `arch_headless_configure` (중첩 구성만), CI 잡 `server-only` (ubuntu, ninja 만 설치 — 구성 · 빌드 · 서버 · sbx 실행).
+
+**왜**
+- 플랫폼 분리 요청 — 서버와 CLI 는 GUI 의존이 없어야 하고, 서버 전용 빌드가 GPU · 창 SDK 없이 되어야 한다. 링크 금지 규칙은 실행 파일만 막았고,
+  구성은 늘 GUI 스택 전체 (GraphicsSDK · GraphicsUI · DXC) 를 만들었다.
+
+**어떻게 검증했나**
+- `build/server-only` (MSVC /WX Debug, CLIENT · IDE · TESTS OFF): 구성 9 초 · 빌드 191 단계 통과, 실행 파일 SandboxServer · sbx · sbx_sim_check ·
+  sbx_net_probe, .lib 은 Foundation · Script · GameUI · Core · Network · Crash · Process · EditorServices · IdeServices · enet 뿐.
+  `SandboxServer --world random_walk_1k --port 0 --ticks 60 --exit` (tick 60 hash 0x0028fa3b59616a46) · `--world tests/data/projects/minimal` · `sbx check` 통과.
+- 기본 구성 (windows-msvc Debug · ci-werror) 빌드 · 전체 CTest · check_includes · check_docs.
+
+**남은 일**
+- CI server-only 잡의 Linux 실행 확인 (리팩토링 뒤 — IDE-P12-01). Client · Studio · IDE 하나만 켠 구성의 GUI 일부 끄기는 APP-C-02 뒤.
+
+## 2026-12-02 — APP-A: 플랫폼 프로그램 분리 — 저장소 분석 · 경계 · 계획 (ADR-0243)
+
+**무엇을**
+- docs/platform-apps (13 문서): 지금 타깃 · 진입점 · 링크 그래프 · 프로그램별 요구 항목 상태 · 위반 (D1 ~ D7 — Application 에 게임 · Studio 섞임, NetworkSession 이
+  편집 통로도, Client 실행 파일이 제작 코드를 링크 …) · 통신 · 형식 · 버전 · 서비스 (없음) · 보안 상태 · 시험 표 · 마이그레이션 · 태스크 APP-A ~ G.
+
+**왜**
+- 사용자 요청 — 여섯 독립 프로그램의 플랫폼. 기존 로드맵 · 형식 · 기능을 보존하며 실제 경계를 나누려면 지금 구현을 기준으로 계획이 먼저다.
+
+**어떻게 검증했나**
+- 분석은 CMake (target_link_libraries · sbx_forbid_link) · 소스 (include · 클래스) · CTest 목록에서. check_docs.
+
+**남은 일**
+- APP-C-03 서버 전용 빌드 검증부터 (PLATFORM_ROADMAP 의 순서).
+
+## 2026-12-02 — IDE-P14-01: SandboxClient 는 게임 — 늘 Player 모드, 제작 옵션은 SandboxStudio 로 (ADR-0242)
+
+**무엇을**
+- main (SandboxClient): 늘 Player 모드 (인자 없으면 Player 홈, 최근 게임은 --play 만), ClientOptions::studioOnly (제작 옵션 15 가지) 가 있으면 거절 —
+  "SandboxClient 는 게임이다 — 제작 옵션 (…) 은 SandboxStudio 로".
+- CTest: Studio 시험 (studio_* 7 · client_graphicsui_home · world · x11 graphicsui 홈) 은 SandboxStudio 로, flow_e2e 의 플레이는 SandboxClient (-DPLAYER),
+  새 client_rejects_studio_options · _message. README · 15-BUILD · MIGRATION_GUIDE.
+
+**왜**
+- IDE-P14-01 (Todo). 사용자 선택 (2026-12-02): "Client 를 게임 전용으로" — Studio 안 스크립트 편집은 둔다. 동등은 같은 코드 (ADR-0241).
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest client_* · studio_* · player_mode · client_replay · release_bundle · ide_* 36 개 통과. 전체 빌드 (Debug · ci-werror /WX) · CTest — 결과는 커밋 보고에.
+
+**남은 일**
+- [계획] 제작 코드를 링크하지 않는 작은 SandboxClient (앱 코드를 게임 · 제작으로 나누기).
+
+## 2026-12-02 — IDE-P13-01: SandboxStudio 독립 실행 파일 (ADR-0241)
+
+**무엇을**
+- apps/client — main.cpp 밖 전부를 정적 라이브러리 SandboxClientApp 로, 실행 파일 SandboxClient · SandboxStudio (같은 main.cpp — SBX_APP_STUDIO).
+  Studio: 이름 (판 · 사용법 · 끝 줄 · 충돌 보고 · 보고 묶음 · 창 제목), 게임 열기 (--play · --player · .sbpkg) 거절, 테스트 세션의 클라이언트는 옆의
+  SandboxClient. `AppConfig::appName`, `clientUsage(app)`.
+- 배포 묶음 · CTest (studio_version · studio_rejects_player · studio_headless_smoke · release_bundle).
+
+**왜**
+- IDE-P13-01 (Todo). 같은 코드로 실행 파일을 나눠 기능 동등을 지키고, IDE-P14 (SandboxClient 에서 제작 빼기) 로 가는 길.
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest client_* · studio_* · release_bundle 15 개 통과 (묶음 161 초). 전체 빌드 (Debug · ci-werror /WX) · CTest — 결과는 커밋 보고에.
+
+**남은 일**
+- IDE-P14 (SandboxClient 에서 제작 빼기), Studio 아이콘 · 파일 연결 · 바로 가기.
+
+## 2026-12-02 — IDE-P15-01 (일부): 배포 묶음에 SandboxIDE (ADR-0240)
+
+**무엇을**
+- `tools/release/make_release.cmake` -DIDE, `sbx_release` 가 SandboxIDE 를 넘기고 의존, BUILD.txt 안내. CTest `release_bundle` 이 푼 묶음의 SandboxIDE 를
+  헤드리스로 (샘플 스크립트 · 진단 오류 0).
+- 앞 커밋의 QA_CHECKLIST · TEST_PLAN 에 두 번 들어간 줄 (Git 쓰기 · 터미널) 을 하나로.
+
+**왜**
+- 묶음을 받은 사람이 스크립트 · 데이터 편집기를 쓰게.
+
+**어떻게 검증했나** (Windows MSVC)
+- CTest `release_bundle` (89 초 — zip · 풀기 · 서버 · sbx · 클라이언트 · SandboxIDE) · `ide_*` 11 개 통과.
+
+**남은 일**
+- 실제 창 통합 QA (QA_CHECKLIST), 설치 프로그램, Linux · macOS 묶음 (IDE-P12).
+
+## 2026-12-02 — IDE-P11-01: SandboxIDE Git 쓰기 · 터미널 (ADR-0239)
+
+**무엇을**
+- `ide/services/IdeGit` — add · restore --staged · commit 인자. `ide/services/IdeRun` — ideShellArgs (Windows PowerShell -Command + UTF-8 출력, 그 밖 sh -c).
+  `TestLaunch::cwd` (런처 둘이 SpawnOptions 로).
+- IdeWorkspace — gitStage · gitUnstage · gitCommit (다른 스레드 하나씩 · 출력 · 다시 읽기), 변경 패널 맥락 메뉴, Git 메뉴. 터미널 패널 (Ctrl+` · Enter = 명령 칸,
+  두 번째 IdeRunner — 로그 꼬리 · 끝 · 중지, 2,000 줄), 배치 판 4.
+
+**왜**
+- IDE-P11-01 의 남은 것. 진짜 터미널 (PTY) 은 OS 마다 큰 일 — 한 줄 명령으로 먼저. cmd.exe 는 띄우는 쪽의 인자 따옴표 규칙을 몰라 PowerShell.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_ide` "ide git write" · "ide terminal" (가짜 런처) · "ide terminal: 진짜 셸" (PowerShell — 프로젝트 폴더 한글 파일 이름 · 한글 출력 · 종료 코드).
+  메뉴 수 시험 고침 (Git 메뉴). IDE · 편집기 · 클라이언트 시험 297 케이스 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+
+**남은 일**
+- [계획] PTY 터미널, 되돌리기 · diff · 가지 · push (확인 화면).
+
+## 2026-12-02 — 버그: 한글 이름 파일이 있는 프로젝트에서 IDE 그리기 실패 (ProjectFiles 의 경로 글자)
+
+**무엇을**
+- `editor/services/ProjectFiles` — 이름 · 경로를 `path::string()` / `generic_string()` (Windows ANSI 코드 페이지) 대신 UTF-8 (`generic_u8string` ·
+  `u8string` 으로 path) 로. DocumentService 의 되돌리기 이름도.
+
+**왜**
+- 터미널 시험에서 찾았다: 프로젝트에 "메모-한글.md" 가 있으면 탐색기 줄 이름이 CP949 바이트라 GraphicsUI buildDisplayList 가 거절 → IDE frame 실패.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "project files: 바깥에서 만든 한글 이름은 UTF-8" (목록 이름 · 경로 · 한글 이름에서 바꾸기 · 휴지통). 새 이름은 프로젝트 경로 규칙
+  ([A-Za-z0-9_.-]) 그대로. 전체 빌드 (Debug · ci-werror /WX) · CTest 는 다음 커밋 (IDE-P11-01) 과 함께 돌렸다.
+
+**남은 일**
+- 다른 모듈의 `path::string()` 도 같은 문제가 있는지 훑기 [계획].
+
+## 2026-12-02 — IDE-P5-04 (더): 코드 편집기 여러 커서 (ADR-0238)
+
+**무엇을**
+- CodeBuffer: 더한 선택 (addSelection · normalizeSelections · selections · forEachSelection · addNextOccurrence · selectAllOccurrences ·
+  insertEach), 커서마다 편집 applyMulti (걸친 줄 구역 하나 — 한 되돌리기 단계, Edit 에 더한 선택), insert · newline · eraseBack · eraseForward ·
+  indent 가 여러 커서를 따른다. 줄 단위 일 · 자리 정하기는 하나로.
+- CodeEditor: Alt+누르기 · Ctrl+Alt+↑↓ (addCaretVertical) · Ctrl+D · Ctrl+Shift+L · Esc, 옮기기는 커서마다, 복사 · 붙여넣기, 선택 · 캐럿 모두 그리기,
+  짝 자동 닫기는 하나일 때만.
+
+**왜**
+- IDE-P5-04 의 다중 커서 (GraphicsUI 에도 없다 — ADR-0236). 분할 편집은 글 · 보기 나누기가 필요해 [계획].
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer multi-cursor" · "code editor multi-cursor" (새 2 케이스). IDE · 편집기 · 클라이언트 시험 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 키보드 · IME QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] 분할 편집, 커서마다 이어 치기 합치기, 여러 커서의 짝 자동 닫기.
+
+## 2026-12-02 — IDE-P11-01 (일부): SandboxIDE Git 상태 — 변경 패널 · 탐색기 글자 · 상태 표시줄 (ADR-0237)
+
+**무엇을**
+- `ide/services/IdeGit` — rev-parse --show-prefix · status --porcelain=v2 --branch -z 인자, porcelain 읽기 (가지 · upstream · 앞뒤 · 일곱 갈래 ·
+  stage, 저장소 기준 → 프로젝트 기준, 경고 줄 건너뛰기), readIdeGitStatus (앱이 넘긴 IdeGitRun).
+- IdeWorkspace — setGitRunner · refreshGit (std::async — 다른 스레드, 읽는 중이면 끝난 뒤 한 번 더) · pumpGit · waitGit, 변경 패널 (아래 탭,
+  누르면 그 파일), 탐색기 글자, 상태 표시줄, 보기 › 변경 (Git) · Git 상태 새로 고침. 열 때 · 저장 · 파일 조작 · 새로 고침 · 창 포커스. 배치 판 3.
+- apps/ide — 창 모드에서 proc::runProcess 로 git.
+
+**왜**
+- IDE-P11-01 (Todo). 무엇을 고쳤는지 · 어느 가지인지를 IDE 안에서. 쓰는 명령 · 터미널은 크고 확인 화면이 필요해 뒤로.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_ide` "ide git" 3 케이스 (porcelain 읽기 · 변경 패널 (가짜 실행 함수 · 다른 스레드) · 진짜 git 임시 저장소 — 고침 · 추적 안 함 · 하위 폴더
+  · 저장소 밖). IDE · 편집기 · 클라이언트 시험 291 케이스 · 8741 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] 터미널, stage · commit · 되돌리기 · diff · 가지 바꾸기 (확인 화면), 파일 감시.
+
+## 2026-12-02 — IDE-P6-01: CodeEditorModel 비교 · GraphicsUI 구문 강조 어댑터 (ADR-0236)
+
+**무엇을**
+- [CODE_EDITOR_COMPARISON](docs/ide/CODE_EDITOR_COMPARISON.md) — Sandbox CodeEditor · CodeBuffer 와 GraphicsUI CodeEditorModel · TextDocument ·
+  SyntaxHighlighter · LspClientSession 의 기능 표, 판단 (Sandbox 컨트롤을 둔다), UPSTREAM IDE-UP-01 을 구체적으로.
+- `editor/gui/GuiSyntaxHighlighter` — GraphicsUI TextDocument + SyntaxHighlighter 를 ICodeHighlighter 로 (바뀐 첫 줄부터 한 편집 · 증분).
+  IDE 가 .gxml · .gcss 를 칠한다. CodeEditor::highlighter().
+
+**왜**
+- IDE-P6-01 (Todo). CodeEditorModel 에 장식 · 떠 있는 것 · 접기가 없고 다중 커서는 둘 다 없어 지금 바꾸면 잃는 것이 크다 — 쓸 수 있는 조각
+  (강조기) 부터 어댑터로.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "gui syntax adapter" 2 케이스 (40 번 편집 · 되돌리기 뒤 문서 = 버퍼, 5,000 줄 GXML: 처음 65.9 ms · 편집 뒤 13.8 ms — Debug),
+  `unit_ide` "ide gxml · gcss" · "ide file types".
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST).
+
+**남은 일**
+- [계획] CodeBuffer 저장소를 TextDocument 로 (측정 뒤), IME 조합 미리보기, 좁은 맞추기, Studio 의 GXML 편집.
+
+## 2026-12-02 — IDE-P10-01 (일부): Studio → SandboxIDE 파일 · 줄 열기 — 사용자 설정 폴더의 우편함 (ADR-0235)
+
+**무엇을**
+- `editor/services/IdeLink` — IDE 기록 (`ide-<id>.json` · heartbeat 2 초 · 6 초면 죽은 것 · 1 분이면 치우기) · 받은 편지함 (`ide-<id>/`, 요청 파일
+  하나씩 · 원자적), 요청 "파일 열기" 글 · 판, 살아 있는 IDE 찾기 · 보내기 · openInIde (보내기 · 없으면 띄우기 · 이미 열림), 띄울 인자.
+- IDE: `useIdeLink` (창 모드 — 헤드리스 · `--no-link` 는 끔), 0.25 초마다 기록 · 받기 → 지금 프로젝트 안 파일의 줄 · 칸. `--line` · `--column`.
+- Studio: 명령 "IDE 에서 열기" — 콘텐츠 패널 (GraphicsUI → ImGui) 의 스크립트 · 캐럿 → `ideRequestForScript` → openInIde. 새 IDE 는
+  `proc::spawnDetached` (Windows Job 밖 · POSIX 새 세션).
+
+**왜**
+- IDE-P10-01 (Todo). 쓰임이 한 방향 알림 하나라 파이프 · 소켓 (OS 마다 구현 둘 · 듣는 스레드) 대신 IDE 가 이미 하는 디스크 살피기와 같은 길을 골랐다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "ide link" 4 케이스 · "script file" (ideRequestForScript) · "프로세스: 띄우고 놓기", `unit_ide` "ide link", CTest
+  `ide_headless_open_line` · `ide_rejects_line_without_open`. editor · ide · client · script 시험 521 케이스 · 31182 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- Studio 와 IDE 를 실제 창으로 함께 띄운 확인은 하지 않았다 (QA_CHECKLIST). Linux · macOS 의 spawnDetached 는 컴파일하지 않았다 (리팩토링 뒤).
+
+**남은 일**
+- [계획] IDE 창 앞으로, IDE → Studio 알림, 응답, 위험 명령 · 토큰, POSIX 끝난 자식 거두기.
+
+## 2026-12-02 — IDE-P7-03: SandboxScript 서식 맞추기 (ADR-0234)
+
+**무엇을**
+- `script/lang/Formatter` — formatSource: 낱말 · 주석 조각으로 나눠 줄바꿈 · 낱말 · 주석은 그대로, 줄 처음 들여쓰기 (괄호 깊이 — 한 줄에서 연
+  괄호들은 한 칸 · switch case · 이어지는 줄) 와 줄 안 빈칸 (낱말 짝 규칙, 모르는 짝은 원래대로) · 빈 줄 · 끝 줄바꿈 · CRLF. 낱말 · 문법 오류나
+  다시 자른 낱말열이 다르면 거절 (sameTokens).
+- CodeEditor::assignText (바뀐 줄만 한 되돌리기 단계 + Changed). IDE 편집 › 서식 맞추기 (Shift+Alt+F · 팔레트), formatActive.
+
+**왜**
+- IDE-P7-03 (Todo — 어디에도 포매터가 없었다). AST 다시 쓰기는 주석 · 빈 줄을 잃고 줄 번호 (진단 · 중단점) 를 옮긴다 — 낱말 자리가 남아 있어
+  배치를 지키는 쪽을 골랐다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_script` "formatter" 4 케이스: 규칙 · 거절 · 샘플 27 파일 (그대로 · 망가뜨린 글 → 처음 글 · 9 팩 바이트코드가 소스 자리 빼고 같음) ·
+  5,610 줄 Debug 1.33 s. `unit_ide` "ide format".
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목). Release 시간은 재지 않았다.
+
+**남은 일**
+- [계획] 줄 나누기 · 합치기, 저장할 때 맞추기, 고른 곳만, Studio 콘텐츠 패널 · `sbx fmt`, 여러 줄 이어지는 식의 칸.
+
+## 2026-12-01 — IDE-P5-04 (일부): 코드 편집기 줄 옮기기 · 한 벌 더 · 줄 주석 · 괄호 · 따옴표 자동 닫기 (ADR-0233)
+
+**무엇을**
+- CodeBuffer: `moveLines` · `duplicateLines` · `toggleLineComment` · `insertPair` (감싸기) · `erasePair` · `newline(blockPairs)` — 모두 한 되돌리기 단계.
+- CodeEditor: `CodeEditing` (lineComment · pairs) · Alt+↑↓ · Shift+Alt+↑↓ · Ctrl+/ · 짝 규칙 (뒤가 비었을 때만 닫기, 따옴표는 낱말 뒤 아님,
+  자동으로 닫은 글자만 덮어 치기 · 짝 지우기 — 기억은 자리 목록 + 편집 번호). 접힌 이웃은 펴고 옮긴다.
+- `codeEditingFor(SyntaxLanguage)` — SandboxScript · JSON. IDE 편집기 패널 · Studio 콘텐츠 패널이 쓴다. IDE 설정 autoClose (ide.json · 설정 화면 "편집기").
+- ScriptCodeAssist: 서명 안내가 ')' 를 넣어 묻을 때 캐럿 뒤에 ')' 가 이미 있으면 넣지 않는다 (자동으로 닫은 ')').
+
+**왜**
+- IDE-P5-04 (Todo). 다중 커서 · 분할 편집은 GraphicsUI CodeEditorModel (IDE-P6) 를 기다리지만, 줄 이동 · 주석 토글 · 괄호 자동 완성은 지금 컨트롤로 된다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer lines · pairs" · "code editor lines · pairs", `unit_ide` "ide editing help" (새 3 케이스), 고친 시험 ("ide language" —
+  '(' 뒤 ')' 자동 · 덮어 치기, 설정 화면 — 새 칸). IDE · 편집기 · Studio · client 시험 279 케이스 · 8296 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목 — 실제 키보드 · IME).
+
+**남은 일**
+- [계획] 다중 커서 · 분할 편집 (IDE-P6), 블록 주석 토글, 접은 줄째 옮기기, 문자열 · 주석 안에서는 닫지 않기, Studio 설정 칸.
+
+## 2026-12-01 — IDE-P4-04: SandboxIDE 바깥 변경 — 살피기 · 곧 다시 읽기 · 고친 문서는 고르기 (ADR-0232)
+
+**무엇을**
+- DocumentService: `pollDisk(id, full)` — 열기 · 저장 · 다시 읽기 · 지난 살피기 때의 (수정 시각, 크기) 가 같으면 디스크를 읽지 않는다. 다르면
+  (또는 full) SHA-256 비교. 디스크가 지금 글과 같으면 저장한 글로 삼는다. IdeDocuments 에 pollDisk · reload.
+- IdeWorkspace: 1 초마다 · 창 포커스 (FocusGained — 바이트까지) 에 열린 탭을 살핀다. 고치지 않은 문서는 곧 다시 읽기 (편집기에서는
+  CodeBuffer::assign — 한 되돌리기 단계, 실리지 않은 탭은 돌아갈 때), 고친 문서는 고르기 (다시 읽기 · 덮어쓰기 · 유지 — 맥락 메뉴), 지워짐은
+  탭 "(지워짐)". 저장 거절 (Ctrl+S · 모두 저장) 도 같은 고르기. 파일 › 디스크에서 다시 읽기. 탭 "(바깥 변경)" · 상태 표시줄.
+- 설정 autoReload (ide.json · 설정 화면 "시작 · 복구").
+
+**왜**
+- IDE-P4-04 (Partial — 파일 감시 · 다시 읽기 제안이 Todo). 다른 도구가 바꾼 파일을 저장 거절 때에야 알았고, 거절 뒤 할 일이 없었다.
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_editor` "document service: 바깥 변경 살피기", `unit_ide` "ide disk changes" (새 2 케이스), 설정 화면 시험 (새 칸), IDE · 편집기 ·
+  Studio · 문서 시험 82 케이스 · 6075 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목 — 메모장 · git checkout).
+
+**남은 일**
+- [계획] 바뀐 곳 견주기 (diff 보기), 탐색기 트리의 바깥 변경, Studio 콘텐츠 패널에도 pollDisk. 1 초 폴링 비용은 측정하지 않았다.
+
+## 2026-12-01 — IDE-P5-03: SandboxIDE 문서마다 편집 상태 — 되돌리기 · 캐럿 · 스크롤 · 접기 (ADR-0231)
+
+**무엇을**
+- CodeBuffer: `assign(text)` — 바깥에서 바뀐 글을 같은 머리 · 꼬리를 뺀 줄 구역 하나로 바꾸는 한 되돌리기 단계 (캐럿은 앞 그대로 · 뒤는
+  줄 수 차 · 안이면 같은 줄 칸, 그래핌 경계로 맞춤), `renumber(after)` — 편집 번호를 앞으로만 (캐시를 다시).
+- CodeEditor: `CodeEditorView` (버퍼 통째 · 스크롤 · 접은 줄) 와 `takeView` / `restoreView`. IdeEditorPanel `restore` (다시 싣고 assign).
+- IdeWorkspace: `m_loaded` · `m_views` — loadActive 가 앞 문서의 상태를 두고 지금 문서의 것을 싣는다. 탭에 없는 문서의 상태는 버린다.
+  이름 바꾸기 · 옮기기는 옛 경로로 두었다 새 DocId 에 붙인다. 프로젝트 바꾸기의 "되돌리기 기록은 비워진다" 가 없어졌다.
+
+**왜**
+- IDE-P5-03 (Todo). 편집기 하나에 바꿔 싣느라 탭을 바꾸면 Ctrl+Z · 캐럿 · 스크롤 · 접기를 잃었다 (ADR-0230 의 [계획] 캐럿).
+
+**어떻게 검증했나** (Windows MSVC)
+- `unit_client` "code buffer assign" · "code editor view", `unit_ide` "ide editor state" (새 3 케이스 · 121 단언), 편집기 · IDE · Studio
+  시험 55 케이스 · 2188 단언 통과.
+- 전체 빌드 (Debug · ci-werror /WX) · CTest · check_includes · check_docs — 결과는 커밋 보고에.
+- 실제 창 QA 는 하지 않았다 (QA_CHECKLIST 에 항목).
+
+**남은 일**
+- [계획] 다시 실행했을 때의 캐럿 · 스크롤 (ide.json 의 마지막 탭에 자리). 찾기 줄은 편집기 하나의 것. Studio 콘텐츠 패널도 같은 상태를 쓸 수 있다.
+
+## 2026-12-01 — IDE-P4-09: SandboxIDE 최근 파일 · 파일로 가기 (Ctrl+P) · 다시 열면 그 탭 (ADR-0230)
+
+**무엇을**
+- IdeSettings: 최근 프로젝트 항목에 `files` (최근 파일 15) · `open` (마지막 탭 32) · `active`, 설정 `reopenFiles` (기본 true — 판은 그대로 1).
+  rememberFile · forgetFile (그 아래 모두) · moveFile (폴더면 그 아래, 같은 이름은 하나) · clearRecentFiles · setOpenFiles · project(dir).
+  나쁜 경로 (절대 · `..` · `\` · `:` · 빈 마디) 는 읽지도 쓰지도 않는다. remember 는 그 프로젝트의 최근 파일 · 탭을 그대로 둔다.
+- IdeWorkspace:
+  - openFile → 최근 맨 앞, 탭이 바뀌면 (열기 · 닫기 · 프로젝트 닫기 · 다른 프로젝트 · saveSettings) 탭 목록을 적는다.
+  - 프로젝트를 열면 마지막 탭 · 지금 문서를 다시 연다 (없어진 파일은 빼고 알린다). 설정 화면 "프로젝트를 열 때 열려 있던 파일 다시 열기".
+  - 파일 › 최근 파일 (+ 목록 비우기 — 없어진 파일은 열려다 뺀다) · 이동 › 파일로 가기 Ctrl+P (파일 메뉴에도).
+  - 이름 바꾸기 · 옮기기는 목록을 따라 옮기고, 휴지통은 뺀다.
+- 파일로 가기 = CommandPalette 화면 그대로: 열린 파일 ("열림") → 최근 ("최근") → 나머지 프로젝트 파일 (이진 빼고). 경로로 거르기.
+  CommandPalette 에 `Options` (안내 글 · 아래 줄 글 · searchIds), CommandService::search 에 `matchIds` (기본 true — 명령 팔레트는 그대로).
+- 시험 고침: "ide workspace" 의 이동 메뉴 "모두 꺼짐" 은 구분선을 뺀다 (이동 메뉴에 파일로 가기 · 구분선). "ide settings screen" 은 칸 하나 더 (↓ 한 번 더).
+- ADR-0230, docs/ide (P4-09 Done — 35/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 최근 파일부터, Partial 이라 끝내기 쉽다).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` "ide recent files service" · "ide recent files" (위 ADR-0230 시험 목록). 처음 돌렸을 때 remember 가 옛 항목을 옮긴 뒤 지우려다
+  (옮겨진 경로는 비었다) 같은 폴더가 둘이 되는 잘못을 기존 "ide settings" · "ide start" 시험이 잡았다 — 찾은 자리를 지우게 고치고,
+  새 시험에도 "같은 폴더는 하나" 를 더했다.
+- 빌드 · Debug · ci-werror (/WX) 통과. CTest 111 중 109 통과 · 1 건너뜀 (studio_gui_smoke) · 2 실패 — net_server_probe_smoke · studio_test_session
+  ("접속 실패: 127.0.0.1 … 응답 없음" — 지난 커밋과 같은 localhost UDP 환경 문제, 서버 · probe 코드는 건드리지 않았다). check_includes 892 파일 0 · check_docs 403 파일 0.
+
+**남은 일**
+- 캐럿 · 스크롤 자리 기억 (IDE-P5-03 과 같이). 실제 창 QA (docs/ide/QA_CHECKLIST — 최근 파일).
+- 다음 후보: IDE-P10 IPC, P7-03 Formatter, P5-03 문서마다 되돌리기 · 캐럿.
+
+## 2026-12-01 — IDE-P3-06 · UI-R2-04: 작업 공간 툴바 — DockWorkspace 띠 + Toolbar (GraphicsUI Button), SandboxIDE · Studio (ADR-0229)
+
+**무엇을**
+- Toolbar (editor/gui, SandboxGuiKit): GraphicsUI Button 단추 · 구분선 · 오른쪽 끝 hover 안내. 평평한 글자 단추, 꺼진 단추는 흐리게.
+- DockWorkspace: `setToolbar` — 메뉴 바 아래 34 단위 띠 (kToolbarPane), 도킹은 그 아래.
+  - 포인터만 (키 포커스 없음). 누른 단추 = takeMenuCommand (메뉴 바와 같은 길).
+  - 같은 목록이면 그대로, 모양이 바뀔 때만 다시 mount (켜짐 · 글만 바뀌면 hover 를 잃지 않는다), 빈 목록 = 띠 없음.
+- SandboxIDE: 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정 — 메뉴와 같은 Command · 켜짐.
+  보기 › 툴바 · 설정 "모양 › 툴바" (ide.json `toolbar`).
+- Studio GraphicsUI 작업 공간: ImGui 툴바와 같은 갈래 (툴 · 되돌리기 · 플레이 · 일시정지 · 한 틱 · 저장 · 빌드 · 테스트) — 등록된 명령만, RunCommand.
+- `unit_client` "app (local server, --ui graphicsui)" 의 창 720 → 800 — 툴바 띠만큼 인스펙터가 낮아져 첫 필드 줄이 보이지 않았다.
+- ADR-0229, docs/ide (P3-06 Done — 34/52), graphics-ui-refactor R2-04 비고, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 툴바부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_client` "workspace toolbar": 등록된 명령만 · 구분선 · 띠 자리 · 도킹 아래 · hover 안내 · 꺼진 단추 · RunCommand · 포커스 그대로 ·
+  켜짐만 바뀌면 같은 화면 (hover 남음) · 빈 목록.
+- `unit_ide` "ide toolbar": 단추 차례 · 메뉴와 같은 켜짐 · 안내 · 저장 단추 (디스크 · 편집기 포커스) · 설정 · 팔레트 단추 · 보기 › 툴바 끄기 · 설정 왕복.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP "응답 없음", 따로 돌려도 같다 · 앞 커밋들에서도 오간 환경 문제), 건너뜀 1. `unit_client` · `unit_ide` 통과.
+- check_includes 892 파일 0 위반 · check_docs 402 파일 0 문제.
+
+**남은 일**
+- Studio 툴바의 지금 툴 눌린 모양 · 모드 배지 · 플레이/멈춤 한 칸 (CommandSpec 에 상태가 없다 — ADR-0229 결정 4). 아이콘 단추 [계획].
+- 실제 창 QA (docs/ide/QA_CHECKLIST — 툴바).
+- 다음 후보: IDE-P10 IPC, P7-03 Formatter, P4-09 최근 파일.
+
+## 2026-12-01 — IDE-P3-10: SandboxIDE 설정 화면 — SettingsForm (GraphicsUI PropertyGridModel) · 떠 있는 창 (ADR-0228)
+
+**무엇을**
+- SettingsForm (editor/gui, SandboxGuiKit): PropertyGridModel 위의 떠 있는 설정 폼.
+  - 찾기 칸 (rows 거르기) · 묶음 머리 · 줄 (이름 · 도움말 | 컨트롤).
+  - 컨트롤: 켜짐 (GraphicsUI Toggle) · 고르기 띠 (text 고르기 · 좁은 integer — 누르기 · ←→ · Home · End) · 글 칸 (TextField — 치는 대로 검사, 줄마다 이유).
+  - Tab · ↑↓ · Enter 확인 (틀린 칸이 있으면 거절 · 그 칸으로) · Esc 취소 · 일 단추.
+  - 확인할 때만 쓰는 곳에 값 (취소 · 밖 누르기 = 버리기).
+- SandboxIDE: 파일 › 설정… · Ctrl+, · 팔레트.
+  - 칸: 테마 · 시작할 때 마지막 프로젝트 열기 · 작업 복구 · 테스트 세션 (클라이언트 1~4 · 지연 · 흔들림 · 손실).
+  - 일 단추: 최근 목록 비우기.
+  - 확인 = 적용 + ide.json 저장. 빌드 › 실행 구성… = 설정 화면 (찾기 "테스트 세션") — 탐색기 글 칸은 그만.
+- IdeSettings: `reopenLast` · `recovery` (판 1 그대로 — 더한 열쇠), `clearRecent`. main 은 --project 가 없으면 reopenLastProject.
+- 작업 복구를 끄면 복구본에 글을 쓰지 않고, 끝낼 때 이 실행의 복구본 폴더를 지운다 (앞 실행의 제안은 그대로).
+- PanelKit.hpp 가 ListView 헤더 (scroll.hpp) 를 스스로 include — 새 파일이 PanelKit 만 include 하자 컴파일이 깨졌다.
+- ADR-0228, docs/ide (P3-10 Done — 33/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 설정 화면부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 23 케이스 · 1064 단언. 새 케이스 "ide settings screen":
+  - Ctrl+, → 칸 7 개 · "손실" 거르기 · 테마 띠 누르기 (확인 전 적용 없음).
+  - ↓ · Space · → · End · 글 칸 "8o" 거절 → "80" · "2500" 범위 밖.
+  - 확인 단추 → 적용 · 저장. Esc 취소. 팔레트 → 실행 구성… = 테스트 세션 묶음.
+  - 다음 실행: 값 왕복 · 마지막 프로젝트 다시 열기 · 최근 비우기. 작업 복구 끔 → 복구본 글 없음 · 끝낼 때 폴더 지움.
+- Debug · /WX 빌드 통과. CTest 111 개 모두 통과 (건너뜀 1 — studio_gui_smoke). check_includes 890 파일 0 위반 · check_docs 401 파일 0 문제.
+
+**남은 일**
+- Studio GraphicsUI 작업 공간의 설정 화면 (ADR-0228 결정 5). 폼 스크롤 ([계획] — 지금 IDE 설정은 한 화면).
+- 실제 창 QA (docs/ide/QA_CHECKLIST — Ctrl+, · 한글 찾기 · Tab 순서).
+- 다음 후보: IDE-P3-06 툴바, P10 IPC, P7-03 Formatter, P4-09 최근 파일.
+
+## 2026-12-01 — IDE-P3-09: 떠 있는 명령 팔레트 — DockWorkspace 떠 있는 창 + CommandPalette, SandboxIDE (ADR-0227)
+
+**무엇을**
+- DockWorkspace (SandboxGuiKit): 떠 있는 창 `openModal` · `closeModal` · `modalOpen` (kModalPane).
+  - 가운데 · 위 15 %. 열린 동안 입력은 모두 그 창 (메뉴가 먼저), 밖 누르기 = 닫기.
+  - IME 자리 · 글자 칸 · wantsKeyboard · wantsPointer 도 그 창. 닫기는 다음 feed · frame.
+  - 그리는 차례: 패널 → 아래 띠 → 창 → 메뉴.
+- CommandPalette (editor/gui, SandboxGuiKit): CommandService 위.
+  - 찾기 칸 · 결과 (제목 · 단축키/keyHint · 꺼짐 흐리게) · 안내 줄.
+  - ↑↓ 돌아감 · PgUp · PgDn · Enter (켜진 것만) · Esc · 줄 누르기.
+- SandboxIDE: Ctrl+Shift+P · F1 · 보기 › 명령 팔레트.
+  - 명령 표 = 열 때 지금 메뉴를 펼친 것 (경로 · keyHint · 켜짐 · 하위 메뉴 · 확인 칸).
+  - 고른 명령은 다음 frame 에 메뉴와 같은 dispatch.
+- Studio GraphicsUI 작업 공간 연결은 [계획] (UI-R2-08 남음 — ADR-0227 결정 4).
+- ADR-0227, docs/ide (P3-09 Done — 32/52), graphics-ui-refactor TASK_REGISTRY (R2-08 비고), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 명령 팔레트부터).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 22 케이스 · 947 단언. 새 케이스 "ide palette":
+  - Ctrl+Shift+P → 창 크기 · "파일 › 저장" (keyHint Ctrl+S) · 최근 하위 메뉴.
+  - 글자는 팔레트로 (편집기 그대로) · "밝게" → 1 개 → Enter → 닫힘 · 테마 light.
+  - 꺼진 "실행 중지" Enter → 그대로 · Esc 닫기 · F1 · ↓↑ 돌아감.
+  - 밖 누르기 닫기 (아래 탐색기를 누르지 않음) · 줄 누르기 → 찾기 결과 패널.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1. `unit_client` · `unit_editor` (DockWorkspace 를 바꿨다) 통과.
+- 처음 실행에서 unit_project 가 실패 — unit_ide 의 패키지 빌드와의 경쟁, 앞 커밋 (tests: RESOURCE_LOCK) 으로 고쳤다.
+- check_includes 888 파일 0 위반 · check_docs 400 파일 0 문제.
+
+**남은 일**
+- Studio GraphicsUI 작업 공간에 같은 팔레트 (UI-R2-08 — ADR-0227 결정 4).
+- 다음 후보: IDE-P3-10 설정 화면 (같은 떠 있는 창), P3-06 툴바, P10 IPC, P7-03 Formatter.
+
+## 2026-12-01 — tests: unit_project · unit_ide 를 같이 돌리지 않는다 (패키지 빌드 임시 폴더 셈)
+
+**무엇을** — CTest `RESOURCE_LOCK sbx_package_staging` 을 unit_project · unit_ide 에.
+
+**왜**
+- `-j 6` 전체 CTest 에서 unit_project "package: 빌드 스냅숏" 이 실패했다 (`stagingDirs() == stagingBefore`).
+- 그 시험은 임시 폴더의 `.sbx-build-*` 수를 센다. unit_ide "ide build" (ADR-0222 — d130b98) 가 같은 때 패키지를 빌드하면 셈이 어긋난다.
+- 혼자 돌리면 통과 (95 케이스) — 시험끼리의 경쟁이다.
+
+**검증** (Windows MSVC, 2026-12-01)
+- 전체 CTest (-j 6) 에서 unit_project · unit_ide 통과.
+- 남은 실패 2 개는 앞 커밋들과 같은 localhost UDP (`net_server_probe_smoke` · `studio_test_session`).
+
+**남은 일** — 다른 스위트 (unit_editor · unit_client 의 빌드 시험) 와의 같은 경쟁은 보지 못했다. 생기면 같은 잠금에 넣는다.
+
+## 2026-12-01 — IDE-P4-07: SandboxIDE 프로젝트 안 검색 · 바꾸기 (ADR-0226)
+
+**무엇을**
+- IdeSearch (ide/services)
+  - 범위: 탐색기 트리의 글 파일 (이진 · 16 MB 넘는 것 빼기). 글은 저장 안 한 글 → 디스크.
+  - 맞춤: 대소문자 (ASCII) · 낱말 단위 · 줄 넘는 말 없음 · 상한 2,000.
+  - 바꾸기 계획: 파일 → 새 글. 쓰지 않는다.
+- IdeWorkspace
+  - Ctrl+Shift+F: 찾기 결과 칸에 묻는다 (고른 한 줄 · 캐럿 이름 · 지난 말). 결과 "경로:줄  미리 보기" — 누르면 그 자리.
+  - Ctrl+Shift+H: 찾을 말 → 바꿀 말 → 바뀔 곳을 보이고 확인 메뉴 → 고친 채 연다 (지금 문서는 편집기에 다시 싣는다).
+  - 편집 메뉴: 프로젝트에서 찾기 · 바꾸기, 확인 칸 대소문자 구분 · 낱말 단위.
+- ADR-0226, docs/ide (P4-07 Done — 31/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 후보).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 21 케이스 · 895 단언. 새 케이스 둘:
+  - "ide search service": 대소문자 · 낱말 · 줄 넘는 말 · 저장 안 한 글 먼저 · 이진 빼기 · 상한 · 바꾸기 계획 3 곳 (디스크 그대로).
+  - "ide search":
+    - Ctrl+Shift+F 캐럿 이름 onTick → 2 곳 · 파일 2 개 · 누르기 → docs.md 그 자리 · 낱말 단위 거름.
+    - Ctrl+Shift+H → 확인 메뉴 (항목 4) → 지금 문서 다시 싣기 · docs.md 고친 탭 · 디스크 그대로 · 다시 찾기는 저장 안 한 글로.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 1 개 (`studio_test_session` — localhost UDP, 앞 커밋들과 같다 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 886 파일 0 위반 · check_docs 399 파일 0 문제.
+
+**남은 일**
+- 정규식 · 파일 거르기 · 결과에서 일부만 바꾸기 · 일꾼 스레드 ([계획]).
+- 다음 후보: IDE-P10 IPC, P3-06 · 09 · 10 (툴바 · 명령 팔레트 · 설정 화면), P7-03 Formatter.
+
+## 2026-12-01 — IDE-P4-08: SandboxIDE 끝내기 전 확인 · 작업 복구 (ADR-0225)
+
+**무엇을**
+- 끝내기: `requestQuit`. 고친 문서가 없으면 곧, 있으면 고르기 메뉴 (맥락 메뉴 — 모두 저장하고 끝내기 · 저장하지 않고 끝내기 · 취소).
+  - Ctrl+Q · 파일 › 끝내기 · 창 닫기가 같은 길이다. 앱은 CloseRequested 이벤트에서 부르고, quitRequested 일 때만 끝낸다 (shouldClose 는 보지 않는다).
+- 작업 복구: Studio AutosaveService 의 문서 부분.
+  - 뿌리는 설정 옆 ide-recovery/ (설정이 없으면 꺼짐).
+  - 3 초마다 저장 안 한 글의 지문 (FNV-1a) 이 바뀌었을 때만 쓴다.
+  - 프로젝트를 열면 깨끗하지 않은 복구본을 제안한다 (고르기 메뉴 · 출력 · 파일 메뉴). 복구 = 고친 채 연다, 버리기 = 지운다.
+  - `finish`: 버리기를 골랐으면 지운다 · 고친 것이 남았으면 남긴다 · 아니면 깨끗이. 프로젝트를 닫거나 바꿀 때도 깨끗이.
+- 끝 로그: 버리기 · 복구본에 남김 · 복구 꺼짐을 구분한다.
+- ADR-0225, docs/ide (P4-08 Done — 30/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고: 고친 글을 잃을 수 있어 먼저 막는다).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 19 케이스 · 841 단언. 새 케이스 둘:
+  - "ide quit": 고친 것 없음 → 곧. 고친 채 Ctrl+Q → 고르기 (항목 5) → 취소. requestQuit (창 닫기 길) → 모두 저장 → 디스크. 버리기 → 디스크 그대로.
+  - "ide recovery":
+    - 고치고 3 초 → recovery.json · documents/0.txt · 디스크 그대로 → finish 없이 없어짐 (충돌).
+    - 다시 열면 제안 (맥락 메뉴 · 파일 메뉴 "복구 — 저장하지 않은 문서 1 개") → 복구 = 고친 채 · 디스크 그대로.
+    - 저장 · finish → 제안 없음. 버리기로 끝내면 지움 → 제안 없음.
+    - 남긴 채 finish → 제안 → 버리기 → 제안 없음.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 884 파일 0 위반 · check_docs 398 파일 0 문제.
+
+**남은 일**
+- 실제 창에서 X 버튼 고르기 · 강제 종료 뒤 복구 (QA_CHECKLIST 4).
+- 다음: IDE-P4-07 프로젝트 안 검색 · 바꾸기.
+
+## 2026-12-01 — IDE-P4-06 · P8-02: SandboxIDE 탐색기 끌어다 놓기 · 테스트 세션 구성 (ADR-0224)
+
+**무엇을**
+- IdeListPanel
+  - 끌어다 놓기 (setDragDrop): GraphicsUI DragDropManager. 목록 하나가 놓을 곳이고, 줄은 놓을 때 패널이 고른다.
+  - 4 px 넘게 움직이면 끌기. 놓을 줄 테두리 (받아들이면 강조 · 아니면 오류) · 포인터 옆 이름. Esc 그만.
+  - 누르기의 일 (activate) 은 끌지 않고 같은 줄에서 뗀 때로 — 전에는 누를 때.
+- IdeWorkspace 탐색기
+  - 폴더 줄 = 그 폴더 · 파일 줄 = 그 폴더 · 빈 곳 = 맨 위. 같은 폴더 · 자기 안은 놓지 않는다. 지킴 항목은 끌 수 없다.
+  - 옮기기는 moveEntry (ADR-0220 규칙 그대로).
+- IdeRunConfig (ide/services/IdeRun)
+  - 글 "<클라이언트 1~4> [latency=…,jitter=…,loss=…]" — planTestSession 범위. 부동소수는 strtod (macOS libc++).
+  - ide.json 의 runConfig.
+  - 빌드 › 실행 구성… (탐색기 칸). 메뉴 이름에 구성. 테스트 세션 계획에 들어간다.
+- ADR-0224, docs/ide (P4-06 Done · P8-02 Partial — 진짜 프로세스 QA 만 — 29/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 Partial 정리를 먼저 하겠다고 했다).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 17 케이스 · 744 단언. 새 케이스 둘:
+  - "ide explorer drag":
+    - notes.md → docs (폴더 줄 · 열지 않음 · 고른 줄) · → 빈 곳 (맨 위).
+    - 끄는 동안 dragging · dropRow · 같은 폴더 놓지 않음 · Esc 그만.
+    - 폴더 자기 안 거절 · content (지킴) 끌 수 없음 · 끌지 않고 떼면 열기.
+  - "ide run config": 글 · 범위 거절 6 · 세션 계획 (4 프로세스 · 흉내 인자) · 저장 → 다음 실행 · 메뉴 이름 · 틀린 구성 거절.
+  - 바꾼 기대: "프로젝트 없이" 의 빌드 메뉴 꺼짐 검사는 "실행 구성…" (사용자 설정 — 늘 켜짐) 을 뺀다.
+- 그 밖의 IDE 목록 시험 (탐색기 · 문제 · 찾기 결과 · 시작 화면 누르기) 은 떼기로 바꾼 뒤 그대로 통과.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 884 파일 0 위반 · check_docs 397 파일 0 문제.
+
+**남은 일**
+- IDE 에서 진짜 게임 · 서버 프로세스 실행 확인 (QA — P8-02 의 남은 것).
+- 다음 후보: IDE-P4-07 프로젝트 안 검색 · 바꾸기, P4-08 끝내기 전 확인 · 작업 복구, P10 IPC.
+
+## 2026-12-01 — IDE-P9-01: SandboxIDE 스크립트 디버거 — Studio 디버거 패널을 SandboxGuiKit 으로 (ADR-0223)
+
+**무엇을**
+- DebuggerPanel (editor/gui): SandboxStudioGui → SandboxGuiKit (CMake 목록만). 생성자가 PanelContext 대신 테마 참조를 받는다.
+  Studio 작업 공간 · test_gui_debugger 는 생성만 바꿨다 (동작 그대로).
+- IdeWorkspace
+  - ScriptDebugService 하나 + "디버거" 패널 (kDebugger). 배치 판 2.
+  - Sandbox 프로젝트를 열면 기록 = worlds/ · 팩 = content/. 닫거나 바꾸면 세션을 닫는다.
+  - 중단점: F9 · 줄 번호 칸 왼쪽 끝 (팩 스크립트 → 팩 id · scripts/…).
+  - 편집기: 중단점 · 멈춘 줄을 frame 마다 · 문서를 바꿀 때 칠한다.
+  - [편집기에서 보기] → 그 팩 폴더의 파일 · 줄. 서비스 update 는 frame 마다.
+  - 메뉴: 빌드 › 중단점 · 디버거, 보기 › 디버거.
+- ADR-0223, docs/ide (P9-01 Done — 28/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서).
+
+**검증** (Windows MSVC, 2026-12-01)
+- `unit_ide` 15 케이스 · 629 단언. 새 케이스 "ide debugger" — test_gui_debugger 와 같은 팩 · 기록을 임시 프로젝트의 worlds/rec1 에:
+  - F9 → (t · scripts/regen.ts · 5) · 줄 번호 칸 {4}. JSON 문서는 거절 · 칠하지 않는다.
+  - 기록 1 · 열기 (sites 1) · 시작 → Paused · 편집기 멈춘 줄 4.
+  - mana.ts 로 가면 칠하지 않는다 · [편집기에서 보기] → regen.ts 줄 4.
+  - 프로젝트 닫기 → 세션 닫힘 · "디버거 없음".
+- 고친 것: 문서를 바꿔도 다음 frame 까지 앞 문서의 중단점 점이 남았다 → loadActive 가 칠한다.
+- `unit_client` debugger panel · dock workspace (옮긴 뒤) 통과.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋에서는 통과 · 그 앞에서는 실패하던 같은 시험 — 이번 변경은 네트워크를 건드리지 않는다), 건너뜀 1.
+- check_includes 884 파일 0 위반 · check_docs 396 파일 0 문제.
+
+**남은 일**
+- 설치 패키지의 팩을 쓰는 기록 (콘텐츠 폴더가 하나).
+- IDE 에서 기록 만들기 · 라이브 프로세스 디버그 (IDE-P10 IPC).
+- 실제 창에서 디버거 (QA_CHECKLIST).
+
+## 2026-11-30 — IDE-P8: SandboxIDE 검사 · 빌드 · 실행 (ADR-0222)
+
+**무엇을**
+- BuildService: 자리가 있는 문제 `BuildIssue` (파일 · pointer · 규칙 · 글 · 고치는 법) 를 BuildReport 에 더했다. 글 목록은 그대로 (Studio 무변).
+- ide/services/IdeRun
+  - IdeBuild: BuildService + 엔진 카탈로그. 검사는 그 자리, 빌드는 일꾼 스레드.
+  - planIdeRun: 게임 실행 = SandboxClient --world, 테스트 세션 = Studio 의 planTestSession. 로그는 .sandbox/run.
+  - IdeRunner: 상태 · 끝 · 중지 · 로그 꼬리 (끝난 줄만).
+- IdeWorkspace
+  - 빌드 메뉴: 검사 F7 · 빌드 Ctrl+Shift+B · 게임 실행 F5 · 테스트 세션 Ctrl+F5 · 중지 Shift+F5. Sandbox 프로젝트만 켜진다.
+  - 문제 패널의 검사 줄 → 파일 (스크립트 "줄:칸" 이면 그 자리 — 글자 칸 → 바이트).
+  - 출력에 "[게임] …" 로그 · 끝남. 상태 표시줄 "빌드 중" · "실행 중 n". 저장 안 한 문서가 있으면 알린다.
+- SandboxIDE: IdeProcessLauncher (spawnProcess), 실행 파일은 IDE 옆, 엔진 에셋은 sbx check 와 같은 곳, 끝날 때 중지 · 런처를 먼저 뗀다.
+- ADR-0222, docs/ide (P8-01 Done · P8-02 Partial — 27/52), 15-BUILD, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). 검사 · 빌드 · 실행은 sbx · Studio 로 가야 했다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 14 케이스 · 569 단언. 새 케이스 둘:
+  - "ide run plan": 인자 · 로그 자리 · 실행 파일이 없으면 거절.
+  - "ide build" — samples/mana_regen 의 임시 사본 (샘플은 그대로):
+    - F7 통과. 모르는 이름 → 검사 실패 · 그 줄의 문제 행 누르기 → mana.ts 그 줄.
+    - 고쳐서 빌드 (한 번에 하나) → 패키지 파일.
+    - 가짜 런처: F5 인자 · 실행 중 1 · 로그 꼬리 (CRLF · 쓰는 중인 줄은 다음에) · 끝남 (0) · Ctrl+F5 = 3 · Shift+F5 중지 3.
+  - 바꾼 기대: "프로젝트 없이" 의 빌드 메뉴 꺼짐 검사는 가름줄을 뺀다.
+- 수동: IDE 가 띄울 인자로 `SandboxClient --world samples/mana_regen --headless --frames 60` → 끝 0, samples 그대로.
+- 진짜 창 실행 (IDE → 게임 창) 은 하지 않았다 (사용자 화면) — QA_CHECKLIST.
+- Debug · /WX 빌드 통과. CTest 111 개 모두 통과 (건너뜀 1 — `studio_gui_smoke`; 앞 커밋들에서 실패하던 localhost UDP 시험 2 개도 이번엔 통과).
+- check_includes 884 파일 0 위반 · check_docs 395 파일 0 문제.
+
+**남은 일**
+- 실행 구성 편집 (클라이언트 수 · 네트워크 흉내 · 헤드리스 프레임).
+- Studio · IDE 의 ProcessLauncher 를 한 곳으로.
+- IDE 에서 진짜 창으로 실행 (QA_CHECKLIST).
+- 다음: IDE-P9-01 디버거.
+
+## 2026-11-30 — IDE-P3-07 · P3-08: SandboxIDE 시작 화면 · 사용자 설정 (최근 프로젝트 · 테마 · 배치) (ADR-0221)
+
+**무엇을**
+- `io::userConfigDir` (foundation/io/AppPaths): 클라이언트의 `defaultConfigRoot` 규칙을 옮겼다. 클라이언트는 이것을 부른다 — 동작 그대로.
+- `IdeSettings` (ide/services): 사용자 설정 폴더의 ide.json.
+  - 내용: 최근 프로젝트 (맨 앞 · 같은 폴더 하나 · 10 개 · missing) · 테마 · 배치 (16 진수) · 배치 판.
+  - 깨진 파일 → ide.json.broken + 경고. 더 새 판 → 읽기만.
+  - `createSandboxProject`: core::createProject — sbx new 와 같은 빈 월드.
+- IdeWorkspace
+  - 시작 화면 (프로젝트가 없을 때 탐색기): 폴더 열기 · 새 프로젝트 · 최근 (누르기 = 열기, 맥락 = 열기 · 목록에서 빼기).
+  - 파일 메뉴: 폴더 열기 Ctrl+O · 새 프로젝트 · 최근 프로젝트 하위 메뉴 · 프로젝트 닫기.
+  - 경로 · 게임 id 는 탐색기 이름 칸 (OS 대화 상자는 IDE-UP-02).
+  - `useSettings` (테마 · 배치 복구 — 다른 판이면 기본), `saveSettings`, 열면 최근 목록 저장.
+- SandboxIDE
+  - `--settings <파일>` · `--no-settings`. `--theme` 이 없으면 설정의 테마.
+  - 창은 <설정 폴더>/ide.json, 헤드리스는 --settings 때만. 끝날 때 저장.
+- ADR-0221, docs/ide (P3-07 Partial · P3-08 Done — 26/52), 07-PLATFORM, 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서).
+- 프로젝트 없이 시작하면 다시 시작해야 프로젝트를 열 수 있었다.
+- 끝내면 배치 · 테마를 잊었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 12 케이스 · 503 단언. 새 케이스 둘:
+  - "ide settings": 왕복 · 같은 폴더 하나 · missing · forget · 10 개 · 깨진 파일 · 더 새 판 덮어쓰지 않음 · 파일 없음.
+  - "ide start":
+    - 시작 줄 · 최근 누르기 · 고친 문서면 닫기 거절 · 최근 하위 메뉴.
+    - Ctrl+O 경로 → 배치 (문제 탭) · 테마 밝게 저장 → 다음 Rig 에서 복구.
+    - 목록에서 빼기 (맥락 메뉴) · 다른 판의 배치는 기본 + 알림.
+    - 새 프로젝트 (폴더 · 제안 id me.made · sandbox.project.json) · 비지 않은 폴더 거절.
+  - 바꾼 기대: "프로젝트 없이 시작" 의 탐색기는 이제 시작 줄 3 개 (빈 목록이 아니다).
+- CTest `ide_headless_settings` (빌드 폴더의 파일 — 최근 mana_regen · 판 · 테마 dark 를 적는다) · `ide_headless_no_settings` · `ide_settings_conflict`.
+- 고친 것: 기본 테마일 때 테마가 빈 글로 저장됐다 → saveSettings 가 지금 테마를 적는다.
+- Debug · /WX 빌드 통과. CTest 111 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1. `client_safe_mode` · `unit_client` (설정 폴더 규칙을 옮김) 통과.
+- check_includes 880 파일 0 위반 · check_docs 394 파일 0 문제.
+
+**남은 일**
+- OS 폴더 고르기 대화 상자 (IDE-UP-02).
+- 끝내기 전 확인 · 작업 복구 (IDE-P4-08).
+- 실제 창에서 시작 화면 · 설정 복구 (QA_CHECKLIST 1).
+
+## 2026-11-30 — IDE-P4-05 · P4-06: SandboxIDE 탐색기 파일 조작 · 맥락 메뉴 (ADR-0220)
+
+**무엇을**
+- `createProjectFile` (editor/services/ProjectFiles): 새 빈 파일. 새 폴더와 같은 이름 · 경로 규칙이고, 이미 있으면 거절, 원자적 쓰기.
+- `DockWorkspace::openContextMenu` · `pointer` · `paneContent`: 메뉴 바와 같은 GraphicsUI OverlayManager 의 context_menu. 고른 항목은 같은
+  takeMenuCommand. 메뉴 바가 없어도 연다 (menuEvent 의 조건을 "관리자가 있다" 로).
+- IdeListPanel
+  - 오른쪽 누르기 · Shift+F10 = 맥락 (setContext — 그 줄을 고르고 열지 않는다).
+  - 패널 키 (setKeys).
+  - 이름 칸 (prompt — 머리글 아래 TextField, 처음 글은 골라짐, Enter · Esc · 목록 누르기 = 그만).
+- IdeWorkspace
+  - 탐색기 맥락 메뉴: 파일 / 폴더 / 빈 곳. 지킴 항목은 꺼짐.
+  - F2 · Delete, 파일 메뉴의 새 파일 · 새 폴더.
+  - 조작 함수 createFile · createFolder · renameEntry · moveEntry · duplicateEntry · trashEntry.
+  - 열린 문서: 고친 것이 걸리면 거절. 아니면 닫고 새 경로로 다시 연다 (휴지통은 닫은 채).
+  - 조작 뒤 트리 · 팩 색인 다시, 그 줄 고르기. 새 파일은 연다.
+- ADR-0220, docs/ide (P4-05 Done · P4-06 Partial — 25/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). IDE 에서 파일을 만들거나 이름을 바꿀 수 없었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 10 케이스 · 398 단언. 새 케이스 "ide explorer (ADR-0220)":
+  - 오른쪽 누르기 → context_menu 층 · 항목 10 · 줄 고름 · 열지 않음.
+  - 메뉴 누르기 → 이름 칸 "notes.md" → "guide.md" Enter. F2 → Esc 그만.
+  - 새 파일 (열림 · 팩 스크립트면 언어 기능 켜짐) · 이미 있음 · '..' 거절 · 새 폴더. 빈 곳 메뉴 (항목 4) → 맨 위 새 파일.
+  - 열린 regen.ts → tick.ts 따라감. 고친 채 휴지통 · 폴더 옮기기 거절 ("고친 문서"). 저장 뒤 파일 옮기기 → 열린 문서 새 경로. 복제 guide_copy.md.
+  - 지킴 (sandbox.project.json · content) 거절 · 폴더 메뉴 항목 8 · Esc 닫기. Delete → .sandbox/trash · 문서 닫힘.
+- `unit_editor` project files: createProjectFile (내용 · 이미 있음 그대로 · 마디 · 빈 이름 · 탈출 · 숨김 · 없는 폴더).
+- Debug · /WX 빌드 통과. CTest 108 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session` — localhost UDP, 앞 커밋들과 같다), 건너뜀 1 (`studio_gui_smoke`). `unit_client` (Studio 작업 공간 — menuEvent 조건 바꿈) 통과.
+- check_includes 878 파일 0 위반 · check_docs 393 파일 0 문제.
+
+**남은 일**
+- 탐색기 끌어다 놓기 (DragDropManager — P4-06 의 남은 것).
+- 휴지통에서 되살리기 UI, 경로 복사.
+- 실제 창에서 맥락 메뉴 자리 · 이름 칸 IME (QA_CHECKLIST 2).
+
+## 2026-11-30 — IDE-P7-02: SandboxIDE 스크립트 언어 기능 — 공용 ScriptCodeAssist (ADR-0219)
+
+**무엇을**
+- `ScriptCodeAssist` (editor/gui, SandboxGuiKit): CodeEditor 하나에 붙는 SandboxScript 언어 기능. Studio 콘텐츠 패널과 같은 키 · 같은
+  ScriptAssist · 같은 언어 서비스.
+  - 진단 (ADR-0218 의 지연 · 밑줄 — IdeWorkspace 에서 옮김), Ctrl+Space · '.' 완성, hover 0.35 초, '(' 서명.
+  - F12 정의로, Shift+F12 참조, Ctrl+. 빠른 수정 (이 파일만), F2 이름 바꾸기 (다른 파일 먼저 — 거절이면 이 파일도 그대로, 이 파일은 한 되돌리기 단계).
+  - 작업 공간 · 다른 파일의 일은 소비자의 Hooks. 읽기 전용 문서는 보기만.
+- IDE 연결
+  - IdeEditorPanel 이 키를 먼저 ScriptCodeAssist 로.
+  - IdeWorkspace:
+    - 작업 공간 = IdeScriptIndex (저장 안 한 다른 문서도). 새 `relOf` 가 작업 공간 경로를 프로젝트 경로로.
+    - F12 가 다른 파일이면 연다 (설치 패키지 = 읽기 전용 · 상태 표시줄 "읽기 전용").
+    - 새 패널 "찾기 결과" (참조 — 누르면 그 자리).
+    - F2 의 다른 파일 = 고친 채 연 문서 (탭 ● — 저장은 사용자가). 프로젝트 밖 팩 · 설치 패키지면 아무것도 고치지 않는다.
+    - 메뉴: 편집 (완성 · 빠른 수정 · 이름 바꾸기), 새 "이동" 메뉴 (정의로 · 참조), 보기 (찾기 결과). 시작 글에 키 안내.
+  - 시각: `IdeWorkspace::setTime` 이 ScriptCodeAssist 에도 준다 (입력 전에 — 앞 frame 시각으로 지연을 세지 않게).
+- 콘텐츠 패널은 바꾸지 않았다 — [계획] ScriptCodeAssist 로 옮기기 (ADR-0219 결정 3).
+- ADR-0219, docs/ide (P7-02 Done — 24/52), 17-SOURCE-MAP, adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서). 패널 코드를 베끼면 같은 키 · 같은 동작이 두 벌이 된다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 9 케이스 · 306 단언. 새 케이스 둘:
+  - "ide language (ADR-0219)":
+    - F12 → 의존 팩 lib 의 util.ts · 선언 줄.
+    - Shift+F12 → 찾기 결과 (util.ts:3 · main.ts:6), 줄 누르기 → 그 자리.
+    - hover (0.35 초 전 없음 → 뒤 "twice", 옮기면 닫힘).
+    - Ctrl+Space 완성 (twice) · Esc · Enter 넣기. '(' 서명 (줄 위) · ')' 닫기.
+    - F2 의존 팩 이름 거절 ("그 팩에서 바꾼다", 글 그대로).
+    - F2 같은 팩 helper.ts 의 bump → step: 이 파일 2 곳 · 캐럿 같은 자리 · helper.ts 고친 문서 · 디스크 그대로 · 진단 오류 0 · Ctrl+Z 한 단계.
+    - notes.md 에서 꺼짐 (메뉴도).
+  - "설치 패키지는 읽기 전용": F2 거절, F12 로 연 bag.ts 읽기 전용 (치기 무시 · 고친 표시 없음), Ctrl+. "'twice' 로 바꾸기" 넣기.
+- 고친 것: 처음에 진단 시험의 300 ms 가 깨졌다 (ScriptCodeAssist 의 시각이 앞 frame 것) → `setTime` 을 둘 다에.
+- Debug · /WX 빌드 통과. CTest 108 개 중 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP (앞 커밋들과 같다), 건너뜀 1 (`studio_gui_smoke`). `ide_*` CTest 6 개 통과.
+- check_includes 878 파일 0 위반 · check_docs 392 파일 0 문제.
+
+**남은 일**
+- Studio 콘텐츠 패널을 ScriptCodeAssist 로 (같은 동작을 한 벌로).
+- IDE-P4-07 프로젝트 안 검색 (Ctrl+Shift+F).
+- 실제 창에서 목록 · 설명 자리 (QA_CHECKLIST 2).
+
+## 2026-11-30 — IDE-P1-05 · P7-01: SandboxIDE 실시간 진단 — 월드 없이 프로젝트 파일에서 (ADR-0218)
+
+**무엇을**
+- `IdeScriptIndex` (ide/services): 검사기 입력 (`editor::ScriptWorkspace`) 을 프로젝트 파일에서 직접 만든다. 이름 · imports 모양은 콘텐츠
+  로더 · Studio 와 같다.
+  - 팩: 프로젝트의 pack.json (id · requires), 그리고 설치 패키지 `.sandbox/packages/<팩>` (탐색기에는 숨김 — 디스크에서 읽기만).
+  - 파일: 팩의 scripts/**.ts 는 "scripts/…", 의존 팩 (이어지는 의존까지) 은 "@팩/…".
+  - 글: 편집기 글, 열린 다른 문서의 저장 안 한 글, 그 밖은 디스크.
+- IdeWorkspace 연결
+  - 같은 `analyzeScript` 와 같은 ScriptAssist 지연 (입력 멈춤 300 ms · 늦은 결과 버림). 시각은 `setTime` (앱은 frame 마다).
+  - 보이는 곳: 편집기 밑줄, 문제 패널 (진단 줄 "<경로>:<줄>:<칸>: …" + 코드 → 누르면 그 자리, 그 뒤에 저장 실패 줄), 상태 표시줄
+    "오류 n · 경고 m" · "검사 중".
+  - 실행 파일 끝 로그에 분석 · 진단 수.
+- `ideSupport`: SandboxScript 만 semantic (진단). 완성 · 정의로는 IDE-P7-02.
+- CTest `ide_headless_installed_package` (samples/stash — 설치 패키지 inventory 를 import). `ide_headless_project` 는 진단 오류 0 도 본다.
+- ADR-0218, docs/ide (태스크 P1-05 · P7-01 Done — 23/52), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고의 다음 순서 1).
+- Studio 의 진단은 월드의 ContentDatabase 가 필요하다.
+- 콘텐츠 로더는 다른 파일에 오류가 하나라도 있으면 DB 를 만들지 못한다 — 고치는 중인 프로젝트에서 진단이 사라진다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 7 케이스 · 175 단언. 새 케이스 "ide diagnostics":
+  - 팩 3 · scriptOf.
+  - 의존 팩 import 오류 0.
+  - 300 ms 전에는 분석하지 않는다 ("검사 중").
+  - 모르는 이름 = 오류 · 밑줄 자리 · 문제 줄 "…main.ts:5:".
+  - 문제 줄 누르기 = 캐럿 줄 4.
+  - Ctrl+Z 뒤 오류 0.
+  - 저장 안 한 의존 파일의 이름을 바꾸면 import 오류 (디스크는 그대로).
+  - 팩 밖 파일은 진단 없음.
+- 헤드리스 실행 — 진단 오류 0:
+  - samples/mana_regen: mana.ts · hud.ts · newborn.ts.
+  - samples/stash: bonus.ts. 처음에는 오류 1 (설치 패키지를 몰랐다) → 설치 패키지를 읽게 고친 뒤 0.
+- Debug · /WX 빌드.
+- CTest 106/108. 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP — 앞 커밋들과 같다.
+- check_includes 0 · check_docs 0.
+
+**남은 일**
+- IDE-P7-02: 완성 · hover · 서명 · 정의로 · 참조 · 이름 바꾸기 — 같은 작업 공간 위에서.
+- 엔진 content/ 팩을 requires 로 부르는 프로젝트.
+- 분석을 작업자 스레드로.
+
+## 2026-11-30 — IDE-P0 · P2 · P3: SandboxIDE 독립 실행 파일 · IDE 서비스 · 기본 셸 (ADR-0217)
+
+**무엇을**
+- `SandboxIDE` (apps/ide): 명령줄 · 앱 루프 · 렌더러.
+  - 명령줄: `--project` · `--open` · `--theme` · `--font` · `--size` · `--headless` · `--frames` · `--console` · `--log-level` · `--version` · `--help`.
+    모르는 옵션은 종료 코드 2.
+  - 앱 루프: 창 → 앱 셸 ImGui 입력 → IdeWorkspace → 과도기 렌더 → IME · 제목. 최소화 중에는 그리지 않는다.
+  - 렌더러: 바탕 + UI 패스 — 월드 렌더러 없음.
+  - 월드 · 서버 · 네트워크를 만들지 않는다.
+- `SandboxIdeServices` (ide/services): 파일 형식 · 지원 수준 (의미 분석이 없는 형식을 지원이라 하지 않는다), 프로젝트 (폴더 트리 · '..' ·
+  절대 경로 · 심볼릭 링크 거절), 문서 (DocumentService — 원자적 저장 · JSON 검사 · 바깥 변경 거절 · 이진 · 16 MB 넘는 파일 거절).
+- `SandboxIdeGui` (ide/gui)
+  - 패널: 목록 패널 (탐색기 · 출력 · 문제), 편집기 패널 (탭 + 공용 CodeEditor — 구문 색 · 접기 · 찾기 · IME), 상태 표시줄.
+  - 작업 공간: 공용 DockWorkspace — 메뉴 바 5 개 (빌드는 [계획] 항목이 꺼진 채), 기본 배치, 테마 3 종.
+  - 단축키: Ctrl+S · Ctrl+Shift+S · Ctrl+W · Ctrl+Tab · Ctrl+Q.
+  - 저장 실패는 문제 패널에 그 파일 줄로 보이고, 누르면 그 파일을 연다.
+- 공용 DockWorkspace 에 `focusPane` 을 더했다 (파일을 열면 키 · 글자가 편집기 패널로).
+- 경계
+  - check_includes 의 ide 모듈: services 는 Editor Services 까지, gui 는 + 공용 컨트롤 · uihost · GraphicsUI.
+  - sbx_forbid_link: SandboxIDE 는 Network · Editor · StudioGui 를 링크하지 않는다. 서버는 IDE 라이브러리를 링크하지 않는다.
+- 문서
+  - docs/ide 13 문서: 현황 · 로드맵 · 태스크 등록부 (52 — Done 21 · Partial 4 · Blocked 1 · Todo 26) · 구조 (조사 결과) · 의존 계약 ·
+    기능 표 · 업스트림 · IPC 초안 · 이전 안내 · 시험 계획 · QA · 성능 · 단계.
+  - 함께 고친 문서: AGENTS 4장 · 15-BUILD · 17-SOURCE-MAP · docs/README · graphics-ui-refactor/ROADMAP.
+
+**왜** — 사용자 요청 ("Sandbox 독립 IDE 개발 및 애플리케이션 아키텍처 분리" — IDE-P0 분석, P1 · P2 구현, 가능하면 P3 기본 셸).
+
+**검증** (Windows MSVC, 2026-11-30)
+- `unit_ide` 6 케이스 · 129 단언.
+  - 서비스: 형식 · 프로젝트 · 경로 · 저장 · 바깥 변경 · JSON 검사.
+  - 헤드리스 작업 공간: 프로젝트 없이 시작 · 메뉴 · 도킹 자리 · 탐색기 누르기로 열기 · 한글 치기 · 고친 표시 · Ctrl+S · 모두 저장 ·
+    고친 채 닫기 거절 · Ctrl+Q · 문제 패널 · 고친 문서가 있으면 다른 프로젝트를 열지 않는다.
+- CTest `ide_version` · `ide_rejects_unknown_option` · `ide_headless_no_project` · `ide_headless_project` (samples/mana_regen + mana.ts —
+  제목 "SandboxIDE — mana_regen — mana.ts") · `ide_headless_missing_project` (종료 코드 1).
+- Debug · /WX 빌드. 전체 CTest 106/107 — 실패 `studio_test_session` 은 localhost UDP (앞 커밋들과 같다, IDE 와 무관).
+- check_includes 0 · check_docs 0.
+- 실제 OS 창 · GPU 실행은 하지 않았다 (사용자 화면) — docs/ide/QA_CHECKLIST.
+
+**남은 일** — IDE-P7 (진단 · 완성 — 프로젝트 파일에서 작업 공간), P4 파일 조작 · 맥락 메뉴, P3 시작 화면 · 레이아웃 저장 · 툴바, P8 빌드 · 실행,
+실제 창 확인, ImGui 제거 (GUI-UP-01).
+
+## 2026-11-30 — IDE-P1: 공용 앱 셸 · 공용 GraphicsUI 컨트롤 라이브러리 분리 (ADR-0217)
+
+**무엇을**
+- `SandboxAppShell` (새 폴더 apps/shell): 클라이언트의 ImGuiLayer · FontFallback · GraphicsUiImGuiBridge 를 git mv 로 옮겼다
+  (namespace sbx::appshell). apps/client/ui 의 옛 헤더 3 개는 이름만 넘긴다 (`using namespace appshell`) — 클라이언트 · 시험 코드는 그대로.
+- `SandboxGuiKit` (CMake 만 — 파일은 editor/gui 그대로): DockWorkspace · CodeEditor · CodeBuffer · SyntaxHighlighter · TextField · PanelKit.
+  SandboxStudioGui 가 PUBLIC 으로 잇는다.
+- 옵션 `SBX_BUILD_IDE` (실행 파일은 다음 커밋). 경계 (sbx_forbid_link): GuiKit 은 Network · Render · Editor · Studio 화면 · ImGui 를 모른다.
+  AppShell 은 Core · Network · Editor · Editor Services · Studio 화면 · GuiKit 을 모른다. 서버는 둘 다 링크하지 않는다.
+- ADR-0217 (SandboxIDE 독립 실행 파일 — ADR-0089 결정 1 을 IDE 에 대해서만 바꾼다), docs/ide/README (입구), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("Sandbox 독립 IDE 개발" — IDE-P1 공통 서비스 분리). IDE 가 apps/client 소스를 컴파일하지 않게.
+
+**검증** (Windows MSVC)
+- Debug · /WX 빌드.
+- CTest 99/101. 실패 2 개는 앞 커밋들과 같은 localhost UDP 접속 실패다 (`net_server_probe_smoke` · `studio_test_session`).
+- 기존 1100여 케이스는 그대로 통과 (클라이언트 · 시험은 옛 이름으로).
+- check_includes 0 위반.
+
+**남은 일** — IDE-P2 · P3 (SandboxIDE 실행 파일 · IDE 서비스 · IDE 셸), docs/ide 문서 묶음.
+
+## 2026-11-30 — 레거시 정리 LC-04: 통계 패널의 ImGui 데모 창 제거 (ADR-0216)
+
+**무엇을** — 통계 패널 (개발자 창) 의 "ImGui 데모" 체크 · `ImGui::ShowDemoWindow` · `PanelState::demo` 를 지웠다.
+
+**왜** — 사용자 요청 (레거시 정리). 제품 · 시험 어디에서도 쓰지 않는 위젯 둘러보기 창이다.
+
+**검증** (Windows MSVC) — Debug · /WX 빌드. CTest 99/101 — 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 LC-02 · 03 과 같은
+localhost UDP 접속 실패다 (이 변경은 네트워크 · 서버를 건드리지 않는다).
+
+**남은 일** — 레거시 정리 이번 묶음 (LC-01 ~ 04) 끝. LC-05 · 06 · 07 · 09 [계획], LC-08 BLOCKED.
+
+## 2026-11-30 — 레거시 정리 LC-03: 시험 훅 옵션 SBX_ENABLE_TEST_HOOKS (ADR-0216)
+
+**무엇을**
+- CMake 옵션 `SBX_ENABLE_TEST_HOOKS` (기본 = `SBX_BUILD_TESTS`) 과 INTERFACE 타깃 `sbx_test_hooks` (`SBX_TEST_HOOKS=1|0`) 을 더했다.
+  링크하는 곳: SandboxCrash (PUBLIC) · SandboxClient · SandboxServer · SandboxTests.
+- `#if SBX_TEST_HOOKS` 로 감싼 것: 클라이언트 `--crash-test` · `--abort-after-autosaves` (해석 · 도움말 · `std::_Exit(3)`), 서버 `--crash-test`,
+  `crash::crashForTest` (선언 · Win · POSIX).
+- CTest: `crash_report_*` · `studio_recovery` 는 켜진 구성에만 등록한다. 꺼진 구성은 `server_rejects_crash_test` ·
+  `client_rejects_crash_test` (WILL_FAIL) 로 옵션이 없는지 본다.
+- 배포 묶음: `BUILD.txt` 에 `test hooks on|off` 를 적고, 켜진 구성이면 경고를 낸다.
+- 시험: 옵션 해석 (클라이언트 · 서버 — 구성마다 다른 기대).
+- 문서: 15-BUILD (옵션 표 · 옵션 설명), 13-TESTING, 조사 보고서 (LC-03 ✅).
+
+**왜** — 사용자 요청 ("제품 배포 빌드에는 강제 충돌 · 자동 저장 후 강제 종료 옵션이 포함되지 않아야").
+
+**검증** (Windows MSVC, 2026-11-30)
+- 켜진 구성 (기본): Debug · /WX 빌드. 새 시험 4 케이스 · 36 단언. CTest: `crash_report_server` · `crash_report_client` · `studio_recovery`
+  통과.
+  - 전체 실행은 99/101: `unit_project` 는 병렬에서만 실패하고 혼자 다시 돌리면 통과했다. `studio_test_session` 은 LC-02 와 같은
+    localhost 접속 실패다.
+- 꺼진 구성 (`build/hooks-off`, `-D SBX_ENABLE_TEST_HOOKS=OFF`, Debug): 서버 `--crash-test` · 클라이언트 `--crash-test` ·
+  `--abort-after-autosaves` 모두 종료 코드 2 (모르는 옵션) · 도움말에 없음. CTest `*_rejects_crash_test` · `unit_server` · `unit_client` 통과.
+- Linux · macOS 는 보류 (사용자 지시).
+
+**남은 일** — LC-04 (ImGui 데모 창), LC-09 (CI 의 배포 묶음을 꺼진 구성에서 — [계획]).
+
+## 2026-11-30 — 레거시 정리 LC-02: Phase 6 디버그 입력 액션 제거 · 옛 바인딩 이전 (ADR-0216)
+
+**무엇을**
+- 지운 것: 기본 바인딩의 `debug.*` 6 개 (F2 · F3 · F4 · Ctrl+C · Ctrl+V · Backspace) 와 `handleDebugActions` 의 시험 동작 (글자 입력 · 캡처 ·
+  커서 · 클립보드 토글). 함께 `m_text` · `typedText` · `eraseLastCodepoint` · `cursorName` 도 지웠다.
+- 남긴 것: `app.quit` (`handleAppActions`).
+- 진단 제목의 `글자[F2 …]` · `캡처[F3 …]` 는 "글자 입력" · "캡처" 로 바꿨다. 누가 켰든 지금 상태만 보인다.
+- **`debug.escape` 는 시험용이 아니었다.** 선택 해제 · 편집기 취소 · 쥔 행동 놓기가 읽는다. 조사의 낱말 훑기가 놓쳤고 /WX 컴파일이 잡았다.
+  지우지 않고 `app.cancel` (Esc) 로 이름만 바꿨다.
+- `migrateLegacyBindings` (main 이 사용자 `input.json` · `--input` 을 합친 뒤 부른다): 6 개 이름을 빼고, 사용자가 다시 묶은
+  `debug.escape` 는 `app.cancel` 로 옮긴다.
+- 문서: 조사 보고서 (3번 항목 · LC-02 ✅), ADR-0216 보충 줄, qa/MANUAL-QA (Phase 6 · 7A · 7B 는 이력 표시), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 (레거시 시험 코드 정리). 사용자가 Ctrl+C 를 누르면 시험 글자가 클립보드를 덮었다.
+
+**검증** (Windows MSVC, 2026-11-30)
+- 시험 3 케이스 · 42 단언: F2 · F3 · F4 · Ctrl+C/V · Esc · Backspace 가 창 상태 · 클립보드를 바꾸지 않는다, 진단 제목, 이전 (뺀 이름 · Esc 바인딩
+  옮김 · 다른 덮어쓰기 그대로), 기본 바인딩 (debug.* 없음 · app.cancel 있음).
+- Debug · /WX 빌드.
+- CTest 99/101. 실패 2 개 (`net_server_probe_smoke` · `studio_test_session`) 는 localhost UDP 접속 실패다
+  ("접속 실패: 127.0.0.1 (응답 없음)" · "서버에 player-1 가 들어오지 않았다"). `net_server_probe_smoke` 는 이번에 다시 빌드되지 않은
+  SandboxServer · sbx_net_probe (13:02) 만 쓴다. 같은 실행 파일이 LC-01 실행 (101/101) 에서는 통과했다 → 이 기계의 네트워크 상태 (방화벽 공용
+  프로필) 로 본다. 다음 실행에서 다시 본다.
+
+**남은 일** — LC-03 (시험 훅 옵션) · LC-04 (ImGui 데모 창).
+
+## 2026-11-30 — 레거시 정리 LC-01: 데모 삼각형 · 색 도는 바탕 제거 (ADR-0216)
+
+**무엇을** — `ClientRenderer` 의 `TriangleDemo` (GPU 자원 5 개) 와 `hsv` 바탕을 지웠다. 월드가 없는 frame 은 고정 바탕색
+(`kMenuClear` — 창 클래스 바탕과 같은 RGB 32,34,38) 으로 지우고 UI 만 그린다. 주석 (FrameRenderer · Win32Window) 과 06-RENDERING ·
+qa/STUDIO-UX-AUDIT 10번을 고쳤다.
+
+**왜** — 사용자 요청 (레거시 시험 코드 정리). Phase 7B 의 검증 장치가 홈 · 메뉴 화면 뒤에서 frame 마다 그렸다.
+
+**검증** (Windows MSVC) — Debug · /WX (ci-werror) 빌드, 전체 CTest 101/101 (project_doctor 제외, 렌더 시험 포함). 실제 창의 시작 화면 ·
+Debug Layer 는 보류 (창을 띄우지 않는다 — `SandboxClient.exe --rhi-debug --frames 120`).
+
+**남은 일** — LC-02 ~ LC-04.
+
+## 2026-11-30 — 레거시 시험 코드 전수 조사 (ADR-0216)
+
+**무엇을** — 제품 실행 경로에 남은 데모 · 시험 훅을 참조 기준으로 조사했다 ([audit/LEGACY-TEST-CODE](docs/audit/LEGACY-TEST-CODE.md)).
+24 항목을 REMOVE · TEST_ONLY · REPLACE · KEEP · BLOCKED 로 나눴고, 정리 작업은 LC-01 ~ LC-09 다. 결정은 ADR-0216 이다
+(데모 삼각형 · `debug.*` 입력 액션 제거, 옛 바인딩 이전, `SBX_ENABLE_TEST_HOOKS`).
+GraphicsUI 로드맵에는 연계 작업으로만 적었다 (태스크 81 에 넣지 않는다).
+
+**왜** — 사용자 요청 ("레거시 테스트 코드 전수 조사 및 제품 코드 정리").
+
+**검증** — check_docs (0 problem). 코드는 바꾸지 않았다 (LC-01 부터 다음 커밋들).
+
+**남은 일** — LC-01 ~ LC-04 (이번 묶음), LC-05 · 06 · 07 · 09 [계획], LC-08 BLOCKED (UI-R1-10).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R2-04 일부: 작업 공간 메뉴 바 — GraphicsUI OverlayManager (ADR-0215)
+
+**무엇을**
+
+- `DockWorkspace::setMenuBar` — 창 맨 위 28 단위 띠 (칸 폭 80 — MenuMetrics 와 같다), 도킹은 그 아래 (배치 결과를 띠 높이만큼 옮긴다), 펼친 메뉴는
+  GraphicsUI `OverlayManager` (배치 · 입력 · 테마 색 그리기 → overlay). 입력 차례: 메뉴가 먼저 (띠 누르기 · 열린 채 옮기기 · F10 · 열린 동안 포인터 ·
+  키 · 글자 · 휠, 바깥 누르기 = 닫기만, 포커스 잃음 = 닫기), `wantsPointer` · `wantsKeyboard`, `takeMenuCommand` · `menuOpen` · `openMenu` ·
+  `menuTitleBounds` · `menuLayers` · `paneTitle`.
+- `StudioWorkspace::refreshMenu` (refreshShown 이 frame 마다) — ImGui 셸 메뉴와 같은 갈래 · 명령: 파일 · 편집 · 보기 (패널 하위 메뉴 · 배치 프리셋 ·
+  격자 · 월드 맞춤 · 테마) · 실행 · 프로젝트 · 도움말. 이름 · 켜짐은 앱의 CommandService, 단축키는 글로만. takeIntent — 명령 = RunCommand, 패널 = 그
+  탭, 프리셋 = applyPreset.
+- ADR-0215, 문서: TASK_REGISTRY (R2-04 비고) · UI-R2 · FEATURE_MATRIX · UPSTREAM_REQUIREMENTS (GUI-UP-03) · CURRENT_STATUS · 17-SOURCE-MAP ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 OverlayManager 메뉴 바). GraphicsUI 1e071e6 (ADR-0214) 로 GUI-UP-03 이 풀렸다.
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "workspace menu bar (ADR-0215)" — 111 단언: 명령 표로 만든 6 메뉴 (빈 메뉴 꺼짐 · 꺼진 명령 · 단축키 글 · keyHint), 도킹이 띠 아래 ·
+  wantsPointer, 프로젝트 펼치기 · overlay, 꺼진 검사 그대로 · 빌드 = RunCommand studio.build, 같은 칸 닫기 · 옮겨 바꾸기, 보기 › 패널 › 콘텐츠 = 그 탭 ·
+  체크, 배치 play, F10 (켜진 첫 메뉴) · → · Esc · Enter, when 이 참이 되면 켜짐, 바깥 누르기는 닫기만 (포커스 그대로).
+- app (로컬 서버) — 앱의 명령 표로 6 메뉴 · 파일 › 월드 저장 · 프로젝트 › 빌드 · 도킹이 띠 아래. 앞선 1145 케이스 그대로.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — client_graphicsui_world_headless 포함), check_includes · check_docs.
+
+**남은 일** — 툴바 (R2-04), 맥락 메뉴 · 툴팁 (R3-11), 콤보 (R3-03), 끌어다 놓기 (R3-10 · R6-03), 다중 선택 (R3-02).
+
+## 2026-11-30 — GraphicsUI 통합: Core 를 1e071e6 으로 다시 가져오기 (ADR-0214)
+
+**무엇을**
+
+- `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` — external/graphics-ui 를
+  fa1e371 → 1e071e6 (Core 소스 17 → 29 · 파일 76, 수정 없음). 업스트림 작업 트리의 커밋하지 않은 code_editor 수정은 들어오지 않았다 (git archive).
+- 공개 헤더 diff 는 더하기뿐 — `DrawCommand` / `RenderCommand` 에 `DrawImage`. 과도기 ImDrawList 브리지에 그 갈래를 명시 (그리지 않는다 —
+  resolver 없음).
+- 새로 쓸 수 있는 것: OverlayManager (메뉴 · 맥락 메뉴 · 팝업 · 툴팁 — GUI-UP-03), DragDropManager (GUI-UP-05), CodeEditorModel · TextDocument ·
+  구문 색 · LSP (GUI-UP-04), MultiSelectionModel (GUI-UP-09), PropertyGridModel, Splitter · Tab, NodeGraphModel (GUI-UP-06), VirtualCanvas,
+  ApplicationHost.
+- 작업 상태: R3-01 · R3-10 · R3-11 Blocked → Planned (Blocked 18 → 15). SDK 렌더러 (GUI-UP-01 · 02 의 렌더러 쪽) 는 GraphicsSDK 고정이 달라
+  (9ae01bb7 ≠ 95967d2e) 가져오지 않는다 — Sandbox SDK 로 빌드되는지 조사가 R1-10 의 다음.
+- ADR-0214 (ADR-0174 상태 줄에 고정 커밋 이동 표시), 문서: external/README · DEPENDENCY_CONTRACT · UPSTREAM_REQUIREMENTS (GUI-UP-01 ~ 09 상태) ·
+  TASK_REGISTRY · CURRENT_STATUS · ARCHITECTURE · graphics-ui-refactor/README · adr/README.
+
+**왜** — 사용자 요청 ("Graphics UI 쪽에서 추가 기능한 부분 확인해서 다음 단계") · 다시 가져오기 확인 (2026-11-30). 남은 작업 대부분이
+GUI-UP-03 · 05 에 막혀 있었고 업스트림에 그 기능이 들어왔다 — Sandbox 쪽 임시 구현 (나중에 버려질 일) 대신.
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- Debug · /WX (ci-werror) 빌드, 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 WorldHash 시험 포함 — GraphicsUI 는 시뮬레이션 밖),
+  check_includes · check_docs.
+
+**남은 일** — OverlayManager 로 메뉴 바 (R2-04) → 맥락 메뉴 · 툴팁 (R3-11) · 콤보 (R3-03) → DragDropManager (R3-10 · R6-03) · 다중 선택 (R3-02),
+SDK 렌더러 조사 (R1-10).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-04 ✅: 여러 파일 찾기 — Ctrl+Shift+F (ADR-0213)
+
+**무엇을**
+
+- `CodeEditor` — Shift 가 있는 Ctrl+F · H 는 소비자에게 (여러 파일).
+- `ContentPanel` — Ctrl+Shift+F = 떠 있는 입력 칸 (처음 글 = 고른 한 줄 · 캐럿의 이름) → 색인 물음 `Search`, `setSearchResults` (참조 목록과 같은
+  자리 · 머리 "찾기 'x' — n 곳 · 파일 m 개" · 누르면 navigateTo), 머리 줄을 `m_refsHeader` 로.
+- `runGuiScriptAnalysis` — Search: scriptWorkspace (drafts) 의 파일마다 (ASCII 대소문자 무시) · 처음 500 곳 · 줄 · 미리보기.
+- 같이: 색인 물음 집합 초기화 `ScriptNavRequest{kind, id, text, offset}` 가 칸 하나를 빼먹었다 — GCC -Wmissing-field-initializers (CI -Werror)
+  를 피하려 채웠다.
+- ADR-0213, 문서: TASK_REGISTRY (R5-04 Done — 40 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 여러 파일 찾기, R5-04 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "content panel (ADR-0213)" — 팩 두 파일: Ctrl+F 는 파일 안 줄, Ctrl+Shift+F 처음 글 "twice", 4 곳 · 파일 2, "TWICE" 도 4, util 결과를
+  누르면 rpg.util {0, 16} (작은 문제 칸이라 처음엔 줄이 보이지 않았다 — 시험이 휠로 내린다), util 을 고친 채 tick 에서 "again" → drafts 의 util 2 줄,
+  없음 안내.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-02 포맷 (포맷터 없음), R5-05 실기 IME · 대용량 (QA Q-06), 여러 파일 바꾸기 · 정규식 ([계획]).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-03 ✅: 디버거 패널의 손 중단점 · logpoint 줄 (ADR-0212)
+
+**무엇을**
+
+- `DebuggerPanel` — 팩 · 파일 · 줄 · logpoint 글 칸 + [놓기] (Enter), 줄이 양수 · 팩 · 파일이 있어야 켜짐, 서비스 `setBreakpoint` (같은 줄은
+  글만 · 재생 중이면 멈출 때). 목록의 중단점을 고르면 네 칸이 그것으로.
+- ADR-0212, 문서: TASK_REGISTRY (R5-03 Done — 39 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 손 중단점 · logpoint, R5-03 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "debugger panel (ADR-0212)" — 실제 기록: 줄 "x" 면 꺼짐, 칸 + Enter 로 5 줄 logpoint, 코드 없는 6 줄 (열면 "그 줄에 코드 없음"),
+  5 줄을 고르면 칸이 채워지고 글을 고쳐 놓으면 같은 줄 (수 2 그대로), logpoint 는 멈추지 않고 끝 (call 8) · "logpoint 글" 에 b= 줄. (처음엔
+  doctest 의 `REQUIRE(a || b)` 가 컴파일되지 않아 고쳤다.)
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-02 포맷 (포맷터 없음), R5-04 다중 파일 찾기, R5-05 실기 IME · 대용량 (QA Q-06).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-03 일부: 작업 공간 "디버거" 패널 · 편집기 줄 번호 칸 중단점 (ADR-0211)
+
+**무엇을**
+
+- `editor/gui/DebuggerPanel` (작업 공간 id 20 "디버거" — 출력 그룹의 알림 뒤) — 앱이 빌려 준 `ScriptDebugService` (ImGui 창과 같은 것):
+  기록 ‹ › · 열기 · 다시 찾기, 틱 칸 · 시작 · 계속 · 한 줄 · 들어가기 · 나가기 · 그만 · 처음부터 · 편집기에서 보기 (상태마다), 가상 목록 (멈춘
+  자리 · 호출 스택 · 지역 · 감시 · 중단점 · logpoint 글 · 결과), 감시 칸 · 더하기 · 빼기 (Delete), 보이는 동안 service.update().
+- `CodeEditor::setBreakpointToggle` (줄 번호 칸 왼쪽 끝 16 px) · `breakpoints()` · `currentLine()`.
+- `ContentPanel::setDebugger` (있을 때만 줄 번호 칸 왼쪽 끝 = toggleBreakpoint, layout 마다 breakpointLines · pausedAt 칠하기) ·
+  `showScriptLine` (종류도 스크립트로 · drafts). 작업 공간이 디버거의 [편집기에서 보기] 를 showScriptLine + 콘텐츠 탭으로 잇는다.
+- 앱 — 작업 공간을 만들 때 두 패널에 `m_scriptDebug` 를 빌려 준다.
+- ADR-0211, 문서: TASK_REGISTRY (R5-03 Planned → Partial — Partial 15) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 디버거).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "debugger panel (ADR-0211)" (새 파일 test_gui_debugger.cpp — 서비스 시험과 같은 방법의 실제 기록): 86 단언 — 디버거 없음, 기록
+  찾기, 열기 전 중단점, 감시 Enter, 열기 "rec1 · call 8 · 준비", 시작 → "중단점 scripts/regen.ts:5", gain 프레임에선 m.ticks 실패 → onTick 을
+  누르면 "m.ticks = 1", 편집기에서 보기 콜백, 계속 → 안쪽 프레임, 중단점 빼기 → 끝 · 해시 일치, 처음부터, Delete 감시, 틱 칸 오류.
+- `unit_client` "content panel (ADR-0211)" — 디버거 탭 자리, showScriptLine (종류 바꿔 그 줄 · 같은 항목 캐럿 · 다른 스크립트), 줄 번호 칸 왼쪽
+  끝 중단점 놓기 · 지우기 · 칠하기, 디버거를 빼면 줄 고르기. 작업 공간 탭 수 시험 19 → 20.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — logpoint 글 · 손 중단점 입력 (R5-03), 다중 파일 찾기 (R5-04), 실기 IME (R5-05).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-01 ✅: 코드 편집 컨트롤의 접기 — 들여쓰기 기준 · 행 (ADR-0210)
+
+**무엇을**
+
+- `CodeEditor` 접기 — `foldable` · `foldEnd` (들여쓰기 — 닫는 줄 · 끝 빈 줄은 보인다), `foldAt` (가장 안쪽 · 이미 접혔으면 바깥) · `unfoldAt` ·
+  `unfoldAll` · `folded` · `foldedLines`, 행 `rowCount` · `rowOf` · `lineAtRow` (접힘이 없으면 줄 = 행).
+- 화면 계산을 모두 행으로 — 스크롤 · 캐럿 · 위아래 · PgUp/PgDn · 누르기 · hover · 그리기 (줄 · 줄 번호) · 떠 있는 목록 · 설명 · 입력 칸 자리.
+- 줄 번호 칸 오른쪽 끝 ▾ / ▸ (누르면 바꾼다), Ctrl+Shift+[ · ], 접힌 줄 뒤 "⋯", 접을 때 숨은 캐럿은 접은 줄 끝으로, 캐럿이 숨은 줄로 가면 편다
+  (revealCaret), 편집 뒤 접은 줄을 변경 기록으로 옮기고 더는 접을 수 없으면 편다.
+- ADR-0210, 문서: TASK_REGISTRY (R5-01 Done — 38 / 81) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 단계 진행" — 지난 보고에서 제안한 접기, R5-01 의 마지막 칸).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code editor fold (ADR-0210)" — 64 단언: 범위, 행 대응 · 그린 줄 셋, ▾ / ▸ 누르기, Ctrl+Shift+[ 안쪽 → 바깥 · 숨은 캐럿 {2, 12},
+  Ctrl+Shift+] (안쪽은 그대로), 위아래 건너뛰기, 위 줄 Enter 로 접은 줄 2 → 3 · Ctrl+Z 로 2, 캐럿이 들어가면 펴기, 안쪽 줄을 지우면 펴기, 5 만 줄
+  블록 접기 (행 · 그린 줄 셋 · Ctrl+End).
+- 앞선 code · content · syntax 시험 44 케이스 그대로 (리팩터 뒤). `sbx_bench --only gui.code_editor` (RelWithDebInfo): 10 만 줄 frame 0.034 ·
+  치기 0.037 · 구문 색 치기 0.033 ms — 전과 같다.
+- Debug · /WX (ci-werror) 빌드 (처음엔 목록 그리기의 이름 가림 C4456 — 고쳤다), 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R5-03 디버거, R5-04 다중 파일 찾기, R5-05 실기 IME · 대용량 (QA Q-06).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-04 일부: 코드 편집 컨트롤의 찾기 · 바꾸기 (ADR-0209)
+
+**무엇을**
+
+- `CodeBuffer::findAll` (줄마다 겹치지 않게 · 대소문자 무시는 ASCII · 상한) · `replaceRanges` (걸친 줄 구역 하나 = 한 되돌리기 단계).
+- `CodeEditor` 찾기 줄 — Ctrl+F · Ctrl+H (고른 한 줄 글이 찾을 말), 증분 고르기, Enter / Shift+Enter · ↑↓ · F3 / Shift+F3 (끝에서 돌기), 바꾸기 칸의
+  Enter = 하나 바꾸고 다음, Ctrl+Enter = 모두 ("n 곳을 바꿨다"), Tab · Alt+C · Esc · 줄 밖 누르기, 일치 칠하기 · "n / m" · "Aa", 일치 캐시.
+- ADR-0209, 문서: TASK_REGISTRY (R5-04 Planned → Partial — Partial 15) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("진행해줘" — 지난 보고에서 제안한 찾기 · 바꾸기). 파일 안 찾기 · 바꾸기는 컨트롤 혼자 할 수 있다 (앱 · 언어 서비스 없이).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code buffer find (ADR-0209)" — 대소문자 · "aaa" 의 "aa" 하나 · 줄바꿈 말 · 빈 말 · 상한 · 모두 바꾸기 한 단계 · 캐럿 · 되돌리기 ·
+  10 만 줄에서 11 개.
+- `unit_client` "code editor find (ADR-0209)" — 증분 · 다음 · 이전 · 돌기 · Alt+C · Backspace · Esc 뒤 고른 것 · F3 · 닫힌 뒤 키는 문서로,
+  Ctrl+H 고른 글 · 하나 바꾸고 다음 · Ctrl+Enter 모두 (대소문자 지킴) · 한 단계 · Tab · 줄 밖 누르기 · 되돌리기 둘, 보기만은 찾기만.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 다중 파일 찾기 (팩 스크립트 · drafts), 정규식 · 낱말 단위 (R5-04), 접기 (R5-01), 디버거 (R5-03).
+
+## 2026-11-30 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 drafts · F2 이름 바꾸기 (ADR-0208)
+
+**무엇을**
+
+- `CodeEditor::openInput` — 떠 있는 한 줄 입력 칸 (처음 글 모두 골라짐 · 확정 글자는 칸으로 · Backspace · Enter = done(글) · Esc · 바깥 누르기 ·
+  다시 열기 = done(nullopt), 다른 키는 먹는다), `inputRect`.
+- `ContentPanel` — drafts (`ScriptDrafts`): 항목 · 종류 · 정의로 옮기면 남기고, 다시 불러오면 그 글 (목록 ✎). F2 = 캐럿 둘레 이름으로 칸 →
+  Rename 물음 → `applyRename` (이 파일 = 걸친 구역 하나를 한 단계로 · 캐럿은 새 이름 안 같은 자리, 다른 파일 = drafts, 문제 칸에 결과 줄).
+  F12 의 "고친 것이 있으면 막기" 를 없앴다 (보관하고 간다).
+- `runGuiScriptAnalysis` — Rename (ImGui 와 같은 renameSymbol), 모든 scriptWorkspace 에 drafts.
+- ADR-0208 (ADR-0207 결정 3 일부 Superseded 표시), 문서: TASK_REGISTRY · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 F2 + drafts).
+
+**검증** (Windows MSVC, 2026-11-30)
+
+- `unit_client` "code editor input (ADR-0208)" — 골라진 글 바꾸기 · 이어 치기 · Backspace · 다른 키 · 문서 · 캐럿 그대로 · Enter · Esc · Ctrl+A ·
+  바깥 누르기 (캐럿은 보통대로) · 다시 열기.
+- `unit_client` "content panel (ADR-0208)" — 팩 두 파일: twice → doubled (이 파일 3 곳 · 캐럿 {3, 20} · Ctrl+Z 한 번에 원문 · Ctrl+Y), util 은
+  drafts ✎ 의 글, drafts 를 쓴 진단 오류 없음, F12 → util 을 보관한 글 (고침) 로 · tick 은 보관, 버리기 뒤 보관 안 함, 이름 아닌 곳 안내 · Esc.
+  "content panel (ADR-0207)" 은 "고친 채 F12 → 가고, 돌아오면 그 글" 로 바꿨다.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 포맷 (언어 서비스에 포맷터 없음 — ImGui 에도 없음), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 색인 — F12 · Shift+F12 · Ctrl+. (ADR-0207)
+
+**무엇을**
+
+- `scriptIdOfWorkspaceFile` (editor/services/ScriptAssist) — ImGui 콘텐츠 창의 숨은 idOfWorkspaceFile 을 옮겼다 (ImGui 창도 이것을).
+  `ScriptAssist.hpp` 가 `script/lang/LanguageIndex.hpp` 를 같이 낸다.
+- `ContentPanel` — F12 · Shift+F12 · Ctrl+. (편집기 KeyHook) → `scriptNavDue` → 앱 → `navigateTo` (이 항목 = 캐럿, 다른 스크립트 = 고친 것이
+  없을 때 열고 그 자리 · 있으면 알림) · `setReferences` (문제 칸 "참조 'x' — n 곳" · "path:줄 미리보기" — 새 참조면 스크롤, 누르면 그 자리) ·
+  `setQuickFixes` (떠 있는 목록 — ↑↓ · Enter/Tab · 누르기 · Esc) · `setNavMessage`.
+- `runGuiScriptAnalysis` — ImGui 와 같은 findDefinition · findReferences · quickFixes (이 파일만).
+- ADR-0207, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 정의로 가기). F2 이름 바꾸기는 새 이름 칸 · 다른 파일의 고친 글 보관 (drafts)
+이 먼저라 [계획] 으로 남겼다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "content panel (ADR-0207)" — ContentLoader 로 읽은 팩 두 파일 (util 의 twice 를 tick 이 import): F12 같은 파일, Shift+F12
+  참조 둘 · 미리보기 · 줄 누르기 (처음엔 60 px 문제 칸 밖이라 못 눌렀다 → 새 참조면 스크롤하게 고쳤다), F12 다른 스크립트 (rpg.util 을 그 자리로),
+  고친 것이 있으면 알림, Ctrl+. "twcie" → "twice" 수정 · Enter, 없는 자리는 안내.
+- ImGui 쪽 script assist · navigation 시험 그대로 (54 케이스 — 관련 묶음). Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외),
+  check_includes · check_docs.
+
+**남은 일** — F2 이름 바꾸기 · 포맷 (R5-02), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 hover · 서명 안내 (ADR-0206)
+
+**무엇을**
+
+- `CodeEditor` — `CodeTip` (위/아래 · 색 갈래 줄 · 최대 480 폭 낱말 감기 · 자리가 모자라면 반대쪽), `hoverPos()` (글 위일 때만, 포인터가 떠나면
+  없음), `tipRect()`.
+- `ContentPanel` — hover: 같은 자리 0.35 초 → 진단 (markAt) + 기억한 hover, 없으면 `scriptHoverDue` 로 묻고 `setScriptHover` (storeHover).
+  서명: 확정 글자 묶음의 마지막이 '(' 이고 앞이 이름이면 그 이름의 hover 를 그 줄 위에 (캐럿에 ')' 를 넣은 글로 묻는다), ')' · Esc · 다른 줄 ·
+  '(' 앞 · 포커스 잃음 · 답 없음이면 닫는다. '.' · '(' · ')' 판단을 묶음의 마지막 글자로 (호스트가 연속 글자를 한 묶음으로 준다).
+- `runGuiScriptAnalysis` 가 hover 물음도 (작업 공간이 없어도 nullopt 로 답).
+- ADR-0206, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 서명 · hover). 서명 도움 API 가 없어 hover 제목을 '(' 에 보인다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "code editor tip (ADR-0206)" — hoverPos 규칙 (글 위 · 줄 끝 너머 · 줄 번호 칸 · 문서 끝 아래), 감기 · 최대 폭, 위 / 아래 바꿈.
+- `unit_client` "content panel (ADR-0206)" — ContentLoader 로 읽은 팩 · 실제 언어 서비스: counter 위 0.35 초 뒤 "const counter: number" · 옮기면
+  닫힘, "ctx.read(" 서명 (그 줄 위) · 인자 치는 동안 그대로 · ')' · Esc · 다른 줄이면 닫힘 · " + (" 는 없음. 처음엔 닫히지 않은 호출이라 hover
+  가 없어 실패 → ')' 를 넣은 글로 묻게 고쳤다.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 정의로 가기 · 포맷 (R5-02), 접기 (R5-01), 디버거 (R5-03), 찾기 · 바꾸기 (R5-04).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 완성 — 편집기 안의 떠 있는 목록 (ADR-0205)
+
+**무엇을**
+
+- `CodeEditor` — `CodePopup` (붙는 자리 · 이름 · 서명 · 고른 줄) 을 글자 아래 (칸 끝이면 위) 에 그린다 (8 줄 · 고른 것이 보이게 · 서명은 남은
+  폭으로 자름), `setPopupHandlers` (열린 동안 키가 먼저 · 줄 누르기), `replace` (바깥 편집 — 한 단계 · Changed), `lastTyped`.
+- `ContentPanel` — ScriptAssist 완성 세션: '.' (lastTyped) · Ctrl+Space (KeyHook) → `scriptCompletionDue` → 앱 → `openScriptCompletion`,
+  글 · 커서로 다시 거르기 (짧아지면 다시 묻기), ↑↓ · Enter/Tab · 누르기 = 넣기 (`acceptCompletion` → `replace`), Esc · 포커스 잃음 · 다른 글 =
+  닫기. 편집기 자리 ↔ 글 바이트 (`offsetOf` · `markPos`).
+- `runGuiScriptAnalysis` 가 완성 요청도 (같은 scriptWorkspace).
+- ADR-0205, 문서: TASK_REGISTRY (R5-02 비고) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("진행해줘" — 지난 보고에서 제안한 완성). GraphicsUI 팝업 (GUI-UP-03) 을 기다리지 않고 편집기 안에서 그린다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "code editor popup (ADR-0205)" — 자리 (글자 아래 · 칸 끝이면 위), 열린 동안 ↑↓ · Enter 는 목록, 글자는 편집기, 줄 누르기 ·
+  고른 것이 보이게 (11 → 4 ~ 11), 바깥 편집 한 단계 · lastTyped.
+- `unit_client` "content panel (ADR-0205)" — ContentLoader 로 읽은 팩 · FakeHost · 실제 언어 서비스: "ctx." → read · write, "re" 거르기, ↓↑ ·
+  Enter 넣기 = 보낼 글, Ctrl+Space "cou" → 줄 누르기 "counter", Esc 는 목록만, "(" 면 닫힘.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 서명 도움 · hover (같은 떠 있는 칸), 정의로 가기 · 포맷 (R5-02), 접기 (R5-01).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-02 일부: 작업 공간 스크립트 편집의 실시간 진단 (ADR-0204)
+
+**무엇을**
+
+- `ContentPanel` — `ScriptAssist` 하나 (편집기가 고치면 edited, 다른 글 · 다른 항목이면 reset), `scriptAnalysisDue(now)` →
+  `ScriptAnalysisRequest` (편집 번호 · id · 글), `setScriptMarks` (번호가 다르면 버림). 진단 → 편집기 밑줄 (`markPos` — CRLF 의 CR 은 줄 끝),
+  문제 칸 끝에 "실시간 진단" 머리 · 진단 첫 줄 (오류색 · 경고색), 진단 줄을 누르면 그 자리로 캐럿 · 포커스. `CodeEditor::marks()`.
+- `runGuiScriptAnalysis` (apps/client/ui/GuiContentModel) — ImGui 편집기와 같은 scriptWorkspace · analyzeScript. Application 이 콘텐츠
+  패널이 보이는 frame 마다 (appSeconds).
+- ADR-0204, 문서: TASK_REGISTRY (R5-02 Planned → Partial — Partial 14) · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 R5-02 첫 단계). 작업 공간의 스크립트 편집은 [검사] 를 눌러야 진단이 나왔다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "content panel (ADR-0204)" 둘: 패널 (JSON 은 묻지 않음, 처음은 곧, 밑줄 {1, 18} ~ {1, 21} · 진단 줄 첫 줄만 · 누르면 그
+  자리 · 포커스, 고치면 stale · 300 ms 뒤에야 · 늦은 답은 버림 · 버리기면 곧 다시), runGuiScriptAnalysis (ContentLoader 로 읽은 팩 · FakeHost
+  — 처음 문제 없음, 편집기로 틀린 줄을 쓰면 300 ms 뒤 그 줄에 오류 밑줄).
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 완성 · 서명 · hover (편집기 안의 떠 있는 칸 또는 GUI-UP-03), 정의로 가기 · 포맷, 접기 (R5-01).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-01 · R3-05 일부: 콘텐츠 패널의 JSON · 스크립트를 코드 편집 컨트롤로, 줄 단위 구문 색 (ADR-0203)
+
+**무엇을**
+
+- `ContentPanel` — Prefab 폼이 아닌 고른 항목 (규칙 · 행동 · 트리거 JSON, 스크립트 소스) 은 `CodeEditor` 로 고친다: 고친 글 = `m_text`
+  (검사 · 적용 · 버리기 · 팩 값으로 그대로), 바깥에서 바뀐 글은 편집기로, 보기만 역할은 readOnly, 숨은 동안 0 크기 · 포커스 못 받음.
+  읽기만 글 줄은 없앴다.
+- `editor/services/SyntaxTokens` — 줄 단위 훑기 `syntaxLine` (SandboxScript: 예약어 · 타입 · 숫자 · 문자열 · 템플릿 끼움 · 주석, JSON),
+  줄 처음 상태 (블록 주석 · 템플릿 · 끼움 깊이). 예약어는 컴파일러 렉서의 Kw* 와 시험으로 맞춘다.
+- `editor/gui/SyntaxHighlighter` — 줄 처음 상태 캐시, 편집하면 `CodeBuffer::firstChangedSince` (새 — 최근 64 편집의 첫 바뀐 줄) 뒤만 다시.
+- 벤치 `gui.code_editor` 에 `typing_highlight`.
+- ADR-0203, 문서: TASK_REGISTRY (R5-01 · R3-05 비고) · UI-R3 · UI-R5 · FEATURE_MATRIX · CURRENT_STATUS · PERFORMANCE_BASELINE 3.5 ·
+  14-PERFORMANCE · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 편집기 연결 · SandboxScript 구문 색). 처음엔 구문 색을 문서 전체 컴파일러
+렉서로 만들었는데 벤치에서 편집마다 1 000 줄 3.7 ms · 1 만 줄 50 ms 라 줄 단위 훑기로 바꿨다 (같은 커밋).
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` syntax tokens (주석 · 문자열 안의 // · 줄을 넘는 블록 주석 · 템플릿 끼움 · 줄 끝 상태 · 예약어 = 렉서 46 개 · JSON),
+  syntax highlighter (상태 잇기 · CRLF · 2 만 줄에서 18 990 줄 편집 뒤 10 줄만 · 그대로면 훑지 않음), content panel (규칙을 편집기로 고쳐 적용 =
+  편집기 글 · 버리기 · 보기만 readOnly).
+- `sbx_bench --only gui.code_editor` (RelWithDebInfo, 1080p, 한 번): typing_highlight 1k 0.096 · 10k 0.033 · 100k 0.032 ms.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 접기 (R5-01), 스크립트 진단 밑줄 · 완성 · hover (R5-02 — analyzeScript · LanguageService), 트리거 폼 · 그래프 (GUI-UP-03).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R5-01 일부: 여러 줄 코드 편집 컨트롤 (Sandbox Custom Control, ADR-0202)
+
+**무엇을**
+
+- `editor/gui/CodeBuffer` — 줄 버퍼 (CRLF 보존), 자리 = {줄, 바이트} · 확장 그래핌 경계 (GraphicsUI textBoundaries, ASCII 빠른 길), 편집 = 범위
+  바꾸기, 되돌리기 = 반대 바꾸기 (1000 단계, 이어 치기 · 이어 지우기 합치기), 낱말 옮기기 · 지우기, Home (빈칸 뒤 ↔ 처음), Enter 들여쓰기 잇기,
+  Tab / Shift+Tab (여러 줄).
+- `editor/gui/CodeEditor` — 컴포넌트 하나에 거는 컨트롤: 보이는 줄만 그리기, 줄 번호 칸 (중단점 · 멈춘 줄 · 누르면 줄 고르기), 선택 · 캐럿 줄 ·
+  진단 밑줄 (CodeMark), 구문 색 구간 (ICodeHighlighter), 글자 대상 (IME 확정 글자), 키 · Ctrl 조합 · 클립보드, 누르기 · Shift · 끌기 · 휠,
+  보기만. 처리하지 않은 Esc · F 키 · Ctrl 조합은 화면의 KeyHook.
+- 벤치 `gui.code_editor` (1k · 10k · 100k 줄 — load · still · typing · newline).
+- ADR-0202, 문서: TASK_REGISTRY (R5-01 Blocked → Partial — 37 / 81, Partial 13 · Blocked 18) · UI-R5 · ROADMAP · CURRENT_STATUS ·
+  FEATURE_MATRIX · UPSTREAM_REQUIREMENTS · PERFORMANCE_BASELINE 3.5 · 14-PERFORMANCE · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행" — 지난 보고에서 제안한 R5 Custom Control). UI-R5 다섯 작업이 모두 GUI-UP-04 (업스트림 여러 줄 편집)
+뒤에 있었고, 계획 문서가 "upstream 이 늦으면 Sandbox Custom Control 을 ADR 로" 를 허용한다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` code buffer (5) · code editor (3) — 146 단언: CRLF 왕복 · 여러 줄 바꾸기 · 되돌리기의 선택, 합치기 · 상한, 결합 문자 · 한글 ·
+  ZWJ 이모지 · 낱말, 들여쓰기, 10 만 줄 편집 · 되돌리기 (원문과 같다), 키 · 클립보드 · 화면 키 (Esc · F5 · Ctrl+S → 화면, 글자 키는 먹음),
+  누르기 · Shift · 끌기 · 줄 번호 칸 · 보기만, 10 만 줄에서 그린 줄 ≤ 보이는 줄 + 2 · Ctrl+End · PgUp · 휠 · DisplayList 명령 < 400.
+- `sbx_bench --only gui.code_editor` (RelWithDebInfo, 1080p, 한 번): 10 만 줄 frame 0.037 · 치기 0.042 · 줄 넣기 0.129 · 읽기 26.4 ms.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 접기, 작업 공간 스크립트 패널 · SandboxScript 구문 색 (R5-02 와 함께), 실기 한국어 IME (QA Q-06).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R3-03 일부: 작업 공간 인스펙터의 "Prefab 으로 만들기" (ADR-0201)
+
+**무엇을**
+
+- `editor/services/PrefabIds` — 새 Prefab id 규칙 `checkNewPrefabId(id, packLoaded, prefabExists)` (꼴 · 읽은 팩 · 이미 있음과 그 글). ImGui 쪽
+  `editor::checkNewPrefabId(db, id)` (PrefabFromEntity) 는 DB 로 이것을 부른다 — 글 · 규칙 그대로.
+- `InspectorView` 에 `canMakePrefab` · `suggestedPrefab` · `packs` (`makeGuiInspectorView` — ImGui 창과 같은 조건 · `suggestPrefabId`).
+- `InspectorPanel` 맨 아래 줄 — 새 id 칸 (개체가 바뀌면 제안, 손대지 않은 칸은 새 제안을 따라감) · [만들기] / Enter, 칸에 포커스면 안내 줄 =
+  검사 글. 의도 `WorkspaceIntent::Kind::MakePrefab` (command = id, entities = {개체}) → `Application` 이 `Editor::prefabFromEntity`.
+- ADR-0201, 문서: TASK_REGISTRY (R3-03 그대로 Partial) · UI-R3 · FEATURE_MATRIX · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R3-03 의 남은 것 중 업스트림 (GUI-UP-03) 없이 되는 유일한 것. 검사 함수가 SandboxEditor 에 있어 패널이
+부를 수 없었다 — 다시 쓰면 두 UI 가 갈라진다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "inspector panel (ADR-0201)" — 제안 · 따라가기 · 쓴 칸은 그대로 · 다른 개체 · 검사 글 셋 · 역할 꺼짐 · 선택 없음 · 의도 (102 단언).
+- app (로컬 서버, ADR-0179 시나리오에 단계 추가) — 토끼에서 제안 id 그대로 [만들기] → 서버 오버레이에 `eco.rabbit_variant` · 토끼의 core.prefab
+  이 그것 · 제목 · 제안 `eco.rabbit_variant_variant`, 목록 포커스 Ctrl+Z 한 번에 Prefab · 잇기 둘 다 되돌림.
+- `unit_editor` prefab from entity 그대로. Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R3-03: 콤보 · 슬라이더 끌기 · 개체 참조 고르기 (GUI-UP-03).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R9-03 ✅: 콘텐츠 판 번호 · 보기 열쇠, GXML 바인딩 벤치 (ADR-0200)
+
+**무엇을**
+
+- `IEditorHost::contentRevision()` (기본 0 = 모름) — `NetworkSession` 은 1 부터, `refreshOverlay` 가 오버레이 DB 를 바꾸는 모든 길에서 올린다.
+- `GuiContentKey` · `guiContentKey` (apps/client/ui/GuiContentModel) — makeGuiContentView 가 읽는 것 전부 (판 번호 · DB · worldGeneration · 종류 ·
+  고른 항목 · 역할 · 카탈로그 · 콘텐츠 거절 줄). 앱은 열쇠가 같으면 보기를 다시 만들지 않는다 (판 번호 0 이면 매번), 작업 공간을 새로 만들면 비운다.
+  시험용 `Application::guiContentViewsBuilt()`.
+- 벤치: `gui.workspace_list` 콘텐츠의 `cached` 변형, 새 `gui.gxml_binding` (Studio 설정 DocumentView — 필드 그대로 / frame 마다 바꿈).
+- ADR-0200, 문서: TASK_REGISTRY (R9-03 Done — 37 / 81) · UI-R9 · PERFORMANCE_BASELINE 3.4 · 14-PERFORMANCE · 17-SOURCE-MAP · CURRENT_STATUS ·
+  adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R9-03 의 남은 둘: 앱이 콘텐츠 패널의 보기를 frame 마다 처음부터 만들었다 (판 번호가 없어서), GXML 바인딩
+비용을 재지 않았다. R5 (코드 편집기) 는 GUI-UP-04 에 막혀 있다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- app (로컬 서버) "콘텐츠 패널의 보기는 열쇠가 바뀔 때만" — 숨은 탭 0, 보이면 1, 10 frame 그대로, 종류 바꾸면 +1, 서버가 받아들인 오버레이 (판 번호 오름)
+  +1 (오버레이 수 1), 그 뒤 그대로.
+- `sbx_bench --only gui.workspace_list` (RelWithDebInfo, 1080p): 콘텐츠 1k 0.117 → 0.085, 10k 0.440 → 0.089, 100k 15.146 → 0.094 ms (frame 마다 새
+  보기 → cached). `--only gui.gxml_binding`: still 0.021 · changed 0.020 ms (필드 하나 바인딩은 잡음 안). 한 번 실행 — 같은 기계.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — R9-01 · 02 · 04 (창 · GPU · 목표 렌더러 뒤). 바인딩이 많은 GXML 화면이 생기면 필드 수 축.
+
+## 2026-11-29 — GraphicsUI 통합 UI-R6-04 ✅: UI 디자이너 스타일 편집 (ADR-0199)
+
+**무엇을**
+
+- `UiDesignService`: 문서 옆 styles.json 을 같은 DocumentService 로 연다 (되돌리기 같은 줄). `styles()` (미리보기 표) 는 그 문서의 지금 글에서 (글이
+  바뀔 때만 다시), `styleNames` · `style` · `styleIssues` · `addStyle` (팩 접두 · 겹침 · 이름 거절, 표가 없으면 `{"styles": {}}` 를 만든다) ·
+  `setStyleField` (그 칸 하나만 가진 표를 parseUiStyles 에 — 틀리면 거절, 문서 그대로) · `removeStyleField`. `save` 는 UI 문서 · 고친 스타일 문서를 모두
+  검사한 뒤 둘 다 쓴다 (하나라도 오류면 아무것도 쓰지 않는다).
+- `GameUiDesignerPanel`: "스타일" 탭 — 스타일 목록 (● = 고른 노드의 것, 노드를 고르면 그 줄) · 노드에 쓰기 · 노드에서 빼기 · ‹ 칸 › · 값 칸 (Enter) ·
+  안내 둘 · 적용 · 칸 빼기 · 새 이름 + 더하기.
+- ADR-0199, 문서: TASK_REGISTRY (R6-04 Done — 36 / 81) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R6-04 의 남은 것. 스타일은 열 때 한 번 읽어 미리보기에만 썼다 — 고칠 수 없었고 다른 편집기의 편집을 몰랐다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_editor` "ui designer (UI-R6-04)" 스타일 2 케이스 (rabbit_guard — 미리보기 표가 고친 글을 따름, 틀린 색 · fontSize 0 · 모르는 칸 · 없는 스타일
+  거절 (문서 그대로), 칸 빼기, 더하기 · 겹침 · 틀린 이름, 되돌리기 · 다시, 저장 (UI 문서 바이트 그대로 · themes 그대로), 스타일 문서 오류면 저장 거절 /
+  tictactoe — 표 없음: 편집 거절, 더하기가 styles.json 을 만든다 · 노드에 쓰기 · 저장) + `unit_client` dock "style tab" (뿌리의 eco.bar · color 값, border
+  고치기, fontSize 0 거절, padding 빼기, 노드에서 빼기 · eco.meter 쓰기, title 더하기, 저장 둘 다). R6-04 6 케이스 521 단언, dock 32 케이스.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10), 실제 창 확인 (QA). 스타일 지우기 · 이름 바꾸기 · 테마 편집은 글 편집기로.
+
+## 2026-11-29 — GraphicsUI 통합 UI-R6-04 🟡: UI 디자이너 이벤트 · 바인딩 탭 · 화면 비율 "모두" (ADR-0198)
+
+**무엇을**
+
+- `UiDesignService` (Editor Services — ImGui 창도 쓸 수 있다): `uiEventName` · `uiEventOf` · `setEvent` (`UiEventSpec` → 검사와 같은 모양의 `on`
+  하나, 없음 = 빼기, 빈 대상 · 모르는 op · change 의 signal 아닌 것 · 이벤트 없는 요소 거절), `uiBindingSlots` (args/<i> + 끝 다음 칸 · progress
+  value · max · list items · 입력 컨트롤 value (var: 만) · disabled) · `uiBindingOf` · `setBinding` (고정 수 · var · session · component — 식은
+  `ui::checkBinding`) · `removeBinding` (꼭 있어야 하는 칸 거절, args 는 당겨지고 비면 뺀다), `targetCandidates` (이 문서의 "<문서>.<노드>") ·
+  `themeCandidates` (문서 옆 styles.json 의 themes · none).
+- `GameUiDesignerPanel`: 오른쪽 칸 위 [속성 · 이벤트 · 바인딩] 탭 — 보이지 않는 모드는 크기 0 상자 (그리지 않음 · 누를 수 없음 · 단추 · 칸 꺼짐).
+  이벤트 = ‹ 종류 › · ‹ op › · 대상 칸 · 값 칸 · 후보 › · 적용 (Enter) + 안내 줄, 바인딩 = 값 칸 목록 · ‹ 출처 › (칸이 받는 것만) · 식 칸 · 적용 ·
+  빼기 + 안내 둘. 위 막대 "모두" = 해상도 전부를 칸마다 (칸을 누르면 그 해상도).
+- `kUiPreviewSizes` 6 — 1024 × 768 (4:3) · 2560 × 1080 (21:9) 를 끝에 (ImGui 창의 번호 그대로).
+- ADR-0198, 문서: TASK_REGISTRY (R6-04 Partial) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). 이벤트 · 바인딩을 JSON 칸으로 맞추면 모양 (op · target · change 는 signal 만 · value 는 var: 만 · 식 접두)
+을 사람이 지켜야 하고 틀리면 저장 때에야 안다. 앵커가 비율마다 맞는지 ‹ › 로 하나씩 봐야 했다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_editor` "ui designer (UI-R6-04)" 2 케이스 (ttt hud 의 버튼 c0 · 더한 checkbox · progress — 이벤트 · 바인딩 모양, 거절은 문서 그대로, 대상 후보
+  14 / rabbit_guard 의 테마 후보 eco.night · none, 테마 이벤트) + `unit_client` dock "ui designer panel (UI-R6-04)" (rabbit_guard hud — 탭 · 크기 0 상자,
+  feed 버튼 action → ui hide (후보 › 둘째) → theme (eco.night) → game → 없음 → signal (정수 아닌 값 거절 · 7), score args/2 고정 5 · session → var 거절 ·
+  빼기, energy value 빼기 꺼짐 · max 빼기, "모두" 6 칸 → 1024 × 768, 저장). 3 케이스 352 단언. 기존 dock 30 · ui designer 7 케이스 그대로.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 스타일 편집 (styles.json — R6-04 의 나머지), 에셋 끌어 놓기 (GUI-UP-05), 실제 창 확인 (QA).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R6-03 🟡: 작업 공간 "UI 디자이너" 패널 (ADR-0197)
+
+**무엇을**
+
+- `editor/gui/GameUiDesignerPanel` (pane `kUiDesigner` = 19 — 장면 그룹의 콘텐츠 뒤 탭, 세 프리셋): 문서 ‹ › · 해상도 ‹ › · 배율 − + · 저장 · 결과 줄,
+  계층 (누르기 · ↑↓) · 위로 · 아래로 · 지우기 · ‹ 종류 › 더하기 (panel · scroll 안), 미리보기 (게임과 같은 그리기 + 노드 테두리 · 고른 노드 강조 ·
+  누르면 고르기 · 끌면 오프셋), 속성 (키 — 값 JSON 목록 · 키 칸 · 값 칸 · 적용 / Enter · 키 지우기), 검사 줄. ImGui 창과 같은 UiDesignService 를 직접.
+- `editor/gui/UiPaintRenderer.hpp` — ui::IUiRenderer → GraphicsUI FillRect · DrawText (zoom · origin · clip, 테두리 넷, 이미지 대체 색) — ADR-0196 의 이음매.
+- `UiDesignService::drawPreview` (layout() 과 같은 배치 → ui::drawLayout, 문서 옆 styles.json 을 열 때 읽음) · 도우미 (uiDocumentFiles · kUiPreviewSizes ·
+  fitPreview · pickNode · dragOffset) 를 ImGui 파일에서 Editor Services 로 옮김 (동작 그대로 — ImGui 창은 using).
+- 앱: 보일 때만 서비스 · 문서 목록 (2 초쯤마다). 헤드리스 시험 "그룹 4 · 패널 19".
+- ADR-0197, 문서: TASK_REGISTRY (R6-03 Partial) · UI-R6 · FEATURE_MATRIX 18 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). ADR-0196 이 디자이너를 작업 공간 C++ 패널로 정했고, 끌어다 놓기 말고는 막힌 것이 없었다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "graphics ui dock workspace" 30 케이스 (3710 단언): ui paint renderer (zoom · origin · clip · 테두리 · 글자 상자 · 이미지 대체 색) /
+  ui designer panel (rabbit_guard hud · styles — 열기 · 스타일 · 그리기 명령, 계층 누르기 · ↑↓, 뿌리 지우기 없음, 미리보기 누르기 = 첫 자식 · 끌기 = 오프셋 네 칸,
+  gap 12 · JSON 아닌 값 거절 · kind 못 지움 · align 지우기, text 더하기 · 위로 · 더하기 꺼짐 · 지우기, 해상도 · 배율, 저장한 글, 되돌리기) / app (로컬
+  서버 · 프로젝트의 tictactoe hud — 숨은 탭은 목록 없음, 탭 → 문서 › → 열기 · 그리기 · 검사 문제 없음). `unit_editor` ui designer 7 케이스.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs.
+
+**남은 일** — 에셋 끌어 놓기 (GUI-UP-05), 이미지 텍스처 (R1-10), R6-04 (스타일 · 이벤트 · 바인딩 편집), 실제 창에서 끌어 보기 (QA).
+
+## 2026-11-29 — GraphicsUI 통합 UI-R6-02 ✅: 게임 UI 문서 왕복 시험 — 변환기 대신 (ADR-0196)
+
+**무엇을**
+
+- `tests/unit/editor/test_ui_design_service.cpp` "ui designer (UI-R6-02, ADR-0196)" — `samples/` · `content/` 의 `presentation/ui/*.json` 전부
+  (styles.json 제외 — 디자이너가 편집하지 않는다): 편집 없는 저장 = 바이트 그대로, 디자이너 (UiDesignService) 가 뿌리를 같은 값으로 다시 쓰고 첫
+  자식을 옮겼다 되돌린 뒤 저장한 글 = 같은 JSON 값 · 같은 모델 (id · layer · visible · 노드 수) · 같은 검사 결과 (U1 ~ U8 — 콘텐츠 표 없이) ·
+  같은 배치 (1280 × 720), 되돌리기 끝 = 원래 글. 다시 쓴 글이 원래 바이트와 다른 문서가 하나 이상 (시험이 실제로 다시 쓴 글을 읽었다).
+- 문서: TASK_REGISTRY (R6-02 Done — 35 / 81) · UI-R6 · FEATURE_MATRIX · CURRENT_STATUS.
+
+**왜** — ADR-0196 이 형식을 바꾸지 않기로 해 변환기가 필요 없다. 남은 조건 "기존 프로젝트의 UI 데이터를 잃지 않는다" 는 디자이너가 문서를 다시 쓸 때
+잃지 않는가로 바뀌었고, 지금까지는 tictactoe 한 문서만 바이트 그대로를 봤다.
+
+**검증** (Windows MSVC, 2026-11-29) — 새 시험 90 단언 통과 (예제 4 문서), Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_docs.
+
+**남은 일** — 사용자 프로젝트의 문서는 저장소에 없다 — 같은 규칙 (parseUiDocument → 디자이너) 이라 같은 보장이지만 실제 사용자 파일로 본 것은 아니다.
+UI-R6-03 디자이너 패널 · IUiRenderer 어댑터.
+
+## 2026-11-29 — GraphicsUI 통합 UI-R6-01 ✅: 게임 UI 문서 형식 — Sandbox 형식 유지 (ADR-0196)
+
+**무엇을**
+
+- ADR-0196 — 게임 UI 를 GXML · GCSS 로 옮길지 비교 (노드 · 배치 · 데이터 · 행동 · 스타일 · 검사 · 만드는 길 · 있는 데이터 · 게임 런타임) 하고
+  (b) 를 골랐다: Sandbox 게임 UI 문서 (`presentation/ui/*.json` · `styles.json`, U1 ~ U8) 가 정본, GraphicsUI 는 그리기 (`ui::IUiRenderer` →
+  DrawCommand 어댑터) · 입력 · 디자이너 화면만. (a) 변환은 손실 (GXML Core 노드 8 — 목록 · 스크롤 · 입력 컨트롤 · 진행 · 이미지 · 앵커 없음),
+  (c) 둘 다 읽기는 검사 · 권한이 두 벌 — P9-07 · 안정 API 뒤 새 ADR.
+- 문서: TASK_REGISTRY (R6-01 Done — 34 / 81, R6-02 = 변환기 대신 왕복 시험, R6-03 = 작업 공간 C++ 패널 + UiDesignService), UI-R6 · ROADMAP ·
+  FEATURE_MATRIX (18 디자이너 · 게임 UI 문서 · 배치 줄) · CURRENT_STATUS · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R6-02 ~ 04 와 FEATURE_MATRIX 의 "보류 — 형식 결정" 줄이 이 결정을 기다렸다.
+
+**검증** — 문서만 (코드 변경 없음). 비교의 근거는 벤더링 사본 `external/graphics-ui` (`fa1e371` — document.hpp `DocumentKind` 8 종,
+document_ir.hpp `loadDocumentIr`), `ui/model/UiDocument.hpp` (`UiKind` 13 종 · 한도), 예제의 `presentation/ui` 5 파일 (find). 문서 링크 확인.
+
+**남은 일** — R6-02 왕복 시험, R6-03 디자이너 패널 · IUiRenderer 어댑터.
+
+## 2026-11-29 — GraphicsUI 통합 UI-R8-06 ✅: 작업 공간의 비정상 종료 복구 — 알림 패널의 복구 카드 (ADR-0195)
+
+**무엇을**
+
+- `NoticesPanel` (editor/gui/StatusBar) — `RecoveryOffer` 가 있으면 알림 목록 위에 복구 카드: 머리 "비정상 종료 뒤 남은 작업" (경고색 띠) ·
+  ImGui "복구" 창 (`drawRecoveryPrompt`) 과 같은 글 · 복구 (월드 복구본이 없으면 꺼짐) · 버리기. 의도 `WorkspaceIntent::Recovery` (1 = 복구, 0 = 버리기).
+- `StudioWorkspace::setRecovery` — 처음 생기면 알림 탭을 앞으로 (같은 제안은 다시 빼앗지 않음, 사라졌다 새로 생기면 다시). 상태 표시줄 알림 단추 =
+  "복구" (· 알림 n), 강조색 (`StatusBarModel::recovery`).
+- 앱: 월드 안이면 `AutosaveService::pending` → `makeGuiRecoveryOffer` (apps/client/ui/GuiStatsModel), 의도 → ImGui 창과 같은 `restoreRecovery` ·
+  `discard`. 작업 공간이 보이는 동안 ImGui "복구" 창은 그리지 않는다 (두 UI 를 겹쳐 그리지 않는다).
+- 배치 (.guidock) 는 ADR-0178 그대로 (놓을 때마다 `writeFileAtomic`) — UI-R2-07 app 시험이 끝내기 전에 뜬 파일로 다음 실행을 되살리는 것을 확인.
+- ADR-0195, 문서: TASK_REGISTRY (R8-06 Done — 33 / 81) · UI-R8 · CURRENT_STATUS · 17-SOURCE-MAP · adr/README.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). 프로젝트 안 작업 공간에서도 ImGui "복구" 창이 위에 떠 그려졌다 (ADR-0179 규칙 위반). 떠 있는 창
+(GUI-UP-03) 없이 알림 패널에 둘 수 있어 막히지 않았다.
+
+**검증** (Windows MSVC, 2026-11-29)
+
+- `unit_client` "graphics ui dock workspace" 27 케이스 (3498 단언): recovery card — 글 셋 (시각 · tick · 문서), 탭 앞으로 · 다시 빼앗지 않음, 복구 /
+  버리기 의도, 상태 표시줄 "복구" · "복구 · 알림 2", 월드 없으면 경고 줄 · 복구 꺼짐, 사라지면 다음 제안에 다시 / app (로컬 서버 · 깨끗하지 않은
+  복구본 — 카드 = pending 값, 복구 → worlds/recovered-1 · 제안 사라짐, 다시 죽었다고 치고 버리기 → 복구본 지움) / UI-R2-07 app — 끝내기 전 .guidock 로 복원.
+  (그 단위 시험의 서버는 세이브 폴더가 없어 recovered-1 불러오기는 거절 — 실제 불러오기 · WorldHash 확인은 `studio_recovery`.)
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — 저장하지 않은 문서 글을 화면으로 되살리기 (코드 편집기 — UI-R5-01), 실제 창에서 죽여 보기 (QA).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R2-08 🟡: 작업 공간 "키" 패널 — 키 다시 묶기 · 겹침 표시 (ADR-0194)
+
+**무엇을**
+
+- `editor/gui/KeyBindingsPanel` — 목록 (겹침 줄 경고색 · "엔진 키" · "게임 키 (팩)" 머리 · "액션 | 키", 기본과 다르면 강조색) + 막대 (바꾸기 /
+  바꾸는 중이면 취소 · 기본 · 모두 기본값 · 저장), ↑↓ (액션 줄만) · Enter = 바꾸기, 바꾸는 중에는 키를 쓰지 않는다.
+- 의도 `WorkspaceIntent::KeyBinding` (value = KeysPanelRequest::Kind 차례 — static_assert) → 앱의 `applyKeysRequest` (ImGui "키" 창과 같다).
+  모델 `makeGuiKeysModel(buildKeysView(...), KeysPanelState)` (apps/client/ui/GuiStatsModel). 보일 때만 (ADR-0191).
+- `Application::handleKeyCapture` — 작업 공간이 그 자리를 가져가면 (`wantsPointer`) 마우스 버튼은 바인딩이 아니다 (ImGui wantMouse 와 같은 규칙).
+- `StudioWorkspace::kKeys` = 18 (도구 그룹의 단축키 바로 뒤 — 세 프리셋). 헤드리스 시험 "그룹 4 · 패널 18".
+- ADR-0194, 문서: TASK_REGISTRY · UI-R2 (R2-08 — 남은 것 떠 있는 팔레트), FEATURE_MATRIX 26, CURRENT_STATUS, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R2-08 의 남은 것 중 "단축키 바꾸기 · 충돌 표시" 는 팝업이 필요 없어 막히지 않았다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 25 케이스 (3367 단언): keys panel — ImGui 보기 → 모델, 줄 6 (겹침 · 머리 둘 · 액션 셋), 겹침 · 머리는
+  고르지 않음, ↑↓ 가 머리를 건너뜀, 바꾸기 · 기본 (바뀐 것만) · 모두 기본값 · 저장 (저장 안 함 · 설정 폴더) 의도와 꺼짐, 바꾸는 중 "취소" · 키
+  무시 · 다른 단추 꺼짐, 사라진 액션은 고른 것도 / app (홈 작업 공간) — 첫 엔진 액션을 패널로 바꾸기 → 패널 위 클릭은 바인딩이 아님 → F8 →
+  그 액션 = F8 · 바뀜 · 저장 안 함 → 기본 → 바꾸기 · Esc = "바꾸지 않았다".
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — 떠 있는 명령 팔레트 (GUI-UP-03 — 오버레이), 실제 창에서 키 잡기 확인 (QA).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R4-03 ✅: 장면 칸 = 기존 편집 도구 그대로 + 모드 띠 (ADR-0193)
+
+**무엇을**
+
+- `ScenePanel::setMode(글, live)` — 프로젝트 안 (통과) 장면 칸 위에 모드 띠: 왼쪽 위 배지 (ImGui 셸 modeBand 와 같은 자리 · 색 · 투명도)
+  · 편집이 아니면 2 단위 강조 테두리. 바탕은 칠하지 않고 포인터도 받지 않는다. `StudioWorkspace::scene()`.
+- 앱: 상태 표시줄 모델 (`makeGuiStatusModel`) 의 mode · live 를 장면 패널에도 준다.
+- 툴은 그대로 — 통과 칸 → 게임 입력 → `Editor::update` (ImGui 셸의 가운데 노드와 같은 길), 오버레이는 월드 렌더러. 앱 시험으로 고정.
+- ADR-0193, 문서: TASK_REGISTRY (R4-03 Done — 합계 32 Done · 40 %), UI-R4, CURRENT_STATUS, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). R4-02 (Scene / Game 분리) 는 제품 줄에서 v0.21 로 미뤄져 있다 (ADR-0164). R4-03 은 툴이 이미
+통과 칸으로 동작했지만 시험이 없었고, ImGui 셸의 모드 배지 · 플레이 테두리가 작업 공간 장면 칸에는 없었다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 24 케이스: scene pane — 띠 (배지 하나 · 글 · live 면 테두리 넷 · 가운데 칠하지 않음 · 포인터는
+  게임) / app (로컬 서버) — 툴 패널로 배치 툴 · Prefab, 장면 칸을 누르면 그 Prefab 의 새 개체 (생태계가 도는 중이라 개체 수가 아니라 새 id),
+  되돌리기 줄 "배치", 장면 포커스로 Ctrl+Z → 그 개체가 사라지고 다시 하기 줄로, 테스트 플레이 띠 "Game — 테스트 플레이" · live → 멈추면 편집.
+- 시험 주입에서 Ctrl 키를 누르지 않고 Z 에 수정자 비트만 주면 게임 입력의 `editor.undo` 가 오지 않는다 (눌린 Ctrl 키를 본다) — 시험은
+  사람처럼 LeftCtrl 을 누른 채 Z, 누르기 · 떼기를 다른 frame 에.
+- Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — 장면 칸이 렌더 타깃이 되면 (R4-01 목표) 좌표를 다시 시험, 실제 창에서 띠 · 배치 확인 (QA Q-05).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R9-03 🟡: 나머지 대량 목록 — 콘텐츠 줄은 보기를 빌리고, 차례 키는 줄 수가 바뀔 때만 (ADR-0192)
+
+**무엇을**
+
+- 벤치 `gui.workspace_list` (새) — 콘텐츠 · 월드 · 스크립트 프로파일 패널을 앞 탭으로, 1k · 10k · 100k, frame 마다 앱처럼 새 모델 → frame,
+  그중 모델 만들기 비용 (`model_ms`) 따로. `gui.workspace_hierarchy` 에 검색어 (`query=rabbit` — 검색 칸에 글자 입력으로) 를 더했다.
+- `ContentPanel::Item::text` = `std::string_view` (보기의 팩 이름 · id 를 빌림). `setView` 가 새 보기로 곧바로 줄을 다시 만들고, 배치는
+  거르기 · 종류가 바뀌었을 때만.
+- `kit::setIndexKeys` (PanelKit) — 차례 키 (0 … n-1) 를 줄 수가 바뀔 때만 다시 만든다. 콘텐츠 · 월드 · 프로파일 · 게임 · 인스펙터 · 툴 패널.
+- ADR-0192, 문서: TASK_REGISTRY · UI-R9 (R9-03 — 남은 것 GXML 바인딩), PERFORMANCE_BASELINE 3.2 (검색어) · 3.3 (새), 14-PERFORMANCE, CURRENT_STATUS.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). UI-R9-03 의 남은 것 (다른 목록 · 검색어). 재 보니 콘텐츠 패널이 배치마다 모든 id 를 복사했고
+(10 만에서 패널 쪽 약 19 ms), 패널 여섯이 모델마다 줄 수만큼 키 벡터를 만들어 비교했다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- A/B (같은 벤치 코드, 패널 코드만 고치기 전 · 뒤, 번갈아 3 회 — RelWithDebInfo): 콘텐츠 패널 쪽 (frame − 모델) 10 만 18.7 → 3.6 ms, 1 만
+  0.33 → 0.27 ms (중앙값). 이 날 기계가 흔들려 100k 수치는 회마다 ±30 %. 월드 · 프로파일은 비용 대부분이 모델 (프로토콜 상한 256 · 64 줄
+  안에서는 0.1 ms 대). 목록 검색어는 검색어 없을 때와 같거나 싸다.
+- `unit_client` "graphics ui dock workspace" 24 케이스 (3124 단언 — 콘텐츠 패널 · 앱의 콘텐츠 고르기 · 적용 그대로), Debug · /WX (ci-werror)
+  빌드, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — 앱의 콘텐츠 보기 만들기 (frame 마다 모든 id — 콘텐츠 데이터베이스에 판 번호가 없다), GXML 바인딩 비용 (R9-03).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R3-12 ✅: 바뀐 영역만 — 작업 공간은 보이는 패널의 모델만, 입력 먼저 (ADR-0191)
+
+**무엇을**
+
+- `DockWorkspace::shownPanes()` — 지금 배치 (마지막 frame 이 아니라 지금의 DockLayout) 에서 그룹마다 앞 탭 · 떠 있는 패널 · 띠.
+  `StudioWorkspace::refreshShown()` · `shown(id)` — 비트로 둔다 (부르기 전에는 모두 보인다).
+- 앱 `guiWorkspaceFrame` 의 차례를 setNotices → feed → refreshShown → 모델 → frame 으로. 빌드 · 테스트 · 통계 · 실행 · 접속자 · 프로파일 ·
+  월드 · 목록 · 인스펙터 · 편집 · 콘텐츠의 모델은 보일 때만 만든다. 게임 모델은 늘 (쥔 행동 맞추기 = 장면 클릭이 쓰는 앱 상태).
+- 벤치 `gui.workspace_hierarchy` 에 가장 큰 N 의 `shown=false` (scripting 프리셋 — 목록이 정보 뒤 탭, 앱과 같은 차례).
+- Undo/Redo 는 새로 만들지 않았다 — 이미 하나의 줄 (`UndoService`) 을 인스펙터 Ctrl+Z · Y · 툴 패널 단추 · 전역 단축키가 같은 명령으로 쓴다.
+- ADR-0191, 문서: TASK_REGISTRY (R3-12 Done — 합계 31 Done · 38 %), UI-R3, CURRENT_STATUS, MIGRATION_GUIDE 4b-10, PERFORMANCE_BASELINE 3.2,
+  14-PERFORMANCE.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). `DockWorkspace::frame` 은 앞 탭만 그리는데 앱은 숨은 탭 (scene 프리셋에서 콘텐츠 · 편집 · 월드 ·
+통계 · 빌드 · 테스트 · 프로파일 · 알림 …) 의 모델도 frame 마다 만들어 버렸다. 목록이 숨으면 개체 10 만에서 frame 마다 listEntities ·
+buildHierarchy 가 헛돈다. 모델 → feed 차례는 누른 자리를 그린 것과 다른 줄로 찾을 수 있었다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 24 케이스 (3124 단언): partial update — scene 프리셋의 보이는 패널 (장면 · 목록 · 인스펙터 · 콘솔 ·
+  띠) · 숨은 패널 8, 그룹마다 하나 + 띠, 탭을 누른 feed 뒤 · frame 전에 세면 새 탭, 알림이 처음 생기면 알림 탭, play 프리셋을 따른다 /
+  app (로컬 서버 — 인스펙터 뒤 편집 탭은 모델이 없다가 누른 frame 에 생긴다, 통계는 보일 때 프레임 시간이 온다 — 홈 시험도).
+- 벤치 (RelWithDebInfo, 2 회): 개체 10 만 목록 보임 5.829 · 8.370 ms → 숨음 0.032 · 0.018 ms per frame (보인 쪽은 이 날 기계 부하로 흔들림).
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest (project_doctor 제외), check_includes.
+
+**남은 일** — GPU 쪽 "바뀐 것이 없으면 그리지 않기" (UI-R9-04 — 목표 렌더러 R1-10 뒤), 실제 창에서 탭 전환 확인 (QA).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R2-10 ✅: 상태 표시줄 진행 표시 — 빌드 · 테스트가 도는 동안, 누르면 그 패널 (ADR-0190)
+
+**무엇을**
+
+- `StatusBar` — 진행 칸 ("빌드 중…" · "테스트 N 실행 중" · 둘 다), 아래 오가는 짧은 막대 (90 frame 주기 — 호스트 frame 차례), 누르면 빌드 →
+  테스트 패널을 앞 탭으로 (ShowPane). 돌지 않으면 칸 폭 0.
+- `makeGuiStatusModel` — `BuildService::running` (ImGui 툴바의 "빌드 중…" 과 같은 값) · `TestService::processes` 의 Running 수, 패널 id 묶음
+  (`GuiStatusPanes`).
+- ADR-0190, 문서: TASK_REGISTRY (R2-10 Done — 합계 30 (37 %) · Partial 12), UI-R2, CURRENT_STATUS.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). UI-R2-10 의 남은 진행 표시. 서비스가 단계 · 퍼센트를 알리지 않아 지어내지 않고 "도는 중" 만 보인다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 23 케이스 (3081 단언): status bar — 두 일 · 한 일의 글, 누르면 빌드 패널 → (빌드 끝) 테스트 패널, 다
+  끝나면 칸 폭 0.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 840 파일 0 위반.
+
+**남은 일** — 서비스의 단계 보고 (빌드 단계 · 테스트 끝 상태) 가 생기면 막대 대신 단계 [계획], 실제 창 확인 (QA).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R2-10 · R2-04 🟡: 작업 공간 상태 표시줄 · 알림 — 도킹 밖 아래 띠 · 알림 패널 (ADR-0189)
+
+**무엇을**
+
+- `DockWorkspace::setFooter` — 도킹 밖 창 아래 고정 높이의 화면 하나 (자기 UiHost, panes 에 `kFooterPane`). 도킹은 그만큼 위에서 배치,
+  포인터만 (누르면 놓을 때까지 주인 · 키 포커스 그대로), 수정자 키 · 클립보드는 다른 패널과 같이, 배치 저장 바이트에는 없다.
+- `editor/gui/StatusBar` — `StatusBar` (ImGui 셸 statusBar 와 같은 글: 프로젝트 · 배치 · 선택 · tick · 일시정지 (경고색) 또는 TPS · 배속,
+  모드 배지 — 편집이 아니면 강조색, "알림 N" 단추) · `NoticesPanel` (출력 그룹 끝 탭 — 낱말 감싸기 · 넓은 낱말은 코드 포인트 단위 · 휠).
+- `WorkspaceIntent::ShowPane` — `StudioWorkspace::takeIntent` 가 그 탭을 고르고 앱에 돌려주지 않는다. `setNotices` — 처음 생기면 한 번
+  알림 탭을 보이게.
+- 앱: `makeGuiStatusModel(shellInputs …)` (apps/client/ui/GuiStatsModel — workspaceModeName 까지 같다), 작업 공간 frame 에는 ImGui 알림 창을
+  그리지 않는다. 패널 17 개 (헤드리스 시험 "그룹 4 · 패널 17").
+- ADR-0189, 문서: TASK_REGISTRY (R2-04 · R2-10 Partial — 합계 Partial 13 · Blocked 19), FEATURE_MATRIX 2 · 7, UI-R2, CURRENT_STATUS,
+  MIGRATION_GUIDE 4b-9, 17-SOURCE-MAP, 29-STUDIO-UI.
+
+**왜** — 사용자 요청 ("다음 개발 진행"). 프로젝트 안 작업 공간 (ADR-0179) 은 ImGui 셸을 그리지 않아 상태 표시줄이 없었고, 알림 창은 ImGui 로
+작업 공간 위에 겹쳐 그려졌다. 메뉴 · 툴바와 달리 팝업이 필요 없어 막히지 않았다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 23 케이스 (3052 단언): status bar · notices — 띠 자리 (창 아래 24 · 그룹은 그 위) · 프로젝트 밖 글
+  · ImGui 와 같은 글 (60 TPS · ×2 · ×0.5 · 일시정지) · 알림 처음 한 번 보이게 · 다시 넣어도 빼앗지 않음 · "알림 2" 단추 → 알림 탭 (의도는 앱에
+  가지 않음, 누를 때 포커스 그대로) · 감싸기 (폭 안 · 앞 공백 없음 · 한글 긴 낱말이 코드 포인트로 나뉘고 이으면 원문) / app (로컬 서버 월드 —
+  상태 표시줄 모델 inWorld · tick · "Scene — 편집" · 띠 높이).
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 840 파일 0 위반.
+
+**남은 일** — 빌드 · 테스트 진행 표시 (R2-10), 메뉴 · 툴바 (GUI-UP-03), 실제 창에서 띠 · 알림 확인 (QA).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R9-03 🟡: 대량 목록 비용 — 벤치 `gui.workspace_hierarchy`, 목록 패널 10 만 개체 29.6 → 4.7 ms (ADR-0188)
+
+**무엇을**
+
+- `bench/GuiBench.cpp` — `gui.workspace_hierarchy`: GraphicsUI 작업 공간 한 frame (앱과 같은 차례 setView → `DockWorkspace::frame`, 1080p)
+  의 CPU, 목록 패널 개체 0 / 1k / 10k / 100k (그룹 10 개에 10 %). 창 · GPU 없이 (sbx_bench 가 SandboxStudioGui 를 링크).
+- `HierarchyPanel` — 개체 줄의 글은 보이는 줄만 그릴 때 (`lineText`), 줄 구조는 글 없이 16 바이트 (그룹 머리 이름 · 글은 `GroupHead` 로
+  따로 · `groupName`), 그리기 · 누르기의 줄 찾기는 `ListRow::index` (보이는 줄마다 키를 처음부터 찾지 않는다), 서비스 줄 · 다음 키 벡터는
+  자리 재사용.
+- ADR-0188, 문서: TASK_REGISTRY (R9-03 Partial), PERFORMANCE_BASELINE 3.2, UI-R9, CURRENT_STATUS, 14-PERFORMANCE, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 막히지 않은 UI-R9 항목. 대량 목록을 잰 적이 없었고, 재 보니 10 만 개체에서 목록 패널 하나가
+frame 예산 (16.7 ms) 을 넘었다 (29.6 ms).
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `sbx_bench --only gui.` (RelWithDebInfo, 20 frame 평균의 5 회 중앙값): 고치기 전 0 / 1k / 10k / 100k = 0.039 / 0.278 / 2.690 / 29.611 ms →
+  고친 뒤 0.041 / 0.092 / 0.407 ~ 0.451 / 4.707 ~ 5.000 ms (2 회).
+- `unit_client` "hierarchy panel (UI-R9-03)" — 2 만 줄, 굴린 뒤 보이는 줄을 누르면 그 줄의 개체 · lineText · groupName. 기존 목록 시험은
+  `lineText` 로.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), dock 22 케이스 (2983 단언), check_includes 838 파일 0 위반.
+
+**남은 일** — 다른 목록 (콘텐츠 · 월드 · 프로파일) · GXML 바인딩 · 검색어가 있는 목록의 비용, 화면이 바뀌지 않을 때 건너뛰기 (R9-04),
+창 FPS 비교 (R9-01).
+
+## 2026-11-28 — GraphicsUI 통합 UI-R4-04 ✅: 작업 공간 · 게임 입력 나누기 — 누른 자리가 주인, Esc 로 키를 장면에 (ADR-0187)
+
+**무엇을**
+
+- `DockWorkspace::wantsPointer` — 누른 채면 누를 때의 패널 (m_capture) 이 주인: 통과 (장면) 면 게임, 아니면 작업 공간이 놓을 때까지. 전에는
+  매 frame 지금 자리로 정해, 장면에서 끄는 박스 선택 · 이동 · 붓 · 카메라 끌기가 패널 위로 가면 끊겼고 (놓기를 못 받음), 패널에서 누른 것을
+  장면에서 놓으면 게임이 반쪽 누르기를 받았다.
+- `DockWorkspace::feed` — 글자 칸이 아닌 패널에 포커스가 있을 때 수정자 없는 Esc = 그 패널에 준 뒤 포커스를 보이는 통과 패널 (장면) 로. 그 Esc 는
+  게임에 가지 않는다. 글자 칸 · 수정자 · 장면이 가려져 있으면 그대로.
+- ADR-0187, 문서: TASK_REGISTRY (R4-04 Done · 합계 29 (36 %)), CURRENT_STATUS, UI-R4, MIGRATION_GUIDE 4b-8.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R4 중 막히지 않은 것. 패널이 늘수록 장면 ↔ 패널을 오가는 끌기 · 키가 잦다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 21 케이스 (2950 단언): input split — 장면에서 누르고 패널 위 = 게임 (고치기 전에는 작업 공간) · 놓으면
+  자리대로 · 패널에서 누르고 장면 위 = 작업 공간 · 놓으면 게임 · 목록 포커스 = 키 작업 공간 · Esc → 장면 · 키 게임 · 글자 칸 Esc = 그대로 · Shift+Esc
+  = 그대로 · 콘텐츠 탭이 장면을 가리면 그대로 / app (local server) — 장면에서 누른 채 게임 패널 위로 → mouseCaptured 아님 → 놓은 뒤 패널 위 =
+  captured · 패널 누름 → keyboardCaptured → Esc → 장면 포커스 · 키가 게임으로.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 837
+  파일 0 위반.
+
+**남은 일** — 실제 창의 끌기 QA (Q-05), 장면 / 게임 Viewport 분리 (R4-02).
+
+## 2026-11-28 — GraphicsUI 통합: 작업 공간 게임 패널 — "게임" · "행동" 창을 한 패널로 (ADR-0186)
+
+**무엇을**
+
+- `editor/gui/GamePanel` — 위: 모드 이름 · 모드 정보 (id · 참가 수 · 자동 재시작) · 상태 한 줄 · 점수 · 자동 재시작 안내 · 시작 (Lobby 에서만) ·
+  중단 (Starting · Running) · 재시작 (admin 아래면 꺼짐) · 결과. 아래: 행동 목록 ("[키] 이름 (반경 · 개수)" — 누르거나 ↑↓ + Enter · Space 로
+  쥐고 다시 하면 놓기, 역할 player 아래면 못 고름) · 안내 · 결과. 의도 GameCommand · ArmAction.
+- `apps/client/ui/GuiStatsModel` — `makeGuiGameModel(GameInfo, ActionsInfo, ActionPanelState)` — gameStateLine · scoreLine · "m:ss 뒤 자동
+  재시작" · 행동 글 (두 창과 같은 글). Application 은 표시 이름 바꾸기 (localizeNames) · syncArmedAction 뒤 보기를 만들고, GameCommand =
+  gameCommand, ArmAction = m_actionPanel.armed (장면 클릭이 보는 같은 상태) 에 쓰고 맞춘다.
+- `StudioWorkspace` — 게임 (16) 은 도구 그룹의 월드 뒤 탭. 옛 .guidock 은 프리셋으로.
+- ADR-0186, 문서: FEATURE_MATRIX 23 · 24, UI-R4, CURRENT_STATUS, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 월드 패널 (테스트 플레이) 다음, 프로젝트 안 작업 공간에 게임 시작 · 점수 · 행동 쥐기가 없었다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 20 케이스 (2858 단언): game panel — 자리 (월드 뒤) · 게임 없음 = 꺼짐 · 모드 정보 · 상태 줄
+  (Lobby · Running 1:05 · Finished 승리 (빨강)) · 점수 · 자동 재시작 0:05 · Lobby = 시작만 · Running = 중단 · 재시작 · 역할 = 다 꺼짐 · 행동 글
+  ([Q]) · 쥐기 · 놓기 · ↑ + Space · player 아래 = 못 고름 · 행동 없음 / app (local server ecosystem_small) — 게임 탭 → 첫 행동을 눌러
+  app.actionPanel().armed = 그 id → 다시 눌러 놓기.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 16". Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 —
+  studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 837 파일 0 위반.
+
+**남은 일** — 장면 / 게임 Viewport 분리 (R4-02), 실제 창 QA.
+
+## 2026-11-28 — GraphicsUI 통합 UI-R4-06: 작업 공간 월드 패널 — 테스트 플레이 · 저장 · 기록 · 재생 (ADR-0185)
+
+**무엇을**
+
+- `editor/gui/WorldPanel` — ImGui "월드" 창과 같은 일: 상태 한 줄 (worldModeLine · 월드 #n) · 탐색 줄 (call 칸 · 탐색 · "/ N call (지금 n)") ·
+  이름 칸 · 저장 · 기록 시작 / 끝 · 새로고침 · 테스트 플레이 / 멈추기 (되돌리기) · 세이브 · 리플레이 목록 (↑↓ · Enter = 불러오기 / 재생, 세이브를
+  고르면 이름 칸이 그 이름) · 불러오기 / 재생 · 결과. 켜고 끄는 규칙은 ImGui 창과 같다 (admin 아래 = 새로고침만, 재생 중 기록 · 테스트 플레이
+  꺼짐). 이름 칸은 쓰는 중이 아니면 앱의 이름을 따라간다. 탐색은 0 ~ 전체로 자른다.
+- `apps/client/ui/GuiStatsModel` — `makeGuiWorldModel(WorldOpsInfo, 이름)` (nameOk = net::isValidSaveName, 목록 글 = ImGui 창과 같은 글,
+  패널 op 번호 = client::WorldOp static_assert).
+- `Application::requestWorldOp` — "월드" 창의 요청 처리 (테스트 플레이 전 자동 저장 → worldOp) 를 함수로 빼서 ImGui 창 · 패널이 같이 부른다
+  (동작 그대로). 의도 WorldOp (저장 · 기록 시작은 이름을 다시 검사하고 m_worldPanel.name 에) · WorldName (Ctrl+S 와 같은 이름).
+- `StudioWorkspace` — 월드 (15) 는 도구 그룹의 편집 뒤 탭. 옛 .guidock 은 프리셋으로.
+- ADR-0185, 문서: TASK_REGISTRY (R4-06 Partial · 합계 일부 10), CURRENT_STATUS, UI-R4, FEATURE_MATRIX 22, MIGRATION_GUIDE 4b-7, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R4 중 막히지 않은 것. 프로젝트 안 작업 공간에서 테스트 플레이 · 멈춤은 단축키로만 됐고 세이브 ·
+리플레이는 할 곳이 없었다.
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 19 케이스 (2717 단언): world panel — 자리 (편집 뒤) · 월드 없음 = 꺼짐 · 상태 · 목록 글 · 저장 ·
+  기록 시작 · 새로고침 · 테스트 플레이 · 이름 → WorldName · 틀린 이름 = 저장 꺼짐 · 세이브 고르기 → 이름 · 불러오기 · ↓ 리플레이 → Enter 재생 ·
+  재생 중 탐색 9999 → 608 · 정수 아님 = 안 보냄 · 재생 중 기록 · 테스트 플레이 꺼짐 · 기록 끝 · 테스트 플레이 멈추기 · 역할 = 새로고침만 · 목록에서
+  사라지면 놓기 / app (local server) — 월드 탭 → 테스트 플레이 → 서버 mode 3 · 상태 "테스트 플레이" → 멈추기 → mode 0.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 15". Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 —
+  studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 835 파일 0 위반.
+
+**남은 일** — 탐색 슬라이더 (Core Slider + 끄는 동안의 값), 장면 / 게임 Viewport 분리 (R4-02), "게임" 창, 실제 창 QA.
+
+## 2026-11-28 — GraphicsUI 통합 UI-R3-09 ✅: 작업 공간 스크립트 프로파일 — 표들을 한 가상 목록으로 (ADR-0184)
+
+**무엇을**
+
+- `editor/gui/RunPanels` — `ScriptProfilePanel`: 제목 · 가상 목록 (구역 머리 · 열 머리 · 줄 · 안내). 첫 열 (시스템 · 함수 자리) 은 남은
+  폭, 나머지는 76 px — 좁으면 오른쪽 열이 잘린다. 줄 고르기 · ↑↓ · Ctrl / Cmd+C = 그 줄을 탭으로. 같은 모양 (줄 수) 이면 스크롤 · 고른
+  줄이 남고, 바뀐 때만 목록을 다시.
+- `apps/client/ui/GuiStatsModel` — `makeGuiScriptProfileModel(ScriptProfileInfo)` — 진단 창 "스크립트 프로파일" 과 같은 표 차례 (서버 ·
+  서버 함수 · 엔진 시스템 · 클라이언트 · 클라이언트 함수) · 열 · 자릿수, 꺼짐 · 트랩 줄은 경고색, "표 상한으로 빠진 시스템 N".
+- `StudioWorkspace` — 스크립트 프로파일 (14) 은 출력 그룹의 테스트 뒤 탭 (넓은 표). 옛 .guidock 은 프리셋으로.
+- UI-R3-09 Done — 진단 창 다섯 (통계 · 네트워크 · 시뮬레이션 · 접속자 · 스크립트 프로파일) 이 모두 작업 공간에. 진행 28 / 81.
+- ADR-0184, 문서: TASK_REGISTRY (R3-09 Done · 합계 28 (35 %)), CURRENT_STATUS, UI-R3, FEATURE_MATRIX 25, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 진단 창 중 이것만 프로젝트 안 작업 공간에 없었다 (R3-09 마지막).
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 18 케이스 (2388 단언): script profile — 자리 (테스트 뒤, 앞은 콘솔) · 없음 = 빈 모델 · 표 차례 ·
+  열 수 · 자릿수 (30.0 · 100 · 1.500 · 0.0500 · 0.120) · 꺼짐 경고색 · 빠진 시스템 안내 · 함수 몫 80.0 % · 엔진 줄 · 열 자르기 (2000 → 10,
+  첫 열 + 3 칸 → 4, 100 → 1) · 줄 고르기 · Ctrl+C 탭 글 · ↓ · 같은 모양 갱신 (고른 줄 남음) · 줄이 줄면 놓기 / app (local server) — 프로파일
+  탭에 서버의 엔진 시스템 표가 온다.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 14". Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 —
+  studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 833 파일 0 위반.
+
+**남은 일** — 열 정렬 · 가로 스크롤 (표마다 Core TableView 로 — 지금은 열이 다른 표 다섯을 한 목록에), 실제 창 QA.
+
+## 2026-11-28 — GraphicsUI 통합 UI-R3-09: 작업 공간 실행 · 접속자 패널 — 진단 창과 같은 PanelActions · requestRole (ADR-0183)
+
+**무엇을**
+
+- `editor/gui/RunPanels` — `SimulationPanel` (제목 "월드 · tick" · 정보 줄 (게임 · 개체 · 진행 TPS — 못 따라가면 오류색, 일시정지는 경고색 ·
+  틱 ms) · 일시정지 / 재개 · 한 틱 (일시정지 중에만) · 속도 − ×n + (canControl 이 아니면 꺼짐) · 격자 · 자세히 (켬 / 끔) · 월드 맞춤 · 줌 ·
+  선택 글 · 선택 해제) — 의도 `Simulation` (value = SimAction). `PlayersPanel` (내 역할 · 접속자 줄 "이름 #번호 (나)" | 역할 (키 = clientId,
+  ↑↓) · 안내 · 역할 단추 5 (지금 역할 강조 · 줄 수 있는 역할만) · 최근 결과) — 의도 `SetRole`.
+- `apps/client/ui/GuiStatsModel` — `makeGuiSimulationModel(PanelInputs)` · `makeGuiPlayersModel(PlayersInfo)` (roleLabel · canAssignRole —
+  서버와 같은 규칙). Application 은 Simulation 의도를 그 frame 의 PanelActions 에 합쳐 (`addSimAction`) 진단 창과 같은 applyPanelActions 로,
+  SetRole 은 requestRole.
+- `StudioWorkspace` — 시뮬레이션 (12) · 접속자 (13) 는 도구 그룹의 통계 뒤 탭. 옛 .guidock 은 프리셋으로.
+- ADR-0183, 문서: TASK_REGISTRY (R3-09 비고), CURRENT_STATUS, UI-R3, FEATURE_MATRIX 25, MIGRATION_GUIDE 4b-6, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 편집 패널의 남은 것은 대부분 업스트림 (팝업 · 끌어다 놓기 · 여러 줄 글) 을 기다린다. 프로젝트 안
+작업 공간에서 실행 속도 · 자세히 · 역할을 바꿀 곳이 없었다 (진단 창은 그리지 않는다).
+
+**검증** (Windows MSVC, 2026-11-28)
+
+- `unit_client` "graphics ui dock workspace" 17 케이스 (2320 단언): simulation · players — 자리 (통계 뒤) · 월드 없음 = 꺼짐 · 모델 글 (TPS
+  오류색 · 일시정지) · 단추 → SimAction · 한 틱은 일시정지 중에만 · 선택 해제는 선택이 있을 때만 · canControl 이 아니면 실행 꺼짐 (맞춤은
+  그대로) · admin 이 owner · 자기 · player 를 바꿀 수 있는지 (canAssignRole) · ↓ · SetRole (clientId · 역할) · 지금 역할 꺼짐 · 나간 사람 놓기 /
+  app (local server) — 실행 탭 → 일시정지 → 세션이 멈춤 → 다시 → 재개 · 격자 켜짐 · 접속자 탭에 나 (owner).
+- 처음엔 격자가 켜지지 않았다 — 작업 공간 frame 이 applyPanelActions 보다 먼저라 바로 쓴 값을 frame 처음 값이 덮었다. 의도를 그 frame 의
+  PanelActions 에 합치게 고쳤다 (ADR-0183 결정 1).
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 13". Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 —
+  studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 833 파일 0 위반.
+
+**남은 일** — 스크립트 진단 창, 실제 창 QA.
+
+## 2026-11-27 — GraphicsUI 통합 UI-R3-05: 작업 공간 콘텐츠 패널 — 장면 옆 문서 탭, Prefab 폼 · 검사 · 적용 (ADR-0182)
+
+**무엇을**
+
+- `editor/ContentItems` — ImGui 콘텐츠 창 파일의 익명 이름공간에 있던 contentItems (옛 itemsOf) · currentContentText (옛 currentTextOf) ·
+  contentRawOf · scriptFileOf · scriptSourceOf 를 ImGui 없는 곳으로 옮겼다 (동작 그대로 — ImGui 창도 이것을 부른다).
+- `editor/gui/ContentPanel` — 종류 단추 (규칙 · 행동 · Prefab · 트리거 · 스크립트) · 오버레이 수 · 왼쪽 (거르기 · 목록 — 팩별 묶음 머리 ·
+  "●" 오버레이 · ↑↓ · 새 id + 새 항목) · 오른쪽 (제목 — 새 항목 / 월드 오버레이 / 팩 원본 · 고침 · 보기만, 내용 목록, 안내 줄, 값 칸 + 바꾸기 +
+  기본값으로, 컴포넌트 빼기 + 더하기 이름 칸, 검사 · 적용 · 고친 것 버리기 · 팩 값으로, 결과 줄). Prefab 은 DataForm `prefabForm` 섹션을
+  인스펙터와 같은 "이름 | 값" 줄로 (기본값은 흐리게 "(기본)") — 값 → `parseFieldText` → `setFormField`, `resetFormField`,
+  `removePrefabComponent` · `addPrefabComponent` 로 고친 JSON 을 고치는 글에. 그 밖의 종류는 내용 줄 읽기만. 다시 불러오기 규칙은 ImGui
+  창과 같다 (보낸 것이 받아들여짐 · 고치지 않은 채 남이 바꿈 · 없어짐).
+- `apps/client/ui/GuiContentModel` — `makeGuiContentView` (패널이 고른 종류 · id 로: contentItems → groupByPack, 지금 값 · 오버레이 ·
+  요약 줄 (`contentSummaryLines` — ImGui 요약과 같은 내용), 역할, 카탈로그 · 더할 컴포넌트, 콘텐츠 거절) · `runGuiContentIntent`
+  (checkContentEdit · editContent · contentEditValue · contentTemplate).
+- `InspectorPanel::kindText` 를 공개 (콘텐츠 패널의 안내 줄이 같이 쓴다). `WorkspaceIntent` — ContentCheck · ContentApply · ContentRevert ·
+  ContentNew, `text`.
+- `StudioWorkspace` — 콘텐츠 (id 11) 는 장면 옆 문서 탭 (모든 프리셋, 앞은 장면 — 크기 맞추기 전에 장면을 고른다). 옛 .guidock 은 프리셋으로.
+- ADR-0182, 문서: TASK_REGISTRY (R3-05 Partial · 합계 일부 10), CURRENT_STATUS, UI-R3, FEATURE_MATRIX 11, MIGRATION_GUIDE 4b-5, 17-SOURCE-MAP,
+  29-STUDIO-UI.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 편집 (툴) 다음. 프로젝트 안 작업 공간에서 콘텐츠를 볼 · 고칠 곳이 없었다. GraphicsUI 글 칸은 한
+줄이라 첫 조각은 폼으로 고칠 수 있는 Prefab 만 고치고 나머지는 읽기만.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 16 케이스 (2097 단언): content panel — 자리 (장면 옆, 앞은 장면) · 프로젝트 밖 · 묶음 머리 · ● ·
+  고르기 → 다음 보기에서 불러오기 · 요약 · 폼 줄 (set / 기본) · maxSpeed 3.25 · 100 → 64 · "fast" 오류 · Esc · bool Space · 기본값으로 ·
+  컴포넌트 빼기 · "sens" → ai.sensor · 검사 의도 · 여러 줄 결과 · 적용 → 받아들여지면 다시 불러오기 · 남이 바꾸면 따라가기 · 고친 것 버리기 ·
+  팩 값으로 · 새 항목 (openItem · 버리면 놓기) · 거르기 (머리 없음) · ↓ · 없어진 id 놓기 · 규칙 읽기만 · 보기만 역할 / app (local server
+  ecosystem_small) — 콘텐츠 탭 → "eco.rabbit" 거르기 → 고르기 → core.movement.maxSpeed 7.25 → 적용 → 서버 오버레이에 7.25 · 결과 "보냈습니다"
+  → 팩 값으로 → 오버레이 없음.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 11". ImGui 콘텐츠 창 시험 (unit_editor) 그대로 통과.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 831
+  파일 0 위반.
+
+**남은 일** — 여러 줄 JSON (규칙 · 행동 · 트리거) · 트리거 폼 · 그래프 · 스크립트 편집기 · 저장 · 새 스크립트 (여러 줄 글 칸 · 팝업 — 업스트림),
+실제 창 QA.
+
+## 2026-11-27 — GraphicsUI 통합: 작업 공간 편집 (툴) 패널 — 툴 단추 · 배치 Prefab · 붓, 상태는 Editor 그대로 (ADR-0181)
+
+**무엇을**
+
+- `editor/gui/ToolPanel` — ImGui "편집" 창 (drawEditorPanel) 과 같은 일을 고정 트리로: 제목 ("툴: 배치 (3)" · "— 보기만") · 툴 단추 5 개
+  (지금 툴 = 강조, 역할로 못 쓰는 툴 꺼짐) · 툴 안내 · 거르기 칸 · 가상 목록 (배치 = 팩별 묶음 머리 + Prefab, 지형 = 머티리얼) · 값 줄
+  (끌기 간격 0.5 칸 눈금 0.5 ~ 8 · 붓 반지름 0 ~ 8, − 값 +) · 켜고 끄기 (격자 맞춤 · 붓 모양) · 되돌리기 | 다시 (이름 = 무엇을) · 명령 수
+  · 최근 거절 사유. 줄 누르기 · ↑↓ (머리 건너뜀) · 거르기 Enter (첫 Prefab) = 바로 설정, Ctrl+Z · Y = edit.undo · redo.
+- `apps/client/ui/GuiToolModel` — `makeGuiToolView` (Editor 의 툴 · 설정 · 기록 · 통계 · 사유, toolAllowed · anyEdit, 콘텐츠 Prefab 을
+  groupByPack 으로 한 번 · 머티리얼) · `applyGuiToolSettings` (범위를 다시 잘라 Editor::settings). Application 은 의도 SelectTool
+  (toolAllowed → Editor::setTool) · ToolSettings 를 처리.
+- `WorkspaceIntent` — SelectTool · ToolSettings, `ToolSettingsValues tools`.
+- `StudioWorkspace` — 편집 (id 10) 은 도구 그룹, 인스펙터 바로 뒤 탭 (모든 프리셋). 옛 .guidock 은 프리셋으로.
+- ADR-0181, 문서: TASK_REGISTRY (R3-03 비고), CURRENT_STATUS, UI-R3, FEATURE_MATRIX 10, MIGRATION_GUIDE 4b-4, 17-SOURCE-MAP, 29-STUDIO-UI.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 프로젝트 안 작업 공간은 ImGui 셸 (툴바 · "편집" 창) 대신 그리므로 툴 · 배치 Prefab · 붓을 정할
+곳이 없었다. 인스펙터 (R3-03) 다음.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 15 케이스 (1730 단언): tool panel — 자리 (인스펙터 뒤 탭, 앞은 인스펙터) · 프로젝트 밖은 꺼짐 ·
+  선택 툴 (목록 · 값 줄 꺼짐, 수 줄) · 툴 단추 → SelectTool · 묶음 2 개 = 머리 줄 · 줄 누르기 · ↓↑ 머리 건너뜀 · 끝에서 그대로 · Ctrl+Z · Y ·
+  거르기 (대소문자 무시, 묶음 하나 = 머리 없음, Enter = 첫 Prefab, 맞는 것 없음) · 간격 2.0 → 2.5 · 0.5 · 8.0 자르기 · 격자 맞춤 (설정 전부를
+  싣는다) · 되돌리기 / 다시 꺼짐 · 지형 머티리얼 · 반지름 0 (한 칸) · 그대로면 보내지 않음 · 8 · 붓 모양 · 보기만 역할 / app (local server
+  ecosystem_small) — 편집 탭 → 배치 툴 단추 → `Editor::tool() == Place` → 다른 Prefab 줄 → `settings().prefab` → + → 간격 +0.5 → 격자 켬
+  → 선택 툴.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 10".
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 825
+  파일 0 위반.
+
+**남은 일** — 콘텐츠 창 (Rule · Behavior · Prefab — FEATURE_MATRIX 11), 슬라이더 끌기 (GUI-UP-03 뒤), 실제 창 QA.
+
+## 2026-11-27 — GraphicsUI 통합 UI-R3-03: 작업 공간 인스펙터 — 속성 표 + 편집 줄, 값 검사는 DataForm (ADR-0180)
+
+**무엇을**
+
+- `editor/gui/InspectorPanel` — ImGui "인스펙터" 창과 같은 원천을 DataForm 섹션으로 보인다. 고정 트리: 제목 ("eco.rabbit #42 외 N" ·
+  "보기만") · 속성 표 (가상 목록 — Prefab 에서 뺀 컴포넌트 · 섹션 머리 (접기, "(서버)", "● Prefab 과 다름 / 더함") · 필드 "이름 | 값"
+  (오버라이드 = 경고색, 읽기만 = 흐리게)) · 안내 줄 (종류 · 범위 / 오류 / 더하기 후보) · 값 칸 + 적용 · 컴포넌트 빼기 + Prefab 값으로
+  (되살리기 · Prefab 처럼) · 더하기 이름 칸 + 더하기. 값 글자 (`fieldText` — 각도는 도, 좌표 "x, y") → `parseFieldText` → DataForm
+  `setFormField` (범위 자르기 · 정수 반올림 · 검증) 를 통과한 값만 의도 SetField. 바꾸지 않은 글은 보내지 않는다. bool = Space · 두 번
+  누르기, Enter = 값 칸으로, Esc = 지금 값, Ctrl+Z · Y = `edit.undo` · `edit.redo`. 값 칸을 쓰는 중이 아니면 지금 값을 따라간다.
+- `apps/client/ui/GuiInspectorModel` — `makeGuiInspectorView` (IEditorHost::components 이름 차례 · core.prefab 제목 · Editor::prefabOverrides
+  · 역할 · 더할 수 있는 EditorVisible 이름 · 콘텐츠 Prefab id). Application 은 의도 4 가지를 Editor::setField · addComponent ·
+  removeComponent · revertToPrefab 로 (ImGui 창과 같은 호출 — 역할 검사 · 되돌리기 기록 · 여러 개체).
+- `WorkspaceIntent` — SetField · AddComponent · RemoveComponent · RevertToPrefab, `component` (stableId) · `json` (검사한 값).
+- `TextField` — `setEnabled` (읽기만 필드) · `focusAll` (두 번 누르기 · Enter 로 값 칸).
+- `StudioWorkspace` — 인스펙터 (id 9) 는 도구 그룹의 앞 탭 (scene 오른쪽 · scripting 왼쪽 · play 는 오른쪽 한 그룹 — 앞은 콘솔). 옛 .guidock 은 프리셋으로.
+- ADR-0180, 문서: TASK_REGISTRY (R3-03 Partial), CURRENT_STATUS, UI-R3, FEATURE_MATRIX, MIGRATION_GUIDE 4b-3, 17-SOURCE-MAP, 29-STUDIO-UI.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 프로젝트 안 작업 공간에서 고른 개체의 값을 보고 바꾸는 곳. 목록 (R3-02) 다음.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 14 케이스: 값 글자 (각도 · 좌표 · bool 말 · 정수 · 개체 참조 읽기만) / 패널 — 줄 10 개 (뺀 것 ·
+  머리 · reflect 차례 필드) · 고르기 → 안내 "core.movement.maxSpeed — 수 · 범위 0 ~ 64" · 3.25 → SetField · 100 → 64 (DataForm) · "fast"
+  = 오류 · Esc · 바꾸지 않은 Enter = 없음 · 새 값 따라가기 · 좌표 · Space bool · 빼기 · Prefab 값으로 (오버라이드 없으면 꺼짐) · 되살리기 ·
+  접기 · ↓ · Ctrl+Z · Y · 더하기 (후보 2 → 하나) · 보기만 · 선택 없음 / app (local server ecosystem_small) — 토끼를 골라 패널로 maxSpeed
+  3.75 → 서버 값이 바뀜 → 목록에서 Ctrl+Z → 원래 값.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 9".
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외 — studio_gui_smoke 는 건너뜀, 전과 같다), check_includes 821 파일 0 위반.
+
+**남은 일** — 콤보 (Prefab · 행동 id) · 슬라이더 끌기 · 개체 참조 고르기 (GUI-UP-03), Prefab 으로 만들기 (Object → Prefab — 아직 ImGui),
+편집 (툴) 창 · 콘텐츠 창.
+
+## 2026-11-27 — GraphicsUI 통합 UI-R3-02: 작업 공간 목록 (Hierarchy) 패널 — HierarchyService 그대로, 일은 의도로
+
+**무엇을**
+
+- `editor/gui/HierarchyPanel` — ImGui "목록" 창과 같은 서비스 (parseHierarchyQuery · buildHierarchy): 그룹 머리 (▾ · ▸ · 맞은 수) · 펼친 그룹의 개체
+  (들여쓰기) · 그룹 없는 개체, 가상 목록 (키 = netId · 그룹은 위 비트), 상태 줄 ("개체 N / M (관심 영역 안) · 선택 K"), 검색, 그룹 이름 · 묶기
+  · 빼기 (선택 · 이름이 있을 때만 — ImGui 와 같다). 누르기 = 그것만, Ctrl · Cmd+누르기 = 더하기 · 빼기, 같은 줄을 20 frame 안에 다시 = 카메라
+  맞추기 (호스트 frame 차례 — 결정적), 머리 = 접기 · 펴기, ↑↓ (개체만) · F · Enter · Delete (편집 권한).
+- 보기 `HierarchyView` (빌린 줄 · EditorGroups · 콘텐츠 · 선택 — 그 frame 동안) → 배치 때 자기 줄로. 의도 `WorkspaceIntent` 6 가지 (SelectEntities ·
+  FocusSelection · DeleteSelection · GroupSelection · UngroupSelection · ToggleGroup) → Application 이 Editor · IEditorHost (ImGui 창과 같은 호출).
+  editor/gui 는 나머지 editor/ · core 를 직접 쓰지 않는다 (entities = u32).
+- `DockWorkspace` — 수정자 키 (Ctrl · Shift · Alt · Super) 이벤트는 모든 패널 호스트로 (포커스가 없는 패널의 Ctrl+누르기).
+- `StudioWorkspace` — 목록 (id 8, "목록") 은 scene · play 에서 장면 왼쪽, scripting 에서 도구 그룹의 탭. 장면 양옆 80 % 씩. 옛 .guidock 은 프리셋으로.
+- `PanelKit` — `commitTree` · `keyDown` 을 모았다 (StudioPanels 의 사본 삭제).
+- 문서: TASK_REGISTRY (R3-02 Partial), CURRENT_STATUS, UI-R3, FEATURE_MATRIX, MIGRATION_GUIDE 4b-2, 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 프로젝트 안 작업 공간 (ADR-0179) 에 편집 창을. 첫째가 목록.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 12 케이스 (887 단언): 목록 — 프로젝트 없음 안내 · 서비스 줄 5 (글 · 들여쓰기) · 상태 · 누르기 =
+  {1} · 다시 = 맞추기 · 콘솔에 포커스인 채 Ctrl+누르기 = {1, 2} · 머리 = 접기 의도 → 접힌 줄 4 · ↓ · F · Delete · 묶기 (이름 없으면 꺼짐) · 빼기 ·
+  검색 (#2 · rabbit) / app (local server ecosystem_small) — 목록에 실제 개체, 누르면 편집 호스트의 선택이 그 개체 / 기존 시험은 패널이 는 배치로.
+- `client_graphicsui_world_headless` — "그룹 4 · 패널 8", 이제 `--safe-mode` (사용자의 지금 레이아웃에 따라 프리셋 · 그룹 수가 달라지던 것 — 이 PC 는 scripting 이라 실패했다).
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외), check_includes 817 파일 0 위반.
+
+**남은 일** — 맥락 메뉴 (그룹 지우기 · 이것만 선택 — GUI-UP-03), 10 만 행 측정 (R9-03), 인스펙터 (R3-03).
+
+## 2026-11-27 — GraphicsUI 통합 UI-R4-01 과도기: 프로젝트 안의 작업 공간 — 통과 장면 패널 (ADR-0179)
+
+**무엇을**
+
+- 사용자 결정 (1번 — 과도기 경로로 먼저). 조사: ImGui 셸은 장면을 텍스처로 그리지 않고 월드를 창 전체에 먼저 그린 뒤 DockSpace 가운데 노드를
+  통과 (PassthruCentralNode) 로 둔다 — 같은 모델로 했다 (렌더러 · 카메라 · 월드 그리기는 그대로).
+- `DockWorkspace::setPassthrough` — 그 패널이 활성인 그룹의 내용 칸 · 창 전체 바탕을 칠하지 않는다. `wantsPointer` (작업 공간 위이고 통과 칸 밖,
+  분할선, 끄는 중) · `wantsKeyboard` (포커스 패널이 통과가 아니다).
+- `ScenePanel` (id 7 "장면") — 프로젝트 안에서는 그리지 않음, 홈에서는 안내. `PanelContext::inWorld` — 정보의 단추가 "기존 UI 로".
+  `StudioWorkspace::setInWorld`. 프리셋을 장면 가운데로 다시 — scene = 장면 | 도구 (단축키 · 통계 · 정보), 아래 출력 (콘솔 · 빌드 · 테스트),
+  scripting = 도구가 왼쪽, play = 장면 | 나머지 전부. 장면 쪽 76 % · 72 % (분할 토큰이 개정에 묶여 하나씩 다시 배치하며).
+- Application — `guiWorldActive` (`--ui graphicsui` 의 기본 · F1 로 숨김), 프로젝트 안이면 ImGui 셸 · 창들 (`m_panels.visible` 14 곳 → `shellVisible`)
+  · 개발자 진단 창 대신 `guiWorldFrame` (작업 공간을 같은 `guiWorkspaceFrame` 으로). 입력: `setCapture` 에 작업 공간의 뜻을 더한다 (ImGui 와 같은
+  자리 · 지난 frame 배치). "기존 UI 로" (Home 의도 — 프로젝트 안) · 명령 `view.graphicsui-workspace` 로 오간다. 홈의 "기존 UI 로" 는 프로젝트 안도
+  끈다. `ensureGuiWorkspace` (홈을 거치지 않은 실행 — 측정기를 만든다). 단축키 막기는 프로젝트 안 작업 공간의 글자 칸도. 첫 그리기 로그 한 줄.
+- 패널 목록이 바뀌어 옛 .guidock 은 프리셋으로 (ADR-0178).
+- ADR-0179 · refactor 문서 (TASK_REGISTRY R4-01 Partial · R3-07 · 08 남음 갱신, CURRENT_STATUS, UI-R3 · UI-R4, MIGRATION_GUIDE 4c) · 29-STUDIO-UI ·
+  17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("1번으로 진행") — 빌드 · 테스트 패널을 프로젝트 안에서 쓰게. 목표 경로 (외부 텍스처 GUI-UP-02) 를 기다리지 않는다.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 11 케이스 (752 단언): 장면 통과 — 홈이면 칠하고 가져감, 프로젝트 안이면 장면 칸 위 FillRect 0 개 ·
+  장면 패널 그리기 없음 · 포인터 · 키를 가져가지 않음 · 패널을 누르면 키를 가져가고 장면을 누르면 돌려줌 · 끄는 중엔 장면 위도 · 배율 2 / app
+  (local server ecosystem_small, --ui graphicsui) — 셸 DockSpace 를 만들지 않음 · 장면 칸 위 마우스 = 게임 (downstream mouseCaptured 거짓) ·
+  도구 위 = 가로챔 · "기존 UI 로" → ImGui 셸 · 명령으로 다시 / 기존 시험은 장면 가운데 배치로.
+- 새 CTest `client_graphicsui_world_headless` (`SandboxClient --headless --ui graphicsui --world ecosystem_small` — "그룹 3 · 패널 7").
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 101 / 101 (project_doctor 제외).
+
+**남은 일** — 편집 창 (Hierarchy · 인스펙터 · 편집 · 콘텐츠 — R3-02 · 03) 을 작업 공간으로 (지금은 "기존 UI 로"), 메뉴 · 툴바 · 팔레트 (GUI-UP-03),
+실제 창 QA (장면 칸 클릭 · 카메라 · 편집 도구), 목표 경로 (장면 렌더 타깃 — GUI-UP-02 · R1-10).
+
+## 2026-11-27 — GraphicsUI 통합 UI-R3-08 · 09: 작업 공간 테스트 패널 · 통계 패널 (값 모델)
+
+**무엇을**
+
+- `TestPanel` (R3-08 일부) — 클라이언트 (1 ~ 4) · 지연 (±10 ms) · 흔들림 (±5 ms) · 손실 (±0.5 %) 의 − 값 + (ImGui 창과 같은 범위 — 의도
+  `WorkspaceIntent::Kind::TestPlan` → Application 의 m_testPanel, studio.test-start 가 applyTestPanel 로 계획에), 서버 + 클라이언트 시작 · 모두
+  끝내기 (studio.test-start · stop), 프로세스 목록 (ImGui 와 같은 글 `processLine` · 로그 경로는 툴팁 대신 줄 오른쪽). 도는 동안 값 · 시작 꺼짐,
+  끝내기는 도는 동안만. 값 모델 `TestPanelModel` (`TestProcess::operator==` 추가).
+- `StatsPanel` (R3-09 일부) — 프레임 시간 막대 · 줄 (CPU · GPU 패스 · 그리기 · 디바이스 · 네트워크 · 폰트). 값 모델 `StatsModel` 은
+  `apps/client/ui/GuiStatsModel` (`makeGuiStatsModel`) 이 진단 창 (DebugPanels "통계" · "네트워크") 과 같은 입력 · 같은 글로 — 작업 공간이 열린
+  동안만 만든다. 홈에서도 쓸 수 있는 첫 진단 패널.
+- `StudioWorkspace` — 테스트 (id 5, 콘솔 옆 탭) · 통계 (id 6, 단축키 옆 탭). 프리셋에서 각 그룹의 앞 탭은 그대로 (단축키 · 콘솔).
+- `WorkspaceIntent::of(...)` — 필드가 늘어도 부분 집합 초기화가 되지 않게 (GCC · Clang -Wmissing-field-initializers).
+- 문서: TASK_REGISTRY (R3-08 · 09 Partial), CURRENT_STATUS (다음 = 프로젝트 안의 작업 공간 — R4-01 결정 필요), UI-R3, FEATURE_MATRIX,
+  17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R3 의 즉시 · 어댑터 패널 (테스트 · 통계).
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 9 케이스 (618 단언): 테스트 패널 — 프로젝트 없음이면 꺼짐 · 클라이언트 4 에서 멈춤 · 지연 +10 ·
+  손실 0 아래로 안 감 · 시작 의도 · 도는 중 목록 2 줄 (글) · 값 꺼짐 · 끝내기 의도 / 통계 — 진단 입력 → 머리 글 "60 fps · 프레임 16.67 ms" ·
+  막대 10 · 줄 5 (CPU · 월드 1.25 ms …) · 패널 목록 5 줄 · 막대 10 개 / app — 홈에서 통계 막대가 찬다 · 테스트 꺼짐 / 기존 시험은 탭이 늘어난
+  배치로.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 100 / 100 (project_doctor 제외), check_includes 815 파일 0 위반.
+
+**남은 일** — 프로젝트 안에서 작업 공간 (R4-01 — 표시 길 결정), 시뮬레이션 · 접속자 · 스크립트 진단 창 (R3-09 나머지), Hierarchy (R3-02).
+
+## 2026-11-27 — GraphicsUI 통합 UI-R3-06 · 07: 작업 공간 콘솔 마무리 (수준 · 지우기 · 복사), 빌드 패널 (값 모델)
+
+**무엇을**
+
+- `ConsolePanel` (R3-06 ✅) — 수준 단추 (전부 → 경고 이상 → 오류만, ImGui 콘솔의 consoleLineLevel 과 같은 머리 규칙 — `lineLevel`), 지우기
+  (그때의 recentTotal 앞 줄을 숨긴다 — 로그는 그대로), 복사 (거른 줄 전부), 빈 목록 안내를 ImGui 와 같게. 단추는 `kit::bindButton`.
+- `BuildPanel` (R3-07 일부) — 프로필 ‹ › (WorkspaceIntent::SelectProfile → Application 의 m_buildPanel.profileIndex — ImGui "빌드" 창과
+  같은 상태) · 검사 · 빌드 (명령 studio.check · studio.build) · 빌드 중 · 마지막 보고 줄 (`reportLines` — ImGui 창과 같은 내용 · 차례, 가상
+  목록). 프로젝트가 없거나 빌드 중이면 단추를 끈다. 값 모델 `BuildPanelModel` (비교 가능 — `BuildReport::operator==` 추가) 을 Application 이
+  frame 마다 setModel, 바뀐 보고만 줄을 다시 만든다.
+- `StudioWorkspace` — 빌드 패널 (id 4, "빌드") 을 어느 프리셋이든 콘솔 옆 탭으로. 패널 목록이 바뀌어 옛 .guidock 은 복원이 거절 →
+  .broken + 프리셋 (ADR-0178 의 규칙대로).
+- `PanelKit` — `bindButton` · `visualOf` · `disabledButton`. `WorkspaceIntent::value`.
+- 문서: TASK_REGISTRY (R3-06 Done · R3-07 Partial), CURRENT_STATUS, UI-R3 (프로젝트 안의 패널 — R4-01 뒤), FEATURE_MATRIX, MIGRATION_GUIDE
+  (값 모델 패널), 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R3 의 즉시 · 어댑터 패널. 빌드는 프로젝트가 있어야 쓰는데 GraphicsUI 작업 공간은 아직 홈에서만
+연다 (프로젝트 안은 Viewport 합성 R4-01 뒤) — 그래서 패널 · 명령 · 보고를 값 모델로 먼저 옮기고 시험한다 (Partial).
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 7 케이스 (489 단언): 콘솔 수준 셋 · 복사 줄 수 · 지우기 뒤 새 줄 / 빌드 패널 — 프로젝트 없음이면
+  꺼짐 · 보고 4 줄 (요약 · 그룹 · 오류 · 경고 색) · 검사 · 빌드 의도 · 프로필 ‹ › 감기 · 빌드 중 꺼짐 · 통과 보고 (패키지 · digest 16 자) /
+  기존 시험은 패널이 늘어난 배치로 (그룹 수 대신 같은 그룹인가로).
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 100 / 100 (project_doctor 제외), check_includes 813 파일 0 위반.
+
+**남은 일** — 프로젝트 안에서 작업 공간 (R4-01), 테스트 (R3-08) · 통계 (R3-09) · Hierarchy (R3-02) 패널.
+
+## 2026-11-27 — GraphicsUI 통합 UI-R2-07: 작업 공간 배치 저장 · 복원 (ADR-0178) — 레이아웃 이름별 .guidock, ini 는 변환 없이 프리셋
+
+**무엇을**
+
+- `LayoutService` — 같은 이름의 `studio/layouts/<이름>.guidock` (DockLayout 저장 바이트): `loadDock` (없음 = nullopt, 크기 · "GUIDOCK" 머리
+  글자가 틀리면 `.guidock.broken` + 경고), `saveDock` (같은 바이트면 안 씀 · 이름이 바뀌면 씀), `quarantineDock` (복원이 거절한 파일을 옆으로),
+  `dockFileFor`, `isDockBytes`, `names()` 가 두 형식의 이름을 합친다. 안전 모드는 읽지도 쓰지도 않는다. 깨진 파일 옮기기를 `moveAside` 로
+  모았다 (ini 경고 글은 그대로). `kMaxDockBytes` = GraphicsUI `dock_layout_byte_limit` (editor/gui 의 static_assert).
+- `StudioWorkspace::applyPreset` — scene (정보 | 단축키, 아래 콘솔) · scripting (단축키 | 정보, 아래 콘솔) · play (정보 | 콘솔 + 단축키 탭),
+  그 밖의 이름 = scene. 처음 한 그룹 배치 바이트에서 시작 (`resetLayout` 대신).
+- `DockWorkspace::interacting` (탭 누름 · 끌기 · 분할선).
+- Application — 작업 공간을 열 때 지금 레이아웃 이름의 배치를 읽는다 (처음 · 이름이 바뀐 뒤): 있으면 restore, 거절이면 quarantine + 프리셋,
+  없으면 `presetFor(이름)` 의 프리셋 (그 이름의 ini 가 있으면 "옮기지 않는다" 한 줄). 저장은 frame 뒤 개정이 바뀌고 끄는 중이 아닐 때 ·
+  Shutdown 때 — 열고 처음 배치한 개정은 기준만 (열기만으로는 파일을 만들지 않는다). "배치 초기화" = 그 이름의 프리셋.
+- ADR-0178 · refactor 문서 (TASK_REGISTRY R2-07 Done, CURRENT_STATUS, UI-R2, MIGRATION_GUIDE 3장) · 25-STUDIO-ARCHITECTURE · 17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R2-07. 작업 공간의 배치가 다시 열거나 다음 실행에 기본으로 돌아갔다.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_editor` "레이아웃: GraphicsUI 작업 공간 배치 (.guidock)" — 머리 글자 · 크기, 저장 · 같으면 안 씀, 이름별 · 목록 합치기, 깨진 파일 옮기기,
+  거절 옮기기 뒤 다시 씀, 안전 모드.
+- `unit_client` "studio workspace presets" — 셋의 모양 · 모르는 이름 = scene. app (LayoutService 를 임시 폴더로): 열기만으로는 파일 없음 →
+  끄는 동안 안 씀 → 놓으면 default.guidock → 다음 실행에 같은 배치 → 다른 판 바이트는 .broken + 프리셋.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 100 / 100 (project_doctor 제외).
+
+**남은 일** — GraphicsUI 레이아웃 창 (고르기 · 다른 이름으로 — R2-04 메뉴와), 패널 열림 목록 (닫기 · 열기가 생기면), ImGui ini 정리 (UI-R10).
+
+## 2026-11-27 — GraphicsUI 통합: 브랜치 코드의 부분 집합 초기화를 모든 필드로 (GCC · Clang -Werror 대비)
+
+**무엇을** — `ComponentSpec{parent, type, key}` (필드 4) · `TextEdit{action, utf8}` (필드 4) · `MouseButtonDown{button, position}` (필드 3) 를
+모든 필드로 (uihost/DocumentView · editor/gui/StudioHomeScreen · tests/unit/uihost 둘 · tests/unit/client/test_gui_studio_home). 동작은 같다.
+
+**왜** — CI 의 GCC 13 · Clang 19 는 -Wextra -Werror 라 -Wmissing-field-initializers 가 실패가 된다 (v0.11 ~ 12 에 여러 번 — MSVC /WX 는 잡지
+못한다). 이 브랜치는 아직 PR · CI 를 거치지 않았다 (Linux · macOS 확인은 리팩터링을 마친 뒤 — 사용자 요청) — 그때 왕복을 줄인다.
+
+**검증** — Debug · /WX 빌드, 전체 CTest 100 / 100 (project_doctor 제외). GCC · Clang 실제 빌드는 CI 에서 (로컬에 없음).
+
+**남은 일** — 없음 (CI 를 열 때 다시 본다).
+
+## 2026-11-27 — GraphicsUI 통합 UI-R2-05: Dock 작업 공간 (ADR-0177) — DockLayout + 패널마다 UiHost, 첫 패널 정보 · 단축키 · 콘솔
+
+**무엇을**
+
+- `editor/gui/DockWorkspace` — GraphicsUI `DockLayout` (그리기 없는 모델) 위의 작업 공간. 패널 = IUiScreen 하나 = UiHost 하나 (자기 트리 ·
+  입력 · 포커스), 그룹의 활성 탭만 배치 · 그린다. 크롬 (배경 · 탭 줄 · 탭 · 분할선, 포커스 탭 강조선) 과 끌기 미리보기는 그리기 명령 묶음
+  (UI 단위, 토큰 색). 입력: 탭 누르기 = 고르기, 6 단위 넘게 끌면 옮기기 (놓을 자리: 탭 줄 = 그 탭 앞 · 뒤, 그룹 내용 가장자리 25 % = 위 ·
+  아래 · 왼쪽 · 오른쪽 분할, 가운데 = 그 그룹의 탭, 자기 자리는 거절), 분할선 끌기 = 비율 (개정에 묶인 토큰 — 다시 배치해 같은 차례로
+  이어 끈다), Esc · 창 포커스 잃음 = 끌기 취소, Ctrl+PageUp · PageDown = 그룹 안 탭 순회. 내용 영역의 포인터 · 휠 = 그 패널 (내용 원점
+  기준 좌표 — 누른 패널이 뗄 때까지 잡는다), 키 · 글자 = 포커스 패널, IME 자리 = 패널 캐럿 + 원점. `save` · `restore` (GUIDOCK 바이트).
+- `editor/gui/StudioPanels` — `ConsolePanel` (log::recentLines · 순번 키 · 바뀔 때만 다시 읽기 · 가상 목록 · 거르기 · 따라가기 · ↑↓ Home End
+  · 고른 줄 복사 Ctrl/Cmd+C · 수준 색), `ShortcutPanel` (CommandService 검색 · ↑↓ · Enter = 실행 의도 · 꺼진 명령 흐리게 · 단축키 · 키 힌트),
+  `InfoPanel` (판 · 테마 · 배율 · 조작 안내 · 홈으로 · 배치 초기화). 일은 `WorkspaceIntent` 로.
+- `editor/gui/StudioWorkspace` — 패널 셋 + 기본 배치 (정보 | 단축키, 아래 콘솔) · 배치 초기화 · 테마 · 간격 · 배율 전달.
+- 재사용 `editor/gui/TextField` (TextInput + 글자 대상 · 편집 콜백 · 눌러 캐럿 · 그리기 · KeyHook) · `editor/gui/PanelKit.hpp` (토큰 색 · fit ·
+  intrinsic · 단추).
+- 홈에 "작업 공간" 단추 (`Part::Workspace` · `OpenWorkspace`), `Application::guiWorkspaceFrame` — 크롬 → 패널 (원점 이동) → 미리보기를
+  과도기 경로로 (`drawCommands` 추가 — `drawDisplayList` 가 그것을 부른다), 의도: 홈으로 · 배치 초기화 · 명령 실행 (`m_commands.run` — 팔레트와
+  같은 길). 앱 단축키 막기는 지금 그리는 GraphicsUI 화면 (설정 → 작업 공간 → 홈) 의 글자 칸 기준으로.
+- ADR-0177 · refactor 문서 (TASK_REGISTRY R2-05 Done · R2-08 · R3-06 Partial, CURRENT_STATUS, UI-R2, FEATURE_MATRIX, MIGRATION_GUIDE 1c장) ·
+  17-SOURCE-MAP.
+
+**왜** — 사용자 요청 ("Linux · macOS 확인은 리팩토링을 마친 뒤, 다음 단계 개발") — UI-R2-05. UI-R3 패널들이 들어갈 자리.
+
+**검증** (Windows MSVC, 2026-11-27)
+
+- `unit_client` "graphics ui dock workspace" 4 케이스 (266 단언): 기본 배치 · 탭을 그룹 탭으로 끌기 (미리보기) · 탭 고르기 · Ctrl+PageUp/Down ·
+  Esc 취소 · 가장자리로 끌어 분할 · 분할선 +120 · 저장 → 초기화 → 복원 · 틀린 바이트 거절 / 옮긴 좌표 클릭 · 포커스 패널의 글자 · IME 자리 ·
+  검색 + Enter = 명령 의도 · 배율 2 / 콘솔 로그 줄 · 거르기 · 따라가기 · 복사 / app: 홈 → 작업 공간 → 단축키 패널에서 view.theme-light →
+  테마 바뀜 → 홈으로.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 100 / 100 (project_doctor 제외 — client_graphicsui_home_headless 포함), check_includes 813 파일 0 위반.
+- GCC · Clang 전용 경고 점검 — 새 코드의 부분 집합 초기화 (ComponentSpec · TextEdit · MouseButtonDown) 를 모든 필드로.
+
+**남은 일** — 배치 파일 저장 · 프리셋 (R2-07), 콘솔 수준 거르기 · 지우기 (R3-06), 떠 있는 팔레트 (R2-08 — GUI-UP-03), 분리 창 (R2-06 — S-01),
+간격 · 크기 토큰, 실제 창 QA (Q-02), Linux · macOS CI (리팩터링을 마친 뒤).
+
+## 2026-11-27 — GraphicsUI 통합 UI-R2-03: Studio 디자인 토큰의 단일 정본 (ADR-0176) — ImGui · GraphicsUI C++ · GXML 이 같은 색
+
+**무엇을**
+
+- 정본 `editor/services/studio_tokens.json` (어두움 · 밝음 · 고대비 × 토큰 19 — 기본 12 + 단추 · 머리 · 입력 파생 7). 값은 옮기기 전
+  `editor/ui/StudioTheme.cpp` 의 상수 · 삼항식과 같다.
+- `tools/gen_studio_tokens.py` — JSON → `editor/services/StudioTokens.cpp` (커밋, `--check` = CTest `studio_tokens_sync`), `--gcss <테마>` →
+  GCSS `:root` 토큰 변수 (선언 16 개 제한이라 블록을 나눈다). `StudioTokens.hpp` — `StudioTheme` · `studioThemeName` · `Rgba8` ·
+  `StudioColors` · `studioColors`. `editor::theme::Theme` 은 그 별칭.
+- ImGui 테마 (`StudioTheme.cpp`) 가 표를 ImVec4 로 옮겨 쓴다 (상수 · 삼항식 삭제).
+- GraphicsUI 홈 (`StudioHomeScreen`) — 하드코딩 색 (파란 강조) 대신 `setTheme` 의 토큰 팔레트 (Studio 의 노란 강조 · 강조 위 글자색 · 단추
+  누름 색). Application 이 ImGui 셸의 테마를 넘긴다.
+- GXML — `sbx_gxml_core(… THEMES)` 가 테마마다 토큰 변수 + 화면 GCSS 로 컴파일 (`tools/gxml_theme_variant.py` — 함수 이름
+  `document_<이름>_<테마>()`). 설정 GCSS 는 `var(--…)` 만. `StudioSettingsScreen::create(theme)` 가 문서를 고르고, 테마가 바뀌면
+  Application 이 그 테마로 다시 만든다.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R2-03. GraphicsUI 화면이 ImGui 와 다른 색 · 테마를 바꿔도 그대로였다.
+
+**검증** (Windows MSVC · Python 3.14.5, 2026-11-27)
+
+- 빌드 로그 "GXML → C++ (studio_settings · dark | light | high-contrast)".
+- `unit_client` "studio tokens" — 세 테마의 ImGui 토큰 = 표, 옮기기 전 값 (어두움 바탕 #15171B · 밝음 강조 #8A5A00), 이름 왕복, 홈 · GXML
+  설정의 루트 바탕 = 그 테마의 background. app 시험 — 설정에서 밝음 → 설정 화면을 밝음 문서로 다시 만든다. `unit_editor` 93 (ImGui 테마
+  시험 포함) 그대로. 헤드리스 실행 그대로.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 100 / 100 (새 studio_tokens_sync).
+
+**남은 일** — 간격 · 크기 토큰 (R2-05 와 함께), Dock 작업 공간 (UI-R2-05).
+
+## 2026-11-26 — GraphicsUI 통합 UI-R2-02: GXML · GCSS 를 빌드 때 C++ 로 (AOT), uihost::DocumentView, 첫 GXML 화면 "Studio 설정"
+
+**무엇을**
+
+- **컴파일러 벤더링.** `tools/vendor_graphics_ui.py` 가 GXML 컴파일러의 Core 모드 6 파일 (gxmlc · gxml_schema · gxml_core · gcss_syntax ·
+  gcss_core · gxml_ir — 순수 Python + 표준 expat) 을 같은 고정 커밋 (fa1e371) 에서 `external/graphics-ui/tools/` 로 가져온다. 그 커밋
+  gxmlc.py 의 `compiler_inputs` 와 목록이 다르면 실패한다.
+- **`cmake/SbxGxml.cmake` — `sbx_gxml_core(<타깃> NAME … MARKUP … [STYLE …] [MODEL …])`.** 빌드 때 `--compile-core` 로
+  `<빌드>/generated/gxml/sandbox/gxml/<이름>.hpp` (SYSTEM include, `SBX_HAS_GXML`). 원본 · 컴파일러 파일이 바뀌면 다시 만든다. 생성물은
+  커밋하지 않는다. Python ≥ 3.11 이 없으면 GXML 화면을 빼고 구성 로그에 알린다.
+- **`uihost::DocumentView`** — GraphicsUI DocumentSession (자기 트리 · 상태 · 입력) 을 UiHost 와 같은 창 계약으로: 포인터 · 키
+  (InputRouting), 배율, 확정 글자 → 누른 TextBox (`editText(id, replace_selection)` — 포커스 조회가 Core 에 없어 pointer down 의 대상으로
+  추적), IME 자리 (그 상자의 왼쪽 아래), hitsUi, 통계. 첫 frame 전의 포인터는 버린다.
+- **첫 GXML 화면 `editor/gui/StudioSettingsScreen`** — `editor/gui/gxml/studio_settings.{gxml,gcss,model.json}`: 상태 줄 ({Binding status}),
+  테마 (어두움 · 밝음 · 고대비), 간격 바꾸기, 개발자 창 켜고 끄기, 닫기 → 의도. 홈에 "설정" 단추. Application 이 의도를 기존 명령
+  (`view.theme-*` · `view.developer-panels`) · 간격 행동으로 처리 — ImGui 셸의 보기 메뉴와 같은 길 · 같은 studio.json 저장. 설정이 열린
+  동안 홈은 입력 · 그리기를 받지 않는다. 글자 입력 켜고 끄기는 `syncGuiTextInput` 로 모았다.
+- **CI** — 다섯 잡에 `actions/setup-python@v5` (3.12) — 러너의 기본 Python 판이 OS 마다 다르다.
+- 문서: ADR-0175 (결정은 앞 커밋), MIGRATION_GUIDE 1b (GXML 화면 쓰는 법), UPSTREAM GUI-UP-14 (Tab 포커스 이동 · 편집 콜백의 클립보드가
+  비어 있음을 더함), 15 · 17, external/README, DEPENDENCY_CONTRACT.
+
+**왜** — 사용자 요청 ("다음 개발 진행") · 요청 4장 (GXML · GCSS · AOT 우선) — UI-R2-02.
+
+**검증** (Windows MSVC · Python 3.14.5, 2026-11-26)
+
+- 구성: "GXML AOT — Python 3.14.5", 빌드 로그 "GXML → C++ (studio_settings)" · "(test_form)".
+- `unit_uihost` 16 (새 DocumentView 3: 시험 폼 — 첫 frame 전 클릭 무시, 글자 칸을 누르면 포커스 · IME 자리 = 상자, 한글 두 글자 확정 →
+  값, Backspace, 검증기가 넘는 글자를 거절 → 값 그대로 · 버린 입력, 단추 → 명령 · 포커스가 칸을 떠나면 글자 무시, 배율 2 — 창 좌표 클릭 ·
+  IME 자리 × 2, 등록이 모델과 다르면 거절).
+- `unit_client` 설정 2: GXML 의 {Binding status} 가 그리기에 나온다 · 단추 다섯 → 의도, **Application**: 홈 "설정" → 설정 화면 → 밝음 →
+  `studioTheme() == Light` · 개발자 창 → 바뀜 · 상태 줄 갱신 · 닫기 → 홈.
+- 처음 DocumentView 시험의 글자 편집이 값에 들어가지 않았다 — DocumentSession 의 Edit 처리기가 값을 직접 게시해야 한다 (GraphicsUI 예제와
+  같다). 시험 모델을 고쳤고 MIGRATION_GUIDE 1b 에 적었다.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 99 / 99.
+
+**남은 일** — GXML Hot Reload (.guir 다시 읽기) [계획], UI-R2-03 테마 토큰 → GCSS, GUI-UP-14 (GXML 글자 칸의 Tab · 클립보드 · 캐럿).
+
+## 2026-11-26 — GraphicsUI 통합 UI-R2-01: Studio 의 GraphicsUI 화면 = editor/gui (ADR-0175), GXML 도입 방식 결정
+
+**무엇을**
+
+- 새 타깃 **SandboxStudioGui** (`editor/gui/`) — Editor Services · uihost 위의 GraphicsUI Studio 화면. 홈 화면을 옮겼다
+  (`apps/client/studio/GuiStudioHome` → `editor/gui/StudioHomeScreen`, 이름 GuiStudioHome · GuiHomeModel · GuiHomeIntent →
+  StudioHomeScreen · StudioHomeModel · StudioHomeIntent, 동작 그대로). Application 은 using 선언으로 연결만.
+- UI 와 무관한 홈 도우미 (filterRecent · suggestProjectDir · suggestGameId · displayTime) 를 ImGui 파일 (StudioHome.cpp) 에서
+  `editor/services/ProjectHome` 로 (동작 그대로). ImGui 홈은 using 선언으로 같은 함수를 부른다.
+- 경계: check_includes — editor/gui 하위 경로 규칙 (foundation · script · ui · core · editor/services · editor/gui · uihost · platform/common
+  만), 금지 헤더 (ImGui 등), GraphicsUI 허용 목록에 editor/gui. sbx_forbid_link — StudioGui ↛ Network · Render · Editor · ImGui,
+  Server ↛ StudioGui. 자체 시험 예제 editor/gui/BadGui (2) · GuiOk → `arch_include_lint_selftest` 18 → 20.
+- **ADR-0175** — 위 자리 + GXML · GCSS 도입 방식 (빌드 때 `--compile-core` AOT · 생성물 커밋 안 함 · 컴파일러 6 파일 벤더링 · Python ≥ 3.11,
+  정적 화면 = GXML · 데이터 화면 = C++, DocumentSession 호스트 = uihost::DocumentView, 부족한 것은 GUI-UP-14). 구현은 다음 커밋.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R2-01 · 02 (현황 문서의 다음 작업). Studio 화면 26 개를 실행 파일 폴더에 둘 수 없다.
+
+**검증** (Windows MSVC, 2026-11-26) — 구성 (링크 경계 검사) · Debug 빌드 통과, `unit_client` 124 케이스 통과 (홈 화면 · Application 시험 포함 —
+이름만 바뀌었다), `check_includes` 0 · 자체 시험 20, 헤드리스 실행 그대로 (컴포넌트 36 · 그리기 명령 87). 전체 CTest 99 / 99 · /WX (ci-werror) 빌드 통과.
+
+**남은 일** — UI-R2-02 구현 (GXML 컴파일러 벤더링 · sbx_gxml_core · DocumentView · 첫 GXML 화면 · CI Python 3.12).
+
+## 2026-11-26 — GraphicsUI 통합 UI-R1-09: UI 배율 · DPI — ImGui 와 같은 크기
+
+**무엇을**
+
+- `UiHost::setScale` — 배치 · 그리기 명령 · hit-test 는 **UI 단위** (= 창 논리 단위 ÷ 배율). 창과 주고받는 것만 바꾼다: `frame(논리 크기)`
+  는 배율로 나눠 화면의 viewport 로, 포인터 좌표는 나누고, `textInput()` 의 IME 자리는 곱한다, `hitsUi` 는 창 좌표를 받는다.
+- 브리지 `drawDisplayList(…, scale)` — 좌표 · 글자 크기 · clip · 그림자 두께에 배율을 곱한다. 글자 측정 (`GuiImGuiTextMeasure`) 은 em 그대로라
+  UI 단위와 맞는다.
+- Application — 배율 = `ImGui::GetStyle().FontScaleDpi` (ImGuiLayer 가 정한 contentScale × 사용자 uiScale). 두 UI (GraphicsUI 홈 ·
+  ImGui 셸) 가 같은 크기로 보인다.
+
+**왜** — 사용자 요청 ("다음 개발 진행") — UI-R1 의 남은 Partial (R1-09). 125 % · 200 % 화면에서 GraphicsUI 홈만 작게 보였다.
+
+**검증** (Windows MSVC, 2026-11-26)
+
+- `unit_uihost` 13 (새 2: 배율 2 — viewport 200 × 120 · 창 좌표 hit-test · 클릭 · 0 이하 → 1, 배율 1.5 — IME 자리 × 1.5).
+- `unit_client` 브리지: 같은 목록을 배율 2 로 그리면 꼭짓점 최대 x 가 두 배 (±2 %) · clip 짝. app: HeadlessWindow contentScale 1.5 → 호스트 배율 =
+  FontScaleDpi = 1.5 · viewport = 1600 / 1.5 · 창 좌표로 종료 단추를 누르면 끝난다.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 99 / 99.
+
+**남은 일** — 실행 중 DPI 변경 (모니터 이동) 은 ImGui 와 같이 시작 배율을 유지한다 — 실기 Q-01d. UI-R1 의 남은 것: 창 실행 실기 (R1-12),
+렌더러 공유 · 장치 손실 (GUI-UP-01).
+
+## 2026-11-26 — GraphicsUI 통합 UI-R1-08 (글자 입력 · IME 자리 · 휠 · 클립보드) · UI-R2-09 홈 전체 (ImGui 홈의 행동 전부)
+
+**무엇을**
+
+- **uihost (UI-R1-08).** `UiHost::setTextTarget` — 창의 확정 글자 (PlatformEvent::TextInput) 를 이어 온 것끼리 한 묶음으로 포커스된
+  글자 대상에 (IME 가 여러 글자를 한꺼번에 확정해도 한 편집 · 한 실행 취소 단계), 대상의 캐럿 → `textInput()` 의 화면 좌표 (IME 후보 창
+  자리). `setWheelHandler` — 포인터 아래 가장 안쪽 처리기부터 조상으로 (처리하면 멈춤). `setClipboard` · `editCallbacks` — GraphicsUI
+  TextInput 편집 (Ctrl+A · C · X · V · Z · Y) 의 클립보드 = 창의 것. `caretFromX` — 눌러 캐럿 놓기 (그래핌 경계, 결합 문자를 가르지 않음).
+  화면 바꾸기가 대상 · 처리기를 지운다.
+- **Application.** 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 `setTextInputArea` 를 캐럿에, 우리가 켠 것만 끈다 (홈을 떠날
+  때 포함 — 게임 UI · ImGui 와 같은 규칙). GraphicsUI 글자 칸에 쓰는 동안 앱 단축키 (`dispatchShortcuts`) 를 막는다 (ImGui 의
+  WantTextInput 과 같은 뜻). `--new-project` 자동화의 폼 채우기를 `fillHomeNewProject` 로 빼서 GraphicsUI 홈과 같이 쓴다. 홈의
+  NewProject · OpenProject 명령이 꺼져 있으면 (canCreate · canOpen 아님) 결과 줄에 이유 (ImGui 홈은 단추가 꺼져 그 길이 없었다).
+- **GuiStudioHome (UI-R2-09).** 최근 목록 = 전체 가상 목록 (GraphicsUI ListView — 앞 8 개 제한을 없앴다): 검색 칸
+  (filterRecent — ImGui 홈과 같은 검색), ↑↓ · Home · End · Enter, 클릭 (누른 행에서 떼면 연다), 휠 (한 칸 = 세 줄). 새 프로젝트: 템플릿
+  단추 (→ 2 차에 ‹ › 넘기기), 이름 · gameId · 폴더 칸 (이름을 쓰면 suggestGameId · suggestProjectDir — 손으로 고친 칸은 따라가지 않는다),
+  만들기 · Enter. 폴더 열기 칸 · 단추. 결과 줄 = ImGui 홈의 message · failed. 넓으면 두 칸 (목록 | 폼), 좁으면 한 칸. 다시 마운트해도
+  쓰던 글자를 남긴다. 첫 포커스 = 검색 칸.
+  2 차: 목록에서 빼기 (단추 · Delete — ImGui 카드 메뉴와 같은 ForgetRecent), 복구 가능 표시 (AutosaveService::peek — ImGui 카드 배지와
+  같은 조건 · 같은 시각 표시), 예제 복사 (예제 ‹ › · 복사할 곳 제안 — CopyExample), 간격 보통 ↔ 촘촘 (Density — 행 높이 · 여백 · 글자),
+  템플릿 · 예제 고르기를 ‹ › 넘기기로 (템플릿 15 개 격자는 오른쪽 칸을 넘쳤다).
+
+**왜** — 사용자 요청 ("다음 개발 진행") — 현황 문서 4장의 다음 작업 1 (UI-R1-08 → UI-R2-09).
+
+**검증** (Windows MSVC, 2026-11-26)
+
+- `unit_uihost` 11 케이스 (새 4: 한글 두 글자 한 번에 확정 · Ctrl+Z 한 번에 둘 다 · 포커스 없으면 버림 · 클립보드 없음 → 붙여넣기만 실패 ·
+  붙여넣기 · 잘라내기 · 휠 안쪽 → 조상 · 화면 바꾼 뒤 처리기 없음 · caretFromX 결합 악센트).
+- `unit_client` gui 5 + app 1: 검색 → 걸러진 목록 · Enter 로 열기 · IME 자리가 칸 안, 40 행 목록 클릭 · ↑↓ End Home · 휠 3 줄 · 목록 밖 휠 무시 ·
+  Tab 으로 글자 칸 떠나기, 새 프로젝트 폼 (템플릿 · 제안 · 손으로 고친 gameId 유지 · 만들기 · Enter · 다시 마운트해도 글자 유지), 폴더 열기 ·
+  클립보드 복사 · 붙여넣기 · 눌러 캐럿 놓기 · 좁은 화면, 브리지. **Application 시험**: `--ui graphicsui` 홈에서 이름 · 폴더를 쓰고 만들기 →
+  `studio.new-project` 로 실제 프로젝트 폴더 · 최근 목록, 나쁜 gameId 는 만들지 않음, 창 글자 입력 켜짐 → "기존 UI 로" 뒤 꺼짐.
+- `unit_client` "forget · recovery badge · example copy · density" — 단추 · Delete 로 빼기, 복구 배지 글 (displayTime 같음), 예제 넘기기 → 복사할
+  곳 제안 · 복사 의도, 간격. Application 시험에 예제 복사 (실제 폴더 생김) · 목록에서 빼기 (최근 목록 하나 줄어듦) 를 더했다.
+- 실제 실행 (헤드리스): `SandboxClient --headless --ui graphicsui` — 컴포넌트 36 · 그리기 명령 87 · 템플릿 15 (Debug 첫 배치 1.51 ms, 평균 0.19 ms).
+- 좁은 창 (700 × 900) 에서 한 칸으로 쌓은 내용이 화면을 넘어 아래 단추가 잘린다 — 세로 스크롤이 없다 (R2-05 와 함께). 시험은 700 × 1200.
+- Debug · /WX (ci-werror) 빌드 통과, 전체 CTest 99 / 99 (project_doctor 제외 — 이 PC 의 AppData 문제).
+
+**남은 일** — 좁은 창 세로 스크롤 · 템플릿 설명 글. 칸 안 IME 조합 미리보기는 플랫폼의 조합 이벤트 (S-04) 뒤.
+UI-R1-09 (사용자 UI 배율 · DPI 글꼴). 창 실행 QA Q-01 · Q-01c.
+
+## 2026-11-26 — GraphicsUI 통합 UI-R0 (분석 · 설계) · UI-R1 기반 (호스트 · 입력 · 과도기 렌더 · `--ui graphicsui`) — ADR-0174
+
+**무엇을**
+
+- **UI-R0 (분석 · 설계 — docs/graphics-ui-refactor/).** 세 저장소 최신 상태 (gh api — fetch 없이), ImGui 사용 위치 (editor/ui 22 파일 ·
+  apps/client 21 파일, `ImGui::` 줄 1,621), 자체 게임 UI (ui/ — 모델 · 그리기 이미 분리), GraphicsUI 공개 API · 진행 (fa1e371 — 105 중 완료
+  84, P9-06 · P9-07 · P10-03 ~ 07 미완), GraphicsSDK 충돌 (GraphicsUI SdkRenderer 는 9ae01bb7 스냅숏만 · Sandbox 95967d2e — 한 프로세스
+  한 SDK), 대응표 (Studio 화면 26 · 게임 UI · 공통 기반 · 의존 — 6 분류), upstream 요구 GUI-UP-01 ~ 13 · Sandbox 선행 S-01 ~ 03, 위험
+  W1 ~ W8, 로드맵 UI-R0 ~ R10 (81 세부 작업 — TASK_REGISTRY), 마이그레이션 · 시험 · QA · 성능 기준선. ADR-0174.
+- **UI-R1-01 빌드.** `cmake/SbxGraphicsUi.cmake` — CORE_SOURCES.txt 로 `GraphicsUICore` (별칭 `GraphicsUI::Core`, C++23 · SYSTEM ·
+  /permissive- /utf-8 · 버전 헤더 생성). GraphicsUI 의 최상위 CMakeLists 는 쓰지 않는다 (연구 타깃 · Python · SDK 스냅숏이 함께 붙는다).
+- **UI-R1-02 · 03 · 07 `uihost/` (SandboxUiHost — Foundation · Platform · GraphicsUI Core 만).** `UiHost` — 트리 · 상태 · 입력 소유,
+  `feed` (직전 배치로 hit-test — 그린 자리 = 누르는 자리, Tab 포커스 순회, 창 포커스 잃음 = 포인터 cancel) · `frame` (StateSender 값 →
+  배치 (LayoutCache) → 그리기 → DisplayList) · `setScreen` (빈 트리로 지난 세대 무효) · 통계. `InputRouting` — PlatformEvent → GraphicsUI
+  입력 (키 코드 = Windows 가상 키 번호 — GraphicsUI 컨트롤 상수의 정본).
+- **UI-R1-04 과도기 렌더.** `apps/client/ui/GraphicsUiImGuiBridge` — DisplayList → ImDrawList (사각형 · 글자 · 그라데이션 · 그림자 근사 ·
+  clip 짝), ImGui 글꼴 측정 (`GuiImGuiTextMeasure`). 새 GPU 자원 · 펜스 없음 — 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드).
+- **UI-R1-05 선택 실행.** `SandboxClient --ui imgui|graphicsui` (기본 imgui). `GuiStudioHome` — 최근 목록 (앞 8) · 열기 · "기존 UI 로" ·
+  종료 → ImGui 홈과 같은 `StudioHomeAction` 처리. 실패 · 기존 UI 로 = 트리를 비우고 ImGui 홈 (두 UI 가 같은 입력을 처리하지 않는다).
+  끝에 "GraphicsUI 평균" 줄 (배치 · 그리기 명령 · 버린 입력 · 작업자 오류).
+- **UI-R1-06 경계.** check_includes: `uihost` 모듈 (foundation · platform 만) · GraphicsUI 헤더는 uihost · apps · tests · bench · tools 만.
+  sbx_forbid_link: Server 와 아래 계층 · 서비스 · Render ↛ SandboxUiHost · GraphicsUICore, uihost ↛ Core · Network · Render · Editor · ImGui.
+  `sbx_forbid_link` 는 같은 타깃의 규칙을 이제 **더한다** (전에는 덮어썼다 — 두 번 부르면 앞 규칙이 사라졌다).
+- 문서: 01 (타깃 · 강제 수단) · 15 (타깃) · 17 (소스 지도) · 25 6장 (UI 기술 재평가) · docs/README · AGENTS.md 4장 · external/README.
+
+**왜** — 사용자 요청 (GraphicsUI 기반 단계적 통합 — UI-R0 완료, 선행이 되면 UI-R1 최소 통합 · 실행 검증). GraphicsUI 의 GPU 렌더러는
+SDK 고정이 달라 같은 프로세스에 둘 수 없어 (ADR-0174 2), Core 만 들여오고 과도기 경로로 그린다.
+
+**검증** (Windows 11 · MSVC 14.44, 2026-11-26)
+
+- Debug 빌드 · `ci-werror` (/WX) 빌드 통과 (벤더링 Core 의 C4834 경고 1 — 우리 경고 정책 밖, GUI-UP-13).
+- 전체 CTest (project_doctor 제외 — 이 PC 의 AppData 문제, 리팩터링 전부터): 99 / 99 통과 (커밋 75a71fd 의 상태). 새 시험 — `unit_uihost` (7 케이스:
+  키 표 전부 · 이벤트 변환 · 마운트 · 클릭 · 밖에서 떼기 · Enter · Tab · 포커스 잃음 취소 · 다른 스레드의 작업자 값 · 지난 세대 거절 · 화면 바꾸기 ·
+  음수 크기), `unit_client` gui 3 케이스 (홈 행 · 단추 · Enter · Space, 빈 목록 · 긴 목록 · 다시 마운트 · 좁은 화면, 브리지 명령 수 · clip 짝 ·
+  ImGui 글꼴 측정), `client_graphicsui_home_headless`, `client_ui_rejects_unknown`, `arch_include_lint_selftest` (15 → 18 — 새 위반 3).
+  `client_x11_graphicsui_home` (Linux CI · lavapipe 스왑체인) 은 등록만 — 이 브랜치의 CI 는 PR 을 열어야 돈다.
+- 골든 WorldHash: det_* 16 개 통과 (시뮬레이션 코드를 고치지 않았다).
+- 실제 실행 (헤드리스, Release): `SandboxClient --headless --ui graphicsui --frames 600` — 컴포넌트 13 · 그리기 명령 32 · 첫 배치 0.76 ~ 0.84 ms ·
+  정상 상태 배치 0.008 ms · 그리기 명령 0.008 ~ 0.010 ms (3 회). 옵션 없이 = 기존과 같은 출력. `--ui qt` → 종료 코드 2.
+- 문서: check_docs 0 건.
+
+**남은 일**
+
+- 창 실행 (Windows D3D12 · macOS Metal) — 사람 QA Q-01 (이 세션은 창을 띄우지 않았다). ImGui 기준선 FPS — Q-00.
+- UI-R1-08 (글자 입력 · IME · 휠 · 클립보드) → UI-R2-09 (홈 전체), UI-R2-01 · 02 ADR, GUI-UP-01 · 03 · 04 를 GraphicsUI 작업으로.
+- 커밋을 하나로 묶었다 (빌드 · 통합 · 화면 · 문서) — 단계마다 따로 빌드하지 않았다.
+
+## 2026-11-26 — external: GraphicsUI Core 를 고정 커밋으로 가져온다 (UI-R1-01 의 1 단계)
+
+**무엇을**
+
+- `external/graphics-ui/` — GraphicsUI (https://github.com/blackvrice/GraphicsUI) `fa1e37157d148e31a2475fba034d600b9edaff0c` (main 최신,
+  2026-11-26) 의 **Core 만**: 공개 헤더 `include/graphics-ui/core` · `src/core` · `cmake/GraphicsUIVersion.hpp.in` · `LICENSE` (MIT) ·
+  Unicode 데이터 라이선스, 그리고 그 커밋 CMakeLists 의 `add_library(GraphicsUICore …)` 목록 (`CORE_SOURCES.txt`) · 버전 (`VERSION`) ·
+  `VENDORED_COMMIT`. 수정 없음. SDK 렌더러 · 예제 · 연구 · Python 도구는 넣지 않는다.
+- `tools/vendor_graphics_ui.py` — `git archive <커밋>` 으로 커밋 내용만 읽는다 (GraphicsUI 체크아웃에 사용자가 고치는 파일이 있다 —
+  작업 트리를 읽지도 쓰지도 않는다). Core 목록 · 버전을 그 커밋의 CMakeLists 에서 읽어 적고, 목록의 소스가 없으면 실패.
+- external/README 표. 빌드에는 아직 묶지 않았다 (다음 커밋 — cmake/SbxGraphicsUi.cmake).
+
+**왜** — GraphicsUI 통합 (ADR-0174 — 다음 커밋). 고정 커밋 · 단독 갱신 커밋은 GraphicsSDK (ADR-0169) 와 같은 방식.
+
+**검증** — 도구 실행 (46 파일 · Core 소스 17), b29d1cd 로 가져온 사본과 fa1e371 사본의 차이 = VENDORED_COMMIT 한 줄 (두 커밋의
+Core 가 같다). 빌드 입력이 바뀌지 않았다 (CMake 가 아직 이 폴더를 보지 않는다).
+
+**남은 일** — 다음 커밋에서 빌드 · 통합.
+
 ## 2026-11-23 — CI: client_x11_world_smoke 의 정규식 순서 (분석 2 의 후속)
 
 **무엇을**

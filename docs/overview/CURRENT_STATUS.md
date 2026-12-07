@@ -33,7 +33,7 @@
 | 전체 진행 (v0.5 ~ v1.0 태스크) | 93 / 181 Done — 51 % |
 | Closed Creator Alpha (v0.13) 까지 남은 태스크 | 9 |
 | v1.0 (GA) 까지 남은 태스크 | 88 |
-| 수동 QA (v0.7 이후 버전 줄) | 8 / 47 확인 |
+| 수동 QA (v0.7 이후 버전 줄) | 8 / 48 확인 |
 
 <!-- GENERATED:END -->
 
@@ -43,7 +43,7 @@
 | 완료된 주요 기능 | ECS · 30 TPS 결정론 시뮬레이션 · 세이브 · 리플레이 · 서버 권위 네트워크 (LAN) · 월드 에디터 · 세 렌더 백엔드 · 게임 프로젝트 · .sbpkg · SandboxScript (컴파일러 · VM · 표준 라이브러리) · 패키지 관리자 · 충돌 보고 · 프로젝트 에셋 · 게임 UI 런타임 · 다국어 |
 | 진행 중인 기능 | Studio 기본 환경 (창 QA 대기) · Script IDE (창 QA 대기) · Creator Foundation v0.10 (RT-06-1 ✅, 나머지 7 태스크 미착수) |
 | 주요 미구현 기능 | Prefab 오버라이드 · 애니메이션 · 계정 · 레지스트리 · 보안 전송 · 예측 · 호스팅 · 결제 — [기능 매트릭스](FEATURE_MATRIX.md) |
-| 현재 차단 요인 | ① v0.8 · v0.9 창 QA (사람이 창을 봐야 한다) ② v0.1 의 Linux · macOS 실기 검증 · 50k 성능 판정 ③ 트랙 C 전체가 저장소 경계 결정 D-06 (PS-12-1) 을 기다림 — 4장 |
+| 현재 차단 요인 | ① v0.8 · v0.9 창 QA (사람이 창을 봐야 한다) ② v0.1 의 Linux · macOS 실기 검증 (Windows 개발 완료 · 장비 확보 뒤로 미룸 — ADR-0278) · 50k 성능 판정 ③ 트랙 C 전체가 저장소 경계 결정 D-06 (PS-12-1) 을 기다림 — 4장 |
 | 다음 마일스톤 | Closed Creator Alpha (v0.13) — 남은 태스크 수는 위 표, 목록은 [MASTER_ROADMAP](../roadmap/MASTER_ROADMAP.md) 3장 |
 
 ## 2. 상태 표시의 뜻
@@ -82,7 +82,7 @@
 | 게임 UI 런타임 · 다국어 | ✅ [20](../20-CREATOR-ALPHA.md) 2 · 6장 | ✅ `ui/` (SandboxGameUI) | ✅ `unit_ui` | 🟡 7 / 19 줄 | ✅ 완료 (0.7.0) | [모듈](MODULES.md#게임-ui-런타임) |
 | 월드 에디터 | ✅ [10](../10-EDITOR.md) | ✅ `editor/` (툴 5 · Inspector · 목록 · Undo · 콘텐츠 창) | ✅ `unit_editor` · `det_edit_session` | ⚠️ Phase 12 줄 미확인 | ✅ 완료 (자동) — 회전 · 크기 전용 툴은 없다 | [모듈](MODULES.md#에디터--studio) |
 | Studio 셸 · 서비스 | ✅ [25](../25-STUDIO-ARCHITECTURE.md) · [29](../29-STUDIO-UI.md) | ✅ `editor/services` · `apps/client/studio` | ✅ `studio_*` 7 개 (`studio_gui_smoke` 는 창이 없으면 SKIP) | 🟡 1 / 13 줄 | 🟡 진행 중 — 창 QA (UI-4) 뒤 0.8.0 | [v0.8](../roadmap/versions/v0.8.md) |
-| Script IDE | ✅ [27](../27-SCRIPT-IDE.md) | ✅ `script/lang/LanguageService` · `editor/ui/ScriptEditor` · `ScriptDebugPanel` | ✅ `unit_script` · `unit_editor` | ⬜ 0 / 5 줄 | 🟡 진행 중 — 창 QA 뒤 0.9.0 | [v0.9](../roadmap/versions/v0.9.md) |
+| Script IDE | ✅ [27](../27-SCRIPT-IDE.md) | ✅ `script/tools/LanguageService` · `editor/ui/ScriptEditor` · `ScriptDebugPanel` | ✅ `unit_script` · `unit_editor` | ⬜ 0 / 5 줄 | 🟡 진행 중 — 창 QA 뒤 0.9.0 | [v0.9](../roadmap/versions/v0.9.md) |
 | 에셋 파이프라인 | ✅ [26](../26-ASSET-PIPELINE.md) | 🟡 `core/asset` (.meta 안정 id · 그룹) · `render/asset` (아틀라스 · 비동기 로드) | ✅ `project_assets` · `project_own_png` | 해당 없음 | ✅ "에셋" 창 (ST-06-3 — ADR-0146), 파일 감시 [계획] | [v0.10](../roadmap/versions/v0.10.md) |
 | 프로젝트 · 패키지 · 패키지 관리자 | ✅ [18](../18-PLATFORM.md) 5장 · 09 9장 | ✅ `core/project` · `core/package` · `tools/sbx` | ✅ `project_*` · `tech_alpha_e2e` | 해당 없음 | ✅ 완료 — 서명 · 레지스트리는 v0.14 | [모듈](MODULES.md#프로젝트--패키지) |
 | 진단 · 충돌 보고 | ✅ 20 7장 | ✅ `foundation/diag` · `platform/crash` | ✅ `crash_report_*` · `project_doctor` | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#프로젝트--패키지) |
@@ -96,7 +96,7 @@
 | # | 무엇이 | 왜 막혔나 | 푸는 방법 | 관련 |
 |---|---|---|---|---|
 | B1 | v0.8 · v0.9 출시 (0.8.0 · 0.9.0) | 창에서 사람이 봐야 하는 QA 줄이 남았다 (v0.8 12 줄 · v0.9 5 줄 — 헤드리스 시험으로 대신하지 않는다) | [MANUAL-QA](../qa/MANUAL-QA.md) 의 v0.8 · v0.9 줄을 창으로 확인하고 [QA-EVIDENCE](../qa/QA-EVIDENCE.md) 에 기록 → UI-4 Done → 릴리스 노트 | [v0.8](../roadmap/versions/v0.8.md) · [v0.9](../roadmap/versions/v0.9.md) |
-| B2 | v0.1 의 완료 선언 | Linux · macOS 실기 (창 · GPU) 장비가 없다, 50k 성능 판정을 사용자 PC 에서 재지 않았다 | [18](../18-PLATFORM.md) 1.1 의 명령 · MANUAL-QA Phase 13 · 14 줄. 늦어도 RH-23-7 (v0.23) | [16](../16-ROADMAP.md) |
+| B2 | v0.1 의 완료 선언 | Linux · macOS 실기 (창 · GPU) 장비가 없다, 50k 성능 판정을 사용자 PC 에서 재지 않았다 | Linux · macOS 는 Windows 개발 완료 뒤 장비를 갖추고 차근차근 ([ADR-0278](../adr/0278-windows-first-linux-macos-later.md)) — [18](../18-PLATFORM.md) 1.1 의 명령 · MANUAL-QA Phase 13 · 14 줄. 늦어도 RH-23-7 (v0.23) | [16](../16-ROADMAP.md) |
 | B3 | 트랙 C (v0.14 ~ v0.21 의 서비스 태스크) | 서비스 저장소와 엔진 저장소의 경계 (D-06) 가 정해지지 않았다 | PS-12-1 (ADR) | [v0.14](../roadmap/versions/v0.14.md) |
 | B4 | RH-23-6 운영 런북 · RH-23-8 개인정보 정책 | 내용이 정의되지 않았다 (등록부 Missing) — GA 차단 조건 | D-06 뒤 카드 작성 | [v0.23](../roadmap/versions/v0.23.md) |
 | B5 | Closed Creator Alpha 판정 | 외부 제작자 사용성 시험을 한 번도 하지 않았다 ([28](../28-CREATOR-UX-GATES.md) 의 결과 칸이 비어 있다) | ST-06-12 (v0.13) | [v0.13](../roadmap/versions/v0.13.md) |
@@ -128,6 +128,6 @@
 | 무엇 | 이유 |
 |---|---|
 | 창 · GPU 로 보는 기능 (Studio · 스크립트 편집기 · 디버거 · Player · 렌더 화면) | 이 조사는 헤드리스 — 창을 띄워 보지 않았다. MANUAL-QA 의 `[ ]` 줄이 그대로 남아 있다 |
-| Linux · macOS 실기 | 장비 없음 — CI 는 헤드리스 빌드 · 시험이다 |
+| Linux · macOS 실기 · 빌드 | 장비 없음. Windows 개발 완료 · 장비 확보 뒤에 한다 (ADR-0278). CI 의 Linux · macOS 잡도 그때까지 꺼 둔다 (ADR-0279) |
 | 기능마다의 동작 | 등록부의 완료 기준이 가리키는 시험이 등록돼 있고 전체 CTest 가 통과하는지까지 확인했다. 기능을 하나씩 손으로 써 보지는 않았다 |
 | GitHub Issue · PR | 저장소에 Issue · PR 기록이 없다 (작업 이력은 DEVELOPMENT_LOG · 커밋) |

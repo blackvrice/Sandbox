@@ -12,7 +12,8 @@
 // 둘 다 같은 길: ClientSession 이 Snapshot 을 ClientWorld 에 적용하고, 프레임마다 InterpolationClock 의 renderTick 으로
 // SpriteExtraction 이 그릴 거리를 만든다. 일시정지 · 한 틱 · 속도는 서버로 가는 명령 (역할이 모자라면 거절 — 상태 줄과
 // 네트워크 패널에 보인다). 선택은 netId 로, 선택한 개체의 서버 전용 상태는 Inspect 로 받는다.
-// Phase 12A: 에디터의 IEditorHost — 툴 명령을 서버로 보내고 결과를 돌려주며, EditPreview 를 그릴 때 더한다 (ADR-0028).
+// Phase 12A: 편집 통로 — 툴 명령을 서버로 보내고 결과를 돌려주며, EditPreview 를 그릴 때 더한다 (ADR-0028). 에디터의
+// IEditorHost 는 Studio 가 붙인다 (apps/client/studio/EditChannel — 세션은 에디터를 모른다, APP-B-01 · ADR-0247).
 // 12B: 컴포넌트 값 = 복제 월드의 EditorVisible 값 + 선택 상세(Inspect)의 서버 전용 값, 개체 목록, 그린 위치 (ADR-0029).
 // 12C: 접속자 표 · 역할 바꾸기 요청, 역할 → EditPermissions, 서버가 보낸 월드 오버레이를 팩 콘텐츠에 얹은 DB 를
 // content() 로 (오버레이가 바뀔 때마다 다시 — 검증에 실패하면 팩 그대로 쓰고 경고), --owner-key (ADR-0030).
@@ -34,17 +35,19 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "apps/client/WorldSession.hpp"
 #include "apps/client/presentation/PackSounds.hpp"
 #include "apps/client/presentation/SpriteExtraction.hpp"
+#include "core/command/EditChannel.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "core/scenarios/PlayScript.hpp"
 #include "core/script/ClientScriptSystems.hpp"
-#include "editor/EditorHost.hpp"
 #include "network/client/ClientSession.hpp"
 #include "network/client/InterpolationClock.hpp"
 #include "network/server/LocalServerHost.hpp"
@@ -77,7 +80,7 @@ struct NetworkSessionDesc {
     std::function<Expected<std::unique_ptr<net::INetworkTransport>>()> transportFactory;
 };
 
-class NetworkSession final : public IWorldSession, public editor::IEditorHost {
+class NetworkSession final : public IWorldSession {
 public:
     static Expected<std::unique_ptr<NetworkSession>> create(const NetworkSessionDesc& desc,
                                                             render::MaterialLibrary& materials);
@@ -104,29 +107,34 @@ public:
     void setDetailOverlay(bool on) override { m_detailOverlay = on; }
     [[nodiscard]] std::string selectionStatus() const override;
     [[nodiscard]] WorldInfo info() const override;
-    [[nodiscard]] editor::IEditorHost* editorHost() override { return this; }
     bool reloadPackMaterials() override;
 
-    // ---- IEditorHost (12A) ----
-    u32 submit(cmd::CommandPayload payload) override;
-    [[nodiscard]] std::vector<editor::CommandOutcome> takeOutcomes() override;
-    [[nodiscard]] const content::ContentDatabase* content() const override;
-    [[nodiscard]] const world::WorldGrid* grid() const override;
-    [[nodiscard]] std::optional<NetEntityId> pickAt(Vec2 world) const override;
-    [[nodiscard]] std::vector<NetEntityId> pickBox(render::WorldRect area) const override;
-    [[nodiscard]] std::span<const NetEntityId> selection() const override { return m_selection; }
-    void setSelection(std::vector<NetEntityId> ids) override;
-    void setPreview(std::span<const editor::PreviewOffset> offsets) override;
-    [[nodiscard]] u64 snapshotsApplied() const override { return m_seenSnapshots; }
+    // ---- 편집 통로 (12A · 12B · 12C — Studio 의 EditChannel 이 editor::IEditorHost 로 잇는다) ----
+    // 편집 명령을 보낸다 (sequence, 0 = 보내지 못함). 결과는 takeOutcomes 로 (도착 순서, 가져가면 비운다)
+    u32 submit(cmd::CommandPayload payload);
+    [[nodiscard]] std::vector<edit::CommandOutcome> takeOutcomes();
+    // 접속 전이면 null. 서버 오버레이까지 적용한 콘텐츠 (12C)
+    [[nodiscard]] const content::ContentDatabase* content() const;
+    [[nodiscard]] const world::WorldGrid* grid() const;
+    // 그린 개체 고르기 (그린 위치 · 크기 — preview 포함). pickBox 는 netId 오름차순
+    [[nodiscard]] std::optional<NetEntityId> pickAt(Vec2 world) const;
+    [[nodiscard]] std::vector<NetEntityId> pickBox(render::WorldRect area) const;
+    [[nodiscard]] std::span<const NetEntityId> selection() const { return m_selection; }
+    void setSelection(std::vector<NetEntityId> ids);
+    // 이번 프레임부터 그릴 때 더할 위치 (빈 목록 = 없음)
+    void setPreview(std::span<const edit::PreviewOffset> offsets);
+    [[nodiscard]] u64 snapshotsApplied() const { return m_seenSnapshots; }
     // 서버의 표시 digest 가 내 것과 다르다 (v0.6 NG-14 — 접속은 됐다, 그림 · 머티리얼이 다를 수 있다)
     [[nodiscard]] bool presentationMismatch() const noexcept { return m_presentationMismatch; }
     // 복제 월드가 있으면 그 월드의 카탈로그 (팩 스크립트 컴포넌트 포함 — ADR-0059 6), 없으면 엔진 카탈로그
-    [[nodiscard]] const ecs::ComponentCatalog* catalog() const override;
-    [[nodiscard]] std::vector<editor::ComponentState> components(NetEntityId id) const override;
-    void listEntities(std::vector<editor::EntityRow>& out) const override;
-    [[nodiscard]] std::optional<std::filesystem::path> savedWorldFolder(std::string_view name) const override;
-    [[nodiscard]] std::optional<Vec2> positionOf(NetEntityId id) const override;
-    [[nodiscard]] editor::EditPermissions permissions() const override;
+    [[nodiscard]] const ecs::ComponentCatalog* catalog() const;
+    // EditorVisible 컴포넌트 (stableId 오름차순 — 복제 값 + 선택 상세의 서버 전용 값). 모르는 개체면 빈 목록
+    [[nodiscard]] std::vector<edit::ComponentState> components(NetEntityId id) const;
+    void listEntities(std::vector<edit::EntityRow>& out) const; // 복제 월드의 개체, netId 오름차순
+    // 로컬 서버의 세이브 폴더 (그 이름의 월드). 원격 · 세이브 폴더 없음이면 없다
+    [[nodiscard]] std::optional<std::filesystem::path> savedWorldFolder(std::string_view name) const;
+    [[nodiscard]] std::optional<Vec2> positionOf(NetEntityId id) const;
+    [[nodiscard]] edit::EditPermissions permissions() const;
     // ---- 12C: 접속자 ----
     [[nodiscard]] std::optional<PlayersInfo> players() const override;
     void requestRole(u16 clientId, u8 role) override;
@@ -134,7 +142,9 @@ public:
     [[nodiscard]] std::optional<WorldOpsInfo> worldOps() const override;
     void worldOp(WorldOp op, std::string name, u64 target = 0) override;
     [[nodiscard]] std::vector<WorldOpOutcome> takeWorldOpOutcomes() override;
-    [[nodiscard]] u32 worldGeneration() const override { return m_session ? m_session->generation() : 0; }
+    // 서버 월드가 바뀐 횟수 (WorldChanged.generation) · content() 의 판 번호 (UI-R9-03)
+    [[nodiscard]] u32 worldGeneration() const { return m_session ? m_session->generation() : 0; }
+    [[nodiscard]] u64 contentRevision() const { return m_contentRevision; }
     // ---- v0.2 M2-T3: 게임 진행 ----
     [[nodiscard]] std::optional<GameInfo> game() const override;
     [[nodiscard]] std::optional<CameraStart> cameraStart() const override;
@@ -172,8 +182,8 @@ public:
     bool requestRecoverySave(const std::filesystem::path& dir) override; // v0.8 M6-T7
     [[nodiscard]] std::vector<RecoverySave> takeRecoverySaves() override;
     [[nodiscard]] const WorldSnapshot& lastSnapshot() const noexcept { return m_snapshot; }
-    [[nodiscard]] f64 renderTick() const override { return m_snapshot.renderTick; }
-    [[nodiscard]] u64 serverTick() const override;
+    [[nodiscard]] f64 renderTick() const { return m_snapshot.renderTick; }
+    [[nodiscard]] u64 serverTick() const;
     [[nodiscard]] bool paused() const noexcept;
     [[nodiscard]] f32 speed() const noexcept;
     [[nodiscard]] u64 commandsRejected() const noexcept { return m_commandsRejected; }
@@ -269,15 +279,16 @@ private:
     UiData m_uiData{*this};
     const ui::StringTable* m_uiStrings = nullptr;        // 앱의 게임 UI 층 (v0.7 M4-T1 — client.uiText)
     std::vector<std::pair<std::string, bool>> m_uiShows; // client.showUi — 앱이 꺼낸다 (64 개까지)
-    // 에디터가 보낸 명령 (결과를 IEditorHost::takeOutcomes 로) · EditPreview (netId 오름차순) — 12A
+    // 편집 명령 (결과를 takeOutcomes 로) · EditPreview (netId 오름차순) — 12A
     std::vector<u32> m_editorSequences;
-    std::vector<editor::CommandOutcome> m_outcomes;
-    std::vector<editor::PreviewOffset> m_preview;
+    std::vector<edit::CommandOutcome> m_outcomes;
+    std::vector<edit::PreviewOffset> m_preview;
 
     // 월드 오버레이 (12C): 팩 콘텐츠 + 서버 오버레이 (없으면 null — 복제 월드의 팩 콘텐츠를 쓴다)
     std::shared_ptr<const content::ContentDatabase> m_overlaid;
     const net::ClientSession* m_overlaySession = nullptr;
     u64 m_overlayRevision = 0;
+    u64 m_contentRevision = 1; // refreshOverlay 가 오버레이 DB 를 바꿀 때마다 (0 은 "모름" 이라 1 부터)
     std::string m_overlayError;
     std::string m_roleMessage; // 가장 최근 역할 바꾸기 결과
     // 클라이언트 스크립트 (v0.3 M5-T3) — 콘텐츠에 client 시스템이 있을 때만

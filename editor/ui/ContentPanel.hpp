@@ -27,7 +27,7 @@
 #include "editor/ui/ScriptEditor.hpp"
 #include "editor/ui/TriggerCanvas.hpp"
 #include "editor/ui/TriggerForm.hpp"
-#include "script/lang/LanguageIndex.hpp"
+#include "script/tools/LanguageIndex.hpp"
 
 namespace sbx::editor {
 

@@ -50,7 +50,7 @@ S6 "Core 에 꼭 들어가야 하나?" — 시뮬레이션 · 저장 · 복제�
 ## 2. 목표 계층 (요청의 가설을 소스에 맞춰 고친 것)
 
 ```text
-SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← 새 실행 파일을 만들지 않는다 (ADR-0089 1)
+SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)          ← ADR-0089 1 — Studio 는 ADR-0241 로 SandboxStudio 도 (같은 앱 코드)
 │
 ├─ Studio Shell        apps/client/studio/  ✅ 홈 (v0.8 M6-T1 — StudioHome)  ImGui
 │    Home (새 · 열기 · 최근 · 템플릿) · Workspace (레이아웃 프리셋) · Dock · Command Palette · Settings · 알림 (기존)
@@ -66,9 +66,10 @@ SandboxClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)   
 │    SelectionService   선택 (개체 netId · 에셋 id · 파일) — 지금 Editor 안의 선택을 옮긴다
 │    UndoService        월드 편집 기록 (기존 editor/Undo) + 문서 편집 기록을 한 줄로 (사용자에게는 Ctrl+Z 하나) ✅ 줄 · 문서 (ST-06-1 (2)) · 월드 참여자 (ST-06-1 (3), ADR-0110)
 │    AssetDatabase      core/asset/  (26 — 패키징 · 서버 검사도 쓰므로 Core 쪽, 시뮬레이션 밖)
-│    LanguageService    script/lang/LanguageService  (27 — 프로토타입 있음)
+│    LanguageService    script/tools/LanguageService  (27 — 프로토타입 있음)
 │    BuildService       core::buildPackage + 누락 검사 + 배포 묶음 (Worker Job) ✅ 검사 · 빌드 · 일꾼 (v0.8 M6-T3, ADR-0112 — 배포 묶음은 [계획])
 │    TestService        로컬 서버 · 클라이언트 실행 (SandboxProcess 재사용) · 지연 모의 설정 ✅ 서버 + 1 ~ 4 · --net-sim (v0.8 ST-06-9, ADR-0115)
+│                       클라이언트는 프로젝트 content/ 를 읽는다 · 자동 시험의 서버는 멈춤 파일로 끝 (APP-G-01, ADR-0267)
 │    AutosaveService    편집 상태 주기 저장 · 복구 (7장) ✅ (v0.8 M6-T7, ADR-0113)
 │    LayoutService      창 배치 studio/layouts/<이름>.ini · StudioSettings (studio.json 키마다) (4장) ✅ (v0.8 M6-T6, ADR-0114)
 │    PluginService      [계획 v0.8+] (9장)
@@ -119,6 +120,8 @@ BuildService
           꺼내 LayoutService 가 저장). 이름 붙인 레이아웃 · 고르기 · 기본 배치로 · "레이아웃" 창 · --layout. 깨진 ini = <이름>.ini.broken +
           기본으로 + 알림 (M1-T3 의 옮기기 규칙). 기본 레이아웃 셋: 장면 편집 · 스크립트 · 테스트 (Godot Editor Layouts 와 같은 사용 모양 —
           벤치마크 A2) ✅ v0.8 UI-1 (DockBuilder 프리셋 scene · scripting · play — ADR-0118)
+          GraphicsUI 작업 공간 (--ui graphicsui) 은 같은 이름의 studio/layouts/<이름>.guidock (DockLayout 바이트 — ini 와 변환 없음, 없으면
+          그 이름의 프리셋) ✅ UI-R2-07 (ADR-0178)
 다중 모니터 ImGui 뷰포트 (떼어 낸 창) · Scene/Game 뷰 분리 — [계획 v0.12 ST-06-11] (게임 카메라 정의 · 플랫폼 다중 창 뒤 — ADR-0123)
 DPI · 배율  uiScale (현행) · 글꼴 배율, 테마 = 색 표 (어두움 · 밝음 · 고대비) ✅ v0.8 ST-06-2 (ADR-0122 — 29 3장)
 설정       studio.json (사용자 폴더 — 최근 프로젝트 · 레이아웃 · 자동 저장 주기 ✅ v0.8 M6-T6 — 서비스마다 자기 키, 테마 ✅ ST-06-2,
@@ -166,6 +169,7 @@ DPI · 배율  uiScale (현행) · 글꼴 배율, 테마 = 색 표 (어두움 ·
 |----|------|------|------|
 | ImGui (지금) | 이미 패널 13 개 · 도킹 · 렌더 백엔드 셋 (DX12 · Vulkan · Metal) 이 그린다, 의존 0 추가 | 텍스트 편집기 (여러 줄 · 구문 색 · 자동 완성 팝업) 가 약하다, 접근성 (스크린 리더) 없음 | **v0.5 ~ v0.6 채택** — 서비스 층으로 나중 교체 비용을 줄인다 |
 | GraphicsUI (자체 — 게임 UI 런타임 확장) | 게임 UI 와 같은 엔진 · 스타일 | 아직 없다 (ADR-0079 — v0.5 는 게임 UI 런타임만) | v0.8 이후 재평가 (측정 · 사용성 결과로) |
+| → 2026-11-26 재평가 | 별도 저장소 GraphicsUI (C++23 — 트리 · 상태 · 입력 · 배치 · Dock · 데이터 뷰) 가 생겼다 | GPU 렌더러가 다른 GraphicsSDK 커밋에 고정 · 메뉴 · 코드 편집기 · 이미지 명령 없음 · 안정 API 전 | **단계적 통합 착수** — Core 만 고정, 통합 계층 uihost, `--ui graphicsui` 선택 실행, 기본은 ImGui ([ADR-0174](adr/0174-graphics-ui-integration.md), [graphics-ui-refactor](graphics-ui-refactor/README.md)) |
 | 웹 (Electron · CEF · WebView) | 풍부한 편집기 (Monaco 등) · 접근성 | 큰 의존 · 두 번째 프로세스 · 렌더 통합 · 보안 면 증가 | 도입 안 함 (v1.0 전) — 외부 IDE 는 LSP 로 (27 5장) |
 
 텍스트 편집기는 ImGui 위 자체 위젯 (줄 버퍼 · 구문 색 = 렉서 토큰 · 팝업) 으로 — 공개 ImGui 확장 (ImGuiColorTextEdit 류) 도입은 라이선스 ·

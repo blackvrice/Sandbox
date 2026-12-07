@@ -7,7 +7,7 @@ add_library(SandboxCrash STATIC
     CrashHandlerPosix.cpp
 )
 add_library(Sandbox::Crash ALIAS SandboxCrash)
-target_link_libraries(SandboxCrash PUBLIC SandboxFoundation PRIVATE sbx_warnings)
+target_link_libraries(SandboxCrash PUBLIC SandboxFoundation sbx_test_hooks PRIVATE sbx_warnings) # crashForTest (ADR-0216)
 if(WIN32)
     target_link_libraries(SandboxCrash PRIVATE dbghelp)
 endif()

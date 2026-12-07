@@ -8,19 +8,10 @@
 #include <string>
 #include <vector>
 
+#include "apps/client/SessionFormat.hpp" // gameStateLine · scoreRows · scoreLine · gameClock (UI 와 무관 — 런타임)
 #include "apps/client/WorldSession.hpp"
-#include "core/components/game/GameScore.hpp"
-#include "core/content/ContentModel.hpp"
 
 namespace sbx::client {
-
-// 상태 한 줄 ("Lobby — 시작을 기다립니다" · "Starting — 3 초" · "Running — 1:05" · "Finished — 승리 (빨강)")
-[[nodiscard]] std::string gameStateLine(const GameInfo& info);
-
-// game.score → 표시 줄 (v0.2 M3-T2). mode 가 없거나 팀이 없으면 공용 칸 하나 ("점수")
-[[nodiscard]] std::vector<ScoreRow> scoreRows(const comp::GameScore& score, const content::GameMode* mode);
-// "점수 12" · "빨강 3 · 파랑 5" (scores 가 비면 빈 문자열)
-[[nodiscard]] std::string scoreLine(const GameInfo& info);
 
 [[nodiscard]] std::optional<GameCommand> drawGamePanel(const GameInfo& info, bool* open = nullptr);
 

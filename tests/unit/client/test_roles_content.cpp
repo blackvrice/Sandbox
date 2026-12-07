@@ -8,6 +8,7 @@
 #include <imgui.h>
 
 #include "apps/client/NetworkSession.hpp"
+#include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/PlayersPanel.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
@@ -107,9 +108,10 @@ TEST_SUITE("client") {
 
         // player 의 에디터: 이동 툴을 고를 수 없다
         editor::Editor guestEditor;
+        const auto guestHost = attachEditChannel(*guest); // Studio 의 편집 통로 (ADR-0247)
         editor::EditorInput in;
         in.tool = editor::Tool::Move;
-        guestEditor.update(in, *guest);
+        guestEditor.update(in, *guestHost);
         CHECK(guestEditor.tool() == editor::Tool::Select);
 
         // 손님은 역할을 못 바꾼다 — 거절 사유가 패널 줄에
@@ -129,7 +131,7 @@ TEST_SUITE("client") {
         CHECK(guest->info().net->role == "editor");
         CHECK(owner->players()->players[1].role == static_cast<u8>(net::Role::Editor));
         CHECK(owner->players()->message.find("editor") != std::string::npos);
-        guestEditor.update(in, *guest);
+        guestEditor.update(in, *guestHost);
         CHECK(guestEditor.tool() == editor::Tool::Move);
 
         // 패널과 서버가 같은 표를 쓴다
@@ -150,6 +152,7 @@ TEST_SUITE("client") {
         render::MaterialLibrary mats;
         auto ns = local(mats);
         editor::Editor ed;
+        const auto host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
         f64 now = 0;
         const auto frame = [&] {
             ns->update(kDt);
@@ -158,7 +161,7 @@ TEST_SUITE("client") {
             editor::EditorInput in;
             in.now = (now += kDt);
             in.cursor = {1e4f, 1e4f};
-            ed.update(in, *ns);
+            ed.update(in, *host);
         };
         for (int i = 0; i < 120 && !ns->ready(); ++i) {
             frame();
@@ -171,7 +174,7 @@ TEST_SUITE("client") {
 
         ecs::Json rule = base->findRule("eco.rabbit_grazes")->raw;
         rule["effects"][0]["value"] = 44;
-        REQUIRE(ed.editContent(*ns, ContentKind::Rule, "eco.rabbit_grazes", rule));
+        REQUIRE(ed.editContent(*host, ContentKind::Rule, "eco.rabbit_grazes", rule));
         for (int i = 0; i < 30 && ns->content()->overlay().empty(); ++i) {
             frame();
         }
@@ -186,7 +189,7 @@ TEST_SUITE("client") {
         }
         REQUIRE(ed.canUndo());
 
-        ed.undo(*ns);
+        ed.undo(*host);
         for (int i = 0; i < 30 && !ns->content()->overlay().empty(); ++i) {
             frame();
         }
@@ -205,6 +208,7 @@ TEST_SUITE("client") {
         platform::HeadlessWindow window;
         ImGuiLayer layer(window);
         editor::Editor ed;
+        const auto host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
         editor::ContentPanelState st;
         const auto uiFrame = [&](auto&& ui) {
             platform::PlatformEventQueue q;
@@ -218,21 +222,21 @@ TEST_SUITE("client") {
         std::optional<RoleRequest> req;
         bool open = false;
         uiFrame([&] {
-            editor::drawContentPanel(ed, st, *ns, open); // 닫혀 있으면 그리지 않는다
+            editor::drawContentPanel(ed, st, *host, open); // 닫혀 있으면 그리지 않는다
             req = drawPlayersPanel(*ns->players());
         });
         CHECK_FALSE(req.has_value()); // 혼자 — 바꿀 사람이 없다
         open = true;
-        uiFrame([&] { editor::drawContentPanel(ed, st, *ns, open); });
+        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
         // 행동 · 규칙을 골라 그린다 (패널 상태를 손으로 — 클릭 대신)
         st.kind = ContentKind::Behavior;
         st.selected = "eco.herbivore";
         st.text = st.loaded = ns->content()->findBehavior("eco.herbivore")->raw.dump(2);
-        uiFrame([&] { editor::drawContentPanel(ed, st, *ns, open); });
+        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
         st.kind = ContentKind::Rule;
         st.selected = "eco.rabbit_grazes";
         st.text = st.loaded = ns->content()->findRule("eco.rabbit_grazes")->raw.dump(2);
-        uiFrame([&] { editor::drawContentPanel(ed, st, *ns, open); });
+        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
         CHECK(open);
         CHECK(st.selected == "eco.rabbit_grazes");
         CHECK(st.text == st.loaded);

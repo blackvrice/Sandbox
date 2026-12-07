@@ -14,32 +14,14 @@
 
 namespace sbx::editor {
 
-// 프로젝트의 UI 문서 — content/<팩>/presentation/ui/*.json 중 styles.json 이 아닌 것 (팩 · 이름 순)
-[[nodiscard]] std::vector<std::filesystem::path> uiDocumentFiles(const std::filesystem::path& projectDir);
-
-// 미리보기 해상도
-struct UiPreviewSize {
-    const char* name;
-    i32 width;
-    i32 height;
-};
-inline constexpr std::array<UiPreviewSize, 4> kUiPreviewSizes{
-    {{"1280 × 720", 1280, 720}, {"1920 × 1080", 1920, 1080}, {"800 × 600", 800, 600}, {"390 × 844 (세로)", 390, 844}}};
-
-// 화면 (canvasW × canvasH) 에 해상도를 맞춘 비율과 왼쪽 위 (가운데 맞춤 — 비율 < 1 이면 줄인다)
-struct UiPreviewFit {
-    f32 zoom = 1;
-    f32 x = 0;
-    f32 y = 0;
-};
-[[nodiscard]] UiPreviewFit fitPreview(f32 canvasW, f32 canvasH, i32 width, i32 height);
-
-// 미리보기 점 (해상도 좌표) 아래의 가장 깊은 노드 — 같으면 나중 (위에 그려진) 것. 없으면 nullopt
-[[nodiscard]] std::optional<services::UiNodePath> pickNode(const std::vector<services::UiDesignRect>& rects, f32 x,
-                                                           f32 y);
-
-// 끌기 (해상도 좌표 dx · dy, 배율) → 새 오프셋 — 네 칸을 같이 옮긴다 (크기 그대로). 반올림
-[[nodiscard]] std::array<f32, 4> dragOffset(const std::array<f32, 4>& offset, f32 dx, f32 dy, f32 scale);
+// UI 와 무관한 도우미는 Editor Services 로 옮겼다 (UI-R6-03 — GraphicsUI 패널과 같이 쓴다, ADR-0196)
+using services::dragOffset;
+using services::fitPreview;
+using services::kUiPreviewSizes;
+using services::pickNode;
+using services::uiDocumentFiles;
+using services::UiPreviewFit;
+using services::UiPreviewSize;
 
 struct UiDesignerPanelState {
     std::filesystem::path file; // 연 문서 (비면 고르기)

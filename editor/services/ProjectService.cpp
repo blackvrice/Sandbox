@@ -224,30 +224,26 @@ std::vector<std::string> ProjectService::takeWarnings() {
     return out;
 }
 
-void ProjectService::loadRecent() {
-    m_recent.clear();
+Expected<std::vector<RecentProject>> readRecentProjects(const fs::path& studioJson) {
+    std::vector<RecentProject> out;
     std::error_code ec;
-    if (m_recentFile.empty() || !fs::exists(m_recentFile, ec)) {
-        return;
+    if (studioJson.empty() || !fs::exists(studioJson, ec)) {
+        return out;
     }
-    const Expected<std::string> text = io::readFile(m_recentFile);
+    const Expected<std::string> text = io::readFile(studioJson);
     const nlohmann::json j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
     if (!j.is_object()) {
-        // 깨진 파일 — 옆으로 옮기고 빈 목록 (사용자가 고쳐 볼 수 있게 지우지 않는다). studio.json 은 다른 Studio 설정도
-        // 든다 (v0.8 M6-T6 — StudioSettings)
-        m_warnings.push_back(moveStudioFileAside(m_recentFile));
-        return;
+        return makeError(ErrorCode::ParseError, "Studio 설정을 읽지 못했다 (JSON 객체가 아니다)", studioJson.generic_string());
     }
     const auto list = j.find("recentProjects");
     if (list == j.end()) {
-        return; // 아직 없다 (레이아웃 같은 다른 설정만 있는 파일)
+        return out; // 아직 없다 (레이아웃 같은 다른 설정만 있는 파일)
     }
     if (!list->is_array()) {
-        m_warnings.push_back("Studio 설정 recentProjects 는 배열이어야 한다 — 최근 목록을 비웠다");
-        return;
+        return makeError(ErrorCode::ValidationFailed, "Studio 설정 recentProjects 는 배열이어야 한다", studioJson.generic_string());
     }
     for (const nlohmann::json& e : *list) {
-        if (m_recent.size() >= kMaxRecent) {
+        if (out.size() >= ProjectService::kMaxRecent) {
             break;
         }
         if (!e.is_object() || !e.contains("path") || !e["path"].is_string()) {
@@ -267,7 +263,22 @@ void ProjectService::loadRecent() {
                 r.name = m->name.empty() ? r.name : m->name;
             }
         }
-        m_recent.push_back(std::move(r));
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+void ProjectService::loadRecent() {
+    m_recent.clear();
+    auto read = readRecentProjects(m_recentFile);
+    if (read) {
+        m_recent = std::move(*read);
+    } else if (read.error().code == ErrorCode::ParseError) {
+        // 깨진 파일 — 옆으로 옮기고 빈 목록 (사용자가 고쳐 볼 수 있게 지우지 않는다). studio.json 은 다른 Studio 설정도
+        // 든다 (v0.8 M6-T6 — StudioSettings)
+        m_warnings.push_back(moveStudioFileAside(m_recentFile));
+    } else {
+        m_warnings.push_back("Studio 설정 recentProjects 는 배열이어야 한다 — 최근 목록을 비웠다");
     }
 }
 

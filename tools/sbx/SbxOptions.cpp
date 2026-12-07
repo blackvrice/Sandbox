@@ -18,6 +18,10 @@ Expected<SbxOptions> parseSbxOptions(std::span<const std::string_view> args) {
         o.command = SbxCommand::Version;
         return o;
     }
+    if (cmd == "--version-json") {
+        o.command = SbxCommand::VersionJson;
+        return o;
+    }
     if (cmd == "new") {
         o.command = SbxCommand::New;
     } else if (cmd == "check") {
@@ -331,6 +335,7 @@ std::string sbxUsage() {
            "  asset import <프로젝트>     assets/ 의 id 없는 원본마다 .meta (새 id) 를 쓴다\n"
            "  asset newid <프로젝트> <assets/경로>  복사한 파일에 새 id (같은 id 다른 내용 A3 을 고친다)\n"
            "  --version                  버전\n"
+           "  --version-json             버전 · 형식 판 (시뮬레이션 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
            "실행: SandboxServer --world <폴더 | 파일.sbpkg> · SandboxClient --world <폴더 | 파일.sbpkg>\n"
            "종료 코드: 0 성공, 1 검사 오류 (check · test · doctor), 2 잘못된 인자 · 실패\n";
 }

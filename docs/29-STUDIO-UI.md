@@ -69,7 +69,12 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 [Godot first look](https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html), [Unreal Editor Interface](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-editor-interface).
 복제하지 않는다 — 배치 원칙 (가운데 뷰 · 왼쪽 구조 · 오른쪽 속성 · 아래 출력) 만 따른다.
 
-## 3. 디자인 시스템 (editor/ui/StudioTheme · StudioWidgets)
+## 3. 디자인 시스템 (theme/imgui/ImGuiTheme · ImGuiWidgets — 옛 editor/ui/StudioTheme · StudioWidgets)
+
+> 2026-11-27 — `--ui graphicsui` 는 프로젝트 안에서도 GraphicsUI 작업 공간을 ImGui 셸 대신 그린다 (통과 장면 패널 — ADR-0179, 미리보기: 목록 · 인스펙터 (ADR-0180) · 편집 (툴 — ADR-0181) · 콘텐츠 (ADR-0182 — Prefab 폼, 그 밖은 읽기만) 는 작업 공간에, 메뉴 · 툴바 · 여러 줄 콘텐츠 편집 (JSON · 트리거 · 스크립트) 은 아직 "기존 UI 로"). 상태 표시줄 · 알림은 작업 공간의 아래 띠 · 알림 탭 (2026-11-28, ADR-0189).
+>
+> 2026-11-27 — 색 토큰의 정본은 `theme/design_tokens.json` (→ `DesignTokens` 표 — 2026-12-03 APP-B-02 · ADR-0249 에 editor/services 에서 옮김, 프로그램들이 같이). ImGui 테마와 GraphicsUI 화면 (C++ · GXML 의
+> GCSS 변수) 이 같은 값을 쓴다 ([ADR-0176](adr/0176-studio-design-tokens-single-source.md)). 아래 표의 값은 그 JSON 과 같다.
 
 ```text
 색 토큰   background #15171B · surface #1D2026 · elevated #262A31 · border #323741 · text #E6E8EB · muted #8B93A1

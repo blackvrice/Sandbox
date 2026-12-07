@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-#include "apps/client/player/PlayerLibrary.hpp"
+#include "appservices/PlayerLibrary.hpp"
 
 namespace sbx::client {
 
@@ -26,8 +26,8 @@ struct PlayerAction {
     std::filesystem::path path;
 };
 
-std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const PlayerLibrary& library,
+std::optional<PlayerAction> drawPlayerHome(PlayerHomeState& state, const apps::PlayerLibrary& library,
                                            std::string_view version);
-std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const PlayError& error);
+std::optional<PlayerAction> drawPlayError(PlayerHomeState& state, const apps::PlayError& error);
 
 } // namespace sbx::client

@@ -12,6 +12,8 @@
 #include <thread>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "apps/server/ServerOptions.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/game/GameRules.hpp"
@@ -21,6 +23,7 @@
 #include "core/scenarios/WorldSource.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "core/simulation/SimConstants.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/diag/Report.hpp"
 #include "foundation/io/AppPaths.hpp"
@@ -44,6 +47,11 @@ constexpr int kExitBadArgs = 2;
 constexpr int kMaxCatchUpTicks = 3;
 
 std::atomic<bool> g_interrupted{false};
+
+// 옵션의 UTF-8 경로 → path (Windows 의 path(std::string) 은 ANSI 코드 페이지로 읽는다 — 한글 사용자 폴더)
+std::filesystem::path pathOfUtf8(const std::string& s) {
+    return std::filesystem::path(std::u8string(s.begin(), s.end()));
+}
 
 extern "C" void onInterrupt(int) {
     g_interrupted.store(true);
@@ -162,9 +170,11 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
         packs += (packs.empty() ? "" : ", ") + p;
     }
     sbx::crash::setContext("packs", packs.empty() ? std::string("(내장)") : packs);
-    if (opts.crashTest) {
+#if SBX_TEST_HOOKS
+    if (opts.crashTest) { // 시험 훅 (ADR-0216)
         sbx::crash::crashForTest();
     }
+#endif
     const unsigned hc = std::thread::hardware_concurrency();
     const sbx::u32 workers = opts.threads.value_or(std::clamp(hc > 2 ? hc - 2 : 1u, 1u, 4u));
     sbx::JobSystem jobs(workers);
@@ -246,6 +256,15 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
     std::printf("listening udp %s:%u world %s workers %u\n", opts.bind.empty() ? "*" : opts.bind.c_str(),
                 static_cast<unsigned>(host.boundPort()), desc.worldName.c_str(), static_cast<unsigned>(workers));
     std::fflush(stdout);
+    // 분리 실행 (sandbox server start — APP-E-03): 준비 파일 = 실제 포트 · 월드. 원자적으로 (읽는 쪽이 반쯤 쓴 파일을 보지 않게)
+    const std::filesystem::path readyFile = opts.readyFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.readyFile);
+    const std::filesystem::path stopFile = opts.stopFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.stopFile);
+    if (!readyFile.empty()) {
+        const nlohmann::json ready = {{"port", host.boundPort()}, {"world", desc.worldName}};
+        if (auto w = sbx::io::writeFileAtomic(readyFile, ready.dump() + "\n"); !w) {
+            sbx::log::error("server", "준비 파일: {}", w.error().describe());
+        }
+    }
     std::signal(SIGINT, onInterrupt);
     std::signal(SIGTERM, onInterrupt);
 #ifdef SIGPIPE
@@ -254,10 +273,16 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
 #endif
 
     auto lastReport = std::chrono::steady_clock::now();
+    bool stopRequested = false;
     while (!g_interrupted.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         const auto s = host.stats();
         if (s.reachedStopTick) {
+            break;
+        }
+        std::error_code stopEc;
+        if (!stopFile.empty() && std::filesystem::exists(stopFile, stopEc)) {
+            stopRequested = true; // sandbox server stop — 창 없는 프로세스엔 Ctrl+C 를 보낼 수 없다 (Windows)
             break;
         }
         if (std::chrono::steady_clock::now() - lastReport > std::chrono::seconds(10)) {
@@ -266,10 +291,19 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
                            s.commandsAccepted, s.commandsRejected, s.paused ? " · 일시정지" : "");
         }
     }
-    if (g_interrupted.load()) {
-        sbx::log::info("server", "중단 요청 — 접속자에게 서버 종료를 알립니다");
+    if (g_interrupted.load() || stopRequested) {
+        sbx::log::info("server", "{} — 접속자에게 서버 종료를 알립니다", stopRequested ? "멈춤 파일" : "중단 요청");
     }
     host.stop();
+    {
+        std::error_code ec; // 다음 start 가 옛 준비 · 멈춤 파일을 보지 않게
+        if (!readyFile.empty()) {
+            std::filesystem::remove(readyFile, ec);
+        }
+        if (!stopFile.empty()) {
+            std::filesystem::remove(stopFile, ec);
+        }
+    }
     const auto s = host.stats();
     const auto hash = host.world().worldHash();
     if (!hash) {
@@ -326,11 +360,18 @@ int main(int argc, char** argv) {
                          argStore,
                          opts->ownerKey.empty() ? std::vector<std::string>{} : std::vector<std::string>{opts->ownerKey},
                          {{"world", opts->world.value_or(opts->scenario.value_or(""))}}});
+#if SBX_TEST_HOOKS
     if (opts->crashTest && !opts->world) {
         sbx::crash::crashForTest(); // --world 면 월드를 연 뒤 (묶음의 game · packs 문맥까지 — runWorldServer)
     }
+#endif
     if (opts->showHelp) {
         std::fputs(sbx::server::serverUsage().c_str(), stdout);
+        return kExitOk;
+    }
+    if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
+        const sbx::version::FormatVersion protocol{"protocol", sbx::net::kProtocolVersion, sbx::net::kProtocolVersion};
+        std::printf("%s\n", sbx::version::programVersionJson("SandboxServer", std::span(&protocol, 1)).c_str());
         return kExitOk;
     }
     if (opts->showVersion) {

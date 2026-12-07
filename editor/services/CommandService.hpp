@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "foundation/types/Error.hpp"
@@ -56,17 +57,24 @@ public:
     Expected<void> add(CommandSpec spec);
     [[nodiscard]] const CommandSpec* find(std::string_view id) const;
     [[nodiscard]] bool enabled(std::string_view id) const; // 있고 when 이 참
+    // 켜진 상태 (UI-R2-04, ADR-0269) — 툴바의 눌린 모양 · 메뉴 체크 (지금 툴 · 일시정지 · 빌드 중). 등록한 명령에만 (없는 id 는 false).
+    // CommandSpec 에 칸을 더하지 않는다 — 명령 표를 만드는 곳마다 고치지 않게 (상태가 있는 명령만 따로 단다). 다시 부르면 바꾼다
+    bool setChecked(std::string_view id, std::function<bool()> checked);
+    [[nodiscard]] bool checked(std::string_view id) const;   // 상태가 있고 참
+    [[nodiscard]] bool checkable(std::string_view id) const; // 상태가 있다 (메뉴의 체크 칸)
     RunResult run(std::string_view id) const;
     // 그 곳에서 이 단축키 (맞춘 꼴이 아니어도 된다) 의 실행할 수 있는 명령을 실행 — 실행한 명령 id (없으면 nullopt)
     std::optional<std::string> runShortcut(std::string_view shortcut, std::string_view context) const;
     // 팔레트 찾기: 제목 · id 에 query 가 든 것 (대소문자 무시 — ASCII), 제목 앞에서 맞은 것 → 제목 안 → id 차례, 같으면
     // 등록 차례. 빈 query 는 모두
-    [[nodiscard]] std::vector<const CommandSpec*> search(std::string_view query) const;
+    // matchIds = 제목에 없으면 id 로도 (명령 팔레트). 끄면 제목만 (고르기 목록 — 파일로 가기, ADR-0230)
+    [[nodiscard]] std::vector<const CommandSpec*> search(std::string_view query, bool matchIds = true) const;
     [[nodiscard]] std::vector<ShortcutConflict> conflicts() const;
     [[nodiscard]] const std::vector<CommandSpec>& commands() const noexcept { return m_commands; }
 
 private:
     std::vector<CommandSpec> m_commands; // 등록 차례
+    std::vector<std::pair<std::string, std::function<bool()>>> m_checked; // 상태가 있는 명령 (몇 개뿐 — 차례로 찾는다)
 };
 
 } // namespace sbx::editor::services

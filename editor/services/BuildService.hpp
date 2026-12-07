@@ -32,6 +32,17 @@ struct BuildRequest {
     std::string profile;       // Export Profile 이름 (export/<이름>.json — 비면 없이)
 };
 
+// 검사 문제 하나 (자리가 있는 모양 — SandboxIDE 의 문제 패널이 그 파일 · 줄로 간다, ADR-0222). errors · warnings 의 글과 같은 차례
+struct BuildIssue {
+    bool error = true;
+    std::string file;    // 프로젝트 기준 ("content/eco/prefabs/rabbit.json" · "content/eco/scripts/a.ts")
+    std::string pointer; // JSON pointer ("/components/…") 또는 스크립트 "줄:칸" (비면 파일 전체)
+    std::string rule;    // "V3" · "S406" …
+    std::string message;
+    std::string help;    // 고치는 법 (스크립트 진단만)
+    bool operator==(const BuildIssue&) const = default;
+};
+
 struct BuildReport {
     bool checkOnly = false; // 검사만 했다
     bool ok = false;        // 검사 오류 없음 (빌드면 패키지를 썼다)
@@ -43,8 +54,10 @@ struct BuildReport {
     std::string digest;
     std::vector<std::string> errors;   // 검사 오류 · 빌드 실패 문장
     std::vector<std::string> warnings; // 검사 경고 · 프로필 미검증 · 부르지 않는 에셋
+    std::vector<BuildIssue> issues;    // 검사 문제의 자리 (검사기 문제만 — 빌드 실패 · 프로필 글은 errors · warnings 에만)
     std::vector<std::string> groups;   // "이름 — N 개 · B 바이트"
     f64 seconds = 0;
+    bool operator==(const BuildReport&) const = default; // 화면이 바뀐 보고만 다시 그린다
 };
 
 class BuildService {

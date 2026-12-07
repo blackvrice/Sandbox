@@ -22,6 +22,7 @@ inline constexpr u16 kDefaultPort = 7777;
 struct ServerOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     std::optional<log::Level> logLevel;
 
     // Phase 3 헤드리스 실행: 시나리오를 돌리고 최종 해시와 시간을 출력한다
@@ -46,13 +47,17 @@ struct ServerOptions {
     // --script <파일>: 자동 플레이 스크립트 (v0.2 M6-T1, ADR-0055) — 게임이 끝나거나 maxTicks 면 결과 한 줄을 쓰고
     // 끝낸다, expect 가 다르면 종료 코드 1
     std::optional<std::string> script;
-    bool crashTest = false; // --crash-test: 일부러 충돌한다 (--world 면 월드를 연 뒤 — 보고 묶음 시험, v0.5 M1-T1 · T2)
+    bool crashTest = false; // --crash-test (시험 훅 — SBX_TEST_HOOKS, ADR-0216): 일부러 충돌한다 (--world 면 월드를 연 뒤 — 보고 묶음 시험, v0.5 M1-T1 · T2)
     bool startGame = false; // --start-game: 게임 세션을 바로 시작 (서버가 GameControl Start 를 넣는다, M2-T3)
     // --net-sim <글>: 보내는 쪽 지연 · 손실 흉내 (v0.8 ST-06-9 — Studio 테스트 세션, "latency=80,jitter=10,loss=0.05")
     std::optional<net::SimulatedLinkDesc> netSim;
     // --record <이름>: 첫 틱부터 세이브 폴더 (--saves · 프로젝트 worlds/) 의 <이름> 에 기록 — 끝나면 replay.sbxr (v0.8
     // M5-T3 — 자동 플레이 --script 와 함께 쓰면 그 판의 리플레이)
     std::string record;
+    // 분리 실행 제어 (APP-E-03 — sandbox server start · stop, ADR-0245). --ready-file: 듣기 시작하면 {"port", "world"} 를 원자적으로 쓴다
+    // (--port 0 의 실제 포트도). --stop-file: 그 파일이 생기면 Ctrl+C 처럼 깨끗이 멈추고 지운다 (창 없는 프로세스엔 신호를 보낼 수 없다 — Windows)
+    std::string readyFile;
+    std::string stopFile;
 };
 
 [[nodiscard]] Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> args);

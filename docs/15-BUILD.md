@@ -88,9 +88,15 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_BUILD_TESTS`        | ON          | SandboxTests + CTest 등록                                                          | 구현                  |
 | `SBX_BUILD_TOOLS`        | ON          | 개발 도구 `sbx_sim_check` · `sbx_net_probe` (9) · `sbx` (v0.2)                     | 구현 (Phase 3)        |
 | `SBX_WARNINGS_AS_ERRORS` | OFF (CI ON) | 경고 = 에러                                                                        | 구현                  |
+| `SBX_ENABLE_TEST_HOOKS`  | = `SBX_BUILD_TESTS` | 시험 훅 — `--crash-test` (클라이언트 · 서버) · `--abort-after-autosaves` 와 그 CTest (`crash_report_*` · `studio_recovery`). 배포 구성은 OFF (옵션 없음 — 모르는 옵션, 묶음 `BUILD.txt` 의 `test hooks off`) — ADR-0216 | 구현 |
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
-| `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client). Platform 은 항상 빌드           | 구현 (Phase 6)        |
+| `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client) — Studio 는 `SBX_BUILD_STUDIO` 와 함께 | 구현 (Phase 6)        |
+| `SBX_BUILD_STUDIO`       | ON          | SandboxStudio · SandboxStudioApp (+ CTest `studio_*`). `SBX_BUILD_CLIENT` 가 켜졌을 때만. OFF 는 `SBX_BUILD_TESTS=OFF` 와 함께 (시험이 Studio 를 쓴다 — 아니면 구성이 멈춘다). Client · Server · 도구만 = 게임만 구성 (APP-G-01, ADR-0266) | 구현 |
+| `SBX_BUILD_IDE`          | ON          | SandboxIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
+| `SBX_BUILD_HUB`          | ON          | SandboxHub (+ CTest `hub_*`) — 플랫폼 런처 (APP-E-01, ADR-0246). Hub 서비스 (hub/services) 와 스위트 hub 는 언제나, 화면 (hub/gui) 은 GUI 스택과 | 구현 |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
+| `SBX_BUILD_GUI`          | (내부 — 옵션 아님) | CLIENT · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (서버 · 도구 전용 구성) 면 Platform 창 · Render · GraphicsSDK · GraphicsUI · uihost · ImGui · 셰이더 (DXC 내려받기) · 편집기 / IDE 화면 라이브러리를 만들지 않고, 생기면 구성이 멈춘다 — Platform 은 crash · process 만, editor/ide 는 서비스만. CTest `arch_headless_configure` · CI `server-only` (APP-C-03, ADR-0244) | 구현 |
+| `SBX_BUILD_AUTHORING_GUI`| (내부 — 옵션 아님) | GUI 스택이 있고 (CLIENT 와 STUDIO) · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (게임만 구성) 면 SandboxEditor · GuiKit · StudioGui · IdeGui · HubGui 를 만들지 않고, 생기면 구성이 멈춘다 (`SBX game-only build violation`). 서비스 (EditorServices · IdeServices · HubServices) 는 그대로. CTest `arch_game_only_configure` (APP-G-01, ADR-0266) | 구현 |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
 | `SBX_SYSTEM_GRAPHICS_SDK`| OFF         | 설치된 Graphics SDK (CMAKE_PREFIX_PATH · GraphicsSDK_DIR) 를 쓴다. 기본은 external/graphics-sdk 를 함께 빌드 | 구현 (ADR-0169) |
@@ -117,6 +123,8 @@ sbx_nlohmann_json         INTERFACE  external/nlohmann_json (SYSTEM include, JSO
 sbx_doctest               INTERFACE  external/doctest (SYSTEM include), DOCTEST_CONFIG_USE_STD_HEADERS (5A, MSVC)
 SandboxScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_flags (v0.3 — 컴파일러 · 검증기 · VM · Host 표 · SDK 생성).
                                      Core · Network · Render · Platform · Editor 를 모른다 (sbx_forbid_link · check_includes.py — ADR-0056 9)
+SandboxScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
+                                     PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · SandboxClient 는 링크하지 않는다
 SandboxCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags
 SandboxPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
@@ -136,20 +144,41 @@ SandboxRender             STATIC     PUBLIC Platform, PRIVATE sbx_stb. 항상 �
 sbx_stb_impl              OBJECT     render/asset/StbImpl.cpp — stb 구현 TU (sbx_warnings 밖)
 GraphicsSDKCore           STATIC     external/graphics-sdk (EXCLUDE_FROM_ALL · SYSTEM — SDK 의 경고 설정, ADR-0169). D3D12 · Vulkan
                                      (헤더 = external/vulkan-headers, Linux XCB) · Metal 을 Sandbox 옵션대로
+sbx_gxml_core(<타깃> …)    함수       (THEMES — 테마마다 dark · light · high-contrast 변형: theme/design_tokens.json 의 GCSS 변수를 앞에 붙여
+                                     document_<이름>_<테마>(), ADR-0176) GXML · GCSS → C++ 헤더 (빌드 때 external/graphics-ui/tools/gxmlc.py --compile-core — UI-R2-02,
+                                     ADR-0175, cmake/SbxGxml.cmake). Python ≥ 3.11 이 필요 (없으면 SBX_GXML_AVAILABLE=OFF — GXML 화면 없이 빌드,
+                                     SBX_HAS_GXML 정의 없음). 생성물은 <빌드>/generated/gxml (커밋하지 않는다)
+GraphicsUICore            STATIC     external/graphics-ui 의 Core 만 (UI-R1, ADR-0174 — cmake/SbxGraphicsUi.cmake, 별칭 GraphicsUI::Core).
+                                     소스 = CORE_SOURCES.txt (그 커밋의 GraphicsUI CMakeLists 목록), C++23 · SYSTEM include · MSVC /permissive-
+                                     /utf-8 (sbx_warnings 밖). 생성 헤더 graphics-ui/core/version.hpp (VERSION). 항상 구성, 링크는 아래 둘만
+SandboxStudioGui          STATIC     PUBLIC EditorServices UiHost (UI-R2-01 — editor/gui, GraphicsUI Studio 화면). Network · Render · Editor ·
+                                     ImGui 를 모른다 (ADR-0175)
+SandboxUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Core (UI-R1 — uihost/). Core · Network · Render · Editor · ImGui 를
+                                     모른다 (sbx_forbid_link · check_includes.py). Server 는 링크하지 않는다
 sbx_spirv_cross           STATIC     external/spirv-cross (코어 · GLSL · MSL, 경고 끔). SBX_SHADER_MSL 일 때만 (14A)
 sbx_msl                   EXECUTABLE tools/shader/sbx_msl.cpp — 빌드 때 SPIR-V → MSL 호스트 도구. 셰이더 생성이 의존한다 (14A)
 SandboxNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Transport · Protocol · ServerHost · ClientSession
 SandboxEditor             STATIC     PUBLIC Core Render, PRIVATE sbx_imgui (Phase 12A). 항상 빌드 (툴 단위 테스트). Network 를 모른다
 sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
 SandboxServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
-SandboxClient             EXE        Editor Network Render Platform Core Crash (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
+SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
+                                     않는다). WIN32: GUI 서브시스템 · SandboxIDE.manifest
+SandboxHub                EXE        HubGui HubServices AppShell Platform Process (SBX_BUILD_HUB=ON — 플랫폼 런처, APP-E-01 · ADR-0246. Network · Editor · StudioGui ·
+                                     IdeGui · ClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다). WIN32: GUI 서브시스템 · SandboxHub.manifest
+SandboxClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
                                      /ENTRY:mainCRTStartup (MSVC), SandboxClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·
                                      SBX_DEFAULT_ASSETS_DIR (저장소의 content/ · assets/). Editor 는 Phase 12
 SandboxTests              EXE        Foundation Script Core Network Platform Render Editor (+ ServerOptions.cpp · SimCheckOptions.cpp · NetProbeOptions.cpp · SbxOptions.cpp · apps/client 의 Application ·
                                      ClientOptions · DefaultInput 직접 컴파일), sbx_doctest
 sbx_sim_check             EXE        Core   (SBX_BUILD_TOOLS=ON)
 sbx_net_probe             EXE        Network Core   (SBX_BUILD_TOOLS=ON, Phase 9 — 서버 접속 확인)
-sbx                       EXE        Core   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043). 정의 SBX_DEFAULT_CONTENT_DIR
+SandboxCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · sandbox 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
+sbx                       EXE        CliCore   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043)
+SandboxAppServices        STATIC     Core Process — 프로그램들이 같이 쓰는 UI 없는 서비스: 게임 라이브러리 (player.json) · 서버 기록 (servers/) · 프로그램 찾기 · 판 ·
+                                     띄우기 인자 (APP-E-01 · ADR-0246). 서버 · 도구 전용 구성에도. UI · 창 · 렌더 · 네트워크 · Editor 링크 금지
+SandboxHubServices        STATIC     AppServices IdeServices EditorServices Process — Hub 의 데이터 · 행동 (UI 없음 — 설정은 읽기만, ADR-0246)
+SandboxHubGui             STATIC     HubServices GuiKit UiHost — Hub 의 GraphicsUI 화면 (SBX_BUILD_GUI 일 때만)
+sandbox                   EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
 sbx_bench                 EXE        Core Network Render   (SBX_BUILD_BENCH=ON 일 때만 — 기본 OFF. Network 은 net.* 벤치, Phase 11)
 sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와 (WIN32 · SBX_ENABLE_VULKAN · SBX_ENABLE_METAL) (tests/render).
                                      CTest render_tests_warp (Windows, --rhi dx12) · render_tests_lavapipe (Linux, --rhi vulkan — 13A) ·
@@ -219,7 +248,7 @@ sbx_add_shader(TARGET SandboxRender SOURCE shaders/sprite.hlsl STAGES vs:VSMain 
 현재 구현 (Phase 1 + 3):
 
 ```text
-SandboxServer --help | --version | --log-level <trace|debug|info|warn|error|off>
+SandboxServer --help | --version | --version-json | --log-level <trace|debug|info|warn|error|off>
 SandboxServer --scenario <random_walk_1k|random_walk_10k> [--ticks N] [--seed N] [--realtime]
     헤드리스로 시나리오를 돌리고 "tick N hash 0x… entities … avg tick … ms" 한 줄을 출력한다.
     --realtime: 30 Hz × speed 로 페이싱, 3틱 넘게 밀리면 기준점을 다시 잡고 overruns 에 센다 (03-SIMULATION 3장).
@@ -242,7 +271,7 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     (v0.5 M1-T1) 충돌하면 보고 묶음을 남긴다 — <보고 폴더>/<UTC 시각>-SandboxServer/ (report.json · log.txt · Windows crash.dmp),
     stderr 에 "충돌 보고: <폴더>". 보고 폴더 = SBX_REPORTS_DIR, 아니면 %LOCALAPPDATA%/sandbox/reports (Windows) ·
     $XDG_STATE_HOME/sandbox/reports. 소유자 열쇠 · 사용자 폴더 · 사용자 이름 · IP 주소는 거른다 (덤프는 거르지 않는다).
-    [--crash-test] (시험용): 일부러 충돌 — --world 면 월드를 연 뒤 (묶음 문맥 game · package · packs, M1-T2), 클라이언트는
+    [--crash-test] (시험 훅 — SBX_ENABLE_TEST_HOOKS, ADR-0216): 일부러 충돌 — --world 면 월드를 연 뒤 (묶음 문맥 game · package · packs, M1-T2), 클라이언트는
     처리기를 단 뒤 (20-CREATOR-ALPHA 7.1). 묶음은 sbx report 로 본다 (콜스택 · 마지막 로그).
     (12C) [--owner-key <k>]: 클라이언트가 같은 --owner-key 로 들어오면 owner — "접속자" 패널에서 다른 사람의 역할을 바꾼다
     (owner = 누구든, admin = admin 아래인 사람을 editor 이하로). 틀린 열쇠는 접속 거절. 평문이다 (LAN · 신뢰하는 환경).
@@ -258,11 +287,12 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     --run-command <id> (여러 번 — studio.build · studio.check …) · --quit-after-commands: 들어간 뒤 명령, 끝나면 끝낸다 (실패면 종료 코드 1 —
     헤드리스 시험 studio_build)
     (v0.8 M6-T7) 프로젝트면 자동 저장 (설정 폴더 recovery/<해시>/ — 기본 180 초 · 플레이 시작 전, 안전 모드 · 원격은 끔). --autosave-seconds <s>
-    (0 = 주기 끔), 앞 실행이 비정상으로 끝났으면 "복구" 창 (--recover = 바로 복구 → worlds/recovered-<n> 을 연다). (시험용)
-    --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
+    (0 = 주기 끔), 앞 실행이 비정상으로 끝났으면 "복구" 창 (--recover = 바로 복구 → worlds/recovered-<n> 을 연다). (시험 훅 —
+    SBX_ENABLE_TEST_HOOKS, ADR-0216) --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
     (v0.8 ST-06-9) 프로젝트면 "테스트" 창 · 명령 studio.test-start · studio.test-stop — SandboxServer + SandboxClient 1 ~ 4 를 프로세스로
     (127.0.0.1:<포트>, 저장한 프로젝트, 로그 <임시>/sbx-test-<포트>/). --test-clients <n> (기본 2) · --test-net-sim <글> · --test-port <p>
-    (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 서버도 스스로 끝 — --quit-after-commands 가 기다린다, 실패면 1)
+    (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 클라이언트가 모두 끝나면 서버 멈춤 파일 <로그>/server.stop 으로 서버도 끝 —
+    --quit-after-commands 가 기다린다, 실패면 1). 프로젝트에 content/ 가 있으면 클라이언트에 --content <프로젝트>/content (APP-G-01, ADR-0267)
     (v0.8 M5-T1) --replay <기록 폴더> (start/ + replay.sbxr): 로컬 서버로 재생 — <프로젝트>/worlds/<이름> 이면 그 프로젝트로, 아니면 start/
     세이브로 연다. 헤드리스면 끝 줄 "리플레이 끝: <이름> — 재생 끝 — N call, 해시 K개 일치" 를 쓰고 끝 (기록과 다르거나 다른 콘텐츠면
     "리플레이 실패" · 종료 코드 1, replay.sbxr 가 없으면 2). --world · --connect · --saves · --script 와 같이 쓰지 않는다
@@ -335,8 +365,19 @@ sbx new --pack <폴더> --id <팩 id> [--license <SPDX>]   (v0.4 M4-T2, ADR-0076
 sbx test <프로젝트>   (v0.4 M4-T2, ADR-0076 — 13 5.1)
   검사 → playthrough.json · tests/*.json 을 같은 프로세스에서 끝까지 · expect. "통과 | 실패 <파일> — <결과>" · "시험: 통과 n ·
   실패 m". 검사 오류 · 실패가 하나라도 있으면 종료 1
+sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
+  create · validate · package = sbx new · check · build. open <폴더> [--ide] (SandboxStudio --world · SandboxIDE --project) · run <폴더 | .sbpkg>
+  (SandboxClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → SandboxServer --ready-file ·
+  --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
+  version [--json] = 이 판 + 옆 프로그램마다 --version-json (없으면 --version 첫 줄) · 형식 판 호환 검사 — 다르면 "호환 안 됨" · 종료 1
+  (APP-F-02, ADR-0265). publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
+cmake --build --preset <구성> --target sbx_release_components   (APP-F-01, ADR-0264 — 프로그램별 묶음)
+  같은 폴더에 sandbox-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
+  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
+  하나만은 --target sbx_release_<종류>. SHA256SUMS.txt 는 묶음마다 줄을 더한다. CI windows 잡이 전체 묶음과 같이 올린다
 cmake --build --preset <구성> --target sbx_release   (v0.5 M1-T4 — 배포 묶음, 20 7.7)
-  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 · content · assets · samples · sdk · docs · BUILD.txt) ·
+  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — SandboxClient · SandboxStudio (ADR-0241) · SandboxIDE (ADR-0240) · SandboxServer · sbx · sandbox (ADR-0245) · content · assets ·
+  samples · sdk · docs · BUILD.txt) ·
   -symbols.zip (PDB) · SHA256SUMS.txt (sha256sum -c 형식). 실행 파일은 옆의 content/ · assets/ 를 먼저 찾고, 없으면 빌드한
   저장소의 것 (개발 빌드). 서버 로그 "콘텐츠 루트 <폴더>" 가 고른 곳. CI windows 잡이 RelWithDebInfo 로 만들어 아티팩트로 올린다
 sbx doctor <프로젝트 | 패키지.sbpkg>   (v0.5 M1-T2 — 20 7.3)
@@ -394,7 +435,9 @@ sbx_bench [--quick] [--out result.json] [--machine name] [--threads n] [--only <
     예: --only net. → net.snapshot (50k, 클라이언트 1 · 4 · 16, 관심 = 월드 전체 · 화면) · net.late_join (Phase 11).
     --quick 은 10k · 클라이언트 4 까지. 숫자는 Release 로
 
-SandboxClient (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록)
+SandboxClient · SandboxStudio (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록). SandboxClient 는 게임 — 늘 Player 모드, 아래의 제작 옵션
+    (--new-project · --template · --project-name · --game-id · --recover · --autosave-seconds · --abort-after-autosaves · --run-command ·
+    --quit-after-commands · --test-* · --layout · --ui) 은 SandboxStudio 만 받는다 (ADR-0242). SandboxStudio 는 --play · --player 를 받지 않는다 (ADR-0241)
     [--console] [--headless] [--frames N] [--fps HZ] [--width W] [--height H] [--input settings.json] [--log-input]
     [--log-level L] [--version]
     (Phase 7A) [--no-render] [--rhi-debug] [--rhi-gbv] [--rhi-warp] [--rhi-fl11] [--vsync on|off] [--frames-in-flight 2|3]
@@ -461,7 +504,7 @@ sbx_render_tests [--rhi auto|dx12|vulkan] [--warp] [--debug] [--gbv] [--fl11] [-
     GPU 가 있는 Linux 에서 lavapipe 로만: VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json (CTest 가 그렇게 한다)
     Windows 는 GUI 서브시스템 실행 파일이라 PowerShell 에서 실행해도 로그가 안 보인다 → --console (부모 콘솔에 붙는다).
     CLion 실행 창·CTest 처럼 출력이 이미 연결된 곳에서는 그대로 보인다.
-    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "SandboxClient 끝: frames N state Shutdown".
+    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "ImGui 창: <그린 최상위 창 · 로 이음 | 없음>" (APP-C-05 — 시험이 개발 창이 없는지 본다) 과 "SandboxClient 끝: frames N state Shutdown".
     (v0.3 M5-T3) 콘텐츠에 client 스크립트 시스템이 있으면 그 앞에 시스템마다 "클라이언트 스크립트 <id>: 호출 · 트랩 · 예산 · 건너뜀 ·
     연료 합 · 최대 · 시간 · 최대 ms" 와 "클라이언트 스크립트 마지막 프레임 N: 글자 n · 줄 m" · 그 줄들 (19 21 · 22장).
     (v0.3 M5-T4) SandboxServer 끝의 "스크립트 <id>: …" 줄에도 " · 시간 <합> ms · 최대 <호출 하나> ms" (서버의 진단 시계 —

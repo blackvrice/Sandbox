@@ -1,5 +1,6 @@
 #include "apps/client/ClientOptions.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdlib>
@@ -41,8 +42,16 @@ Expected<u64> parseU64(std::string_view option, std::string_view text) {
 Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> args) {
     ClientOptions opts;
     std::string replayDir; // --replay (고리 뒤에 월드로 바꾼다)
+    // 제작 옵션 (ADR-0242) — 새 프로젝트 · 복구 · 명령 자동화 · 테스트 세션 · 배치 · GraphicsUI Studio 화면
+    static constexpr std::array<std::string_view, 15> kStudioOnly{
+        "--new-project", "--template",   "--project-name",        "--game-id",    "--recover",
+        "--autosave-seconds", "--abort-after-autosaves", "--run-command", "--quit-after-commands", "--test-clients",
+        "--test-port", "--test-net-sim", "--test-headless-frames", "--layout",    "--ui"};
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view a = args[i];
+        if (std::ranges::find(kStudioOnly, a) != kStudioOnly.end()) {
+            opts.studioOnly.emplace_back(a);
+        }
         const auto value = [&]() -> Expected<std::string_view> {
             if (i + 1 >= args.size()) {
                 return makeError(ErrorCode::InvalidArgument, std::format("{} 에 값이 필요합니다", a));
@@ -53,12 +62,16 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             opts.showHelp = true;
         } else if (a == "--version") {
             opts.showVersion = true;
+        } else if (a == "--version-json") {
+            opts.showVersionJson = true;
         } else if (a == "--console") {
             opts.console = true;
         } else if (a == "--headless") {
             opts.headless = true;
-        } else if (a == "--crash-test") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--crash-test") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             opts.crashTest = true;
+#endif
         } else if (a == "--log-input") {
             opts.logInput = true;
         } else if (a == "--no-render") {
@@ -217,6 +230,18 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             opts.font = std::string(*v);
         } else if (a == "--no-ui") {
             opts.noUi = true;
+        } else if (a == "--ui") {
+            auto v = value();
+            if (!v) {
+                return std::unexpected(v.error());
+            }
+            if (*v == "graphicsui") {
+                opts.graphicsUi = true;
+            } else if (*v == "imgui") {
+                opts.graphicsUi = false;
+            } else {
+                return makeError(ErrorCode::InvalidArgument, std::format("--ui 는 imgui|graphicsui: '{}'", *v));
+            }
         } else if (a == "--no-audio") {
             opts.noAudio = true;
         } else if (a == "--safe-mode") {
@@ -336,7 +361,8 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             opts.layout = std::string(*v); // 이름 검사는 LayoutService (main) — 규칙이 한 곳에
         } else if (a == "--recover") {
             opts.recover = true;
-        } else if (a == "--abort-after-autosaves") {
+#if SBX_TEST_HOOKS
+        } else if (a == "--abort-after-autosaves") { // 시험 훅 (ADR-0216) — 배포 구성에는 없다
             auto v = value();
             if (!v) {
                 return std::unexpected(v.error());
@@ -349,6 +375,7 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
                                  std::format("--abort-after-autosaves '{}' — 1 ~ 1000", text));
             }
             opts.abortAfterAutosaves = static_cast<u32>(n);
+#endif
         } else if (a == "--autosave-seconds") {
             auto v = value();
             if (!v) {
@@ -476,14 +503,17 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
     return opts;
 }
 
-std::string clientUsage() {
-    return "사용법: SandboxClient [옵션]\n"
+std::string clientUsage(std::string_view app) {
+    return std::string("사용법: ") + std::string(app) + " [옵션]\n"
            "  -h, --help             이 도움말\n"
            "      --version          버전과 빌드 정보\n"
+           "      --version-json     버전 · 형식 판 (시뮬레이션 · 프로토콜 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"
            "      --console          (Windows) 콘솔 창에 로그를 낸다\n"
            "      --headless         OS 창 없이 실행 (CI, 창이 아직 없는 OS)\n"
-           "      --crash-test       (시험용) 충돌 처리기를 단 뒤 일부러 충돌 — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#if SBX_TEST_HOOKS
+           "      --crash-test       (시험 훅) 충돌 처리기를 단 뒤 일부러 충돌 — 보고 묶음 (SBX_REPORTS_DIR, v0.5)\n"
+#endif
            "      --safe-mode        안전 모드 — 사용자 설정 (client.json) · 키 설정 (input.json) · UI 배율 · 패키지\n"
            "                         캐시를 쓰지 않고 시작 (설정 폴더: SBX_CONFIG_DIR · %APPDATA%\\sandbox · XDG, "
            "v0.5)\n"
@@ -547,8 +577,10 @@ std::string clientUsage() {
            "v0.8)\n"
            "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.ini — v0.8)\n"
            "      --recover          앞 실행이 비정상으로 끝나 남은 복구본을 바로 연다 (worlds/recovered-<n> — v0.8)\n"
-           "      --abort-after-autosaves <n>  (시험용) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "
+#if SBX_TEST_HOOKS
+           "      --abort-after-autosaves <n>  (시험 훅) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "
            "3)\n"
+#endif
            "      --seed <n>         --world 시나리오의 월드 시드 (기본 1)\n"
            "      --threads <n>      --world 시뮬레이션의 Worker 수 (기본: 코어 수 - 2, 1~4. 결과는 같다 — D5)\n"
            "      --content <dir>    콘텐츠 팩 루트 (기본: 빌드 때 정한 저장소의 content/)\n"
@@ -556,6 +588,8 @@ std::string clientUsage() {
            "      --font <file>      UI 폰트 (.ttf/.ttc — 기본: Windows 맑은 고딕 · Linux Noto CJK · 나눔고딕, 없으면 "
            "내장 영문)\n"
            "      --no-ui            ImGui 패널 없이 (제목 줄만)\n"
+           "      --ui imgui|graphicsui  Studio 홈의 UI (기본 imgui). graphicsui = GraphicsUI 미리보기 (UI-R1 — "
+           "프로젝트 안은 ImGui)\n"
            "      --no-audio         소리 장치를 열지 않는다 (헤드리스는 늘 — v0.11)"
            "\n"
            "창 안 단축키 (수동 QA, docs/qa/MANUAL-QA.md): F2 글자 입력 켜기/끄기, F3 마우스 캡처, F4 커서 모양,\n"
