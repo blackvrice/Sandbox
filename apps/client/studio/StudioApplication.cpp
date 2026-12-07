@@ -639,7 +639,17 @@ void StudioApplication::registerStudioCommands() {
     const auto inWorld = [this] { return m_app.state() == AppState::InWorld && m_config.world != nullptr; };
     const auto editing = [this, inWorld] { return inWorld() && editorHost() != nullptr; };
     const auto shell = [this](auto&& f) { return [this, f] { f(m_commandShell); }; };
-    add({"studio.palette", "명령 팔레트", "Ctrl+Shift+P", "global", {}, [this] { editor::openPalette(m_palette); }});
+    add({"studio.palette", "명령 팔레트", "Ctrl+Shift+P", "global", {}, [this] {
+             // GraphicsUI 작업 공간이 열려 있으면 그 떠 있는 팔레트 (UI-R2-08 — 같은 명령 표), 아니면 ImGui 팔레트
+             if (StudioWorkspace* ws = graphicsUiWorkspace()) {
+                 if (auto r = ws->openPalette(); !r) {
+                     log::warn("studio", "명령 팔레트를 열지 못했다: {}", r.error().describe());
+                     m_commandFailed = true;
+                 }
+                 return;
+             }
+             editor::openPalette(m_palette);
+         }});
     add({"studio.shortcuts", "단축키 표 · 충돌", "", "global", {}, [this] { m_shortcutsOpen = true; }});
     add({"world.save", "월드 저장", "", "global", inWorld, shell([](ShellActions& a) { a.save = true; }), "Ctrl+S"});
     add({"world.play", "플레이 (테스트 플레이)", "F5", "global", inWorld,
@@ -701,6 +711,21 @@ void StudioApplication::registerStudioCommands() {
                            profile.empty() ? std::string() : " (프로필 " + profile + ")");
              }
          }});
+    // 켜진 상태 (UI-R2-04, ADR-0269) — GraphicsUI 툴바의 눌린 모양 · 메뉴 체크. ImGui 툴바 (shellInputs) 와 같은 원천
+    for (usize i = 0; i < tools.size(); ++i) {
+        const auto t = static_cast<editor::Tool>(i);
+        (void)m_commands.setChecked(tools[i].first, [this, editing, t] { return editing() && m_editor.tool() == t; });
+    }
+    (void)m_commands.setChecked("world.pause", [this, inWorld] { return inWorld() && m_config.world->info().paused; });
+    (void)m_commands.setChecked("studio.build", [this] { return m_config.builds != nullptr && m_config.builds->running(); });
+    (void)m_commands.setChecked("view.grid", [this, inWorld] { return inWorld() && game().renderWorld().overlay.grid; });
+    (void)m_commands.setChecked("view.developer-panels", [this] { return m_shell.developerPanels; });
+    (void)m_commands.setChecked("view.graphicsui-workspace", [this] { return m_guiWorldWorkspace; });
+    (void)m_commands.setChecked("view.console", [this] { return m_shell.view.console; });
+    (void)m_commands.setChecked("view.script-debugger", [this] { return m_shell.view.debugger; });
+    for (const auto t : {editor::theme::Theme::Dark, editor::theme::Theme::Light, editor::theme::Theme::HighContrast}) {
+        (void)m_commands.setChecked(std::format("view.theme-{}", editor::theme::themeName(t)), [this, t] { return m_shell.theme == t; });
+    }
 }
 
 void StudioApplication::openInIde() {

@@ -7,6 +7,24 @@
 
 ---
 
+## 2026-12-07 — UI-R2-04 · UI-R2-08: Studio 작업 공간의 명령 팔레트 · 명령의 켜진 상태 (ADR-0269)
+
+**무엇을**
+- `CommandService::setChecked` · `checked` · `checkable` — 명령에 켜진 상태를 따로 단다 (CommandSpec 칸은 그대로). Studio 가 tool.* · world.pause ·
+  studio.build · view.grid · view.* 켜고 끄기 · 테마에 단다 (ImGui 툴바와 같은 원천).
+- 작업 공간 툴바 단추의 눌린 모양 · 메뉴 명령 항목의 체크 칸. 모드 배지는 상태 표시줄 (ADR-0189) 에 둔다.
+- `StudioWorkspace::openPalette` — 떠 있는 CommandPalette (IDE 와 같은 것), 고르면 RunCommand. `studio.palette` 가 작업 공간이 열려 있으면 이것을.
+
+**왜**
+- UI-R2-04 · R2-08 의 남은 칸 — GraphicsUI 작업 공간에서 팔레트가 ImGui 로 열렸고, 툴바에 지금 툴 · 일시정지 · 빌드 중이 보이지 않았다.
+
+**어떻게 검증했나**
+- `unit_editor` command service 켜진 상태, `unit_client_dock` workspace command palette · toolbar (눌린 모양 · 그 자리 · 메뉴 체크) · app (홈 →
+  작업 공간 → studio.palette → 찾기 → Enter 로 테마 · Esc). 전체 CTest · ci-werror · 서버 전용 구성, check_includes · check_docs.
+
+**남은 일**
+- 툴바 글이 상태로 바뀌는 것 ("재개" · "빌드 중…") 은 ImGui 만. 실제 창 QA (Q-02).
+
 ## 2026-12-07 — UI-R5-02: GraphicsUI 콘텐츠 패널의 스크립트 포맷 (Shift+Alt+F)
 
 **무엇을**

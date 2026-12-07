@@ -2702,12 +2702,72 @@ TEST_SUITE("graphics ui dock workspace") {
         intent = f.ws->takeIntent();
         REQUIRE(intent);
         CHECK(intent->command == "world.stop");
+        // 켜진 상태 (UI-R2-04, ADR-0269) — 빌드 중이면 눌린 모양 · 프로젝트 메뉴의 체크 칸, 그 자리 (다시 mount 하지 않는다)
+        bool building = false;
+        REQUIRE(f.commands.setChecked("studio.build", [&] { return building; }));
+        f.ws->refreshShown();
+        f.frame();
+        CHECK_FALSE(tb->items()[3].checked);
+        building = true;
+        f.ws->refreshShown();
+        f.frame();
+        CHECK(d.toolbar() == tb);
+        CHECK(tb->items()[3].checked);
+        CHECK_FALSE(tb->items()[0].checked); // 상태가 없는 명령
+        const auto project = std::ranges::find_if(f.ws->menus(), [](const gui::MenuBarItem& m) { return m.label == "프로젝트"; });
+        REQUIRE(project != f.ws->menus().end());
+        const auto buildItem = std::ranges::find_if(project->items, [](const gui::MenuItem& m) { return m.label.starts_with("빌드"); });
+        REQUIRE(buildItem != project->items.end());
+        CHECK(buildItem->kind == gui::MenuItemKind::checkbox);
+        CHECK(buildItem->checked);
         // 빈 목록 = 띠 없음 — 도킹이 다시 메뉴 바 바로 아래
         REQUIRE(d.setToolbar({}));
         f.frame();
         CHECK(d.toolbar() == nullptr);
         CHECK(d.toolbarBounds().height == 0);
         CHECK(groupOf(d, kScene).bounds.y < DockWorkspace::kMenuBarHeight + editor::gui::Toolbar::kHeight);
+    }
+
+    TEST_CASE("workspace command palette (UI-R2-08): 떠 있는 팔레트 — 명령 표 전체 · 찾기 · 꺼진 명령은 실행하지 않음 · Enter = RunCommand · Esc") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        bool checkable = false;
+        REQUIRE(f.commands.add({"studio.build", "빌드", "Ctrl+B", "global", {}, [] {}, {}}));
+        REQUIRE(f.commands.add({"studio.check", "프로젝트 검사", "", "global", [&] { return checkable; }, [] {}, {}}));
+        f.frame();
+        REQUIRE(f.ws->palette() == nullptr);
+        REQUIRE(f.ws->openPalette());
+        f.frame();
+        editor::gui::CommandPalette* pal = f.ws->palette();
+        REQUIRE(pal != nullptr);
+        CHECK(d.modalOpen());
+        CHECK(pal->results().size() == f.commands.commands().size());
+        // 꺼진 명령 — 골라도 실행 (intent) 하지 않는다
+        f.feed(typed(U"프로젝트 검사"));
+        REQUIRE(pal->results().size() == 1);
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(f.ws->takeIntent());
+        // 켜진 명령 — RunCommand · 닫힘
+        pal->setQuery("빌드");
+        f.frame();
+        REQUIRE_FALSE(pal->results().empty());
+        CHECK(pal->results()[0]->id == "studio.build");
+        f.feed(key(Key::Enter));
+        f.frame();
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::RunCommand);
+        CHECK(intent->command == "studio.build");
+        CHECK(f.ws->palette() == nullptr);
+        CHECK_FALSE(d.modalOpen());
+        // Esc — 닫기만
+        REQUIRE(f.ws->openPalette());
+        f.frame();
+        REQUIRE(f.ws->palette() != nullptr);
+        f.feed(key(Key::Escape));
+        f.frame();
+        CHECK(f.ws->palette() == nullptr);
+        CHECK_FALSE(f.ws->takeIntent());
     }
 
     TEST_CASE("workspace menu bar (ADR-0215): GraphicsUI OverlayManager — 띠 · 펼치기 · 옮겨 바꾸기 · 누르면 명령 · 하위 메뉴의 패널 · 프리셋 · 키 · 바깥") {
@@ -5315,6 +5375,30 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(app.studioTheme() == editor::theme::Theme::Light);
         REQUIRE(app.frame());
         CHECK(ws->info().homeHandle() != gui::ComponentHandle{}); // 테마가 바뀌어도 작업 공간은 그대로 (색만)
+
+        // 명령 팔레트 (UI-R2-08) — studio.palette (Ctrl+Shift+P) 는 작업 공간이 열려 있으면 그 떠 있는 팔레트 (같은 명령 표)
+        REQUIRE(ws->palette() == nullptr);
+        REQUIRE(app.commands().run("studio.palette") == editor::services::RunResult::Ran);
+        REQUIRE(app.frame());
+        editor::gui::CommandPalette* pal = ws->palette();
+        REQUIRE(pal != nullptr);
+        CHECK(pal->results().size() == app.commands().commands().size());
+        CHECK(ws->dock().textFocused()); // 찾기 칸 — 단축키는 쉰다
+        inject(typed(U"view.theme-dark"));
+        REQUIRE(pal->results().size() == 1);
+        inject({key(Key::Enter)});
+        inject({KeyUp{Key::Enter, 0, Modifiers{}}});
+        REQUIRE(app.frame());
+        CHECK(ws->palette() == nullptr); // 고르면 닫힌다
+        CHECK(app.studioTheme() == editor::theme::Theme::Dark);
+        REQUIRE(app.commands().run("studio.palette") == editor::services::RunResult::Ran);
+        REQUIRE(app.frame());
+        REQUIRE(ws->palette() != nullptr);
+        inject({key(Key::Escape)});
+        inject({KeyUp{Key::Escape, 0, Modifiers{}}}); // 뗀다 — 남으면 아래 키 잡기가 Esc 를 누른 채로 본다
+        REQUIRE(app.frame());
+        CHECK(ws->palette() == nullptr);
+        CHECK(app.studioTheme() == editor::theme::Theme::Dark);
 
         // 키 (ADR-0194) — 패널로 엔진 키 하나를 F8 로 다시 묶는다 (ImGui "키" 창과 같은 KeyBindingEditor · 같은 잡기)
         editor::gui::KeyBindingsPanel& kp = ws->keys();

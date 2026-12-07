@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 
+#include "editor/gui/CommandPalette.hpp"
 #include "editor/gui/ContentPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
 #include "editor/gui/GamePanel.hpp"
@@ -78,6 +79,11 @@ public:
     // 이번까지 패널 · 메뉴 바가 고른 일 — 꺼내면 비운다. 작업 공간 안의 일 (ShowPane · 메뉴의 패널 · 배치 프리셋) 은 여기서 하고 돌려주지
     // 않는다. 메뉴의 명령 항목은 RunCommand (명령 id — 앱의 CommandService 가 실행, ImGui 셸의 메뉴와 같은 명령)
     [[nodiscard]] std::optional<WorkspaceIntent> takeIntent();
+
+    // 떠 있는 명령 팔레트 (UI-R2-08 — studio.palette · Ctrl+Shift+P, IDE 와 같은 CommandPalette — ADR-0227). 명령 표 전체 (켜짐 = when),
+    // 고르면 RunCommand (메뉴와 같은 길 — 앱의 CommandService 가 실행). 열린 것이 있으면 새로
+    Expected<void> openPalette();
+    [[nodiscard]] CommandPalette* palette() const noexcept; // 열려 있을 때만
 
     // 앱의 알림 줄 (ImGui 알림 창과 같은 원천) — 처음 생기면 한 번 알림 패널을 보이게 한다 (ImGui 창이 열린 채 시작하듯)
     void setNotices(std::vector<std::string> notices);
@@ -150,6 +156,7 @@ private:
     };
     const services::CommandService* m_commands = nullptr;
     std::vector<MenuAction> m_menuActions;
+    CommandPalette* m_palette = nullptr; // m_dock 의 떠 있는 창이 소유
     std::vector<gui::MenuBarItem> m_menus;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다
     bool m_recoveryShown = false; // 복구 제안을 보이게 했다 (제안이 사라지면 거짓)

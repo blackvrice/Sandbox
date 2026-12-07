@@ -241,6 +241,32 @@ std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
     return std::nullopt;
 }
 
+Expected<void> StudioWorkspace::openPalette() {
+    if (m_commands == nullptr) {
+        return makeError(ErrorCode::NotFound, "작업 공간: 명령 표가 없다");
+    }
+    m_palette = nullptr;
+    auto palette = std::make_unique<CommandPalette>(
+        m_ctx->theme, *m_commands,
+        [this](const std::string& id) {
+            m_ctx->intent = WorkspaceIntent::of(WorkspaceIntent::Kind::RunCommand, id); // 켜진 것만 온다 — 실행은 앱 (메뉴와 같다)
+        },
+        [this] {
+            m_dock->closeModal();
+            m_palette = nullptr;
+        });
+    CommandPalette* raw = palette.get();
+    if (auto r = m_dock->openModal(std::move(palette), CommandPalette::kSize); !r) {
+        return r;
+    }
+    m_palette = raw;
+    return {};
+}
+
+CommandPalette* StudioWorkspace::palette() const noexcept {
+    return m_dock->modalOpen() ? m_palette : nullptr;
+}
+
 void StudioWorkspace::refreshMenu() {
     if (m_commands == nullptr) {
         return;
@@ -261,6 +287,10 @@ void StudioWorkspace::refreshMenu() {
         item.command_id = addAction({MenuAction::Kind::Command, std::string(id), 0});
         item.label = key.empty() ? c->title : std::format("{}    {}", c->title, key);
         item.enabled = m_commands->enabled(id);
+        if (m_commands->checkable(id)) { // 상태가 있는 명령 (지금 툴 · 격자 · 테마 …) 은 체크 칸 (ADR-0269)
+            item.kind = gui::MenuItemKind::checkbox;
+            item.checked = m_commands->checked(id);
+        }
         items.push_back(std::move(item));
     };
     const auto separator = [](std::vector<gui::MenuItem>& items) {
@@ -348,7 +378,8 @@ void StudioWorkspace::refreshMenu() {
     m_menus = menus;
     (void)m_dock->setMenuBar(std::move(menus));
     // 툴바 (ADR-0229 — UI-R2-04) — ImGui 셸의 툴바 (StudioShell::toolbar) 와 같은 갈래의 명령. 누르면 메뉴와 같은 길 (m_menuActions →
-    // RunCommand), 켜짐 = when, 안내 = 이름 · 단축키. 등록되지 않은 명령은 뺀다. 지금 툴의 눌린 모양 · 모드 배지는 [계획] (명령 표에 상태가 없다)
+    // RunCommand), 켜짐 = when, 눌린 모양 = CommandService::checked (ADR-0269), 안내 = 이름 · 단축키. 등록되지 않은 명령은 뺀다.
+    // 모드 배지는 아래 상태 표시줄 (ADR-0189 — 같은 원천) 에 둔다 — 툴바에 또 그리지 않는다
     std::vector<ToolbarItem> tools;
     const auto tool = [&](std::string_view id, std::string label) {
         const services::CommandSpec* c = m_commands->find(id);
@@ -361,6 +392,7 @@ void StudioWorkspace::refreshMenu() {
         t.label = std::move(label);
         t.hint = key.empty() ? c->title : std::format("{} · {}", c->title, key);
         t.enabled = m_commands->enabled(id);
+        t.checked = m_commands->checked(id); // 지금 툴 · 일시정지 · 빌드 중 (ADR-0269 — ImGui 툴바의 눌린 모양과 같은 원천)
         tools.push_back(std::move(t));
     };
     const auto bar = [&tools] {

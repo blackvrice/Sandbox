@@ -189,6 +189,33 @@ bool CommandService::enabled(std::string_view id) const {
     return c != nullptr && (!c->when || c->when());
 }
 
+bool CommandService::setChecked(std::string_view id, std::function<bool()> checked) {
+    if (find(id) == nullptr || !checked) {
+        return false;
+    }
+    for (auto& [name, fn] : m_checked) {
+        if (name == id) {
+            fn = std::move(checked);
+            return true;
+        }
+    }
+    m_checked.emplace_back(std::string(id), std::move(checked));
+    return true;
+}
+
+bool CommandService::checked(std::string_view id) const {
+    for (const auto& [name, fn] : m_checked) {
+        if (name == id) {
+            return fn();
+        }
+    }
+    return false;
+}
+
+bool CommandService::checkable(std::string_view id) const {
+    return std::ranges::any_of(m_checked, [id](const auto& c) { return c.first == id; });
+}
+
 RunResult CommandService::run(std::string_view id) const {
     const CommandSpec* c = find(id);
     if (c == nullptr) {

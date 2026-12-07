@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "foundation/types/Error.hpp"
@@ -56,6 +57,11 @@ public:
     Expected<void> add(CommandSpec spec);
     [[nodiscard]] const CommandSpec* find(std::string_view id) const;
     [[nodiscard]] bool enabled(std::string_view id) const; // 있고 when 이 참
+    // 켜진 상태 (UI-R2-04, ADR-0269) — 툴바의 눌린 모양 · 메뉴 체크 (지금 툴 · 일시정지 · 빌드 중). 등록한 명령에만 (없는 id 는 false).
+    // CommandSpec 에 칸을 더하지 않는다 — 명령 표를 만드는 곳마다 고치지 않게 (상태가 있는 명령만 따로 단다). 다시 부르면 바꾼다
+    bool setChecked(std::string_view id, std::function<bool()> checked);
+    [[nodiscard]] bool checked(std::string_view id) const;   // 상태가 있고 참
+    [[nodiscard]] bool checkable(std::string_view id) const; // 상태가 있다 (메뉴의 체크 칸)
     RunResult run(std::string_view id) const;
     // 그 곳에서 이 단축키 (맞춘 꼴이 아니어도 된다) 의 실행할 수 있는 명령을 실행 — 실행한 명령 id (없으면 nullopt)
     std::optional<std::string> runShortcut(std::string_view shortcut, std::string_view context) const;
@@ -68,6 +74,7 @@ public:
 
 private:
     std::vector<CommandSpec> m_commands; // 등록 차례
+    std::vector<std::pair<std::string, std::function<bool()>>> m_checked; // 상태가 있는 명령 (몇 개뿐 — 차례로 찾는다)
 };
 
 } // namespace sbx::editor::services

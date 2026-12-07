@@ -7,8 +7,8 @@
 
 | 항목 | 상태 |
 |---|---|
-| 단계 | UI-R0 ✅ (창 FPS 기준선만 실기 대기) · UI-R1 🟡 9 / 12 (남음: 창 실행 실기 · 렌더러 공유 · 장치 손실) · UI-R2 🟡 7 / 10 (R2-01 화면 자리 · R2-02 GXML AOT · R2-03 테마 토큰 · R2-05 Dock 작업 공간 · R2-07 배치 저장 · R2-09 홈 · R2-10 상태 · 알림 · 진행 ✅, R2-04 상태 표시줄 · R2-08 단축키 · 키 패널 일부 — ADR-0189 · 0190 · 0194) · UI-R3 🟡 3 / 12 (R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅ — ADR-0191, R3-02 목록 · R3-03 인스펙터 · R3-05 콘텐츠 · R3-07 빌드 · R3-08 테스트 일부) · UI-R4 🟡 R4-03 장면 칸 편집 도구 · 모드 띠 (ADR-0193) · R4-04 입력 나누기 ✅ (ADR-0187) · R4-01 과도기 (통과 장면 — ADR-0179) · R4-06 월드 패널 (테스트 플레이 — ADR-0185) · UI-R9 🟡 R9-03 대량 목록 · 바인딩 ✅ (목록 패널 10 만 개체 29.6 → 4.7 ms — ADR-0188, 콘텐츠 보기는 바뀔 때만 15.1 → 0.09 ms — ADR-0200) · UI-R8 🟡 R8-06 비정상 종료 복구 ✅ (알림 패널의 복구 카드 — ADR-0195) · UI-R6 🟡 R6-01 게임 UI 형식 = Sandbox 유지 ✅ (ADR-0196) · R6-02 디자이너 왕복 시험 ✅ · R6-03 UI 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) · UI-R5 🟡 R5-01 코드 편집 컨트롤 ✅ (Sandbox Custom Control — ADR-0202, 콘텐츠 패널 · 구문 색 — ADR-0203, 접기 — ADR-0210) · R5-02 실시간 진단 · 완성 · hover · 서명 · 색인 · F2 (ADR-0204 ~ 0208) · 포맷 ✅ (2026-12-07) · R5-04 찾기 · 바꾸기 · 여러 파일 ✅ (ADR-0209 · 0213) · R5-03 디버거 ✅ (ADR-0211 · 0212) · UI-R7 · R10 ⬜ (🔴) |
-| 작업 진행 | 81 중 35 Done (43 %) — **작업 수 비율이지 기능 완료가 아니다** |
+| 단계 | UI-R0 ✅ (창 FPS 기준선만 실기 대기) · UI-R1 🟡 9 / 12 (남음: 창 실행 실기 · 렌더러 공유 · 장치 손실) · UI-R2 🟡 9 / 10 (R2-04 · R2-08 완료 — 툴바 눌린 모양 · Studio 팔레트, ADR-0269 · 2026-12-07; R2-01 화면 자리 · R2-02 GXML AOT · R2-03 테마 토큰 · R2-05 Dock 작업 공간 · R2-07 배치 저장 · R2-09 홈 · R2-10 상태 · 알림 · 진행 ✅, R2-04 상태 표시줄 · R2-08 단축키 · 키 패널 일부 — ADR-0189 · 0190 · 0194) · UI-R3 🟡 3 / 12 (R3-06 콘솔 · R3-09 진단 · R3-12 Undo · 부분 갱신 ✅ — ADR-0191, R3-02 목록 · R3-03 인스펙터 · R3-05 콘텐츠 · R3-07 빌드 · R3-08 테스트 일부) · UI-R4 🟡 R4-03 장면 칸 편집 도구 · 모드 띠 (ADR-0193) · R4-04 입력 나누기 ✅ (ADR-0187) · R4-01 과도기 (통과 장면 — ADR-0179) · R4-06 월드 패널 (테스트 플레이 — ADR-0185) · UI-R9 🟡 R9-03 대량 목록 · 바인딩 ✅ (목록 패널 10 만 개체 29.6 → 4.7 ms — ADR-0188, 콘텐츠 보기는 바뀔 때만 15.1 → 0.09 ms — ADR-0200) · UI-R8 🟡 R8-06 비정상 종료 복구 ✅ (알림 패널의 복구 카드 — ADR-0195) · UI-R6 🟡 R6-01 게임 UI 형식 = Sandbox 유지 ✅ (ADR-0196) · R6-02 디자이너 왕복 시험 ✅ · R6-03 UI 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) · UI-R5 🟡 R5-01 코드 편집 컨트롤 ✅ (Sandbox Custom Control — ADR-0202, 콘텐츠 패널 · 구문 색 — ADR-0203, 접기 — ADR-0210) · R5-02 실시간 진단 · 완성 · hover · 서명 · 색인 · F2 (ADR-0204 ~ 0208) · 포맷 ✅ (2026-12-07) · R5-04 찾기 · 바꾸기 · 여러 파일 ✅ (ADR-0209 · 0213) · R5-03 디버거 ✅ (ADR-0211 · 0212) · UI-R7 · R10 ⬜ (🔴) |
+| 작업 진행 | 81 중 43 Done (53 %) — **작업 수 비율이지 기능 완료가 아니다** |
 | 화면 이전 | Studio 화면 26 중 1 (홈 — ImGui 홈의 행동 전부) + 새 GXML 화면 1 (Studio 설정 — 테마 · 간격 · 개발자 창) + Dock 작업 공간 미리보기 1 (정보 · 단축키 · 콘솔 패널 — 분할 · 탭 · 끌기). 기본 UI 는 여전히 ImGui (`--ui graphicsui` 로 고른다) |
 | GraphicsUI 고정 | Core 만 `4d54489` (GraphicsUI 1.0.0, 2026-12-03 — ADR-0253, 앞은 `1e071e6` · `fa1e371`) — OverlayManager · DragDropManager · CodeEditorModel · 다중 선택 · 속성 표 · 노드 그래프 · DrawImage 를 쓸 수 있다 (SDK 렌더러는 GraphicsSDK 고정이 달라 아직) |
 | GPU 렌더 | 과도기 — DisplayList → ImDrawList → 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드). GraphicsUI 렌더러 (SdkRenderer) 는 Sandbox 장치 위에서 텍스처까지 (ADR-0256, Windows · D3D12) — 창 합성 남음 |
@@ -40,7 +40,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 
 1. **편집 창을 작업 공간으로** — 목록 (R3-02) · 인스펙터 (R3-03 — ADR-0180) · 편집 (툴 — ADR-0181) · 콘텐츠 (R3-05 — ADR-0182, Prefab
    폼 · 나머지는 읽기만) 는 들어왔다. 여러 줄 JSON · 트리거 폼 · 스크립트 편집기는 여러 줄 글 칸 (업스트림) 뒤 — 그 동안 "기존 UI 로". 진단 창 다섯 (통계 · 네트워크 · 실행 · 접속자 · 스크립트 프로파일 — R3-09 ✅, ADR-0183 · 0184) 도 모두 들어왔다.
-   떠 있는 명령 팔레트 (R2-08) · 메뉴 (R2-04) 는 오버레이 (GUI-UP-03) 뒤.
+   떠 있는 명령 팔레트 (R2-08) · 메뉴 · 툴바 (R2-04) 는 들어왔다 (ADR-0215 · 0229 · 0269).
 2. Linux · macOS CI 확인 — 사용자 요청으로 리팩터링을 마친 뒤 (PR 을 열어 CI).
 3. 사람 QA — Q-00 (ImGui 기준선) · Q-01 (GraphicsUI 홈 — Windows 창) · Q-02 (Dock 작업 공간 — 끌기 · 분할선 · 탭).
 4. upstream — GUI-UP-01 · 03 · 04 를 GraphicsUI 작업으로 넘긴다 (이 저장소에서 GraphicsUI 를 고치지 않는다).
@@ -75,6 +75,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 상태 표시줄 · 알림 (2026-11-28, ADR-0189) | /WX 빌드 · 전체 CTest, `unit_client` dock 23 케이스 (띠 자리 · ImGui 와 같은 글 · 일시정지 · 배속 · 알림 처음 한 번 · 단추 → 알림 탭 · 포커스 그대로 · 감싸기 · 앱 월드의 모델), 헤드리스 "그룹 4 · 패널 17" | 같은 명령 |
 | 작업 공간 메뉴 바 (2026-11-30, ADR-0215) | /WX 빌드 · 전체 CTest, `unit_client` workspace menu bar (펼치기 · 옮겨 바꾸기 · 명령 · 하위 메뉴 패널 · 프리셋 · 키 · 바깥 · when) · app (로컬 서버 — 앱의 명령 표로 6 메뉴 · 도킹이 띠 아래) | 같은 명령 |
 | 스크립트 포맷 (2026-12-07, UI-R5-02) | 전체 CTest · /WX 빌드, `unit_client_dock` content panel (UI-R5-02 — 맞춤 · 한 되돌리기 · 이미 맞음 · 문법 오류 · 보기만) | 같은 명령 |
+| Studio 팔레트 · 켜진 상태 (2026-12-07, ADR-0269) | 전체 CTest · /WX 빌드, `unit_editor` command service 켜진 상태 · `unit_client_dock` workspace command palette · toolbar (눌린 모양 · 메뉴 체크) · app (홈 → 작업 공간 → 팔레트로 테마) | 같은 명령 |
 | GraphicsUI Core 1.0.0 4d54489 (2026-12-03, ADR-0253) | /WX 빌드 · 서버 · 도구 전용 구성 · 전체 CTest (GXML 화면 · client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기 · 주석) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` — Core 만, SdkRenderer 는 아직 |
 | GraphicsUI Core 1e071e6 (2026-11-30, ADR-0214) | /WX 빌드 · 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기뿐 · DrawImage) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` 뒤 같은 명령 |
 | 여러 파일 찾기 (2026-11-30, ADR-0213) | /WX 빌드 · 전체 CTest, `unit_client` content panel (ADR-0213 — 팩 두 파일 · 처음 글 · 4 곳 파일 2 · 대소문자 · 누르면 그 파일 · drafts 에서 · 없음) | 같은 명령 |
