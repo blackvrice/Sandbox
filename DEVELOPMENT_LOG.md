@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-07 — tests: 빌드 스냅숏 시험의 잠깐 폴더 셈을 그 시험만의 임시 폴더로
+
+**무엇을**
+- `unit_project` "package: 빌드 스냅숏 (v0.6 NG-01)" 이 `.sbx-build-*` 를 시스템 임시 폴더에서 세던 것을, 범위 동안 프로세스의 임시 폴더
+  (`fs::temp_directory_path` — Windows TMP · TEMP, POSIX TMPDIR) 를 그 시험의 폴더로 바꿔서 센다 (`ScopedTempEnv`).
+
+**왜**
+- 전체 CTest (-j 6) 에서 `CHECK( 0 == 1 )` 로 한 번 떨어졌다 — 셈을 시작할 때 다른 ctest 프로세스 (패키지를 빌드하는 project_package ·
+  platform_e2e · Studio 빌드 시험 등) 의 잠깐 폴더가 있었고 끝에는 지워졌다. RESOURCE_LOCK 은 unit_ide 하나만 막아, 빌드하는 시험이 늘 때마다
+  목록을 고쳐야 한다 — 시험이 자기 폴더만 보게 하는 쪽이 맞다. 엔진 코드는 그대로.
+
+**어떻게 검증했나**
+- `unit_project` 단독 통과 (바꾸기 전 단독도 통과 — 겹칠 때만 떨어진다), ci-werror 빌드.
+
+**남은 일**
+- 없음.
+
 ## 2026-12-07 — UI-R3-02 · UI-R3-11: Studio 목록 패널의 맥락 메뉴 · 작업 공간의 툴팁 (ADR-0270)
 
 **무엇을**

@@ -4,10 +4,15 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <random>
+#include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -38,6 +43,59 @@ struct TempDir {
     }
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
+};
+
+// 범위 동안 이 프로세스의 임시 폴더 (fs::temp_directory_path — Windows TMP · TEMP, POSIX TMPDIR) 를 dir 로. 패키지 빌드의
+// 잠깐 폴더 (.sbx-build-*) 를 세는 시험이 같이 도는 다른 프로세스 (패키지를 빌드하는 ctest 시험들) 의 폴더를 세지 않게 한다
+class ScopedTempEnv {
+public:
+    explicit ScopedTempEnv(const fs::path& dir) {
+        for (usize i = 0; i < kNames.size(); ++i) {
+            m_saved[i] = read(kNames[i]);
+            write(kNames[i], dir.string());
+        }
+    }
+    ~ScopedTempEnv() {
+        for (usize i = 0; i < kNames.size(); ++i) {
+            write(kNames[i], m_saved[i]);
+        }
+    }
+    ScopedTempEnv(const ScopedTempEnv&) = delete;
+    ScopedTempEnv& operator=(const ScopedTempEnv&) = delete;
+
+private:
+#if defined(_WIN32)
+    static constexpr std::array<const char*, 2> kNames{"TMP", "TEMP"};
+#else
+    static constexpr std::array<const char*, 1> kNames{"TMPDIR"};
+#endif
+    static std::optional<std::string> read(const char* name) {
+#if defined(_WIN32)
+        char* value = nullptr;
+        usize len = 0;
+        if (_dupenv_s(&value, &len, name) != 0 || value == nullptr) {
+            return std::nullopt;
+        }
+        std::string s(value);
+        std::free(value);
+        return s;
+#else
+        const char* value = std::getenv(name);
+        return value != nullptr ? std::optional<std::string>(value) : std::nullopt;
+#endif
+    }
+    static void write(const char* name, const std::optional<std::string>& value) {
+#if defined(_WIN32)
+        (void)_putenv_s(name, value ? value->c_str() : ""); // 빈 값 = 지우기
+#else
+        if (value) {
+            (void)::setenv(name, value->c_str(), 1);
+        } else {
+            (void)::unsetenv(name);
+        }
+#endif
+    }
+    std::array<std::optional<std::string>, kNames.size()> m_saved{};
 };
 
 const ecs::ComponentCatalog& catalog() {
@@ -396,6 +454,9 @@ TEST_SUITE("project") {
         const auto first = package::buildPackage(dir, out, kEngine, catalog());
         REQUIRE(first.has_value());
         const std::string good = *io::readFile(out);
+        // 이 시험만의 임시 폴더 — 같이 도는 패키지 빌드 (다른 ctest 프로세스) 의 잠깐 폴더가 셈에 섞이지 않는다
+        fs::create_directories(root.path / "tmp");
+        const ScopedTempEnv privateTemp(root.path / "tmp");
         const auto stagingDirs = [] {
             usize n = 0;
             std::error_code ec;
