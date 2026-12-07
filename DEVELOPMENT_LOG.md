@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-07 — UI-R3-10: Studio 작업 공간의 패널 사이 끌어다 놓기 (ADR-0272)
+
+**무엇을**
+- 탐색기 줄을 목록 밖에 놓으면 `DropProjectFile` → `StudioWorkspace::dropProjectFile` 이 놓은 패널로: UI 디자이너 = 고른 image 의 material
+  (`GameUiDesignerPanel::dropAsset` → 새 `services::dropAssetOnUiImage` — ImGui 창도 이것을 부른다), 장면 = `DropAssetOnScene` → 앱
+  `dropSpriteOnWorld` (ImGui 셸의 월드에 끌어 놓기와 같다). 탐색기는 줄을 누르면 포인터를 쥔다.
+
+**왜**
+- UI-R3-10 — GraphicsUI 작업 공간에 패널 사이 끌기가 없었다 (ImGui 셸에는 두 가지).
+
+**어떻게 검증했나**
+- `unit_client_dock` "project explorer (UI-R3-10)" — UI 디자이너 (material · materials.json) · 에셋 아님 · 장면 의도 (id · 좌표) · 콘솔 (거절) ·
+  Esc, app 시험 (장면에 놓기 → 앱이 dropSpriteOnWorld 의 이유를 상태 줄에). 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 바깥 파일 (OS 파일 놓기) — 플랫폼 이벤트가 없다.
+
 ## 2026-12-07 — UI-R3-01: Studio GraphicsUI 프로젝트 탐색기 (ADR-0271)
 
 **무엇을**

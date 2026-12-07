@@ -169,6 +169,10 @@ std::optional<gui::LayoutRect> ProjectExplorerPanel::rowBounds(usize line) const
     return row ? std::optional<gui::LayoutRect>(row->bounds) : std::nullopt;
 }
 
+bool ProjectExplorerPanel::insideList(double x, double y) const {
+    return x >= m_listBounds.x && y >= m_listBounds.y && x < m_listBounds.x + m_listBounds.width && y < m_listBounds.y + m_listBounds.height;
+}
+
 std::optional<usize> ProjectExplorerPanel::rowAt(double x, double y) const {
     const auto row = m_list.hitTest({x - m_listBounds.x, y - m_listBounds.y});
     return row && row->index < m_lines.size() ? std::optional<usize>(row->index) : std::nullopt;
@@ -413,6 +417,8 @@ gui::EventReply ProjectExplorerPanel::listEvent(const gui::RoutedEvent& ev) {
             m_press = rowAt(p->x, p->y);
             m_pressAt = {p->x, p->y};
             if (m_press) {
+                // 줄을 누르면 놓을 때까지 이 목록이 포인터를 쥔다 — 목록 밖 (다른 패널) 에 놓는 끌기도 여기서 끝난다 (UI-R3-10)
+                (void)m_host->input().capturePointer(p->pointer, m_listNode);
                 clickLine(*m_press);
             }
             return {true, true};
@@ -423,19 +429,36 @@ gui::EventReply ProjectExplorerPanel::listEvent(const gui::RoutedEvent& ev) {
             m_lastClick.reset();
         }
         if (p->action == gui::PointerAction::move && m_dragging) {
-            const std::optional<usize> at = rowAt(p->x, p->y);
+            m_outside = !insideList(p->x, p->y);
+            const std::optional<usize> at = m_outside ? std::nullopt : rowAt(p->x, p->y);
             m_dropLine = at && m_lines[*at].folder ? at : std::nullopt; // 폴더 줄만 — 파일 줄 · 빈 곳 = 맨 위
             return {true, true};
         }
         if (p->action == gui::PointerAction::up && p->button == gui::PointerButton::primary) {
+            (void)m_host->input().releasePointer(p->pointer);
             if (m_dragging && m_press) {
                 const std::string from = entryOf(*m_press).rel;
-                const std::optional<usize> at = rowAt(p->x, p->y);
-                if (!at || m_lines[*at].folder) {
+                if (!insideList(p->x, p->y)) {
+                    // 목록 밖 — 작업 공간이 놓은 패널을 찾는다 (장면 = 그림의 개체, UI 디자이너 = image 의 material)
+                    WorkspaceIntent i = WorkspaceIntent::of(WorkspaceIntent::Kind::DropProjectFile, from);
+                    if (const auto it = m_assetIds.find(from); it != m_assetIds.end()) {
+                        i.asset = it->second;
+                    }
+                    i.at = {p->x, p->y};
+                    m_ctx.intent = std::move(i);
+                } else if (const std::optional<usize> at = rowAt(p->x, p->y); !at || m_lines[*at].folder) {
                     moveTo(from, at ? entryOf(*at).rel : std::string()); // 자기 아래 · 같은 자리는 서비스 · moveTo 가 거절
                 }
             }
             m_dragging = false;
+            m_outside = false;
+            m_dropLine.reset();
+            m_press.reset();
+            return {true, true};
+        }
+        if (p->action == gui::PointerAction::cancel) { // 창을 떠났다 — 끌기를 버린다
+            m_dragging = false;
+            m_outside = false;
             m_dropLine.reset();
             m_press.reset();
             return {true, true};
@@ -448,7 +471,9 @@ gui::EventReply ProjectExplorerPanel::listEvent(const gui::RoutedEvent& ev) {
     }
     const bool plain = k->chord.modifiers == gui::KeyModifiers::none;
     if (m_dragging && plain && k->chord.key == gui::escape_key) {
+        (void)m_host->input().cancelPointers();
         m_dragging = false; // 끌기 그만
+        m_outside = false;
         m_dropLine.reset();
         m_press.reset();
         return {true, true};
@@ -569,7 +594,9 @@ Expected<void> ProjectExplorerPanel::paint(uihost::UiHost& host, const gui::Layo
             m_filter.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_statusNode) {
             const bool asking = m_askKind != Ask::None;
-            const std::string text = asking              ? m_askLabel
+            const std::string text = m_dragging && m_outside
+                                         ? std::string("목록 밖 — 장면에 놓으면 그림의 개체, UI 디자이너에 놓으면 고른 image 의 그림")
+                                     : asking            ? m_askLabel
                                      : !m_status.empty() ? m_status
                                      : m_project.empty() ? std::string("프로젝트가 열려 있지 않다")
                                                          : std::format("파일 · 폴더 {} — 오른쪽 누르기 = 메뉴, 폴더에 끌어 놓기 = 옮기기",

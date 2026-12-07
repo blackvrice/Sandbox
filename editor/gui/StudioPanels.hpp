@@ -86,6 +86,10 @@ struct WorkspaceIntent {
         // 스크립트, 그 밖은 알림) · 새 스크립트 (자리만 — 앱이 팩의 스크립트 id · 틀로 만들고 연다) · 파일이 바뀜 (text = 옛 경로,
         // asset = 옮긴 에셋 id — 앱이 에셋 · UI 문서 목록 · 스프라이트를 다시)
         OpenProjectFile, NewScriptFile, ProjectFilesChanged,
+        // 패널 사이 끌어다 놓기 (UI-R3-10, ADR-0272) — DropProjectFile = 탐색기 줄을 목록 밖에 놓았다 (command = 경로, asset = 에셋 id,
+        // at = 탐색기 패널의 UI 단위 — 작업 공간이 놓은 패널을 찾고 앱에 가지 않는다). DropAssetOnScene = 장면 칸에 놓은 에셋 (command =
+        // 에셋 id, at = 창 논리 좌표 — 앱이 카메라로 월드 자리 · dropSpriteOnWorld)
+        DropProjectFile, DropAssetOnScene,
     };
     Kind kind = Kind::Home;
     std::string command; // RunCommand · GroupSelection (그룹 이름) · ToggleGroup (그룹 이름)
@@ -97,7 +101,8 @@ struct WorkspaceIntent {
     ToolSettingsValues tools;  // ToolSettings — 고친 설정 전부
     std::string text;          // ContentCheck · ContentApply — 고친 글 (JSON · 스크립트 소스)
     int role = 0;              // SetRole — net::Role 값
-    std::string asset;         // ProjectFilesChanged — 옮긴 · 이름 바꾼 에셋 원본의 id (없으면 빈 글)
+    std::string asset;         // ProjectFilesChanged — 옮긴 · 이름 바꾼 에셋 원본의 id (없으면 빈 글) · DropProjectFile
+    gui::LayoutPoint at{};     // DropProjectFile · DropAssetOnScene — 놓은 자리
 
     [[nodiscard]] static WorkspaceIntent of(Kind kind, std::string command = {}, int value = 0) {
         WorkspaceIntent i;

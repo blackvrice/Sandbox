@@ -29,6 +29,7 @@
 #include "apps/client/ui/GuiToolModel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/ScriptPanel.hpp"
+#include "core/asset/AssetDatabase.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentLoader.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
@@ -1089,6 +1090,123 @@ TEST_SUITE("graphics ui dock workspace") {
         f.frame();
         CHECK(x.lines().empty());
         fs::remove_all(dir, ec);
+    }
+
+    TEST_CASE("project explorer (UI-R3-10): 목록 밖에 놓기 — UI 디자이너 = 고른 image 의 material, 장면 = DropAssetOnScene, 그 밖 · 에셋 "
+              "아님 = 상태 줄, Esc = 그만") {
+        namespace fs = std::filesystem;
+        using editor::gui::GameUiDesignerPanel;
+        using editor::services::UiNodePath;
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_explorer_drop_{}", std::random_device{}());
+        const fs::path uiDir = root / "content" / "ecosystem" / "presentation" / "ui";
+        fs::create_directories(uiDir);
+        const fs::path src = fs::path(SBX_SAMPLES_DIR) / "rabbit_guard" / "content" / "ecosystem" / "presentation" / "ui";
+        fs::copy_file(src / "hud.json", uiDir / "hud.json"); // 첫 자식 = image
+        fs::copy_file(src / "styles.json", uiDir / "styles.json");
+        fs::create_directories(root / "assets");
+        std::ofstream(root / "assets" / "hero.png", std::ios::binary) << "A";
+        REQUIRE(asset::importAssets(root, [] { return std::string(32, 'c'); }).has_value());
+        const std::string heroId(32, 'c');
+        std::ofstream(root / "notes.txt") << "n";
+
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ProjectExplorerPanel& x = f.ws->explorer();
+        GameUiDesignerPanel& ui = f.ws->uiDesigner();
+        editor::services::UndoService undo;
+        editor::services::DocumentService docs(&undo);
+        editor::services::UiDesignService design(docs);
+        ui.setService(&design);
+        ui.setFiles(editor::services::uiDocumentFiles(root));
+        f.show(kUiDesigner);
+        f.feed(click(paneCenter(d, kUiDesigner, ui.handleOf(GameUiDesignerPanel::Part::DocNext))));
+        REQUIRE(design.isOpen());
+        {
+            const gui::DockGroupBox g = groupOf(d, kUiDesigner);
+            gui::LayoutRect lb{};
+            for (const gui::LayoutBox& b : d.paneHost(kUiDesigner)->lastLayout()->boxes()) {
+                if (b.component == ui.handleOf(GameUiDesignerPanel::Part::Tree)) {
+                    lb = b.bounds;
+                }
+            }
+            const auto row = ui.treeRowBounds(1);
+            REQUIRE(row);
+            f.feed(click(center({g.content.x + lb.x + row->x, g.content.y + lb.y + row->y, row->width, row->height}, d.scale())));
+        }
+        REQUIRE(ui.selected() == UiNodePath{0});
+        f.show(kExplorerPane);
+        x.setProject(root);
+        f.frame();
+        REQUIRE(x.lineOf("assets/hero.png").has_value());
+
+        const auto rowAt = [&](std::string_view rel) {
+            const std::optional<usize> line = x.lineOf(rel);
+            REQUIRE(line);
+            const gui::DockGroupBox g = groupOf(d, kExplorerPane);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kExplorerPane)->lastLayout()->boxes()) {
+                if (b.component == x.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = x.rowBounds(*line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height}, d.scale());
+        };
+        const auto dragTo = [&](std::string_view rel, Vec2 to) {
+            const Vec2 from = rowAt(rel);
+            f.feed(std::vector<PlatformEvent>{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+            f.feed(MouseMove{Vec2{from.x, from.y + 8}, {}});
+            f.feed(MouseMove{to, {}});
+            CHECK(x.draggingOutside()); // 다른 패널 위에서도 탐색기가 포인터를 쥔다
+            f.feed(MouseButtonUp{MouseButton::Left, to});
+            CHECK_FALSE(x.dragging());
+            return f.ws->takeIntent();
+        };
+
+        // UI 디자이너 (장면 그룹의 앞 탭) — 고른 image 노드의 material (ImGui 창과 같은 services::dropAssetOnUiImage)
+        const Vec2 designer = center(groupOf(d, kUiDesigner).content, d.scale());
+        CHECK_FALSE(dragTo("assets/hero.png", designer)); // 작업 공간 안에서 끝난다
+        CHECK(ui.status() == "머티리얼을 넣었다");
+        const auto image = design.node(UiNodePath{0});
+        REQUIRE(image);
+        CHECK(image->value("material", std::string()) == "ecosystem/hero");
+        CHECK(fs::exists(root / "content" / "ecosystem" / "presentation" / "materials.json"));
+        CHECK(x.status() == "UI 디자이너 — 머티리얼을 넣었다");
+        // 에셋이 아닌 파일 — 거절 (상태 줄)
+        CHECK_FALSE(dragTo("notes.txt", designer));
+        CHECK(x.statusError());
+        CHECK(x.status() == "notes.txt — id 가 있는 에셋 (assets/ 의 그림) 만 놓는다");
+
+        // 장면 — 앱에 가는 의도 (에셋 id · 창 논리 좌표)
+        f.show(kScene);
+        const Vec2 scene = center(groupOf(d, kScene).content, d.scale());
+        auto intent = dragTo("assets/hero.png", scene);
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::DropAssetOnScene);
+        CHECK(intent->command == heroId);
+        CHECK(intent->text == "assets/hero.png");
+        CHECK(intent->at.x == doctest::Approx(scene.x).epsilon(0.01));
+        CHECK(intent->at.y == doctest::Approx(scene.y).epsilon(0.01));
+
+        // 놓을 수 없는 패널 (콘솔) — 상태 줄
+        const Vec2 console = center(groupOf(d, kConsole).content, d.scale());
+        CHECK_FALSE(dragTo("assets/hero.png", console));
+        CHECK(x.status() == "여기에는 놓을 수 없다 — 장면 (그림의 개체) · UI 디자이너 (image) 에 놓는다");
+
+        // Esc = 끌기 그만 — 놓아도 아무 일 없다
+        const Vec2 from = rowAt("assets/hero.png");
+        f.feed(std::vector<PlatformEvent>{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+        f.feed(MouseMove{Vec2{from.x, from.y + 8}, {}});
+        f.feed(MouseMove{scene, {}});
+        REQUIRE(x.draggingOutside());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(x.dragging());
+        f.feed(MouseButtonUp{MouseButton::Left, scene});
+        CHECK_FALSE(f.ws->takeIntent());
+        CHECK(fs::exists(root / "assets" / "hero.png"));
+        std::error_code ec;
+        fs::remove_all(root, ec);
     }
 
     TEST_CASE("hierarchy panel (UI-R9-03): a large list maps rows by list index after scrolling, text only for what it asks") {
@@ -4949,6 +5067,9 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::create_directories(project / "content" / "mine" / "scripts");
         std::ofstream(project / "content" / "mine" / "scripts" / "rules.ts") << "export {}\n";
         std::ofstream(project / "notes.txt") << "n";
+        fs::create_directories(project / "assets");
+        std::ofstream(project / "assets" / "hero.png", std::ios::binary) << "A";
+        REQUIRE(asset::importAssets(project, [] { return std::string(32, 'd'); }).has_value());
         render::MaterialLibrary mats;
         NetworkSessionDesc nd;
         nd.world = "ecosystem_small";
@@ -5021,6 +5142,20 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE(app.frame());
         CHECK(fs::exists(project / "notes_copy.txt"));
         CHECK_FALSE(ws->takeIntent()); // 앱이 이미 꺼냈다
+        // 에셋을 장면 칸에 끌어 놓기 (UI-R3-10) — 앱이 dropSpriteOnWorld (이 월드는 프로젝트 팩이 아니라 거절 — 이유가 상태 줄에)
+        x.setStatus({}, false);
+        inject(click(center(tabOf(ws->dock(), kScene).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), kScene).active == kScene);
+        const Vec2 from = rowAt("assets/hero.png");
+        const Vec2 to = center(groupOf(ws->dock(), kScene).content, ws->dock().scale());
+        inject({MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+        inject({MouseMove{Vec2{from.x, from.y + 8}, {}}});
+        inject({MouseMove{to, {}}});
+        CHECK(x.draggingOutside());
+        inject({MouseButtonUp{MouseButton::Left, to}});
+        CHECK_FALSE(x.dragging());
+        CHECK(x.statusError());
+        CHECK_FALSE(x.status().empty());
         std::error_code ec;
         fs::remove_all(project, ec);
     }

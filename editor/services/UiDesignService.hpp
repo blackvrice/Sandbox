@@ -232,4 +232,10 @@ private:
     std::vector<std::string> m_styleNames;
 };
 
+// 에셋 끌어 놓기 (v0.10 ST-06-3 · UI-R3-10) — ImGui 창 · GraphicsUI 패널이 같이 쓴다. file = 연 문서
+// (<프로젝트>/content/<팩 폴더>/presentation/ui/<이름>.json), node = image 노드 (아니면 거절). 팩 materials.json 에
+// "<팩 폴더>/<파일 이름>" = {"sprite": "asset:<id>"} (없으면 만든다) 를 두고 노드의 material 을 그 이름으로
+Expected<void> dropAssetOnUiImage(UiDesignService& design, const std::filesystem::path& file, const UiNodePath& node,
+                                  std::string_view assetId);
+
 } // namespace sbx::editor::services

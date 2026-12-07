@@ -272,10 +272,58 @@ void StudioWorkspace::openPanelMenu() {
     (void)m_dock->openContextMenu(std::move(items)); // 마지막 포인터 자리 (누른 곳 — Shift+F10 도 그 자리)
 }
 
+std::optional<WorkspaceIntent> StudioWorkspace::dropProjectFile(const WorkspaceIntent& drop) {
+    const gui::DockFrame* frame = m_dock->lastFrame();
+    if (frame == nullptr) {
+        return std::nullopt;
+    }
+    // 탐색기 패널의 UI 단위 → 작업 공간 UI 단위 (그 그룹의 내용 원점) → 놓은 그룹의 앞 탭
+    std::optional<gui::LayoutPoint> at;
+    for (const gui::DockGroupBox& g : frame->groups) {
+        if (g.active == kExplorer) {
+            at = gui::LayoutPoint{g.content.x + drop.at.x, g.content.y + drop.at.y};
+        }
+    }
+    if (!at) {
+        return std::nullopt;
+    }
+    gui::DockPaneId target = 0;
+    for (const gui::DockGroupBox& g : frame->groups) {
+        const gui::LayoutRect& c = g.content;
+        if (at->x >= c.x && at->y >= c.y && at->x < c.x + c.width && at->y < c.y + c.height) {
+            target = g.active;
+        }
+    }
+    if (target == kExplorer) {
+        return std::nullopt; // 목록 아래 빈 곳 · 위 칸 — 패널 안 (옮기기는 목록 줄에서)
+    }
+    if (target != kScene && target != kUiDesigner) {
+        m_explorer->setStatus("여기에는 놓을 수 없다 — 장면 (그림의 개체) · UI 디자이너 (image) 에 놓는다", true);
+        return std::nullopt;
+    }
+    if (drop.asset.empty()) {
+        m_explorer->setStatus(std::format("{} — id 가 있는 에셋 (assets/ 의 그림) 만 놓는다", drop.command), true);
+        return std::nullopt;
+    }
+    if (target == kUiDesigner) {
+        m_uiDesigner->dropAsset(drop.asset);
+        m_explorer->setStatus(std::format("UI 디자이너 — {}", m_uiDesigner->status()), false);
+        return std::nullopt;
+    }
+    // 장면 — 앱이 카메라로 월드 자리 (ImGui 셸의 "월드에 끌어 놓기" 와 같은 dropSpriteOnWorld). 자리는 창 논리 좌표 (UI 단위 × 배율)
+    WorkspaceIntent scene = WorkspaceIntent::of(WorkspaceIntent::Kind::DropAssetOnScene, drop.asset);
+    scene.text = drop.command;
+    scene.at = {at->x * static_cast<double>(m_dock->scale()), at->y * static_cast<double>(m_dock->scale())};
+    return scene;
+}
+
 std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
     openHierarchyContext();
     openPanelMenu();
     std::optional<WorkspaceIntent> i = std::exchange(m_ctx->intent, std::nullopt);
+    if (i && i->kind == WorkspaceIntent::Kind::DropProjectFile) {
+        return dropProjectFile(*i); // 패널 사이 끌어다 놓기 (UI-R3-10) — 놓은 패널을 찾는다
+    }
     if (i && i->kind == WorkspaceIntent::Kind::ShowPane) {
         (void)m_dock->layout().select(static_cast<gui::DockPaneId>(i->value)); // 그 그룹의 앞 탭으로 (다음 frame 부터 보인다)
         return std::nullopt;

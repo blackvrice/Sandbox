@@ -160,6 +160,8 @@ private:
     };
     void openHierarchyContext(); // 목록 패널의 오른쪽 누르기 → 맥락 메뉴 (UI-R3-11)
     void openPanelMenu();        // 패널이 PanelContext::menu 에 남긴 메뉴 (UI-R3-01 — 프로젝트 탐색기)
+    // 탐색기 줄을 목록 밖에 놓았다 (UI-R3-10) — UI 디자이너면 여기서, 장면이면 DropAssetOnScene (앱), 그 밖은 탐색기 상태 줄
+    [[nodiscard]] std::optional<WorkspaceIntent> dropProjectFile(const WorkspaceIntent& drop);
 
     const services::CommandService* m_commands = nullptr;
     std::vector<MenuAction> m_menuActions;

@@ -2132,6 +2132,22 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::ProjectFilesChanged: // 프로젝트 탐색기 (UI-R3-01, ADR-0271)
         applyGuiProjectFile(*intent, ws);
         return std::nullopt;
+    case K::DropProjectFile: // 작업 공간이 처리한다 (takeIntent 가 놓은 패널로 바꾼다)
+        return std::nullopt;
+    case K::DropAssetOnScene: { // 탐색기의 에셋을 장면 칸에 (UI-R3-10, ADR-0272) — ImGui 셸의 "월드에 끌어 놓기" 와 같은 dropSpriteOnWorld
+        if (!inWorld) {
+            return std::nullopt;
+        }
+        const f32 toPixels = m_window.contentScale() > 0.f ? m_window.contentScale() : 1.f;
+        const Vec2 at = game().camera().screenToWorld(Vec2{static_cast<f32>(intent->at.x), static_cast<f32>(intent->at.y)} * toPixels);
+        if (const std::string why = dropSpriteOnWorld(intent->command, at); !why.empty()) {
+            ws.explorer().setStatus(why, true);
+            log::warn("studio", "{}", why);
+        } else {
+            ws.explorer().setStatus(std::format("{} — 장면에 개체를 만들었다", intent->text), false);
+        }
+        return std::nullopt;
+    }
     case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — ImGui "복구" 창의 복구 · 버리기와 같은 길
         if (m_config.autosave != nullptr && m_config.autosave->pending() && m_config.world != nullptr) {
             if (intent->value == 1) {

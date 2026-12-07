@@ -59,19 +59,7 @@ void report(UiDesignerPanelState& state, const Expected<void>& r, std::string_vi
 } // namespace
 
 Expected<void> dropAssetOnImage(UiDesignerPanelState& state, services::UiDesignService& design, std::string_view id) {
-    // 문서 = <프로젝트>/content/<팩 폴더>/presentation/ui/<이름>.json
-    const fs::path packDir = state.file.parent_path().parent_path().parent_path();
-    const fs::path projectDir = packDir.parent_path().parent_path();
-    const asset::AssetScan scan = asset::scanProjectAssets(projectDir);
-    const asset::AssetEntry* e = scan.find(id);
-    if (e == nullptr) {
-        return makeError(ErrorCode::NotFound, std::format("에셋 id '{}' 가 프로젝트에 없다", id));
-    }
-    const std::string name = std::format("{}/{}", packDir.filename().string(), fs::path(e->path).stem().string());
-    if (auto r = asset::ensureAssetMaterial(projectDir, packDir.filename().string(), id, name); !r) {
-        return r;
-    }
-    return design.setProperty(state.selected, "material", name);
+    return services::dropAssetOnUiImage(design, state.file, state.selected, id); // GraphicsUI 패널과 같은 서비스 (UI-R3-10)
 }
 
 void drawUiDesignerPanel(UiDesignerPanelState& state, services::UiDesignService& design,

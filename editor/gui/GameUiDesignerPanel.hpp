@@ -23,7 +23,7 @@
 //   아래    검사 (U1 ~ U8 — 콘텐츠 표 없이, 오류면 저장 거절)
 //
 // GraphicsUI 글 칸은 한 줄 (GUI-UP-04) — ImGui 창의 여러 줄 노드 JSON 칸 대신 키 하나씩 고친다. 에셋 끌어 놓기 (image 의 material) 는
-// 끌어다 놓기 (GUI-UP-05 · UI-R3-10) 뒤. 오른쪽의 보이지 않는 모드는 크기 0 상자 (그리지 않고 · 누를 수 없고 · 포커스에서 빠진다).
+// 탐색기에서 끌어 놓는다 (dropAsset — UI-R3-10). 오른쪽의 보이지 않는 모드는 크기 0 상자 (그리지 않고 · 누를 수 없고 · 포커스에서 빠진다).
 
 #include <array>
 #include <filesystem>
@@ -49,6 +49,8 @@ public:
     // 앱이 — 서비스 (빌림 · 앱의 수명), 프로젝트의 문서 목록 (uiDocumentFiles). 목록이 바뀌어도 연 문서는 그대로
     void setService(services::UiDesignService* design) noexcept { m_design = design; }
     void setFiles(std::vector<std::filesystem::path> files);
+    // 에셋 끌어 놓기 (UI-R3-10, ADR-0272) — 고른 image 노드의 material 로 (services::dropAssetOnUiImage — ImGui 창과 같다). 결과는 상태 줄
+    void dropAsset(std::string_view assetId);
     [[nodiscard]] const std::vector<std::filesystem::path>& files() const noexcept { return m_files; }
 
     // 시험 · 접근성

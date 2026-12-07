@@ -5,6 +5,8 @@
 #include <format>
 #include <map>
 
+#include "core/asset/AssetDatabase.hpp"
+#include "core/asset/AssetRefs.hpp"
 #include "foundation/io/FileIo.hpp"
 
 namespace sbx::editor::services {
@@ -998,6 +1000,28 @@ Expected<void> UiDesignService::removeStyleField(std::string_view name, std::str
         return {};
     }
     return commitStyles(*j, std::format("스타일 {} · {} 빼기", name, field));
+}
+
+Expected<void> dropAssetOnUiImage(UiDesignService& design, const std::filesystem::path& file, const UiNodePath& node,
+                                  std::string_view assetId) {
+    namespace fs = std::filesystem;
+    const std::optional<nlohmann::ordered_json> n = design.node(node);
+    if (!n || !n->is_object() || n->value("kind", std::string()) != "image") {
+        return makeError(ErrorCode::InvalidArgument, "그림은 image 노드에 놓는다 — 계층에서 image 를 고른다");
+    }
+    // 문서 = <프로젝트>/content/<팩 폴더>/presentation/ui/<이름>.json
+    const fs::path packDir = file.parent_path().parent_path().parent_path();
+    const fs::path projectDir = packDir.parent_path().parent_path();
+    const asset::AssetScan scan = asset::scanProjectAssets(projectDir);
+    const asset::AssetEntry* e = scan.find(assetId);
+    if (e == nullptr) {
+        return makeError(ErrorCode::NotFound, std::format("에셋 id '{}' 가 프로젝트에 없다", assetId));
+    }
+    const std::string name = std::format("{}/{}", packDir.filename().string(), fs::path(e->path).stem().string());
+    if (auto r = asset::ensureAssetMaterial(projectDir, packDir.filename().string(), assetId, name); !r) {
+        return r;
+    }
+    return design.setProperty(node, "material", name);
 }
 
 } // namespace sbx::editor::services

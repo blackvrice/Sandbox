@@ -8,7 +8,8 @@
 //   일     누르기 = 고르기, 두 번 누르기 · Enter = 폴더 접기 / 펴기 · 파일은 OpenProjectFile 의도 (앱 — .ts 는 콘텐츠 패널의 스크립트)
 //          오른쪽 누르기 · Shift+F10 = 맥락 메뉴 (PanelContext::menu — 작업 공간이 연다): 새 폴더 · 새 스크립트 · 이름 바꾸기 (F2) · 복제 ·
 //          휴지통으로 (Delete — 한 번 더 묻는 메뉴) · 경로 복사. 이름은 위의 한 줄 칸 (Enter = 하기 · Esc = 그만)
-//          끌어다 놓기 — 줄을 누른 채 kDragThreshold 넘게 움직여 폴더 줄에 놓으면 그 폴더로 (빈 곳 = 맨 위), 자기 · 자기 아래는 거절, Esc = 그만
+//          끌어다 놓기 — 줄을 누른 채 kDragThreshold 넘게 움직여 폴더 줄에 놓으면 그 폴더로 (빈 곳 = 맨 위), 자기 · 자기 아래는 거절, Esc = 그만.
+//          목록 밖에 놓으면 DropProjectFile (UI-R3-10, ADR-0272 — 작업 공간이 놓은 패널로: 장면 · UI 디자이너)
 //   파일이 바뀌면 ProjectFilesChanged 의도 (command = 새 경로, text = 옛 경로, assetId) — 앱이 에셋 · UI 문서 목록을 다시.
 //   파일을 쓰는 일은 모두 services::ProjectFiles (25 S2 — 패널은 고르고 부르기만), 새 스크립트는 앱 (팩 · 스크립트 id 를 안다).
 
@@ -56,6 +57,7 @@ public:
     [[nodiscard]] bool asking() const noexcept { return m_askKind != Ask::None; }
     [[nodiscard]] const std::string& askLabel() const noexcept { return m_askLabel; }
     [[nodiscard]] bool dragging() const noexcept { return m_dragging; }
+    [[nodiscard]] bool draggingOutside() const noexcept { return m_dragging && m_outside; }
     [[nodiscard]] std::optional<usize> dropLine() const noexcept { return m_dropLine; }
     [[nodiscard]] gui::ComponentHandle filterHandle() const noexcept { return m_filter.handle(); }
     [[nodiscard]] gui::ComponentHandle askHandle() const noexcept { return m_ask.handle(); }
@@ -90,6 +92,7 @@ private:
     void filesChanged(const std::string& rel, const std::string& oldRel);
     [[nodiscard]] bool editable(const std::string& rel) const;
     [[nodiscard]] std::optional<usize> rowAt(double x, double y) const; // 호스트 좌표
+    [[nodiscard]] bool insideList(double x, double y) const;            // 호스트 좌표
     gui::EventReply listEvent(const gui::RoutedEvent& ev);
 
     PanelContext& m_ctx;
@@ -120,6 +123,7 @@ private:
     gui::LayoutPoint m_pressAt;
     bool m_dragging = false;
     std::optional<usize> m_dropLine;    // 끄는 동안 놓을 폴더 줄 (빈 곳 = nullopt)
+    bool m_outside = false;             // 끄는 포인터가 목록 밖 (다른 패널에 놓을 것 — UI-R3-10)
 };
 
 } // namespace sbx::editor::gui

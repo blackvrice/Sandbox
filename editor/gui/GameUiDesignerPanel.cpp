@@ -104,6 +104,15 @@ void GameUiDesignerPanel::report(const Expected<void>& r, std::string_view ok) {
     m_status = r ? std::string(ok) : r.error().describe();
 }
 
+void GameUiDesignerPanel::dropAsset(std::string_view assetId) {
+    if (m_design == nullptr || !m_design->isOpen() || m_file.empty()) {
+        m_status = "UI 문서를 먼저 연다 — 그림은 고른 image 노드에 놓는다";
+        return;
+    }
+    report(services::dropAssetOnUiImage(*m_design, m_file, m_selected, assetId), "머티리얼을 넣었다"); // ImGui 창과 같은 서비스
+    refresh();
+}
+
 bool GameUiDesignerPanel::container() const {
     if (m_design == nullptr || !m_design->isOpen()) {
         return false;
