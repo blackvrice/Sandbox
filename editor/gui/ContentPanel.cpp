@@ -790,6 +790,12 @@ void ContentPanel::showScriptLine(const std::string& id, u32 line) {
     m_pendingLine = at;
 }
 
+void ContentPanel::openScriptText(std::string id, std::string text) {
+    selectKind(content::ContentKind::Script);
+    stashDraft();
+    openItem(std::move(id), std::move(text), true);
+}
+
 void ContentPanel::stashDraft() {
     if (m_kind != content::ContentKind::Script || m_selected.empty() || m_isNew || m_needLoad) {
         return;

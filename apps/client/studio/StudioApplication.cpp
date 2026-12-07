@@ -34,6 +34,7 @@
 #include "editor/services/ScriptAssist.hpp"
 #include "editor/services/StudioSettings.hpp"
 #include "foundation/io/AppPaths.hpp"
+#include "editor/ContentItems.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
 #include "foundation/text/Utf8.hpp"
@@ -1181,6 +1182,66 @@ void StudioApplication::applyProjectExplorerAction(const editor::ProjectExplorer
     }
 }
 
+void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws) {
+    using K = editor::gui::WorkspaceIntent::Kind;
+    editor::gui::ProjectExplorerPanel& explorer = ws.explorer();
+    if (intent.kind == K::ProjectFilesChanged) {
+        // ImGui 탐색기와 같은 처리 (에셋 창 · UI 문서 목록 · 옮긴 에셋의 스프라이트) — ImGui 탐색기도 다시 훑는다
+        editor::ProjectExplorerAction a;
+        a.kind = editor::ProjectExplorerAction::Kind::FilesChanged;
+        a.rel = intent.command;
+        a.oldRel = intent.text;
+        a.assetId = intent.asset;
+        applyProjectExplorerAction(a);
+        m_projectExplorer.stale = true;
+        return;
+    }
+    const std::string& rel = intent.command;
+    if (intent.kind == K::OpenProjectFile && intent.value != static_cast<int>(editor::services::ProjectFileKind::Script)) {
+        explorer.setStatus(std::format("{} — 여기서는 스크립트 (.ts) 만 연다 (그림은 에셋 창)", rel), false);
+        return;
+    }
+    editor::IEditorHost* host = ws.inWorld() ? editorHost() : nullptr;
+    const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
+    if (db == nullptr || m_projectDir.empty()) {
+        explorer.setStatus("월드가 아직 열리지 않아 스크립트를 열 수 없다", true);
+        return;
+    }
+    const std::filesystem::path file = m_projectDir / std::filesystem::path(rel);
+    if (intent.kind == K::NewScriptFile) {
+        // ImGui 탐색기와 같은 길 — 틀 (scriptTemplate) 을 그 팩 파일에 저장 (문서 서비스), 그다음 아래 열기 (팩이 아직 모르는 파일 = 새 항목)
+        m_contentPanel.documents = &m_documents;
+        if (const std::string why = editor::createScriptFile(m_contentPanel, *db, file); !why.empty()) {
+            explorer.setStatus(why, true);
+            log::warn("studio", "{}", why);
+            return;
+        }
+        explorer.rescan();
+        m_projectExplorer.stale = true;
+        log::info("studio", "새 스크립트 {} — 콘텐츠 패널에 열었다", rel);
+    }
+    // 열기 — 팩이 아는 스크립트면 그 항목 (고친 글은 drafts), 팩을 읽은 뒤 생긴 파일이면 디스크 글로 새 항목 (ImGui openScriptFile 과 같은 규칙)
+    const std::optional<std::string> id = editor::scriptIdForFile(*db, file);
+    if (!id) {
+        explorer.setStatus(std::format("{} — 팩의 scripts/ 아래 스크립트가 아니거나 이름이 id 규칙 밖 (소문자 · 숫자 · '_')",
+                                       file.filename().generic_string()),
+                           true);
+        return;
+    }
+    if (editor::currentContentText(*db, content::ContentKind::Script, *id)) {
+        ws.content().showScriptLine(*id, 1);
+    } else {
+        Expected<std::string> disk = io::readFile(file);
+        if (!disk) {
+            explorer.setStatus(disk.error().describe(), true);
+            return;
+        }
+        ws.content().openScriptText(*id, std::move(*disk));
+    }
+    (void)ws.dock().layout().select(editor::gui::StudioWorkspace::kContent);
+    explorer.setStatus(std::format("{} — 콘텐츠 패널에 열었다", rel), false);
+}
+
 void StudioApplication::applyLayoutAction(const editor::LayoutPanelAction& a) {
     editor::services::LayoutService& l = *m_config.layouts;
     using Kind = editor::LayoutPanelAction::Kind;
@@ -1792,6 +1853,8 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         ws.scene().setMode(status.mode, status.live);
         ws.statusBar().setModel(std::move(status));
     }
+    // 프로젝트 탐색기 (UI-R3-01) — 같은 폴더면 아무 일도 하지 않는다 (훑기는 보일 때 패널이 — 바뀐 뒤 · 2 초쯤마다)
+    ws.explorer().setProject(inWorld ? m_projectDir : std::filesystem::path());
     if (shown(StudioWorkspace::kHierarchy)) {
         // 목록 (Hierarchy — UI-R3-02) — ImGui "목록" 창과 같은 원천 (listEntities · Editor 의 그룹 · 선택). 개체가 많으면 가장 비싼 모델
         editor::gui::HierarchyView hv;
@@ -2064,6 +2127,11 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         }
         return std::nullopt;
     }
+    case K::OpenProjectFile:
+    case K::NewScriptFile:
+    case K::ProjectFilesChanged: // 프로젝트 탐색기 (UI-R3-01, ADR-0271)
+        applyGuiProjectFile(*intent, ws);
+        return std::nullopt;
     case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — ImGui "복구" 창의 복구 · 버리기와 같은 길
         if (m_config.autosave != nullptr && m_config.autosave->pending() && m_config.world != nullptr) {
             if (intent->value == 1) {

@@ -55,6 +55,8 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     ws->m_uiDesigner = uiDesigner.get();
     auto debugger = std::make_unique<DebuggerPanel>(ws->m_ctx->theme);
     ws->m_debugger = debugger.get();
+    auto explorer = std::make_unique<ProjectExplorerPanel>(*ws->m_ctx);
+    ws->m_explorer = explorer.get();
     // [편집기에서 보기] — 콘텐츠 패널을 그 스크립트 · 줄로, 콘텐츠 탭을 앞으로 (ImGui 셸의 showScriptLine 과 같은 일)
     debugger->setShowInEditor([raw = ws.get()](const services::DebugLocation& at) {
         if (const std::optional<std::string> id = content::scriptOverlayId(at.pack, at.file)) {
@@ -88,6 +90,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     panes.push_back({kKeys, "키", std::move(keys)});          // ImGui 창 이름과 같다
     panes.push_back({kUiDesigner, "UI 디자이너", std::move(uiDesigner)}); // ImGui 창 이름과 같다
     panes.push_back({kDebugger, "디버거", std::move(debugger)});
+    panes.push_back({kExplorer, "프로젝트", std::move(explorer)}); // ImGui 창 이름과 같다
     auto dock = DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -133,7 +136,7 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
                  {kHierarchy, kScene, gui::DockSide::left},     {kInspector, kConsole, gui::DockSide::tab_before},
                  {kTools, kInspector, gui::DockSide::tab_after},  {kContent, kScene, gui::DockSide::tab_after},
                  {kKeys, kShortcuts, gui::DockSide::tab_after},   {kUiDesigner, kContent, gui::DockSide::tab_after},
-                 {kDebugger, kNotices, gui::DockSide::tab_after}};
+                 {kDebugger, kNotices, gui::DockSide::tab_after}, {kExplorer, kHierarchy, gui::DockSide::tab_after}};
     } else {
         // scene (기본 · default · 모르는 이름) = 도구가 오른쪽, scripting = 도구가 왼쪽 (명령 표를 쓰며 찾기)
         const gui::DockSide tools = preset == "scripting" ? gui::DockSide::left : gui::DockSide::right;
@@ -155,12 +158,14 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
         moves.push_back({kKeys, kShortcuts, gui::DockSide::tab_after});  // 단축키 바로 뒤 = 키 (다시 묶기 — ADR-0194)
         moves.push_back({kUiDesigner, kContent, gui::DockSide::tab_after}); // 콘텐츠 뒤 = UI 디자이너 (ADR-0196)
         moves.push_back({kDebugger, kNotices, gui::DockSide::tab_after});   // 출력 그룹 끝 = 디버거 (ADR-0211)
+        moves.push_back({kExplorer, kHierarchy, gui::DockSide::tab_after}); // 목록 뒤 = 프로젝트 (ADR-0271)
     }
     for (const Move& m : moves) {
         if (auto r = layout.dock(m.pane, m.target, m.side); !r) {
             return std::unexpected(uihost::toError(r.error(), "작업 공간 프리셋"));
         }
     }
+    (void)layout.select(kHierarchy); // 목록 그룹의 앞 탭 = 목록 (프로젝트는 그 뒤 탭 — 옮기면 옮긴 탭이 앞이 된다)
     (void)layout.select(kScene); // 장면 그룹의 앞 탭 = 장면 (콘텐츠 문서 탭 앞 — 아래 크기 맞추기가 장면 그룹을 찾는다)
     // 장면 쪽을 크게 (ImGui 셸의 가운데 노드처럼) — 장면이 앞 (왼쪽 · 위) 이면 76 % · 72 %, 뒤면 그 나머지.
     // 분할 토큰은 개정에 묶인다 — 바꿀 때마다 다시 배치해 다음 차례를 찾는다 (크기는 비율이라 배치 크기와 무관)
@@ -245,8 +250,31 @@ void StudioWorkspace::openHierarchyContext() {
     (void)m_dock->openContextMenu(std::move(items)); // 마지막 포인터 자리 (누른 곳)
 }
 
+void StudioWorkspace::openPanelMenu() {
+    if (m_ctx->menu.empty()) {
+        return;
+    }
+    const std::vector<PanelMenuItem> menu = std::exchange(m_ctx->menu, {});
+    m_panelMenuRuns.clear();
+    std::vector<gui::MenuItem> items;
+    for (const PanelMenuItem& p : menu) {
+        gui::MenuItem item;
+        if (p.separator) {
+            item.kind = gui::MenuItemKind::separator;
+        } else {
+            item.command_id = kPanelMenuBase + static_cast<u32>(m_panelMenuRuns.size());
+            item.label = p.label;
+            item.enabled = p.enabled && static_cast<bool>(p.run);
+            m_panelMenuRuns.push_back(p.run);
+        }
+        items.push_back(std::move(item));
+    }
+    (void)m_dock->openContextMenu(std::move(items)); // 마지막 포인터 자리 (누른 곳 — Shift+F10 도 그 자리)
+}
+
 std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
     openHierarchyContext();
+    openPanelMenu();
     std::optional<WorkspaceIntent> i = std::exchange(m_ctx->intent, std::nullopt);
     if (i && i->kind == WorkspaceIntent::Kind::ShowPane) {
         (void)m_dock->layout().select(static_cast<gui::DockPaneId>(i->value)); // 그 그룹의 앞 탭으로 (다음 frame 부터 보인다)
@@ -257,6 +285,14 @@ std::optional<WorkspaceIntent> StudioWorkspace::takeIntent() {
     }
     // 메뉴 바 (ADR-0215) — 고른 항목
     const std::optional<u32> id = m_dock->takeMenuCommand();
+    if (id && *id >= kPanelMenuBase) { // 패널 메뉴 (UI-R3-01) — 그 패널의 일 (의도 · 다음 메뉴를 남길 수 있다)
+        const usize at = *id - kPanelMenuBase;
+        if (at < m_panelMenuRuns.size() && m_panelMenuRuns[at]) {
+            const std::function<void()> run = m_panelMenuRuns[at]; // 일이 다음 메뉴를 남겨도 (다음 takeIntent 가 연다) 이 함수는 산다
+            run();
+        }
+        return std::exchange(m_ctx->intent, std::nullopt);
+    }
     if (id && *id >= kContextBase) { // 맥락 메뉴 (UI-R3-11)
         const usize at = *id - kContextBase;
         return at < m_contextActions.size() ? std::optional<WorkspaceIntent>(m_contextActions[at]) : std::nullopt;
@@ -372,7 +408,7 @@ void StudioWorkspace::refreshMenu() {
     gui::MenuItem panes;
     panes.label = "패널";
     panes.kind = gui::MenuItemKind::submenu;
-    for (const gui::DockPaneId id : {kScene, kHierarchy, kInspector, kTools, kContent, kUiDesigner, kWorld, kGame, kConsole, kBuild, kTest,
+    for (const gui::DockPaneId id : {kScene, kHierarchy, kExplorer, kInspector, kTools, kContent, kUiDesigner, kWorld, kGame, kConsole, kBuild, kTest,
                                      kProfile, kDebugger, kNotices, kStats, kSimulation, kPlayers, kShortcuts, kKeys, kInfo}) {
         pane(panes.submenu, id);
     }

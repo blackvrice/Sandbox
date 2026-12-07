@@ -171,6 +171,9 @@ public:
     void setDebugger(services::ScriptDebugService* debugger); // 없으면 줄 번호 칸 왼쪽 끝도 줄 고르기
     // 그 스크립트를 그 줄 (1 부터) 로 — 이 항목이면 캐럿, 아니면 (종류도) 바꿔 연다 (고친 글은 drafts 에)
     void showScriptLine(const std::string& id, u32 line);
+    // 팩이 아직 모르는 스크립트 파일 (프로젝트 탐색기 — ADR-0271) — 스크립트 종류로 바꾸고 새 항목 (글 = 파일) 으로 연다. 고친 지금
+    // 스크립트는 drafts 에 (ImGui openScriptFile 의 디스크 갈래와 같다)
+    void openScriptText(std::string id, std::string text);
     [[nodiscard]] const std::vector<ScriptReference>& references() const noexcept { return m_references; }
     [[nodiscard]] bool quickFixOpen() const noexcept { return m_popupMode == PopupMode::QuickFix; }
 

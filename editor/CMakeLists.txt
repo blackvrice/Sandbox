@@ -99,6 +99,8 @@ add_library(SandboxStudioGui STATIC
     gui/KeyBindingsPanel.cpp
     gui/HierarchyPanel.hpp
     gui/HierarchyPanel.cpp
+    gui/ProjectExplorerPanel.hpp
+    gui/ProjectExplorerPanel.cpp
     gui/InspectorPanel.hpp
     gui/InspectorPanel.cpp
     gui/ContentPanel.hpp

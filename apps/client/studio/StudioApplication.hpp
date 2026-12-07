@@ -268,6 +268,8 @@ private:
     // 올린다
     void reloadAssetSprites(const editor::AssetChange& change);
     void applyProjectExplorerAction(const editor::ProjectExplorerAction& action); // v0.13 ST-08-3
+    // GraphicsUI 프로젝트 탐색기의 의도 (UI-R3-01, ADR-0271) — 위와 같은 처리 · 스크립트는 GraphicsUI 콘텐츠 패널에
+    void applyGuiProjectFile(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws);
     // 에셋 (PNG) 을 월드에 놓았다 — 머티리얼 · Prefab (오버레이) · 개체 (v0.13 ST-08-5). 실패면 이유 (빈 글자 = 보냈다)
     std::string dropSpriteOnWorld(const std::string& assetId, Vec2 world);
 

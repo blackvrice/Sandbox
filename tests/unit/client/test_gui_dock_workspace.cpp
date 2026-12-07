@@ -76,6 +76,7 @@ constexpr gui::DockPaneId kNotices = StudioWorkspace::kNotices;
 constexpr gui::DockPaneId kKeys = StudioWorkspace::kKeys;
 constexpr gui::DockPaneId kUiDesigner = StudioWorkspace::kUiDesigner;
 constexpr gui::DockPaneId kDebuggerPane = StudioWorkspace::kDebugger;
+constexpr gui::DockPaneId kExplorerPane = StudioWorkspace::kExplorer;
 
 bool sameGroup(const DockWorkspace& d, gui::DockPaneId a, gui::DockPaneId b);
 
@@ -245,7 +246,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, onInfoTab});
         CHECK_FALSE(d.dragging());
         CHECK(d.lastFrame()->groups.size() == 4); // 목록 · 장면 · 도구 + 콘솔 · 빌드 + 테스트
-        CHECK(d.lastFrame()->tabs.size() == 20); // 디버거 (ADR-0211) 까지
+        CHECK(d.lastFrame()->tabs.size() == 21); // 프로젝트 (ADR-0271) 까지
         CHECK(sameGroup(d, kBuild, kTest));
         CHECK(d.focusedPane() == kConsole);
         CHECK(sameGroup(d, kConsole, kInfo));
@@ -880,6 +881,214 @@ TEST_SUITE("graphics ui dock workspace") {
         rightClick(Vec2{static_cast<f32>(g.content.x + 30), static_cast<f32>(g.content.y + g.content.height - 6)});
         CHECK_FALSE(f.ws->takeIntent());
         CHECK_FALSE(d.menuOpen());
+    }
+
+    TEST_CASE("project explorer (UI-R3-01): 트리 · 접기 · 거르기 · 맥락 메뉴 (새 폴더 · 새 스크립트 · 이름 바꾸기 · 복제 · 휴지통 · 경로 "
+              "복사) · 지킴 경로 · 끌어다 놓기 · 열기 의도") {
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / "sbx-tests" / "gui-project-explorer";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "content/eco/scripts");
+        fs::create_directories(dir / "docs");
+        std::ofstream(dir / "content/eco/scripts/rules.ts") << "export {}\n";
+        std::ofstream(dir / "docs/notes.txt") << "n";
+        std::ofstream(dir / "readme.txt") << "r";
+
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ProjectExplorerPanel& x = f.ws->explorer();
+        CHECK(sameGroup(d, kExplorerPane, kHierarchy)); // 목록 뒤 탭 — 앞은 목록 그대로
+        CHECK(groupOf(d, kHierarchy).active == kHierarchy);
+        (void)d.layout().select(kExplorerPane);
+        f.frame();
+        REQUIRE(groupOf(d, kExplorerPane).active == kExplorerPane);
+        CHECK(x.lines().empty()); // 프로젝트가 없다
+        x.setProject(dir);
+        f.frame();
+        const auto rels = [&] {
+            std::vector<std::string> out;
+            for (usize i = 0; i < x.lines().size(); ++i) {
+                out.push_back(x.entryOf(i).rel);
+            }
+            return out;
+        };
+        // 폴더 먼저 · 이름 순 (listProjectFiles — ImGui 창과 같은 서비스)
+        CHECK(rels() == std::vector<std::string>{"content", "content/eco", "content/eco/scripts", "content/eco/scripts/rules.ts", "docs",
+                                                 "docs/notes.txt", "readme.txt"});
+        CHECK(x.lineText(4) == "▾ docs");
+        const auto rowAt = [&](std::string_view rel) {
+            const std::optional<usize> line = x.lineOf(rel);
+            REQUIRE(line);
+            const gui::DockGroupBox g = groupOf(d, kExplorerPane);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(kExplorerPane)->lastLayout()->boxes()) {
+                if (b.component == x.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = x.rowBounds(*line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height});
+        };
+        const auto rightClick = [&](Vec2 p) {
+            f.feed(std::vector<PlatformEvent>{MouseMove{p, {}}, MouseButtonDown{MouseButton::Right, p, 1}, MouseButtonUp{MouseButton::Right, p}});
+            (void)f.ws->takeIntent(); // 작업 공간이 패널의 메뉴를 연다
+        };
+        // 맥락 메뉴의 줄 — before = 그 앞 구분선 수 (separator 9 · 항목 28)
+        const auto itemAt = [&](usize index, usize before = 0) {
+            const auto layers = d.menuLayers();
+            REQUIRE(layers.size() == 1);
+            return Vec2{static_cast<f32>(layers[0].bounds.x + 20),
+                        static_cast<f32>(layers[0].bounds.y + 4 + 28.0 * static_cast<double>(index - before) + 9.0 * static_cast<double>(before) + 14)};
+        };
+
+        // 누르기 = 고르기, 두 번 = 폴더 접기
+        f.feed(click(rowAt("docs")));
+        CHECK(x.selected() == "docs");
+        f.feed(click(rowAt("docs")));
+        CHECK(x.lineText(4) == "▸ docs");
+        CHECK(x.lines().size() == 6);
+        // 거르기 — 맞는 것의 위 폴더도 남고, 거르는 중에는 접은 폴더도 편다
+        f.feed(click(paneCenter(d, kExplorerPane, x.filterHandle())));
+        f.feed(typed(U"notes"));
+        CHECK(rels() == std::vector<std::string>{"docs", "docs/notes.txt"});
+        for (int i = 0; i < 5; ++i) {
+            f.feed(key(Key::Backspace));
+        }
+        CHECK(x.lines().size() == 6);
+        // Enter = 펴기 (목록에 포커스)
+        f.feed(click(rowAt("docs")));
+        f.feed(key(Key::Enter));
+        CHECK(x.lines().size() == 7);
+
+        // 맥락 메뉴 › 새 폴더 — 위의 한 줄 칸에 이름, Enter
+        rightClick(rowAt("docs"));
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 6); // 새 폴더 · 이름 바꾸기 · 복제 · 휴지통 · (구분선) · 경로 복사
+        f.feed(click(itemAt(0)));
+        CHECK_FALSE(f.ws->takeIntent()); // 일 = 묻기 (의도는 아직)
+        REQUIRE(x.asking());
+        f.frame();
+        f.feed(typed(U"art"));
+        f.feed(key(Key::Enter));
+        CHECK_FALSE(x.asking());
+        CHECK(fs::is_directory(dir / "docs/art"));
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command == "docs/art");
+        CHECK(x.lineOf("docs/art").has_value()); // 다시 훑었다
+
+        // F2 = 이름 바꾸기 (지금 이름이 칸에 — 모두 골라 있어 치면 바뀐다)
+        f.feed(click(rowAt("readme.txt")));
+        f.feed(key(Key::F2));
+        REQUIRE(x.asking());
+        f.feed(typed(U"guide.txt"));
+        f.feed(key(Key::Enter));
+        CHECK(fs::exists(dir / "guide.txt"));
+        CHECK_FALSE(fs::exists(dir / "readme.txt"));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command == "guide.txt");
+        CHECK(intent->text == "readme.txt");
+
+        // 파일 메뉴 — 열기 · 이름 바꾸기 · 복제 · 휴지통 · (구분선) · 경로 복사
+        rightClick(rowAt("guide.txt"));
+        REQUIRE(d.menuLayers()[0].item_count == 6);
+        f.feed(click(itemAt(5, 1)));
+        (void)f.ws->takeIntent();
+        CHECK(f.clipboard == "guide.txt");
+        CHECK(x.status() == "경로를 복사했다: guide.txt");
+        rightClick(rowAt("guide.txt"));
+        f.feed(click(itemAt(2))); // 복제
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->command == "guide_copy.txt");
+        CHECK(fs::exists(dir / "guide_copy.txt"));
+
+        // Delete = 휴지통 — 한 번 더 묻는 메뉴 (머리 · (구분선) · 휴지통으로 · 참조가 있어도 · 그만)
+        f.frame();
+        f.feed(click(rowAt("guide_copy.txt")));
+        f.feed(key(Key::Delete));
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 5);
+        f.feed(click(itemAt(2, 1)));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command.empty());
+        CHECK(intent->text == "guide_copy.txt");
+        CHECK_FALSE(fs::exists(dir / "guide_copy.txt"));
+        f.frame();
+        CHECK_FALSE(x.lineOf(".sandbox").has_value()); // 휴지통 (숨김 폴더) 은 트리에 없다
+
+        // 지킴 경로 (content) — 이름 바꾸기 · 복제 · 휴지통은 꺼짐
+        rightClick(rowAt("content"));
+        REQUIRE(d.menuLayers()[0].item_count == 6);
+        f.feed(click(itemAt(1)));
+        (void)f.ws->takeIntent();
+        CHECK_FALSE(x.asking());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(d.menuOpen());
+        CHECK(fs::is_directory(dir / "content"));
+
+        // 팩 폴더 — 새 스크립트 (자리만 — 앱이 틀로 만든다)
+        rightClick(rowAt("content/eco"));
+        REQUIRE(d.menuLayers()[0].item_count == 7);
+        f.feed(click(itemAt(1)));
+        (void)f.ws->takeIntent();
+        REQUIRE(x.asking());
+        f.feed(typed(U"spawn"));
+        f.feed(key(Key::Enter));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::NewScriptFile);
+        CHECK(intent->command == "content/eco/scripts/spawn.ts");
+        CHECK_FALSE(fs::exists(dir / "content/eco/scripts/spawn.ts"));
+
+        // Esc = 묻기 그만
+        x.askRename("docs");
+        f.frame();
+        REQUIRE(x.asking());
+        f.feed(key(Key::Escape));
+        CHECK_FALSE(x.asking());
+        CHECK(fs::is_directory(dir / "docs"));
+
+        // 끌어다 놓기 — 파일을 폴더 줄에 (자기 아래 · 같은 자리는 거절은 서비스)
+        f.frame();
+        const Vec2 from = rowAt("docs/notes.txt");
+        const Vec2 to = rowAt("content/eco");
+        f.feed(std::vector<PlatformEvent>{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+        f.feed(MouseMove{Vec2{from.x, from.y + 8}, {}});
+        f.feed(MouseMove{to, {}});
+        CHECK(x.dragging());
+        CHECK(x.dropLine() == x.lineOf("content/eco"));
+        f.feed(MouseButtonUp{MouseButton::Left, to});
+        CHECK_FALSE(x.dragging());
+        CHECK(fs::exists(dir / "content/eco/notes.txt"));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command == "content/eco/notes.txt");
+        CHECK(intent->text == "docs/notes.txt");
+
+        // 두 번 누르기 = 파일 열기 의도 (종류 = 스크립트)
+        f.frame();
+        f.feed(click(rowAt("content/eco/scripts/rules.ts")));
+        f.feed(click(rowAt("content/eco/scripts/rules.ts")));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::OpenProjectFile);
+        CHECK(intent->command == "content/eco/scripts/rules.ts");
+        CHECK(intent->value == static_cast<int>(editor::services::ProjectFileKind::Script));
+
+        x.setProject({});
+        f.frame();
+        CHECK(x.lines().empty());
+        fs::remove_all(dir, ec);
     }
 
     TEST_CASE("hierarchy panel (UI-R9-03): a large list maps rows by list index after scrolling, text only for what it asks") {
@@ -4730,6 +4939,88 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(ui.status() == "열었다");
         CHECK(ui.previewCommands() > 0);
         CHECK(ui.issueLines().empty());
+        std::error_code ec;
+        fs::remove_all(project, ec);
+    }
+
+    TEST_CASE("app (local server, --ui graphicsui): 프로젝트 탐색기 — 앱이 프로젝트 폴더를 주고, 열기 의도를 콘텐츠 패널 · 알림으로 (UI-R3-01, ADR-0271)") {
+        namespace fs = std::filesystem;
+        const fs::path project = fs::temp_directory_path() / std::format("sbx_gui_ws_explorer_{}", std::random_device{}());
+        fs::create_directories(project / "content" / "mine" / "scripts");
+        std::ofstream(project / "content" / "mine" / "scripts" / "rules.ts") << "export {}\n";
+        std::ofstream(project / "notes.txt") << "n";
+        render::MaterialLibrary mats;
+        NetworkSessionDesc nd;
+        nd.world = "ecosystem_small";
+        nd.contentRoot = SBX_CONTENT_DIR;
+        nd.inlineServer = true;
+        auto session = NetworkSession::create(nd, mats);
+        REQUIRE_MESSAGE(session.has_value(), session.error().describe());
+        auto ns = std::move(*session);
+        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
+        ImGuiLayer imgui(window);
+        NullAudioBackend audio;
+        audio.init({});
+        AppConfig cfg;
+        cfg.world = ns.get();
+        cfg.fixedDt = 1.0 / 60.0;
+        cfg.ui = &imgui;
+        cfg.engineVersion = "0.8.0";
+        cfg.graphicsUiHome = true;
+        cfg.projectDir = project;
+        auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
+        REQUIRE(map.has_value());
+        Application app(window, std::move(*map), audio, cfg);
+        for (int i = 0; i < 200 && app.state() != AppState::InWorld; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(app.state() == AppState::InWorld);
+        REQUIRE(app.frame());
+        REQUIRE(app.guiWorldActive());
+        StudioWorkspace* ws = app.graphicsUiWorkspace();
+        REQUIRE(ws != nullptr);
+        const auto inject = [&](const std::vector<PlatformEvent>& events) {
+            for (const PlatformEvent& e : events) {
+                window.inject(e);
+            }
+            REQUIRE(app.frame());
+            REQUIRE(app.frame());
+        };
+        editor::gui::ProjectExplorerPanel& x = ws->explorer();
+        inject(click(center(tabOf(ws->dock(), kExplorerPane).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), kExplorerPane).active == kExplorerPane);
+        REQUIRE(x.lineOf("content/mine/scripts/rules.ts").has_value()); // 앱이 준 프로젝트 폴더를 훑었다
+        const auto rowAt = [&](std::string_view rel) {
+            const std::optional<usize> line = x.lineOf(rel);
+            REQUIRE(line);
+            const gui::DockGroupBox g = groupOf(ws->dock(), kExplorerPane);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : ws->dock().paneHost(kExplorerPane)->lastLayout()->boxes()) {
+                if (b.component == x.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = x.rowBounds(*line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height}, ws->dock().scale());
+        };
+        // 스크립트가 아닌 파일 — 알림 (상태 줄)
+        inject(click(rowAt("notes.txt")));
+        inject(click(rowAt("notes.txt")));
+        CHECK(x.status() == "notes.txt — 여기서는 스크립트 (.ts) 만 연다 (그림은 에셋 창)");
+        CHECK_FALSE(x.statusError());
+        // 이 월드가 읽은 팩 밖의 .ts — ImGui openScriptFile 과 같은 규칙으로 거절 (콘텐츠 패널은 그대로)
+        const std::string before = ws->content().selected();
+        inject(click(rowAt("content/mine/scripts/rules.ts")));
+        inject(click(rowAt("content/mine/scripts/rules.ts")));
+        CHECK(x.statusError());
+        CHECK(x.status().find("팩의 scripts/ 아래 스크립트가 아니거나") != std::string::npos);
+        CHECK(ws->content().selected() == before);
+        // 파일을 바꾸면 앱이 받는다 (에셋 · UI 문서 목록 — ImGui 탐색기와 같은 FilesChanged)
+        x.duplicate("notes.txt");
+        REQUIRE(app.frame());
+        CHECK(fs::exists(project / "notes_copy.txt"));
+        CHECK_FALSE(ws->takeIntent()); // 앱이 이미 꺼냈다
         std::error_code ec;
         fs::remove_all(project, ec);
     }

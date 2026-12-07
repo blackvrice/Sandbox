@@ -27,6 +27,7 @@
 #include "editor/gui/GameUiDesignerPanel.hpp"
 #include "editor/gui/InspectorPanel.hpp"
 #include "editor/gui/KeyBindingsPanel.hpp"
+#include "editor/gui/ProjectExplorerPanel.hpp"
 #include "editor/gui/RunPanels.hpp"
 #include "editor/gui/StatusBar.hpp"
 #include "editor/gui/StudioPanels.hpp"
@@ -58,6 +59,7 @@ public:
     static constexpr gui::DockPaneId kKeys = 18; // 키 다시 묶기 (ADR-0194) — 도구 그룹의 단축키 뒤
     static constexpr gui::DockPaneId kUiDesigner = 19; // 게임 UI 디자이너 (UI-R6-03, ADR-0196) — 장면 그룹의 콘텐츠 뒤
     static constexpr gui::DockPaneId kDebugger = 20;   // 스크립트 디버거 (UI-R5-03, ADR-0211) — 출력 그룹의 알림 뒤
+    static constexpr gui::DockPaneId kExplorer = 21;   // 프로젝트 탐색기 (UI-R3-01, ADR-0271) — 목록 뒤 탭
 
     [[nodiscard]] static Expected<std::unique_ptr<StudioWorkspace>> create(const uihost::ITextMeasure& text,
                                                                            const services::CommandService& commands,
@@ -119,6 +121,7 @@ public:
     [[nodiscard]] KeyBindingsPanel& keys() const noexcept { return *m_keys; }
     [[nodiscard]] GameUiDesignerPanel& uiDesigner() const noexcept { return *m_uiDesigner; }
     [[nodiscard]] DebuggerPanel& debugger() const noexcept { return *m_debugger; }
+    [[nodiscard]] ProjectExplorerPanel& explorer() const noexcept { return *m_explorer; }
 
 private:
     StudioWorkspace() = default;
@@ -147,6 +150,7 @@ private:
     KeyBindingsPanel* m_keys = nullptr;
     GameUiDesignerPanel* m_uiDesigner = nullptr;
     DebuggerPanel* m_debugger = nullptr;
+    ProjectExplorerPanel* m_explorer = nullptr;
     // 메뉴 바 — 항목 command_id = m_menuActions 의 차례 + 1 (만들 때마다 같은 차례)
     struct MenuAction {
         enum class Kind : u8 { Command, Pane, Preset };
@@ -155,17 +159,21 @@ private:
         gui::DockPaneId pane = 0;
     };
     void openHierarchyContext(); // 목록 패널의 오른쪽 누르기 → 맥락 메뉴 (UI-R3-11)
+    void openPanelMenu();        // 패널이 PanelContext::menu 에 남긴 메뉴 (UI-R3-01 — 프로젝트 탐색기)
 
     const services::CommandService* m_commands = nullptr;
     std::vector<MenuAction> m_menuActions;
     // 맥락 메뉴의 항목 → 의도 (UI-R3-11). id = kContextBase + 차례 — 메뉴 바의 id (m_menuActions 는 frame 마다 다시 만든다) 와 겹치지 않게
     static constexpr u32 kContextBase = 0x10000;
     std::vector<WorkspaceIntent> m_contextActions;
+    // 패널 메뉴의 항목 → 그 패널의 일 (id = kPanelMenuBase + 차례)
+    static constexpr u32 kPanelMenuBase = 0x20000;
+    std::vector<std::function<void()>> m_panelMenuRuns;
     CommandPalette* m_palette = nullptr; // m_dock 의 떠 있는 창이 소유
     std::vector<gui::MenuBarItem> m_menus;
     bool m_noticesShown = false; // 알림이 처음 생겨 한 번 보이게 했다
     bool m_recoveryShown = false; // 복구 제안을 보이게 했다 (제안이 사라지면 거짓)
-    u64 m_shown = ~u64{0};       // 보이는 패널 (비트 = 패널 id — 1 ~ 20)
+    u64 m_shown = ~u64{0};       // 보이는 패널 (비트 = 패널 id — 1 ~ 21)
     std::vector<std::byte> m_fresh; // 패널이 모두 한 그룹인 처음 배치 (프리셋은 여기서 시작한다)
 };
 

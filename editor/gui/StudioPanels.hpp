@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -81,6 +82,10 @@ struct WorkspaceIntent {
         KeyBinding,
         // 복구 (ADR-0195) — 알림 패널의 복구 카드: value 1 = 복구 (restoreRecovery), 0 = 버리기 (AutosaveService::discard)
         Recovery,
+        // 프로젝트 탐색기 (UI-R3-01, ADR-0271) — command = 프로젝트 기준 경로. 열기 (value = services::ProjectFileKind — .ts 는 콘텐츠 패널의
+        // 스크립트, 그 밖은 알림) · 새 스크립트 (자리만 — 앱이 팩의 스크립트 id · 틀로 만들고 연다) · 파일이 바뀜 (text = 옛 경로,
+        // asset = 옮긴 에셋 id — 앱이 에셋 · UI 문서 목록 · 스프라이트를 다시)
+        OpenProjectFile, NewScriptFile, ProjectFilesChanged,
     };
     Kind kind = Kind::Home;
     std::string command; // RunCommand · GroupSelection (그룹 이름) · ToggleGroup (그룹 이름)
@@ -92,6 +97,7 @@ struct WorkspaceIntent {
     ToolSettingsValues tools;  // ToolSettings — 고친 설정 전부
     std::string text;          // ContentCheck · ContentApply — 고친 글 (JSON · 스크립트 소스)
     int role = 0;              // SetRole — net::Role 값
+    std::string asset;         // ProjectFilesChanged — 옮긴 · 이름 바꾼 에셋 원본의 id (없으면 빈 글)
 
     [[nodiscard]] static WorkspaceIntent of(Kind kind, std::string command = {}, int value = 0) {
         WorkspaceIntent i;
@@ -102,6 +108,14 @@ struct WorkspaceIntent {
     }
 };
 
+// 패널이 여는 맥락 메뉴의 항목 (UI-R3-01 — PanelContext::menu). run 은 고른 frame 에 작업 공간이 부른다 (패널의 일 — 의도를 남길 수 있다)
+struct PanelMenuItem {
+    std::string label;
+    std::function<void()> run; // 비면 누를 수 없는 머리 줄
+    bool enabled = true;
+    bool separator = false;
+};
+
 // 패널들이 같이 보는 것 — 작업 공간이 소유하고 패널에 빌려준다
 struct PanelContext {
     services::StudioTheme theme = services::StudioTheme::Dark;
@@ -109,6 +123,8 @@ struct PanelContext {
     f32 scale = 1.f;
     bool inWorld = false; // 프로젝트 안 (장면 패널 = 통과, 정보의 "기존 UI 로" — ADR-0179)
     std::optional<WorkspaceIntent> intent; // 이번 frame 에 고른 일 (작업 공간이 꺼낸다)
+    // 패널이 연 맥락 메뉴 (오른쪽 누르기 자리에 — 작업 공간이 takeIntent 에서 열고 비운다, UI-R3-01)
+    std::vector<PanelMenuItem> menu;
 };
 
 class ConsolePanel final : public uihost::IUiScreen {

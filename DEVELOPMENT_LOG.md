@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-07 — UI-R3-01: Studio GraphicsUI 프로젝트 탐색기 (ADR-0271)
+
+**무엇을**
+- `editor/gui/ProjectExplorerPanel` (탭 "프로젝트") — services::ProjectFiles 위 트리 · 접기 · 거르기 · 맥락 메뉴 (새 폴더 · 새 스크립트 · 이름
+  바꾸기 · 복제 · 휴지통 · 경로 복사) · F2 · Delete · 끌어 놓아 옮기기. 패널 메뉴 `PanelContext::menu` (작업 공간이 연다).
+- 앱: 의도 OpenProjectFile · NewScriptFile · ProjectFilesChanged → `applyGuiProjectFile` (콘텐츠 패널 `openScriptText` · `showScriptLine`).
+
+**왜**
+- UI-R3-01 — GraphicsUI 작업 공간에 프로젝트 파일 트리가 없었다 (ImGui 창만).
+
+**어떻게 검증했나**
+- `unit_client_dock` "project explorer (UI-R3-01)" (228 단언), app 시험 (46 단언 — 앱이 폴더를 주고 열기 의도를 상태 줄로 · 파일 바뀜),
+  탭 수 21. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- R3-10 패널 사이 끌어다 놓기, R3-04 썸네일. 팩 안 스크립트를 실제로 여는 앱 경로는 시험 월드가 프로젝트 팩을 읽지 않아 단위 시험 밖 (QA).
+
 ## 2026-12-07 — tests: 빌드 스냅숏 시험의 잠깐 폴더 셈을 그 시험만의 임시 폴더로
 
 **무엇을**
