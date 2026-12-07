@@ -98,6 +98,34 @@ TEST_SUITE("editor") {
         CHECK(lines[1] == " 1  효과 #1 event");
     }
 
+    TEST_CASE("trigger nodes (ADR-0274): addTriggerNode — 종류 끝 이름 id · 팩 접두사 이벤트 이름 · 상한 · 깨진 nodes") {
+        ecs::Json t = triggerTemplate("eco.fresh");
+        const trigger::NodeTypeSpec* say = trigger::findNodeType("effect.event");
+        REQUIRE(say != nullptr);
+        auto id = addTriggerNode(t, *say, nullptr);
+        REQUIRE(id);
+        CHECK(*id == "event");
+        CHECK(t["nodes"].size() == 3);
+        CHECK(t["nodes"][2]["type"] == "effect.event");
+        CHECK(t["nodes"][2]["name"] == "eco.event"); // 필수 키 — 트리거 id 의 팩
+        id = addTriggerNode(t, *say, nullptr);
+        REQUIRE(id);
+        CHECK(*id == "event_2");
+        CHECK(triggerCategoryLabel(trigger::NodeCategory::Condition) == "조건");
+
+        while (t["nodes"].size() < content::kMaxTriggerNodes) {
+            REQUIRE(addTriggerNode(t, *say, nullptr));
+        }
+        CHECK_FALSE(addTriggerNode(t, *say, nullptr)); // 상한
+        CHECK(t["nodes"].size() == content::kMaxTriggerNodes);
+
+        ecs::Json broken{{"id", "eco.b"}, {"nodes", 3}};
+        CHECK_FALSE(addTriggerNode(broken, *say, nullptr));
+        ecs::Json empty{{"id", "eco.e"}};
+        REQUIRE(addTriggerNode(empty, *say, nullptr));
+        CHECK(empty["nodes"].size() == 1);
+    }
+
     TEST_CASE("trigger form: 적용 = EditContent{trigger} 하나, 되돌리기는 이전 오버레이 값") {
         FakeHost host;
         host.contentDb = &eco(host.cat);

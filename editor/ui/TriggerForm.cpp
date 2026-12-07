@@ -11,7 +11,6 @@
 namespace sbx::editor {
 namespace {
 
-using trigger::NodeCategory;
 using trigger::ParamSpec;
 using trigger::ParamType;
 
@@ -20,48 +19,6 @@ constexpr std::array<const char*, 3> kResults{"win", "lose", "draw"};
 
 [[nodiscard]] f32 dpi() {
     return ImGui::GetStyle().FontScaleDpi;
-}
-
-[[nodiscard]] std::string_view categoryLabel(NodeCategory c) {
-    switch (c) {
-    case NodeCategory::Event:
-        return "이벤트";
-    case NodeCategory::Condition:
-        return "조건";
-    case NodeCategory::Effect:
-        return "효과";
-    }
-    return "?";
-}
-
-[[nodiscard]] ecs::Json defaultValue(const ParamSpec& p, const content::ContentDatabase* db, std::string_view pack) {
-    switch (p.type) {
-    case ParamType::Number:
-        return std::clamp(1.0, p.min, p.max); // 초 · 확률 · 값 — 1 (타이머는 1 틱 이상이어야 한다)
-    case ParamType::Integer:
-        return static_cast<i64>(std::clamp(1.0, p.min, p.max));
-    case ParamType::Bool:
-        return false;
-    case ParamType::Tags:
-        return ecs::Json{{"all", ecs::Json::array()}};
-    case ParamType::Op:
-        return ">=";
-    case ParamType::Vec2:
-        return p.key == "max" ? ecs::Json::array({4, 4}) : ecs::Json::array({0, 0});
-    case ParamType::Field:
-        return "life.energy.value";
-    case ParamType::Prefab:
-        return db != nullptr && !db->prefabs().empty() ? db->prefabs().front().id : std::string();
-    case ParamType::Tag:
-        return db != nullptr && !db->tags().empty() ? db->tags().front() : std::string();
-    case ParamType::Team:
-        return "";
-    case ParamType::Result:
-        return "win";
-    case ParamType::EventName:
-        return std::format("{}.event", pack.empty() ? "pack" : pack);
-    }
-    return nullptr;
 }
 
 // std::string 을 ImGui 글자 칸에 (ContentPanel 의 것과 같은 크기 바꾸기 콜백)
@@ -218,101 +175,6 @@ bool editParam(const ParamSpec& p, ecs::Json& v, const content::ContentDatabase&
 
 } // namespace
 
-ecs::Json triggerTemplate(const std::string& id) {
-    const std::string pack = id.substr(0, id.find('.'));
-    return ecs::Json{
-        {"id", id},
-        {"nodes", ecs::Json::array({ecs::Json{{"id", "start"}, {"type", "event.game_start"}},
-                                    ecs::Json{{"id", "say"}, {"type", "effect.event"}, {"name", pack + ".started"}}})},
-        {"links", ecs::Json::array({ecs::Json{{"from", "start"}, {"to", "say"}}})}};
-}
-
-ecs::Json defaultTriggerNode(const trigger::NodeTypeSpec& spec, std::string id, const content::ContentDatabase* db,
-                             std::string_view pack) {
-    ecs::Json n{{"id", std::move(id)}, {"type", std::string(spec.type)}};
-    for (const ParamSpec& p : spec.params) {
-        if (p.required) {
-            n[std::string(p.key)] = defaultValue(p, db, pack);
-        }
-    }
-    return n;
-}
-
-std::string freeNodeId(const ecs::Json& trigger, std::string_view base) {
-    const auto taken = [&](const std::string& id) {
-        if (!trigger.contains("nodes") || !trigger["nodes"].is_array()) {
-            return false;
-        }
-        return std::any_of(trigger["nodes"].begin(), trigger["nodes"].end(),
-                           [&](const ecs::Json& n) { return n.is_object() && n.value("id", "") == id; });
-    };
-    std::string id(base);
-    for (int i = 2; taken(id); ++i) {
-        id = std::format("{}_{}", base, i);
-    }
-    return id;
-}
-
-bool removeTriggerNode(ecs::Json& trigger, std::string_view nodeId) {
-    if (!trigger.contains("nodes") || !trigger["nodes"].is_array()) {
-        return false;
-    }
-    ecs::Json& nodes = trigger["nodes"];
-    const auto it = std::find_if(nodes.begin(), nodes.end(),
-                                 [&](const ecs::Json& n) { return n.is_object() && n.value("id", "") == nodeId; });
-    if (it == nodes.end()) {
-        return false;
-    }
-    nodes.erase(it);
-    if (trigger.contains("links") && trigger["links"].is_array()) {
-        ecs::Json kept = ecs::Json::array();
-        for (const ecs::Json& l : trigger["links"]) {
-            if (!l.is_object() || (l.value("from", "") != nodeId && l.value("to", "") != nodeId)) {
-                kept.push_back(l);
-            }
-        }
-        trigger["links"] = std::move(kept);
-    }
-    return true;
-}
-
-std::string describeTriggerNode(const ecs::Json& node) {
-    const std::string type = node.is_object() ? node.value("type", "") : std::string();
-    const std::string id = node.is_object() ? node.value("id", "") : std::string();
-    const trigger::NodeTypeSpec* spec = trigger::findNodeType(type);
-    if (spec == nullptr) {
-        return std::format("[?] {} · {}", type, id);
-    }
-    return std::format("[{}] {} · {}", categoryLabel(spec->category), spec->label, id);
-}
-
-std::vector<std::string> describeProgram(const content::TriggerDef& t) {
-    static constexpr std::array<const char*, 6> kCond{"개체 수", "점수", "경과 시간", "대상 필드", "대상 태그", "확률"};
-    static constexpr std::array<const char*, 8> kEffect{"field.add", "field.set",  "destroy", "spawn",
-                                                        "tag.add",   "tag.remove", "event",   "score.add"};
-    std::vector<std::string> out;
-    for (usize i = 0; i < t.program.size(); ++i) {
-        const content::TriggerStep& s = t.program[i];
-        switch (s.op) {
-        case content::TriggerStep::Op::Cond:
-            out.push_back(std::format("{:>2}  조건 #{} {} — 거짓이면 {}", i, s.index,
-                                      kCond.at(static_cast<usize>(t.conditions.at(s.index).kind)), s.jump));
-            break;
-        case content::TriggerStep::Op::Effect: {
-            const content::TriggerEffect& x = t.effects.at(s.index);
-            out.push_back(std::format(
-                "{:>2}  효과 #{} {}", i, s.index,
-                x.kind == content::TriggerEffectKind::GameEnd ? "game.end" : kEffect.at(static_cast<usize>(x.fx.op))));
-            break;
-        }
-        case content::TriggerStep::Op::Jump:
-            out.push_back(std::format("{:>2}  건너뛰기 → {}", i, s.jump));
-            break;
-        }
-    }
-    return out;
-}
-
 bool drawTriggerForm(ecs::Json& t, TriggerFormState& st, const content::ContentDatabase& db, bool readOnly) {
     bool changed = false;
     const std::string id = t.value("id", "");
@@ -382,7 +244,7 @@ bool drawTriggerForm(ecs::Json& t, TriggerFormState& st, const content::ContentD
                         bool used = n.contains(key);
                         if (ImGui::Checkbox("##use", &used)) {
                             if (used) {
-                                n[key] = defaultValue(p, &db, pack);
+                                n[key] = defaultTriggerParam(p, &db, pack);
                             } else {
                                 n.erase(key);
                             }
@@ -412,12 +274,12 @@ bool drawTriggerForm(ecs::Json& t, TriggerFormState& st, const content::ContentD
     const auto types = trigger::nodeTypes();
     st.addType = std::clamp(st.addType, 0, static_cast<int>(types.size()) - 1);
     ImGui::SetNextItemWidth(240.f * dpi());
-    const std::string current = std::format("{} · {}", categoryLabel(types[static_cast<usize>(st.addType)].category),
+    const std::string current = std::format("{} · {}", triggerCategoryLabel(types[static_cast<usize>(st.addType)].category),
                                             types[static_cast<usize>(st.addType)].label);
     if (ImGui::BeginCombo("##addtype", current.c_str())) {
         for (usize k = 0; k < types.size(); ++k) {
             const std::string item =
-                std::format("{} · {}  ({})", categoryLabel(types[k].category), types[k].label, types[k].type);
+                std::format("{} · {}  ({})", triggerCategoryLabel(types[k].category), types[k].label, types[k].type);
             if (ImGui::Selectable(item.c_str(), static_cast<int>(k) == st.addType)) {
                 st.addType = static_cast<int>(k);
             }
@@ -468,7 +330,7 @@ bool drawTriggerForm(ecs::Json& t, TriggerFormState& st, const content::ContentD
         });
         const trigger::NodeTypeSpec* fromSpec =
             fromNode != t["nodes"].end() ? trigger::findNodeType(fromNode->value("type", "")) : nullptr;
-        if (fromSpec != nullptr && fromSpec->category == NodeCategory::Condition) {
+        if (fromSpec != nullptr && fromSpec->category == trigger::NodeCategory::Condition) {
             ImGui::SameLine();
             bool otherwise = l.value("port", "then") == "else";
             if (ImGui::Checkbox("else", &otherwise)) {

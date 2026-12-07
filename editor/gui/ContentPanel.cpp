@@ -7,6 +7,7 @@
 
 #include "editor/gui/InspectorPanel.hpp"
 #include "editor/gui/PanelKit.hpp"
+#include "editor/services/TriggerNodes.hpp"
 #include "script/tools/Formatter.hpp"
 
 namespace sbx::editor::gui {
@@ -103,6 +104,10 @@ bool ContentPanel::codeMode() const {
     return m_view.available && !m_selected.empty() && !m_needLoad && !formMode();
 }
 
+bool ContentPanel::triggerMode() const {
+    return m_kind == content::ContentKind::Trigger && codeMode();
+}
+
 std::string ContentPanel::title() const {
     if (!m_view.available) {
         return "콘텐츠 — 프로젝트 안에서 쓴다";
@@ -145,6 +150,9 @@ std::string ContentPanel::message() const {
     }
     if (!formMode()) {
         if (codeMode()) {
+            if (triggerMode() && m_view.editable) {
+                return "트리거 JSON 을 고친다 — 노드 지우기 · 더하기는 아래 메뉴 (그 노드의 연결도 지운다), 검사 · 적용은 아래 단추";
+            }
             return m_view.editable ? std::format("{} 를 고친다 — 검사 · 적용은 아래 단추 (Ctrl+Z 는 편집기 안)",
                                                  m_kind == content::ContentKind::Script ? "스크립트 소스" : "JSON")
                                    : std::string("보기만 — 지금 역할로는 고칠 수 없다 (옮기기 · 복사는 된다)");
@@ -375,9 +383,10 @@ void ContentPanel::applyEnabled() {
     m_value.setEnabled(fieldOk);
     (void)m_set->setEnabled(fieldOk);
     (void)m_reset->setEnabled(fieldOk && f->set);
-    (void)m_remove->setEnabled(form && selectedSection() != nullptr);
+    const bool nodes = triggerMode() && m_view.editable; // 트리거 — 노드 메뉴 (ADR-0274)
+    (void)m_remove->setEnabled((form && selectedSection() != nullptr) || nodes);
     m_addName.setEnabled(form);
-    (void)m_add->setEnabled(form && addMatches().size() == 1);
+    (void)m_add->setEnabled((form && addMatches().size() == 1) || nodes);
     const bool has = ok && !m_selected.empty() && !m_needLoad;
     (void)m_check->setEnabled(has);
     (void)m_apply->setEnabled(has && m_view.editable && dirty());
@@ -448,7 +457,8 @@ void ContentPanel::selectItem(usize item) {
 bool ContentPanel::editPrefab(const std::function<Expected<void>(ecs::Json& prefab)>& f) {
     ecs::Json j = ecs::Json::parse(m_text, nullptr, false);
     if (j.is_discarded() || !j.is_object()) {
-        m_formError = "JSON 이 깨져 있다 — 기존 UI 의 콘텐츠 창 (JSON 탭) 에서 고치십시오";
+        m_formError = codeMode() ? "JSON 이 깨져 있다 — 편집기에서 고친 뒤 다시"
+                                 : "JSON 이 깨져 있다 — 기존 UI 의 콘텐츠 창 (JSON 탭) 에서 고치십시오";
         return false;
     }
     if (auto r = f(j); !r) {
@@ -527,6 +537,10 @@ void ContentPanel::toggleBool() {
 }
 
 void ContentPanel::removeComponent() {
+    if (triggerMode()) {
+        pickTriggerNodeToRemove();
+        return;
+    }
     const FormSection* s = selectedSection();
     if (s == nullptr || !m_view.editable) {
         return;
@@ -543,6 +557,10 @@ void ContentPanel::removeComponent() {
 }
 
 void ContentPanel::addComponent() {
+    if (triggerMode()) {
+        pickTriggerNodeType();
+        return;
+    }
     const std::vector<std::string> m = addMatches();
     if (!formMode() || !m_view.editable || m.size() != 1) {
         return;
@@ -555,6 +573,68 @@ void ContentPanel::addComponent() {
             return {};
         })) {
         m_addName.setValue({});
+    }
+}
+
+void ContentPanel::pickTriggerNodeToRemove() {
+    if (!m_view.editable) {
+        return;
+    }
+    const ecs::Json t = ecs::Json::parse(m_text, nullptr, false);
+    if (t.is_discarded() || !t.is_object() || !t.contains("nodes") || !t["nodes"].is_array()) {
+        m_formError = "JSON 이 깨져 있다 — 편집기에서 고친 뒤 다시";
+        return;
+    }
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    for (const ecs::Json& n : t["nodes"]) {
+        const std::string id = n.is_object() ? n.value("id", "") : std::string();
+        m.push_back({describeTriggerNode(n), [this, id] {
+                         if (!triggerMode()) {
+                             return; // 메뉴를 연 뒤 항목이 바뀌었다
+                         }
+                         (void)editPrefab([&](ecs::Json& trigger) -> Expected<void> {
+                             if (!removeTriggerNode(trigger, id)) {
+                                 return makeError(ErrorCode::NotFound, std::format("노드 '{}' 가 없다", id));
+                             }
+                             return {};
+                         });
+                     },
+                     !id.empty()});
+    }
+    if (m.empty()) {
+        m.push_back({"노드가 없다", {}, false});
+    }
+}
+
+void ContentPanel::pickTriggerNodeType() {
+    if (!m_view.editable) {
+        return;
+    }
+    std::vector<PanelMenuItem>& m = m_ctx.menu;
+    m.clear();
+    std::optional<trigger::NodeCategory> category;
+    for (const trigger::NodeTypeSpec& spec : trigger::nodeTypes()) { // 범주 순 — 범주마다 머리 (꺼진 줄)
+        if (category != spec.category) {
+            if (category) {
+                m.push_back({{}, {}, true, true});
+            }
+            category = spec.category;
+            m.push_back({std::format("— {} —", triggerCategoryLabel(spec.category)), {}, false});
+        }
+        const trigger::NodeTypeSpec* type = &spec; // 표는 정적 — 메뉴가 닫힐 때까지 산다
+        m.push_back({std::format("{}  ({})", spec.label, spec.type), [this, type] {
+                         if (!triggerMode()) {
+                             return;
+                         }
+                         (void)editPrefab([&](ecs::Json& trigger) -> Expected<void> {
+                             auto id = addTriggerNode(trigger, *type, m_view.content);
+                             if (!id) {
+                                 return makeError(id.error().code, id.error().message);
+                             }
+                             return {};
+                         });
+                     }});
     }
 }
 
@@ -1731,8 +1811,13 @@ Expected<void> ContentPanel::layout(uihost::UiHost& host, const gui::ComponentSn
     leaf(m_resetNode, 96, kLine);
     box(m_compRow, gui::LayoutKind::row, kGap);
     leaf(m_removeNode, 110, kLine);
-    leaf(m_addName.handle(), fit(rightW - 110 - 56 - 2 * kGap), kLine);
-    leaf(m_addNode, 56, kLine);
+    if (triggerMode()) { // 이름 칸 대신 노드 더하기 메뉴가 넓게 (ADR-0274)
+        leaf(m_addName.handle(), 0.0, kLine);
+        leaf(m_addNode, fit(rightW - 110 - 2 * kGap), kLine);
+    } else {
+        leaf(m_addName.handle(), fit(rightW - 110 - 56 - 2 * kGap), kLine);
+        leaf(m_addNode, 56, kLine);
+    }
     box(m_actionRow, gui::LayoutKind::row, kGap);
     const double actW = fit((rightW - 3 * kGap) / 4);
     for (const gui::ComponentHandle a : {m_checkNode, m_applyNode, m_discardNode, m_revertNode}) {
@@ -1783,6 +1868,9 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
         } else if (box.component == m_value.handle()) {
             m_value.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_addName.handle()) {
+            if (w <= 0.0) {
+                continue; // 트리거 — 숨은 칸
+            }
             m_addName.paint(host, box, focus && *focus == box.component, c, out);
         } else if (box.component == m_newNode) {
             btn(box, *m_new, "새 항목", false);
@@ -1791,9 +1879,9 @@ Expected<void> ContentPanel::paint(uihost::UiHost& host, const gui::LayoutFrame&
         } else if (box.component == m_resetNode) {
             btn(box, *m_reset, "기본값으로", false);
         } else if (box.component == m_removeNode) {
-            btn(box, *m_remove, "컴포넌트 빼기", false);
+            btn(box, *m_remove, triggerMode() ? "노드 지우기 ▾" : "컴포넌트 빼기", false);
         } else if (box.component == m_addNode) {
-            btn(box, *m_add, "더하기", false);
+            btn(box, *m_add, triggerMode() ? "노드 더하기 ▾" : "더하기", false);
         } else if (box.component == m_checkNode) {
             btn(box, *m_check, "검사", false);
         } else if (box.component == m_applyNode) {

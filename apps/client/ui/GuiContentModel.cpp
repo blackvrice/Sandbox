@@ -9,9 +9,9 @@
 #include "core/content/ScriptPrograms.hpp"
 #include "editor/ContentItems.hpp"
 #include "editor/PackGroups.hpp"
-#include "editor/ui/ContentPanel.hpp"
-#include "editor/ui/TriggerForm.hpp"
 #include "editor/services/ScriptAssist.hpp"
+#include "editor/services/TriggerNodes.hpp"
+#include "editor/ui/ContentPanel.hpp"
 #include "foundation/text/TextPosition.hpp"
 #include "script/tools/LanguageIndex.hpp"
 
@@ -129,6 +129,7 @@ editor::gui::ContentView makeGuiContentView(const editor::gui::ContentPanel& pan
         v.summary = contentSummaryLines(*db, v.kind, v.selected);
     }
     v.catalog = host.catalog();
+    v.content = db;
     if (v.kind == content::ContentKind::Prefab) {
         for (const content::Prefab& p : db->prefabs()) {
             v.prefabs.push_back(p.id);

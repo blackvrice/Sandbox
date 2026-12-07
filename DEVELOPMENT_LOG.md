@@ -7,6 +7,24 @@
 
 ---
 
+## 2026-12-07 — UI-R3-05: 트리거 노드 일을 Editor Services 로 · 콘텐츠 패널의 노드 메뉴 (ADR-0274)
+
+**무엇을**
+- `editor/ui/TriggerForm` 의 UI 없는 노드 일을 `editor/services/TriggerNodes` 로 옮기고 (이름 그대로) 새 `addTriggerNode` (id · 팩 · 상한).
+- GraphicsUI `ContentPanel::triggerMode` — 트리거 항목이면 아래 줄이 [노드 지우기 ▾] · [노드 더하기 ▾] 패널 메뉴 (범주 머리 · 구분선).
+  고친 JSON 은 편집기 글로, 검사 · 적용은 기존 단추. `ContentView::content` (Prefab · 태그 기본값 — 앱이 빌려 줌).
+
+**왜**
+- UI-R3-05 — GraphicsUI 에서 트리거는 JSON 만이라 노드를 더하려면 필수 키를 손으로 써야 했다. 노드 일이 ImGui 파일에 있어 `editor/gui` 가 못 썼다.
+
+**어떻게 검증했나**
+- `unit_editor` "trigger nodes (ADR-0274)" (id · 팩 이벤트 이름 · 상한 · 깨진 nodes · nodes 없음), 기존 트리거 폼 시험 그대로 통과.
+- `unit_client_dock` "content panel (UI-R3-05, ADR-0274)" — 지우기 메뉴 (연결도) · 편집기 글 따라감 · 더하기 메뉴 (항목 수 · 머리 줄은 아무 일 없음 · 첫 종류) ·
+  깨진 JSON = 오류 줄 · 보기만 = 꺼짐. 전체 CTest · ci-werror · 서버 전용 구성.
+
+**남은 일**
+- 노드별 키 · 연결 양식 (지금은 편집기 JSON), 트리거 그래프 (GUI-UP-06).
+
 ## 2026-12-07 — UI-R3-03: GraphicsUI 인스펙터의 값 칸 끌기 · Prefab 고르기 (ADR-0273)
 
 **무엇을**

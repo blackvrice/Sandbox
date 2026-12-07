@@ -35,6 +35,8 @@ add_library(SandboxEditorServices STATIC
     services/UiDesignService.cpp
     services/PrefabIds.hpp
     services/PrefabIds.cpp
+    services/TriggerNodes.hpp
+    services/TriggerNodes.cpp
     services/SyntaxTokens.hpp
     services/SyntaxTokens.cpp
     services/ProjectHome.hpp

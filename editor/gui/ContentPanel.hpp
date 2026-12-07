@@ -41,6 +41,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/content/ContentDatabase.hpp"
 #include "core/content/ContentOverlay.hpp"
 #include "editor/gui/CodeEditor.hpp"
 #include "editor/gui/StudioPanels.hpp"
@@ -72,6 +73,7 @@ struct ContentView {
     bool inOverlay = false;
     std::vector<std::string> summary;               // 요약 줄 (ImGui 창의 요약과 같은 내용)
     const ecs::ComponentCatalog* catalog = nullptr; // Prefab 폼 (빌림 — 이 frame 동안)
+    const content::ContentDatabase* content = nullptr; // 트리거 노드의 기본값 (Prefab · 태그 — 빌림, ADR-0274)
     std::vector<std::string> prefabs;               // PrefabRef 검사
     std::vector<std::string> addable;               // Prefab 에 더할 수 있는 컴포넌트 (EditorVisible · 엔진 관리 아님)
     std::string message;                            // Editor::lastMessage 중 콘텐츠 거절
@@ -211,6 +213,7 @@ public:
     [[nodiscard]] std::string message() const; // 편집 줄 안내 (필드 종류 · 범위 / 오류)
     [[nodiscard]] bool formMode() const;        // Prefab 폼으로 고친다
     [[nodiscard]] bool codeMode() const;        // 코드 편집 컨트롤로 고친다 (Prefab 폼이 아닌 고른 항목)
+    [[nodiscard]] bool triggerMode() const;     // 트리거를 편집기로 — 아래 줄이 노드 지우기 · 더하기 메뉴 (ADR-0274)
     [[nodiscard]] const CodeEditor& code() const noexcept { return m_code; }
     [[nodiscard]] const SyntaxHighlighter& syntax() const noexcept { return m_syntax; }
     [[nodiscard]] gui::ComponentHandle codeHandle() const noexcept { return m_codeNode; }
@@ -256,6 +259,8 @@ private:
     void toggleBool();
     void removeComponent();
     void addComponent();
+    void pickTriggerNodeToRemove(); // 노드 목록 메뉴 → removeTriggerNode (그 노드의 연결도)
+    void pickTriggerNodeType();     // 종류 메뉴 (이벤트 · 조건 · 효과) → addTriggerNode
     void emitContent(WorkspaceIntent::Kind kind);
     void syncCode();
     gui::EventReply itemEvent(const gui::RoutedEvent& ev);

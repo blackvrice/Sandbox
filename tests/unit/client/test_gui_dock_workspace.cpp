@@ -2198,6 +2198,113 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK_FALSE(f.ws->takeIntent());
     }
 
+    TEST_CASE("content panel (UI-R3-05, ADR-0274): 트리거 — 노드 지우기 · 더하기 메뉴 (그 노드의 연결도), 보기만이면 꺼짐") {
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        editor::gui::ContentPanel& cp = f.ws->content();
+        f.show(kContent);
+        std::string stored = editor::triggerTemplate("eco.t").dump(2); // start → say
+        bool editable = true;
+        const auto view = [&] {
+            editor::gui::ContentView v;
+            v.available = true;
+            v.editable = editable;
+            v.kind = cp.kind();
+            v.groups = {{"eco · 프로젝트", {{"eco.t", false}}}};
+            v.selected = cp.selected();
+            if (v.selected == "eco.t") {
+                v.current = stored;
+            }
+            cp.setView(std::move(v));
+            f.frame();
+        };
+        const auto trigger = [&] { return ecs::Json::parse(cp.text()); };
+        const auto menuClick = [&](double y) { // 메뉴 층 안의 y (위 여백 4 포함)
+            const auto layer = d.menuLayers()[0];
+            f.feed(click(Vec2{static_cast<f32>(layer.bounds.x + 20), static_cast<f32>(layer.bounds.y + y)}));
+            (void)f.ws->takeIntent(); // 고른 일을 부른다
+        };
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.kindHandle(3))));
+        view();
+        REQUIRE(cp.kind() == content::ContentKind::Trigger);
+        REQUIRE(cp.items().size() == 1); // 묶음 하나 — 머리 줄 없이
+        const gui::DockGroupBox g = groupOf(d, kContent);
+        gui::LayoutRect list{};
+        for (const gui::LayoutBox& b : d.paneHost(kContent)->lastLayout()->boxes()) {
+            if (b.component == cp.itemListHandle()) {
+                list = b.bounds;
+            }
+        }
+        const auto item = cp.itemBounds(0);
+        REQUIRE(item);
+        f.feed(click(center({g.content.x + list.x + item->x, g.content.y + list.y + item->y, item->width, item->height})));
+        view();
+        REQUIRE(cp.selected() == "eco.t");
+        CHECK(cp.triggerMode());
+        CHECK(cp.codeMode());
+        CHECK(cp.message().find("노드 지우기") != std::string::npos);
+
+        // 지우기 — 노드 목록 (머리 줄), say 를 고르면 그 노드와 start → say 연결이 없어진다
+        f.feed(click(paneCenter(d, kContent, cp.removeHandle())));
+        (void)f.ws->takeIntent(); // 작업 공간이 메뉴를 연다
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == 2);
+        menuClick(4 + 28.0 * 1 + 14);
+        CHECK_FALSE(d.menuOpen());
+        REQUIRE(trigger()["nodes"].size() == 1);
+        CHECK(trigger()["nodes"][0]["id"] == "start");
+        CHECK(trigger()["links"].empty());
+        CHECK(cp.dirty());
+        f.frame();
+        CHECK(cp.code().buffer().text().find("\"say\"") == std::string::npos); // 편집기 글도 따라간다
+
+        // 더하기 — 범주마다 머리 (꺼짐) · 구분선, 첫 종류를 고르면 기본값 노드
+        const auto types = trigger::nodeTypes();
+        usize categories = 0;
+        std::optional<trigger::NodeCategory> last;
+        for (const trigger::NodeTypeSpec& s : types) {
+            if (last != s.category) {
+                ++categories;
+                last = s.category;
+            }
+        }
+        f.feed(click(paneCenter(d, kContent, cp.addHandle())));
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        CHECK(d.menuLayers()[0].item_count == types.size() + categories + (categories - 1));
+        menuClick(4 + 14); // 머리 줄 — 아무 일 없다
+        CHECK(trigger()["nodes"].size() == 1);
+        if (d.menuOpen()) {
+            f.feed(key(Key::Escape));
+        }
+        f.feed(click(paneCenter(d, kContent, cp.addHandle())));
+        (void)f.ws->takeIntent();
+        REQUIRE(d.menuOpen());
+        menuClick(4 + 28.0 * 1 + 14);
+        REQUIRE(trigger()["nodes"].size() == 2);
+        CHECK(trigger()["nodes"][1]["type"] == std::string(types[0].type));
+        CHECK(cp.formMode() == false);
+
+        // 깨진 JSON — 메뉴 대신 오류 줄
+        f.feed(click(paneCenter(d, kContent, cp.codeHandle())));
+        f.feed(key(Key::A, Modifiers::kCtrl));
+        f.feed(typed(U"{ nope"));
+        f.frame();
+        f.feed(click(paneCenter(d, kContent, cp.removeHandle())));
+        (void)f.ws->takeIntent();
+        CHECK_FALSE(d.menuOpen());
+        CHECK(cp.message().find("JSON 이 깨져 있다") != std::string::npos);
+
+        // 보기만 — 단추가 꺼진다
+        editable = false;
+        f.feed(click(paneCenter(d, kContent, cp.discardHandle()))); // 고친 것 버리기 (보기만이 되기 전)
+        view();
+        f.feed(click(paneCenter(d, kContent, cp.addHandle())));
+        (void)f.ws->takeIntent();
+        CHECK_FALSE(d.menuOpen());
+    }
+
     TEST_CASE("content panel (ADR-0204): 스크립트 실시간 진단 — 곧 · 입력 300 ms 멈춤 뒤 묻고, 밑줄 · 진단 줄, 누르면 그 자리, 늦은 결과는 버림") {
         Fixture f;
         DockWorkspace& d = f.dock();
