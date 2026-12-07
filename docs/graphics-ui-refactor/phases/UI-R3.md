@@ -1,4 +1,4 @@
-# UI-R3 — Studio 기본 편집 패널 [진행 — R3-02 · 06 · 09 · 11 · 12 ✅, R3-03 · 05 일부, R3-07 · 08 QA]
+# UI-R3 — Studio 기본 편집 패널 [진행 — R3-01 · 02 · 06 · 09 · 11 · 12 ✅, R3-03 · 05 일부, R3-07 · 08 QA]
 
 > 작업: [TASK_REGISTRY](../TASK_REGISTRY.md) UI-R3-01 ~ 12. 선행: UI-R2 (Dock 작업 공간).
 
@@ -19,6 +19,7 @@
 
 | 패널 | 상태 |
 |---|---|
+| R3-01 프로젝트 탐색기 | ✅ (2026-12-07, ADR-0271) — `ProjectExplorerPanel` (탭 "프로젝트" — services::ProjectFiles 그대로: 트리 · 접기 · 거르기, 맥락 메뉴 = 새 폴더 · 새 스크립트 · 이름 바꾸기 · 복제 · 휴지통 · 경로 복사 (패널 메뉴 `PanelContext::menu`), F2 · Delete · Shift+F10, 폴더 줄에 끌어 놓아 옮기기). 열기 · 새 스크립트는 앱이 콘텐츠 패널로 |
 | R3-02 목록 (Hierarchy) | ✅ (2026-11-27 · 맥락 메뉴 2026-12-07, ADR-0270) — `HierarchyPanel` (HierarchyService 그대로 · 검색 · 그룹 · 선택 · 맞추기 · 지우기 · 묶기), 오른쪽 누르기 = 맥락 메뉴 (이것만 선택 · 카메라 맞추기 · 지우기 · 그룹 접기 · 그룹 지우기) |
 | R3-11 맥락 메뉴 · 툴팁 | ✅ (2026-12-07, ADR-0270) — 패널의 맥락 → 작업 공간이 `DockWorkspace::openContextMenu` (OverlayManager). 툴팁은 DockWorkspace — 머문 지 30 frame 뒤 포인터 아래 (setTooltip · 툴바 안내) |
 | R3-03 인스펙터 | 일부 (2026-11-27, ADR-0180) — `InspectorPanel` (속성 표 + 편집 줄, DataForm 검사 · 범위 자르기, 컴포넌트 빼기 · 더하기 · Prefab 값으로 · 되살리기, Ctrl+Z · Y). 콤보 · 슬라이더 끌기는 GUI-UP-03. Prefab 으로 만들기 (2026-11-29, ADR-0201 — 새 id 칸 · [만들기], 같은 검사 · 같은 Editor::prefabFromEntity). 편집 (툴) 패널 `ToolPanel` (2026-11-27, ADR-0181) — 툴 단추 · 배치 Prefab (팩별 · 거르기) · 끌기 간격 · 격자 맞춤 · 머티리얼 · 붓 반지름 · 모양 · 되돌리기 | 다시 |
