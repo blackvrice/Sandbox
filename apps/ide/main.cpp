@@ -22,6 +22,7 @@
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "apps/shell/ImGuiLayer.hpp"
 #include "apps/shell/UiRenderer.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/AppPaths.hpp"
@@ -58,12 +59,16 @@ int main(int argc, char** argv) {
         printText(ide::ideUsage());
         return kExitBadArgs;
     }
-    if (opts->console || opts->showHelp || opts->showVersion) {
+    if (opts->console || opts->showHelp || opts->showVersion || opts->showVersionJson) {
         platform::attachConsole();
         console::useUtf8Output();
     }
     if (opts->showHelp) {
         printText(ide::ideUsage());
+        return kExitOk;
+    }
+    if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
+        printText(version::programVersionJson("SandboxIDE") + "\n");
         return kExitOk;
     }
     if (opts->showVersion) {

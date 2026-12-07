@@ -47,6 +47,8 @@ Expected<IdeOptions> parseIdeOptions(std::span<const std::string_view> args) {
             opts.showHelp = true;
         } else if (a == "--version") {
             opts.showVersion = true;
+        } else if (a == "--version-json") {
+            opts.showVersionJson = true;
         } else if (a == "--console") {
             opts.console = true;
         } else if (a == "--headless") {
@@ -154,6 +156,7 @@ std::string ideUsage() {
     return "사용법: SandboxIDE [옵션]\n"
            "  -h, --help             이 도움말\n"
            "      --version          버전과 빌드 정보\n"
+           "      --version-json     버전 · 형식 판을 JSON 한 줄로\n"
            "      --console          (Windows) 콘솔 창에 로그를 낸다\n"
            "      --log-level <lvl>  trace|debug|info|warn|error|off (기본 info)\n"
            "      --project <폴더>   시작할 때 이 프로젝트 (또는 아무 폴더) 를 연다\n"

@@ -9,11 +9,13 @@
 
 #include "apps/client/DefaultInput.hpp"
 #include "core/script/ClientScriptSystems.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/diag/Report.hpp"
 #include "foundation/io/AppPaths.hpp"
 #include "foundation/io/Console.hpp"
 #include "foundation/log/Log.hpp"
+#include "network/protocol/Messages.hpp"
 #include "network/transport/EnetTransport.hpp"
 #include "network/transport/SimulatedTransport.hpp"
 #include "platform/audio/MixerAudioBackend.hpp"
@@ -86,12 +88,17 @@ std::optional<int> GameLaunch::parse(int argc, char** argv) {
     }
     m_opts = std::move(*opts);
     const ClientOptions& o = *m_opts;
-    if (o.console || o.showHelp || o.showVersion) {
+    if (o.console || o.showHelp || o.showVersion || o.showVersionJson) {
         platform::attachConsole();
         console::useUtf8Output();
     }
     if (o.showHelp) {
         printText(clientUsage(m_app.name));
+        return kExitOk;
+    }
+    if (o.showVersionJson) { // APP-F-02 (ADR-0265) — 게임 · Studio 는 서버와 프로토콜로 이야기한다
+        const version::FormatVersion protocol{"protocol", net::kProtocolVersion, net::kProtocolVersion};
+        printText(version::programVersionJson(m_app.name, std::span(&protocol, 1)) + "\n");
         return kExitOk;
     }
     if (o.showVersion) {

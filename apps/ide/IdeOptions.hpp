@@ -15,6 +15,7 @@ namespace sbx::ide {
 struct IdeOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     bool console = false;  // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
     bool headless = false; // OS 창 · GPU 없이 (CI · 자동 시험)
     std::optional<log::Level> logLevel;

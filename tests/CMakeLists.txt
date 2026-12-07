@@ -132,6 +132,7 @@ add_executable(SandboxTests
     unit/tools/test_sim_check_options.cpp
     unit/tools/test_sbx_options.cpp
     unit/tools/test_sandbox_cli.cpp
+    unit/tools/test_program_version.cpp # APP-F-02 (ADR-0265)
     unit/hub/test_hub.cpp # APP-E-01 (ADR-0246)
     unit/tools/test_net_probe_options.cpp
     unit/platform/test_input.cpp
@@ -703,6 +704,33 @@ if(TARGET sbx)
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sandbox_cli.cmake")
         set_tests_properties(sandbox_cli PROPERTIES LABELS "content;server" TIMEOUT 300)
     endif()
+    # 판이 섞인 설치 (APP-F-02, ADR-0265) — sandbox version · Hub 가 형식 판 (프로토콜) 이 다른 프로그램 · 옛 빌드를 알아챈다.
+    # 가짜 프로그램 sbx_version_stub 은 이 시험만 쓴다 (엔진을 링크하지 않는다)
+    if(TARGET sandbox AND TARGET SandboxClient)
+        add_executable(sbx_version_stub stub/version_stub.cpp)
+        target_link_libraries(sbx_version_stub PRIVATE sbx_warnings)
+        set(_sbx_compat_hub "")
+        if(TARGET SandboxHub)
+            set(_sbx_compat_hub "-DHUB=$<TARGET_FILE:SandboxHub>")
+        endif()
+        add_test(NAME version_compat
+            COMMAND "${CMAKE_COMMAND}" -DSANDBOX=$<TARGET_FILE:sandbox> -DSERVER=$<TARGET_FILE:SandboxServer>
+                    -DCLIENT=$<TARGET_FILE:SandboxClient> -DSTUB=$<TARGET_FILE:sbx_version_stub> ${_sbx_compat_hub}
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/version_compat"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/project/version_compat.cmake")
+        set_tests_properties(version_compat PROPERTIES LABELS "unit;hub" TIMEOUT 120)
+    endif()
+    # 프로그램마다 --version-json (APP-F-02) — 한 줄, 이름 · 판 · Core 형식, 서버와 이야기하는 프로그램은 protocol 도
+    foreach(_sbx_prog SandboxHub SandboxClient SandboxStudio SandboxIDE SandboxServer sbx sandbox)
+        if(TARGET ${_sbx_prog})
+            set(_sbx_vj "^\\{\"schema\":1,\"program\":\"${_sbx_prog}\",\"version\":\"${PROJECT_VERSION}\",.*\"formats\":\\{\"sim\":[0-9]+,\"bytecode\":[0-9]+")
+            if(_sbx_prog MATCHES "^Sandbox(Client|Studio|Server)$")
+                string(APPEND _sbx_vj ".*\"protocol\":[0-9]+\\}\\}")
+            endif()
+            add_test(NAME version_json_${_sbx_prog} COMMAND ${_sbx_prog} --version-json)
+            set_tests_properties(version_json_${_sbx_prog} PROPERTIES LABELS "unit" TIMEOUT 60 PASS_REGULAR_EXPRESSION "${_sbx_vj}")
+        endif()
+    endforeach()
     # Studio 홈의 새 프로젝트 (v0.8 M6-T1 — 28 3장 G1): 헤드리스 클라이언트의 명령 studio.new-project → InWorld → sbx check 0 · 0
     if(TARGET SandboxClient)
         add_test(NAME studio_new_project

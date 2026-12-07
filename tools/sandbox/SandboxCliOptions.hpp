@@ -27,7 +27,8 @@ inline constexpr int kExitNoService = 3; // 플랫폼 서비스 (계정 · 스�
 
 enum class SandboxVerb : u8 {
     Help,
-    Version,
+    Version,     // 이 판 + 같은 폴더의 프로그램 판 · 호환 검사 (--json 이면 JSON)
+    VersionJson, // --version-json — 이 프로그램만 (APP-F-02, ADR-0265)
     Open,        // Studio (또는 --ide 면 IDE)
     Run,         // Client
     ServerStart, // 분리된 서버 + 기록
@@ -45,6 +46,7 @@ struct SandboxCliOptions {
     std::string target;               // open · run · server start: 프로젝트 폴더 · .sbpkg
     bool ide = false;                 // open --ide
     bool dryRun = false;              // open · run · server start --dry-run: 띄우지 않고 명령줄만 쓴다
+    bool json = false;                // version --json: 프로그램마다 --version-json · 호환 검사 결과를 JSON 하나로
     std::string name = "default";     // server start · stop 의 이름 (영숫자 · - · _ , 32 바이트)
     u16 port = kSandboxDefaultPort;   // server start --port (0 = 빈 포트 — 준비 파일이 실제 포트를 알린다)
     std::vector<std::string> extra;   // `--` 뒤: 띄우는 프로그램에 그대로

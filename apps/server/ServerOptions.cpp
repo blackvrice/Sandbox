@@ -58,6 +58,8 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
             opts.showHelp = true;
         } else if (a == "--version") {
             opts.showVersion = true;
+        } else if (a == "--version-json") {
+            opts.showVersionJson = true;
         } else if (a == "--log-level") {
             const auto v = value();
             if (!v) {
@@ -207,6 +209,7 @@ std::string serverUsage() {
     return "사용법: SandboxServer [옵션]\n"
            "  -h, --help               이 도움말\n"
            "      --version            버전과 빌드 정보\n"
+           "      --version-json       버전 · 형식 판 (시뮬레이션 · 프로토콜 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
            "      --log-level <lvl>    trace|debug|info|warn|error|off (기본 info)\n"
            "      --content-root <d>   콘텐츠 팩 루트 (기본: 저장소의 content/)\n"
            "      --seed <n>           월드 시드 (기본 1)\n"

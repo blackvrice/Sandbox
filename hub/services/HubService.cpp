@@ -88,6 +88,14 @@ void HubService::refresh(bool probeVersions) {
     m_programs = apps::findPrograms(m_paths.programDir, m_paths.exeExt);
     if (probeVersions) {
         apps::probeVersions(m_programs);
+        // 판이 섞인 설치 (APP-F-02, ADR-0265) — 다른 묶음을 같은 곳에 풀었을 때. 형식이 다르면 서로의 세이브 · 패키지 · 접속을 못 쓴다
+        const apps::CompatReport compat = apps::checkCompatibility(m_programs);
+        for (const std::string& e : compat.errors) {
+            m_warnings.push_back(std::format("프로그램 호환 안 됨: {}", e));
+        }
+        for (const std::string& n : compat.notes) {
+            m_warnings.push_back(std::format("프로그램 판: {}", n));
+        }
     }
 
     // 프로젝트 — 설정 폴더가 비면 (시험 · 안전 모드) 아무것도 읽지 않는다

@@ -57,6 +57,8 @@ Expected<HubOptions> parseHubOptions(std::span<const std::string_view> args) {
             opts.showHelp = true;
         } else if (a == "--version") {
             opts.showVersion = true;
+        } else if (a == "--version-json") {
+            opts.showVersionJson = true;
         } else if (a == "--console") {
             opts.console = true;
         } else if (a == "--headless") {
@@ -144,6 +146,7 @@ std::string hubUsage() {
     return "사용법: SandboxHub [옵션]\n"
            "  -h, --help              이 도움말\n"
            "      --version           버전과 빌드 정보\n"
+           "      --version-json      버전 · 형식 판을 JSON 한 줄로\n"
            "      --console           (Windows) 콘솔 창에 로그를 낸다\n"
            "      --log-level <lvl>   trace|debug|info|warn|error|off (기본 info)\n"
            "      --section <갈래>    programs | projects | games | servers | account (처음 보일 갈래)\n"

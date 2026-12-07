@@ -23,6 +23,7 @@
 #include "core/scenarios/WorldSource.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "core/simulation/SimConstants.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/diag/Report.hpp"
 #include "foundation/io/AppPaths.hpp"
@@ -366,6 +367,11 @@ int main(int argc, char** argv) {
 #endif
     if (opts->showHelp) {
         std::fputs(sbx::server::serverUsage().c_str(), stdout);
+        return kExitOk;
+    }
+    if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
+        const sbx::version::FormatVersion protocol{"protocol", sbx::net::kProtocolVersion, sbx::net::kProtocolVersion};
+        std::printf("%s\n", sbx::version::programVersionJson("SandboxServer", std::span(&protocol, 1)).c_str());
         return kExitOk;
     }
     if (opts->showVersion) {

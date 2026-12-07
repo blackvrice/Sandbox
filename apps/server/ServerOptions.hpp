@@ -22,6 +22,7 @@ inline constexpr u16 kDefaultPort = 7777;
 struct ServerOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     std::optional<log::Level> logLevel;
 
     // Phase 3 헤드리스 실행: 시나리오를 돌리고 최종 해시와 시간을 출력한다

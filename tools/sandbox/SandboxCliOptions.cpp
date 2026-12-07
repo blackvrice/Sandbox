@@ -80,9 +80,20 @@ Expected<SandboxCliOptions> parseSandboxCli(std::span<const std::string_view> ar
     if (cmd == "-h" || cmd == "--help" || cmd == "help") {
         return o;
     }
-    if (cmd == "version" || cmd == "--version") {
+    if (cmd == "--version-json") {
         if (!rest.empty()) {
-            return makeError(ErrorCode::InvalidArgument, std::format("version 은 인자를 받지 않는다 — '{}'", rest[0]));
+            return makeError(ErrorCode::InvalidArgument, std::format("--version-json 은 인자를 받지 않는다 — '{}'", rest[0]));
+        }
+        o.verb = SandboxVerb::VersionJson;
+        return o;
+    }
+    if (cmd == "version" || cmd == "--version") {
+        for (const std::string_view a : rest) {
+            if (a == "--json" && cmd == "version") {
+                o.json = true;
+            } else {
+                return makeError(ErrorCode::InvalidArgument, std::format("version 은 --json 만 받는다 — '{}'", a));
+            }
         }
         o.verb = SandboxVerb::Version;
         return o;
@@ -158,7 +169,8 @@ std::string sandboxUsage() {
            "  server start <폴더 | 파일.sbpkg> [--name <n>] [--port <p>]   SandboxServer 를 따로 띄운다 (기본 이름 default · 포트 7777)\n"
            "  server stop [<n>]                    그 서버를 깨끗이 멈춘다 (멈춤 파일)\n"
            "  server list                          띄운 서버 (사용자 설정 폴더 servers/)\n"
-           "  version                              이 판과 같은 폴더의 프로그램 판\n"
+           "  version [--json]                     이 판과 같은 폴더의 프로그램 판 · 형식 판 호환 검사 (다르면 종료 코드 1)\n"
+           "  --version-json                       이 프로그램의 판 · 형식 판을 JSON 한 줄로\n"
            "  publish                              플랫폼 서비스 없음 (종료 코드 3)\n"
            "  (open · run · server start: --dry-run = 띄우지 않고 명령줄만, -- <인자>… = 그 프로그램에 그대로)\n"
            "  그 밖의 명령은 sbx 와 같다 (new · check · build · test · doctor · sdk · ui …) — sandbox help-sbx 로 목록\n";

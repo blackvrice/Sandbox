@@ -244,7 +244,7 @@ sbx_add_shader(TARGET SandboxRender SOURCE shaders/sprite.hlsl STAGES vs:VSMain 
 현재 구현 (Phase 1 + 3):
 
 ```text
-SandboxServer --help | --version | --log-level <trace|debug|info|warn|error|off>
+SandboxServer --help | --version | --version-json | --log-level <trace|debug|info|warn|error|off>
 SandboxServer --scenario <random_walk_1k|random_walk_10k> [--ticks N] [--seed N] [--realtime]
     헤드리스로 시나리오를 돌리고 "tick N hash 0x… entities … avg tick … ms" 한 줄을 출력한다.
     --realtime: 30 Hz × speed 로 페이싱, 3틱 넘게 밀리면 기준점을 다시 잡고 overruns 에 센다 (03-SIMULATION 3장).
@@ -364,7 +364,8 @@ sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 �
   create · validate · package = sbx new · check · build. open <폴더> [--ide] (SandboxStudio --world · SandboxIDE --project) · run <폴더 | .sbpkg>
   (SandboxClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → SandboxServer --ready-file ·
   --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
-  version = 이 판 + 옆 프로그램마다 --version 첫 줄. publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
+  version [--json] = 이 판 + 옆 프로그램마다 --version-json (없으면 --version 첫 줄) · 형식 판 호환 검사 — 다르면 "호환 안 됨" · 종료 1
+  (APP-F-02, ADR-0265). publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
 cmake --build --preset <구성> --target sbx_release_components   (APP-F-01, ADR-0264 — 프로그램별 묶음)
   같은 폴더에 sandbox-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
   데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.

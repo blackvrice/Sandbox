@@ -15,6 +15,7 @@ namespace sbx::hub {
 struct HubOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     bool console = false;  // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
     bool headless = false; // OS 창 · GPU 없이 (CI · 자동 시험) — 띄우기는 명령을 로그에만 (프로그램을 띄우지 않는다)
     bool noProbe = false;  // --no-probe: 프로그램마다 --version 을 묻지 않는다

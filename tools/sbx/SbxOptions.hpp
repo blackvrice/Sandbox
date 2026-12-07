@@ -33,6 +33,7 @@ inline constexpr int kExitError = 2;       // 잘못된 인자 · 만들기 실�
 enum class SbxCommand : u8 {
     Help,
     Version,
+    VersionJson, // --version-json (APP-F-02, ADR-0265)
     New,
     Check,
     Templates,

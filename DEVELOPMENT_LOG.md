@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-07 — APP-F-02: 기계가 읽는 프로그램 판 `--version-json` · 섞인 설치의 형식 판 검사 · 묶음의 구성 목록 (ADR-0265)
+
+**무엇을**
+- `core/version/ProgramVersion` — `programVersionJson` 한 곳에서 JSON 한 줄 (판 · 커밋 · 툴체인 · 형식 판 sim · bytecode · hostApi · package · manifest ·
+  world · worldSchema · replay · lock). 일곱 실행 파일에 `--version-json` (Client · Studio · Server 는 protocol 을 더한다). 사람이 읽는 `--version` 그대로.
+- appservices/ProgramCatalog: `parseProgramVersion` · `versionLineOf` · `probeProgramVersion` · `checkCompatibility` (같은 키의 값이 다르면 오류, 판 ·
+  커밋만 다르면 참고, JSON 없는 옛 빌드는 참고). `probeVersions` 는 `--version-json` 먼저, 안 되면 `--version` 첫 줄.
+- `sandbox version` 에 호환 줄 · 종료 1, `version --json`, `--version-json`. Hub 는 다시 읽을 때 경고 "프로그램 호환 안 됨".
+- make_release: 묶음마다 `components/<종류>.json` (묶음 · 데이터 · 실행 파일마다 sha256 · 크기 · 그 파일의 --version-json — 돌려서 받는다).
+- 시험: unit_tools (test_program_version), CTest `version_json_<프로그램>` 일곱 · `version_compat` (가짜 프로그램 `sbx_version_stub` — 시험만),
+  release_components · release_bundle 에 구성 목록.
+
+**왜**
+- APP-F-01 의 묶음을 같은 곳에 풀면 판이 다른 프로그램이 섞일 수 있다 — 지금은 접속 · 패키지 열기에서야 거절된다. 미리 알리고, 설치 · 업데이트
+  (F-03) 가 읽을 목록을 묶음에 둔다.
+
+**동작 변경**
+- `sandbox version` 은 형식 판이 다르면 종료 1 (전에는 늘 0). 판 줄이 `--version-json` 에서 만든 모양 (sbx 줄에 commit · 시스템 · 컴파일러).
+
+**어떻게 검증했나**
+- 일곱 실행 파일 `--version-json` 을 직접 돌림 (같은 빌드 — formats 같음). version_compat 의 첫 판은 가짜 서버 JSON 을 CMake `string(JSON)` 이
+  여러 줄로 써서 "판을 알 수 없다" 로 떨어졌다 — 한 줄로 고쳐 통과 (프로그램이 내는 줄은 한 줄 — probe 는 `{` 로 시작하는 줄 하나를 읽는다).
+  구성 · 빌드 Debug · ci-werror, 서버 전용 구성, 전체 CTest, check_includes · check_docs.
+
+**남은 일**
+- 구성 목록을 읽는 쪽 (설치 · 업데이트 — APP-F-03). IPC 판 · Host API 지문은 넣지 않았다 (각자 거절). 통합 시나리오 (APP-G-01).
+
+---
+
 ## 2026-12-04 — APP-F-01: 프로그램별 배포 묶음 — make_release 의 COMPONENT, 같은 곳에 풀면 합쳐진다 (ADR-0264)
 
 **무엇을**

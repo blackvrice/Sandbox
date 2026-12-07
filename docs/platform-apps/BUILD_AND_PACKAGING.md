@@ -56,6 +56,8 @@ cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release_componen
 ```
 
 - zip 안의 폴더는 모두 `sandbox-<버전>-<플랫폼>/` — 같은 곳에 풀면 한 설치로 합쳐지고 Hub · `sandbox` 가 옆의 프로그램을 찾는다. 안내는 `BUILD-<종류>.txt`.
+- 구성 목록 `components/<종류>.json` (APP-F-02, ADR-0265) — 묶음 · 데이터 · 실행 파일마다 sha256 · 그 파일의 `--version-json`. 판이 다른 묶음을
+  합치면 `sandbox version` (종료 1) · Hub 가 형식 판이 다르다고 알린다 ([VERSION_COMPATIBILITY](VERSION_COMPATIBILITY.md)).
 - 데이터는 그 실행 파일이 `io::dataDir` 로 읽는 것만 (ADR-0264 의 표). CI windows 잡이 전체 묶음과 함께 만들어 아티팩트로 올린다.
 - 시험: CTest `release_components` — 묶음마다 실행 파일 · 데이터 폴더가 정확히 표와 같은지, 그 프로그램이 묶음 안에서 도는지, 합치면 전체 묶음과 같은지.
 

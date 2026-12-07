@@ -13,8 +13,11 @@
 #include <thread>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "appservices/ProgramCatalog.hpp"
 #include "appservices/ServerRegistry.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/AppPaths.hpp"
 #include "foundation/io/Console.hpp"
@@ -224,19 +227,61 @@ int serverList() {
     return kExitOk;
 }
 
-// 이 판 + 같은 폴더의 프로그램마다 --version 의 첫 줄 (각 프로그램이 스스로 알린 판 — 시뮬레이션 · 프로토콜 · 바이트코드 판은 그 줄에).
-// 찾기 · 묻기는 Hub 와 같은 코드 (apps::ProgramCatalog)
-int runVersion() {
+// 이 판 + 같은 폴더의 프로그램마다 스스로 알린 판 (--version-json — 없는 옛 빌드는 --version 첫 줄) + 형식 판 호환 검사 (APP-F-02,
+// ADR-0265 — 같은 형식의 판이 다르면 종료 코드 1). 찾기 · 묻기 · 검사는 Hub 와 같은 코드 (apps::ProgramCatalog)
+int runVersion(bool json) {
+    std::vector<InstalledProgram> programs = findProgramsNextToSelf();
+    std::erase_if(programs, [](const InstalledProgram& p) { return p.name == "sandbox"; }); // 이 프로그램은 따로
+    probeVersions(programs);
+    std::vector<ProgramVersionInfo> infos;
+    if (auto self = parseProgramVersion(version::programVersionJson("sandbox"))) {
+        infos.push_back(std::move(*self));
+    }
+    std::vector<std::string> unknown;
+    for (const InstalledProgram& p : programs) {
+        if (p.present && p.info) {
+            infos.push_back(*p.info);
+        } else if (p.present) {
+            unknown.push_back(p.name);
+        }
+    }
+    const CompatReport report = checkCompatibility(infos, unknown);
+    if (json) {
+        nlohmann::ordered_json j;
+        j["schema"] = version::kProgramVersionSchema;
+        j["programs"] = nlohmann::ordered_json::array();
+        for (const ProgramVersionInfo& i : infos) {
+            j["programs"].push_back(nlohmann::ordered_json::parse(i.json));
+        }
+        j["missing"] = nlohmann::ordered_json::array();
+        for (const InstalledProgram& p : programs) {
+            if (!p.present) {
+                j["missing"].push_back(p.name);
+            }
+        }
+        j["unknown"] = unknown;
+        j["compatible"] = report.compatible();
+        j["errors"] = report.errors;
+        j["notes"] = report.notes;
+        std::printf("%s\n", j.dump().c_str());
+        return report.compatible() ? kExitOk : kExitCheckFailed;
+    }
     std::printf("sandbox %.*s (%.*s · %.*s)\n", static_cast<int>(build::kVersionString.size()), build::kVersionString.data(),
                 static_cast<int>(build::kGitCommit.size()), build::kGitCommit.data(),
                 static_cast<int>(build::kToolchainKey.size()), build::kToolchainKey.data());
-    std::vector<InstalledProgram> programs = findProgramsNextToSelf();
-    std::erase_if(programs, [](const InstalledProgram& p) { return p.name == "sandbox"; }); // 위 줄이 이것
-    probeVersions(programs);
     for (const InstalledProgram& p : programs) {
         std::printf("  %-14s %s\n", p.name.c_str(), p.present ? p.version.c_str() : "없음");
     }
-    return kExitOk;
+    if (report.compatible()) {
+        std::printf("호환: 형식 판이 같다 (%zu 프로그램)\n", infos.size());
+    }
+    for (const std::string& e : report.errors) {
+        std::printf("호환 안 됨: %s\n", e.c_str());
+    }
+    for (const std::string& n : report.notes) {
+        std::printf("참고: %s\n", n.c_str());
+    }
+    return report.compatible() ? kExitOk : kExitCheckFailed;
 }
 
 } // namespace
@@ -257,7 +302,10 @@ int main(int argc, char** argv) {
         std::fputs(sandboxUsage().c_str(), stdout);
         return kExitOk;
     case SandboxVerb::Version:
-        return runVersion();
+        return runVersion(o.json);
+    case SandboxVerb::VersionJson:
+        std::printf("%s\n", version::programVersionJson("sandbox").c_str());
+        return kExitOk;
     case SandboxVerb::Open:
         return runOpen(o);
     case SandboxVerb::Run:

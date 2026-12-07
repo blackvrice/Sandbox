@@ -32,6 +32,7 @@
 #include "core/scenarios/PlayScript.hpp"
 #include "core/scenarios/Scenario.hpp"
 #include "core/scenarios/WorldSource.hpp"
+#include "core/version/ProgramVersion.hpp"
 #include "editor/services/DocumentService.hpp"
 #include "editor/services/UiDesignService.hpp"
 #include "foundation/BuildInfo.hpp"
@@ -707,6 +708,9 @@ int sbx::tool::runSbxCli(std::span<const std::string_view> args, std::string_vie
     case SbxCommand::Version:
         std::printf("sbx %.*s (%.*s)\n", static_cast<int>(build::kVersionString.size()), build::kVersionString.data(),
                     static_cast<int>(build::kGitCommit.size()), build::kGitCommit.data());
+        return kExitOk;
+    case SbxCommand::VersionJson:
+        std::printf("%s\n", version::programVersionJson("sbx").c_str());
         return kExitOk;
     case SbxCommand::Templates: {
         std::printf("%-18s %s\n", "-", "(--from 없음) 빈 월드 — 내장 콘텐츠, 16 × 16 청크, 일시정지");

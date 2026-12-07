@@ -21,6 +21,7 @@ namespace sbx::client {
 struct ClientOptions {
     bool showHelp = false;
     bool showVersion = false;
+    bool showVersionJson = false; // --version-json — 기계가 읽는 한 줄 (APP-F-02, ADR-0265)
     std::optional<log::Level> logLevel;
 
     bool console = false;   // Windows: 콘솔을 붙인다 (GUI 서브시스템 실행 파일)
