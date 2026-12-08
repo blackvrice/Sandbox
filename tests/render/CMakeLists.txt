@@ -10,9 +10,13 @@ if(SBX_BUILD_SHADERS)
 endif()
 target_link_libraries(sbx_render_tests PRIVATE GenesyraRender GenesyraPlatform sbx_imgui sbx_doctest sbx_warnings)
 target_link_libraries(sbx_render_tests PRIVATE GraphicsSDK::Core) # Graphics UI 브리지 시험 (render/ 가 찾은 SDK — ADR-0169)
-# GraphicsUI SDK 렌더러 (GUI-UP-01, ADR-0256) — Windows 빌드에만 있다 (cmake/SbxGraphicsUiSdk.cmake). 앱 셸의 어댑터를 시험한다
+# GraphicsUI SDK 렌더러 (GUI-UP-01, ADR-0256) — 함께 빌드한 GraphicsSDK 에만 있다 (cmake/SbxGraphicsUiSdk.cmake). 앱 셸의 어댑터를 시험한다.
+# GPU 층 (UI-R1-10, ADR-0282) 은 ImGui 렌더러로 합성하니 셰이더가 내장됐을 때만
 if(TARGET GraphicsUISdkRenderer AND TARGET GenesyraAppShell)
     target_sources(sbx_render_tests PRIVATE test_graphics_ui_sdk.cpp)
+    if(SBX_BUILD_SHADERS)
+        target_sources(sbx_render_tests PRIVATE test_graphics_ui_layer.cpp)
+    endif()
     target_link_libraries(sbx_render_tests PRIVATE GenesyraAppShell)
 endif()
 target_compile_definitions(sbx_render_tests PRIVATE SBX_RENDER_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/references")

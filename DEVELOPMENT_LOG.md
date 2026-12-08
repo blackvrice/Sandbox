@@ -7,6 +7,43 @@
 
 ---
 
+## 2026-12-08 — uihost · apps · render · docs: GraphicsUI 화면을 GraphicsUI 의 GPU 렌더러로 창에 (UI-R1-10, ADR-0282)
+
+**무엇을**
+- `uihost/DisplayListComposer` (새) — 한 frame 의 그리기 묶음 (명령 · DisplayList, UI 단위 원점) → DisplayList 하나. 공개 경로가
+  `buildDisplayList` 뿐이라 명령 흐름을 합성 트리 (뷰포트 아래 자르기 조각 — clip_to_bounds · VisualState 이동) 로 옮긴다. 묶음 사이 자르기 격리,
+  빈 자르기 아래 그리기 버림, DrawText em 배율 (`setTextEmScale`).
+- `render::ImGuiRenderer::registerExternal` · `unregisterExternal` — 바깥 텍스처를 ImGui 이미지로 (칸 표의 `external` — 파괴하지 않고 ImGui 의 텍스처
+  요청이 건드리지 않는다).
+- `apps/shell/GraphicsUiGpuLayer` (새) — SdkRenderer 로 창 크기 RGBA8 텍스처 (투명으로 지우고) → 그 창 ImGui 렌더러의 외부 텍스처. 창 렌더러
+  (`ClientRenderer` · `RhiUiRenderer`) 의 `graphicsUi()` 가 처음 부를 때 만들고 `detachImGui` · 파괴 때 ImGui 렌더러보다 먼저 지운다.
+  `GENESYRA_GUI_BRIDGE=1` 이면 늘 브리지.
+- `apps/shell/GraphicsUiPresenter` (새) — 화면의 한 곳: 묶음 → 합성기 → GPU 층 이미지 (ImGui 배경 그리기 목록 — 남은 ImGui 창이 그 위), 층이 없거나
+  실패하면 같은 목록을 과도기 브리지로. 바꾼 곳: Studio 홈 · 설정 · 작업 공간 (`StudioApplication::guiPresent`), GenesyraIDE 작업 공간, GenesyraHub.
+- 글꼴: `appshell::systemUiFonts` (FontId 1 후보 — 맑은 고딕 → Segoe UI, macOS · Linux 이름도), `readFontVerticalMetrics` (head · hhea) ·
+  `pixelHeightToEm` — 측정은 ImGui (줄 높이 = 크기) 그대로, 그릴 때 em = 크기 × unitsPerEm / (asc − desc).
+- 백엔드: `GraphicsUiSdkRenderer::create` 가 장치의 백엔드 (D3D12 · Vulkan · Metal) 를 요청한다, `cmake/SbxGraphicsUiSdk.cmake` 의 Windows 한정을
+  걷었다 (dwrite 링크만 Windows). Metal 은 업스트림이 거절 → 브리지, Windows 밖은 글리프 공급자 없음 → 브리지.
+- 시험: `unit_uihost` 합성기 4 케이스 (MockRenderer 로 차례 그리기와 같다 · 자르기 격리 · 트리 재사용 · em 배율), `unit_client` 글꼴 표 1 (만든 TTF ·
+  TTC · 잘린 파일 · 이 기계의 글꼴), GPU `render_tests_warp` 의 `graphics-ui layer` (층 → ImGui UI 패스 합성 → 읽기), `graphics-ui sdk` 시험은 Vulkan
+  에서 결과만 남긴다.
+- 문서: ADR-0282 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · README · CURRENT_STATUS · TASK_REGISTRY (UI-R1-10 Partial) ·
+  QA_CHECKLIST Q-08 · UPSTREAM_REQUIREMENTS (GUI-UP-01) · 17-SOURCE-MAP.
+
+**왜** — ImGui 를 GraphicsUI 로 대체하는 3 단계 (렌더러 교체). 사용자 결정 (2026-12-08): Vulkan · macOS 도 GraphicsUI 로 그리는 방식으로 바꾸되
+검증은 하지 않는다 — GraphicsUI 가 Vulkan · macOS 를 검증한 뒤 확인한다. 게임 런타임 UI 의 업스트림 작업 (P17) 은 다른 곳에서.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외 — 헤드리스 실행은 브리지 길), `sbx_render_tests --rhi
+dx12 --warp --debug` (층: 불투명 · 투명 (아래 파랑) · 반투명 (128, 128, 255) · DirectWrite 글자 · 크기 바꾸기, Debug Layer 경고 0 · 남은 자원 0),
+check_includes · check_docs. 맑은 고딕 em / 크기 = 0.752 (측정). 실제 창은 띄우지 않았다 (Q-08), Vulkan · macOS 는 검증하지 않았다 (사용자 결정 ·
+ADR-0279).
+
+**남은 일** — 사람 QA Q-08 (Windows 창 · D3D12 · Vulkan · 브리지 비교). 남은 ImGui 창 (알림 · 팔레트 · ImGui 셸 화면) 을 GraphicsUI 로 옮긴 뒤 GPU 층
+텍스처를 ImGui 없이 창 패스에 놓기 (UI-R10), 장치 손실 (UI-R1-11). Studio 나머지 화면 · 기본 UI 전환 (4 단계), IDE · Hub · 셸 (5 단계), 게임 런타임
+UI (6 단계 — Genesyra 쪽).
+
+---
+
 ## 2026-12-08 — external · cmake · docs: GraphicsUI 4906ae6 — GXML 스크롤 그리기 · 부동소수 from_chars (ADR-0281)
 
 **무엇을**

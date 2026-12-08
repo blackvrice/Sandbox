@@ -1577,6 +1577,15 @@ std::string StudioApplication::studioTitle() const {
     return std::format("{}{} — {}", name, mode, app);
 }
 
+// GraphicsUI 화면 한 frame → 창. 창 렌더러의 GPU 층 (SdkRenderer — UI-R1-10, ADR-0282) 이 있으면 그것으로, 없으면 과도기 브리지
+GuiPresentStats StudioApplication::guiPresent(f32 scale, const std::function<void(GraphicsUiPresenter&)>& layers) {
+    m_guiPresenter.setGpu(m_config.renderer != nullptr ? m_config.renderer->graphicsUi() : nullptr);
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    m_guiPresenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
+    layers(m_guiPresenter);
+    return m_guiPresenter.present(*ImGui::GetBackgroundDrawList());
+}
+
 // ---- GraphicsUI 홈 (UI-R1 — ADR-0174) ----
 
 std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
@@ -1640,17 +1649,17 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     if (!display) {
         return fallBack(display.error());
     }
-    // 배경 그리기 목록 — 알림 · 팔레트 같은 ImGui 창이 그 위에 온다 (과도기 렌더 경로, GraphicsUiImGuiBridge)
-    const GuiBridgeStats drawn = drawDisplayList(**display, *ImGui::GetBackgroundDrawList(), nullptr, 0.f, 0.f, scale);
+    // 배경 그리기 목록 — 알림 · 팔레트 같은 ImGui 창이 그 위에 온다 (GPU 층 또는 과도기 브리지 — guiPresent)
+    const GuiPresentStats drawn = guiPresent(scale, [&](GraphicsUiPresenter& p) { p.add(**display); });
     // 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 후보 창을 캐럿에 — 우리가 켠 것만 끈다 (게임 UI · ImGui 와 같은 규칙)
     syncGuiTextInput(m_guiHost->textInput());
     m_guiHomeDrawn = true;
     if (!m_guiHomeLogged) {
         const uihost::UiFrameStats& st = m_guiHost->stats();
         log::info("client",
-                  "GraphicsUI 홈: 컴포넌트 {} · 그리기 명령 {} (사각형 {} · 글자 {} · clip {}) · 최근 {} · 템플릿 {} · "
+                  "GraphicsUI 홈: 컴포넌트 {} · 그리기 명령 {} (그린 것 {} · 자르기 조각 {}) · {} · 최근 {} · 템플릿 {} · "
                   "배치 {:.3f} ms · 그리기 {:.3f} ms",
-                  st.components, st.commands, drawn.rects, drawn.texts, drawn.clips, m_guiHome->listedCount(),
+                  st.components, st.commands, drawn.draws, drawn.segments, m_guiPresenter.path(), m_guiHome->listedCount(),
                   m_guiHome->model().templates.size(), st.layoutMs, st.paintMs);
         m_guiHomeLogged = true;
     }
@@ -1763,7 +1772,7 @@ std::optional<StudioHomeAction> StudioApplication::guiSettingsFrame(f32 scale) {
         m_guiSettingsOpen = false;
         return std::nullopt;
     }
-    (void)drawDisplayList(**display, *ImGui::GetBackgroundDrawList(), nullptr, 0.f, 0.f, scale);
+    (void)guiPresent(scale, [&](GraphicsUiPresenter& p) { p.add(**display); });
     syncGuiTextInput(view.textInput());
     m_guiHomeDrawn = true;
     const auto intent = m_guiSettings->takeIntent();
@@ -2012,14 +2021,14 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         m_guiWorkspaceOpen = false;
         return std::nullopt;
     }
-    // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점으로 옮겨 → 끌기 미리보기 (과도기 렌더 경로)
-    ImDrawList& bg = *ImGui::GetBackgroundDrawList();
-    (void)drawCommands((*draw)->chrome, bg, nullptr, 0.f, 0.f, scale);
-    for (const editor::gui::WorkspaceDraw::Pane& p : (*draw)->panes) {
-        (void)drawDisplayList(*p.list, bg, nullptr, static_cast<f32>(p.origin.x) * scale,
-                              static_cast<f32>(p.origin.y) * scale, scale);
-    }
-    (void)drawCommands((*draw)->overlay, bg, nullptr, 0.f, 0.f, scale);
+    // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층 (없으면 브리지)
+    (void)guiPresent(scale, [&](GraphicsUiPresenter& p) {
+        p.add((*draw)->chrome);
+        for (const editor::gui::WorkspaceDraw::Pane& pane : (*draw)->panes) {
+            p.add(*pane.list, pane.origin);
+        }
+        p.add((*draw)->overlay);
+    });
     syncGuiTextInput(ws.dock().textInput());
     m_guiHomeDrawn = true;
     saveGuiWorkspaceLayout(); // 옮기기 · 분할선 · 탭을 놓은 뒤에만 (끄는 동안은 쓰지 않는다)

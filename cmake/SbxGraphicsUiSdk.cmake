@@ -1,19 +1,21 @@
 # GraphicsUI SDK 렌더러 (GraphicsUI::SdkRenderer — ADR-0256, GUI-UP-01). GraphicsUI 의 DisplayList 를 GPU 로 그리는 렌더러를
 # Genesyra 의 GraphicsSDK::Core (external/graphics-sdk) 와 함께 빌드한다 — 업스트림의 EXTERNAL 모드 (한 프로세스 한 SDK).
 #
-#   소스        external/graphics-ui 의 SDK_RENDERER_SOURCES.txt (그 커밋의 add_library(GraphicsUISdkRenderer …) + Windows 글리프 —
+#   소스        external/graphics-ui 의 SDK_RENDERER_SOURCES.txt (그 커밋의 add_library(GraphicsUISdkRenderer …) + 글리프 공급자 —
 #               tools/vendor_graphics_ui.py)
 #   버전 계약   SDK_REQUIRED_VERSION (업스트림 gui_sdk_required_version) = external/graphics-sdk 의 project VERSION — 다르면 구성을 멈춘다
 #               (업스트림 GraphicsSDKDependency.cmake 의 EXTERNAL 검사와 같은 판정). 렌더러 소스의 static_assert (gfx::version) 도 본다
-#   백엔드      Windows 만 (D3D12 · DirectWrite 글리프). 업스트림 1.0.0 의 제품 경로가 D3D12 뿐 (Vulkan P11-05 · Metal P11-06) —
-#               다른 OS 는 타깃을 만들지 않고 과도기 ImGui 브리지를 쓴다
+#   백엔드      장치의 것 (ADR-0282) — 업스트림 외부 장치 경로 = D3D12 · Vulkan (Vulkan 은 미리 만든 SPIR-V). 모든 OS 에서 만든다:
+#               Windows = DirectWrite 글리프 (dwrite), 그 밖 = 업스트림 glyph_atlas.cpp 의 "글리프 공급자 없음" (글자를 그리지 못해
+#               GraphicsUiGpuLayer 가 과도기 ImGui 브리지로 간다), Metal (macOS) = 업스트림이 외부 장치를 거절 — 같은 브리지.
+#               Windows 의 D3D12 밖과 Windows 밖은 미검증 (사용자 결정 — 업스트림이 Vulkan · macOS 를 검증한 뒤)
 #   설치본 SDK  SBX_SYSTEM_GRAPHICS_SDK=ON 이면 만들지 않는다 (설치본의 버전 변수가 render/ 범위라 같은 판정을 할 수 없다)
 #
 # render/ (GraphicsSDK::Core 를 만드는 곳) 뒤에 include 한다. 쓰는 곳: GenesyraAppShell (apps/shell/GraphicsUiSdkRenderer) · GPU 시험.
 include_guard(GLOBAL)
 
-if(NOT WIN32 OR SBX_SYSTEM_GRAPHICS_SDK OR NOT TARGET GraphicsSDK::Core OR NOT TARGET GraphicsUICore)
-    message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — 없음 (Windows · 함께 빌드한 GraphicsSDK 만, ADR-0256)")
+if(SBX_SYSTEM_GRAPHICS_SDK OR NOT TARGET GraphicsSDK::Core OR NOT TARGET GraphicsUICore)
+    message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — 없음 (함께 빌드한 GraphicsSDK 만, ADR-0256)")
     return()
 endif()
 
@@ -43,7 +45,10 @@ add_library(GraphicsUI::SdkRenderer ALIAS GraphicsUISdkRenderer)
 set_target_properties(GraphicsUISdkRenderer PROPERTIES CXX_EXTENSIONS OFF FOLDER "external")
 target_compile_features(GraphicsUISdkRenderer PUBLIC cxx_std_23)
 # 공개 헤더 (include/graphics-ui/sdk) 는 Core 와 같은 include 경로 (SYSTEM — 우리 경고 정책 밖)
-target_link_libraries(GraphicsUISdkRenderer PUBLIC GraphicsUI::Core PRIVATE GraphicsSDK::Core dwrite)
+target_link_libraries(GraphicsUISdkRenderer PUBLIC GraphicsUI::Core PRIVATE GraphicsSDK::Core)
+if(WIN32)
+    target_link_libraries(GraphicsUISdkRenderer PRIVATE dwrite) # 글리프 공급자 (DirectWrite)
+endif()
 target_compile_definitions(GraphicsUISdkRenderer
     PRIVATE GRAPHICSUI_SDK_REQUIRED_VERSION="${_sbx_gui_sdk_required}"
     PUBLIC SBX_HAS_GRAPHICS_UI_SDK=1)
@@ -52,4 +57,4 @@ if(MSVC)
     target_compile_definitions(GraphicsUISdkRenderer PRIVATE NOMINMAX)
 endif()
 
-message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — EXTERNAL (GraphicsSDK ${_sbx_gfx_version}, D3D12)")
+message(STATUS "Genesyra: GraphicsUI SDK 렌더러 — EXTERNAL (GraphicsSDK ${_sbx_gfx_version}, 장치의 백엔드)")

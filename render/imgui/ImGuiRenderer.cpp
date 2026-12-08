@@ -99,9 +99,53 @@ u32 ImGuiRenderer::allocateSlot() {
 void ImGuiRenderer::releaseSlot(u32 index) {
     Slot& s = m_slots[index];
     m_dev.destroy(s.group); // 지연 해제 — 이 프레임 · 앞선 프레임이 끝난 뒤
-    m_dev.destroy(s.texture);
+    if (!s.external) {
+        m_dev.destroy(s.texture);
+    }
     s = {};
     m_free.push_back(index);
+}
+
+u64 ImGuiRenderer::registerExternal(rhi::RhiTexture texture) {
+#ifdef SBX_HAS_SHADERS
+    const rhi::TextureDesc* td = m_dev.textureDesc(texture);
+    if (!ready() || td == nullptr) {
+        return 0;
+    }
+    rhi::BindGroupDesc gd;
+    gd.layout = m_layout;
+    rhi::BindGroupEntry te;
+    te.binding = shaders::imgui::kTexBinding;
+    te.texture = texture;
+    rhi::BindGroupEntry se;
+    se.binding = shaders::imgui::kTexSamplerBinding;
+    se.sampler = m_sampler;
+    gd.entries = {te, se};
+    gd.debugName = "imgui external texture";
+    const rhi::RhiBindGroup group = m_dev.createBindGroup(gd);
+    if (!group.valid()) {
+        return 0;
+    }
+    const u32 index = allocateSlot();
+    Slot& s = m_slots[index];
+    s.texture = texture;
+    s.group = group;
+    s.width = td->width;
+    s.height = td->height;
+    s.state = rhi::ResourceState::ShaderRead;
+    s.used = true;
+    s.external = true;
+    return static_cast<u64>(index) + 1;
+#else
+    (void)texture;
+    return 0;
+#endif
+}
+
+void ImGuiRenderer::unregisterExternal(u64 id) {
+    if (id != 0 && id <= m_slots.size() && m_slots[id - 1].used && m_slots[id - 1].external) {
+        releaseSlot(static_cast<u32>(id - 1));
+    }
 }
 
 void ImGuiRenderer::updateTextures(rhi::ICommandList& cl, ImDrawData& drawData) {
@@ -199,7 +243,7 @@ void ImGuiRenderer::updateTextures(rhi::ICommandList& cl, ImDrawData& drawData) 
         }
         case ImTextureStatus_WantUpdates: {
             const ImTextureID id = t->GetTexID();
-            if (id == ImTextureID_Invalid || id > m_slots.size() || !m_slots[id - 1].used) {
+            if (id == ImTextureID_Invalid || id > m_slots.size() || !m_slots[id - 1].used || m_slots[id - 1].external) {
                 break;
             }
             Slot& s = m_slots[id - 1];
@@ -216,7 +260,7 @@ void ImGuiRenderer::updateTextures(rhi::ICommandList& cl, ImDrawData& drawData) 
         }
         case ImTextureStatus_WantDestroy: {
             const ImTextureID id = t->GetTexID();
-            if (id != ImTextureID_Invalid && id <= m_slots.size() && m_slots[id - 1].used) {
+            if (id != ImTextureID_Invalid && id <= m_slots.size() && m_slots[id - 1].used && !m_slots[id - 1].external) {
                 releaseSlot(static_cast<u32>(id - 1));
             }
             t->SetTexID(ImTextureID_Invalid);
@@ -339,7 +383,7 @@ void ImGuiRenderer::shutdown(ImGuiPlatformIO& platformIo) {
     for (ImTextureData* t : platformIo.Textures) {
         if (t->RefCount == 1) { // 이 컨텍스트만 쓰는 것
             const ImTextureID id = t->GetTexID();
-            if (id != ImTextureID_Invalid && id <= m_slots.size() && m_slots[id - 1].used) {
+            if (id != ImTextureID_Invalid && id <= m_slots.size() && m_slots[id - 1].used && !m_slots[id - 1].external) {
                 releaseSlot(static_cast<u32>(id - 1));
             }
             t->SetTexID(ImTextureID_Invalid);

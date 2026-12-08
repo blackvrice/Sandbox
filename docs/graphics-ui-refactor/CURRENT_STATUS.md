@@ -11,7 +11,7 @@
 | 작업 진행 | 81 중 49 Done (60 %) — **작업 수 비율이지 기능 완료가 아니다** |
 | 화면 이전 | Studio 화면 26 중 1 (홈 — ImGui 홈의 행동 전부) + 새 GXML 화면 1 (Studio 설정 — 테마 · 간격 · 개발자 창) + Dock 작업 공간 미리보기 1 (정보 · 단축키 · 콘솔 패널 — 분할 · 탭 · 끌기). 기본 UI 는 여전히 ImGui (`--ui graphicsui` 로 고른다) |
 | GraphicsUI 고정 | `4906ae6` (GraphicsUI 1.0.0 뒤 — 2026-12-08, ADR-0281, 앞은 `4d54489` · `1e071e6` · `fa1e371`) — Core + SDK 렌더러 (ADR-0256). OverlayManager · DragDropManager · CodeEditorModel · 다중 선택 · 속성 표 · 노드 그래프 · DrawImage · GXML 스크롤 (GUI-UP-15) 을 쓸 수 있다 |
-| GPU 렌더 | 과도기 — DisplayList → ImDrawList → 기존 ImGui 렌더러 (GraphicsSDK 세 백엔드). GraphicsUI 렌더러 (SdkRenderer) 는 Genesyra 장치 위에서 텍스처까지 (ADR-0256, Windows · D3D12) — 창 합성 남음 |
+| GPU 렌더 | **GPU 층** (ADR-0282 — UI-R1-10 Partial) — 화면의 묶음 → DisplayList 하나 → GraphicsUI SdkRenderer (Genesyra 장치 · 큐) → 창 크기 텍스처 → ImGui UI 패스에 이미지 하나 (Studio 홈 · 설정 · 작업 공간 · IDE · Hub). D3D12 검증 (WARP GPU 시험), Vulkan 은 연결만 (사용자 결정 — 업스트림 검증 뒤), Metal · Windows 밖 글자 · 헤드리스는 과도기 브리지 (DisplayList → ImDrawList). 실제 창은 QA Q-08 |
 | 실행 | `GenesyraClient --ui graphicsui` (헤드리스 검증 ✅ · Linux X11 창은 CI 시험 등록 · Windows · macOS 창은 사람 QA) |
 
 ## 2. 완료한 세부 작업
@@ -29,7 +29,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 
 | 무엇 | 왜 | 푸는 것 |
 |---|---|---|
-| GraphicsUI GPU 렌더러 · 장치 손실 · Viewport · 썸네일 · ImGui 제거 | SDK 고정은 같아졌다 (둘 다 681f0b33 — ADR-0254), SdkRenderer 를 가져와 Genesyra 장치 위에서 텍스처까지 그린다 (ADR-0256) — 창 합성 · 선택 실행 남음 · D3D12 만 (Vulkan · Metal 은 업스트림 v1.1 · 1.2) | GUI-UP-01 (· 02 · 07) |
+| 장치 손실 · Viewport · 썸네일 · ImGui 제거 | GraphicsUI 화면은 GPU 층으로 그린다 (ADR-0282) — 합성은 아직 ImGui UI 패스 (남은 ImGui 창이 GraphicsUI 로 간 뒤 창 패스에 직접), Metal 외부 장치 · Windows 밖 글리프 공급자는 업스트림에 없다 | GUI-UP-01 (Metal) · 02 · 07 · UI-R10 |
 | 끌어다 놓기 (OS 파일 — Linux · macOS) | 패널 안 · 패널 사이 · Windows 의 바깥 파일 놓기는 들어왔다 (ADR-0271 · 0272 · 0275). X11 XDND · Wayland · Cocoa 의 파일 놓기 이벤트는 아직 | Linux · macOS 플랫폼 단계 |
 | Script IDE | 여러 줄 코드 편집 컨트롤은 Genesyra Custom Control 로 (ADR-0202), 콘텐츠 패널의 스크립트 · JSON 편집 · 구문 색 (ADR-0203), 실시간 진단 (ADR-0204), 완성 (ADR-0205 — 편집기 안의 떠 있는 목록), hover · 서명 (ADR-0206), 정의 · 참조 · 빠른 수정 (ADR-0207), drafts · F2 (ADR-0208), 찾기 · 바꾸기 (ADR-0209), 접기 (ADR-0210 — R5-01 완료), 디버거 (ADR-0211 · 0212 — R5-03 완료), 여러 파일 찾기 (ADR-0213 — R5-04 완료) — 실기 IME (R5-05) 는 QA | GUI-UP-04 (대신) |
 | 게임 런타임 UI | GraphicsUI P9-07 미진행 | GUI-UP-11 |
@@ -76,6 +76,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | 스크립트 포맷 (2026-12-07, UI-R5-02) | 전체 CTest · /WX 빌드, `unit_client_dock` content panel (UI-R5-02 — 맞춤 · 한 되돌리기 · 이미 맞음 · 문법 오류 · 보기만) | 같은 명령 |
 | Studio 팔레트 · 켜진 상태 (2026-12-07, ADR-0269) | 전체 CTest · /WX 빌드, `unit_editor` command service 켜진 상태 · `unit_client_dock` workspace command palette · toolbar (눌린 모양 · 메뉴 체크) · app (홈 → 작업 공간 → 팔레트로 테마) | 같은 명령 |
 | 맥락 메뉴 · 툴팁 (2026-12-07, ADR-0270) | 전체 CTest · /WX 빌드, `unit_client_dock` hierarchy panel (UI-R3-11 — 개체 · 그룹 · 고르지 않은 줄 · 꺼진 지우기 · 빈 곳 · Esc) · workspace toolbar (툴팁 30 frame · 누르면 숨김 · setTooltip · 창 끝) | 같은 명령 |
+| UI-R1-10 GPU 층 (2026-12-08, ADR-0282) | Debug · /WX 빌드, 전체 CTest (project_doctor 제외), `unit_uihost` 합성기 4 케이스 · `unit_client` 글꼴 표 1 (맑은 고딕 em / 크기 0.752 — 측정), `render_tests_warp` 의 `graphics-ui layer` (D3D12 WARP · Debug Layer 경고 0 · 자원 0 — 불투명 · 투명 · 반투명 · 글자 · 크기 바꾸기), 서버 전용 구성. Vulkan · macOS 는 검증하지 않음 (사용자 결정), 실제 창은 Q-08 | `ctest --preset windows-msvc-debug -E project_doctor` · `sbx_render_tests --rhi dx12 --warp --debug` |
 | GraphicsUI 4906ae6 (2026-12-08, ADR-0281) | /WX 빌드 · 서버 · 도구 전용 구성 · 전체 CTest (`unit_uihost` document view 휠 — 다음 frame 에 자식이 한 칸 위로), check_includes · check_docs | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4906ae6d32a9a8230cccff4cea32edaf2f87d1b3` |
 | GraphicsUI Core 1.0.0 4d54489 (2026-12-03, ADR-0253) | /WX 빌드 · 서버 · 도구 전용 구성 · 전체 CTest (GXML 화면 · client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기 · 주석) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 4d54489f28248f5452f0ab1b13b5cbd25fe3cc78` — Core 만, SdkRenderer 는 아직 |
 | GraphicsUI Core 1e071e6 (2026-11-30, ADR-0214) | /WX 빌드 · 전체 CTest 101 / 101 (client_graphicsui_home_headless · 골든 해시 포함), check_includes · check_docs, 공개 헤더 diff (더하기뿐 · DrawImage) | `python tools/vendor_graphics_ui.py --ui D:/source/GraphicsUI --commit 1e071e6c00266c058bf26c893469533d34439feb` 뒤 같은 명령 |
@@ -112,6 +113,7 @@ UI-R4-01 과도기 (ADR-0179 — 프로젝트 안에서 작업 공간이 ImGui �
 | Linux X11 창 (`client_x11_graphicsui_home`) | CI 에서만 돈다 — 이 브랜치는 PR 을 열어야 CI 가 돈다 (CI 는 master push · PR 에서) |
 | 커밋마다 빌드 | 구현 커밋 하나에 묶었다 (vendoring · CMake · uihost · client 를 한 번에 빌드 · 시험) |
 | ImGui 판과 같은 조건 성능 비교 | 창 · GPU 실행 필요 (UI-R9) |
+| GPU 층 — 실제 창 · Vulkan · macOS (ADR-0282) | 실제 창은 사용자 화면에 띄우지 않았다 (Q-08). Vulkan · Metal 은 사용자 결정으로 검증하지 않는다 — GraphicsUI 가 Vulkan · macOS 를 검증한 뒤 |
 
 ## 6. 커밋
 

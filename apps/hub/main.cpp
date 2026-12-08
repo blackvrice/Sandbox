@@ -22,6 +22,7 @@
 #include "appservices/ProgramCatalog.hpp"
 #include "apps/hub/HubOptions.hpp"
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/GraphicsUiPresenter.hpp"
 #include "apps/shell/ImGuiLayer.hpp"
 #include "apps/shell/UiRenderer.hpp"
 #include "core/version/ProgramVersion.hpp"
@@ -163,6 +164,7 @@ int main(int argc, char** argv) {
         return kExitError;
     }
     hub::gui::HubScreen screen(service, std::string(build::kVersionString));
+    appshell::GraphicsUiPresenter presenter; // GPU 층 (SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
     screen.setTheme(editor::services::studioThemeFromName(opts->theme.value_or("dark")).value_or(editor::services::StudioTheme::Dark));
     screen.setProbeOnRefresh(!opts->noProbe);
     if (opts->section) {
@@ -221,7 +223,10 @@ int main(int argc, char** argv) {
             break;
         }
         if (*list != nullptr) {
-            (void)appshell::drawDisplayList(**list, *ImGui::GetBackgroundDrawList(), nullptr, 0.f, 0.f, scale);
+            presenter.setGpu(uiRendered ? renderer->graphicsUi() : nullptr);
+            presenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
+            presenter.add(**list);
+            (void)presenter.present(*ImGui::GetBackgroundDrawList());
         }
         ImDrawData* ui = layer->endFrame(platform::CursorShape::Arrow);
         if (uiRendered) {

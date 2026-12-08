@@ -53,6 +53,11 @@ public:
     // ImGui 컨텍스트를 지우기 전에: 우리가 만든 텍스처를 모두 파괴하고 ImGui 쪽 상태를 Destroyed 로
     void shutdown(ImGuiPlatformIO& platformIo);
 
+    // 바깥에서 만든 텍스처 (이 장치 · Sampled) 를 ImGui 이미지로 그릴 수 있게 — 반환 = ImTextureID (0 = 실패). 텍스처는 빌리기만 한다
+    // (파괴는 만든 쪽 — unregisterExternal 뒤). 그릴 때 텍스처가 ShaderRead 이게 두는 것도 만든 쪽 (UI-R1-10 — GraphicsUI 층, ADR-0282)
+    [[nodiscard]] u64 registerExternal(rhi::RhiTexture texture);
+    void unregisterExternal(u64 id);
+
     [[nodiscard]] const ImGuiRenderStats& stats() const noexcept { return m_stats; }
 
 private:
@@ -62,6 +67,7 @@ private:
         u32 width = 0, height = 0;
         rhi::ResourceState state = rhi::ResourceState::Undefined;
         bool used = false;
+        bool external = false; // registerExternal — 텍스처를 파괴하지 않는다 · ImGui 의 텍스처 요청이 건드리지 않는다
     };
     void updateTextures(rhi::ICommandList& cl, ImDrawData& drawData);
     u32 allocateSlot();

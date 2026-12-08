@@ -22,6 +22,9 @@ struct ImGuiPlatformIO;
 namespace sbx::render {
 class AssetManager;
 }
+namespace sbx::appshell {
+class GraphicsUiGpuLayer;
+}
 
 namespace sbx::client {
 
@@ -56,6 +59,9 @@ public:
     // ImGui 컨텍스트를 지우기 전에 UI 텍스처를 놓는다
     virtual void detachImGui(ImGuiPlatformIO& /*platformIo*/) {}
     [[nodiscard]] virtual FrameRendererInfo info() const { return {}; }
+    // GraphicsUI 화면을 그릴 GPU 층 (UI-R1-10, ADR-0282 — SdkRenderer → ImGui 외부 텍스처). attachImGui 뒤, 만들 수 없으면 nullptr —
+    // 그때 화면은 과도기 ImGui 브리지 (GraphicsUiPresenter 가 고른다). detachImGui 가 층을 지운다
+    [[nodiscard]] virtual appshell::GraphicsUiGpuLayer* graphicsUi() { return nullptr; }
 };
 
 struct RendererOptions {

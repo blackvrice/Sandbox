@@ -3,8 +3,11 @@
 // · 제어 글자 그대로), 실제 ImGui 사슬 (OS 폰트가 있으면 합친 이름 · 기본 라틴 · 한글)
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <set>
+#include <span>
+#include <system_error>
 #include <string>
 #include <vector>
 
@@ -106,5 +109,75 @@ TEST_SUITE("client") {
         CHECK(covered.measure("\xEE\x80\x80", 16)[0] > 0.0f); // 대체 글자의 너비
         (void)layer.endFrame(CursorShape::Arrow);
         layer.acknowledgeTextures();
+    }
+
+    TEST_CASE("font metrics: head · hhea 의 세로 단위 (TrueType · 모음 .ttc) → ImGui 크기 1 의 em (UI-R1-10, ADR-0282)") {
+        // 표 목록 + head (unitsPerEm @18) + hhea (ascender @4 · descender @6) 만 있는 작은 글꼴 — 큰 끝
+        const auto font = [](std::vector<u8>& b, usize at, u16 upem, i16 asc, i16 desc) {
+            const auto put = [&b](usize i, u32 v, int n) {
+                if (b.size() < i + static_cast<usize>(n)) {
+                    b.resize(i + static_cast<usize>(n));
+                }
+                for (int k = 0; k < n; ++k) {
+                    b[i + static_cast<usize>(k)] = static_cast<u8>(v >> (8 * (n - 1 - k)));
+                }
+            };
+            const usize head = at + 12 + 2 * 16, hhea = head + 54;
+            put(at, 0x00010000u, 4);
+            put(at + 4, 2, 2);
+            put(at + 12, 0x68656164u, 4); // 'head'
+            put(at + 20, static_cast<u32>(head), 4);
+            put(at + 28, 0x68686561u, 4); // 'hhea'
+            put(at + 36, static_cast<u32>(hhea), 4);
+            put(head + 18, upem, 2);
+            put(hhea + 4, static_cast<u16>(asc), 2);
+            put(hhea + 6, static_cast<u16>(desc), 2);
+            put(hhea + 35, 0, 1); // hhea 끝까지 (36 바이트)
+        };
+        std::vector<u8> ttf;
+        font(ttf, 0, 2048, 2210, -555);
+        const auto m = readFontVerticalMetrics(std::as_bytes(std::span(ttf)));
+        REQUIRE(m);
+        CHECK(m->unitsPerEm == 2048);
+        CHECK(m->ascender == 2210);
+        CHECK(m->descender == -555);
+        CHECK(pixelHeightToEm(*m) == doctest::Approx(2048.0 / 2765.0));
+
+        // 모음 — 'ttcf' 머리 (첫 글꼴의 자리 @12) 뒤의 첫 글꼴
+        std::vector<u8> ttc(16, 0);
+        ttc[0] = 't';
+        ttc[1] = 't';
+        ttc[2] = 'c';
+        ttc[3] = 'f';
+        ttc[11] = 1;
+        ttc[15] = 16;
+        font(ttc, 16, 1000, 880, -120);
+        const auto c = readFontVerticalMetrics(std::as_bytes(std::span(ttc)));
+        REQUIRE(c);
+        CHECK(pixelHeightToEm(*c) == doctest::Approx(1.0));
+
+        // 잘린 파일 · 표가 없는 파일 · 이상한 값
+        std::vector<u8> cut(ttf.begin(), ttf.begin() + 60);
+        CHECK_FALSE(readFontVerticalMetrics(std::as_bytes(std::span(cut))));
+        CHECK_FALSE(readFontVerticalMetrics(std::span<const std::byte>{}));
+        CHECK_FALSE(readFontVerticalMetrics(fs::path("no/such/font.ttf")));
+        CHECK(pixelHeightToEm({0, 10, -2}) == 1.0);
+        CHECK(pixelHeightToEm({1000, -5, 0}) == 1.0);
+
+        // 이 기계의 UI 글꼴 후보 — 첫 후보의 파일이 있으면 읽힌다 (CJK 글꼴은 em 이 줄 높이보다 작다)
+        const std::vector<SystemUiFont> fonts = systemUiFonts();
+        REQUIRE_FALSE(fonts.empty());
+        CHECK_FALSE(fonts.front().family.empty());
+        for (const fs::path& f : fonts.front().files) {
+            std::error_code ec;
+            if (fs::exists(f, ec)) {
+                const auto real = readFontVerticalMetrics(f);
+                REQUIRE(real);
+                MESSAGE(f.string(), " — em / 크기 ", pixelHeightToEm(*real));
+                CHECK(pixelHeightToEm(*real) > 0.5);
+                CHECK(pixelHeightToEm(*real) <= 1.0);
+                break;
+            }
+        }
     }
 }

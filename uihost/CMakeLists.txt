@@ -9,6 +9,8 @@ add_library(GenesyraUiHost STATIC
     InputRouting.cpp
     DocumentView.hpp
     DocumentView.cpp
+    DisplayListComposer.hpp
+    DisplayListComposer.cpp
 )
 add_library(Genesyra::UiHost ALIAS GenesyraUiHost)
 

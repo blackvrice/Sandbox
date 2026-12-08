@@ -35,6 +35,7 @@ struct GraphicsUiSdkRenderer::Impl {
     rhi::IRenderDevice& device;
     std::unique_ptr<sdk::Renderer> renderer;
     std::string adapter;
+    std::string_view backend;
 };
 
 Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(rhi::IRenderDevice& device) {
@@ -42,9 +43,15 @@ Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(r
     if (!shared) {
         return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer: GraphicsSDK 장치가 아니다 (또는 장치 손실)");
     }
-    if (shared->caps().backend != gfx::Backend::D3D12) {
-        // 업스트림 1.0.0 의 제품 경로는 D3D12 만 (Vulkan P11-05 · Metal P11-06) — 그 밖은 과도기 ImGui 브리지
-        return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer: D3D12 장치에서만 (업스트림 1.0.0)");
+    // 장치의 백엔드를 그대로 요청한다 (ADR-0282). 업스트림 4906ae6 의 외부 장치 경로 = D3D12 · Vulkan — Metal 은 createExternal 이
+    // unsupported_backend 로 거절해 (업스트림 P11-06 전) 부른 쪽이 과도기 ImGui 브리지로 간다. D3D12 밖은 아직 미검증 (사용자 결정 —
+    // 업스트림이 Vulkan · macOS 를 검증한 뒤 확인한다)
+    sdk::Backend backend = sdk::Backend::d3d12;
+    switch (shared->caps().backend) {
+    case gfx::Backend::D3D12: backend = sdk::Backend::d3d12; break;
+    case gfx::Backend::Vulkan: backend = sdk::Backend::vulkan; break;
+    case gfx::Backend::Metal: backend = sdk::Backend::metal; break;
+    default: return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer: 이 GraphicsSDK 백엔드를 모른다");
     }
     std::string adapter = shared->caps().adapterName;
     // 외부 장치의 어댑터 종류를 그대로 요청한다 (WARP 같은 소프트웨어 어댑터 — 렌더러가 장치와 다르면 wrong_device 로 거절)
@@ -54,14 +61,15 @@ Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(r
     context.device = std::move(shared);
     context.submission_owner = sdk::SubmissionOwner::renderer; // 렌더러가 스스로 제출한다 (호스트 콜백 없음)
     sdk::Options options;
-    options.backend = sdk::Backend::d3d12;
+    options.backend = backend;
     options.adapter_class = software ? sdk::AdapterClass::software : sdk::AdapterClass::hardware;
     options.surface = sdk::SurfaceKind::offscreen; // 외부 모드는 오프스크린 타깃만 (스왑체인은 호스트 것)
     auto made = sdk::Renderer::createExternal(std::move(context), options);
     if (!made) {
         return std::unexpected(toError(made.error(), "Renderer::createExternal"));
     }
-    auto impl = std::make_unique<Impl>(Impl{device, std::move(*made), std::move(adapter)});
+    const std::string_view name = backend == sdk::Backend::vulkan ? "Vulkan" : backend == sdk::Backend::metal ? "Metal" : "D3D12";
+    auto impl = std::make_unique<Impl>(Impl{device, std::move(*made), std::move(adapter), name});
     return std::unique_ptr<GraphicsUiSdkRenderer>(new GraphicsUiSdkRenderer(std::move(impl)));
 }
 
@@ -102,15 +110,15 @@ Expected<SdkUiFrame> GraphicsUiSdkRenderer::render(const gui::DisplayList& list,
 }
 
 std::string GraphicsUiSdkRenderer::status() const {
-    return std::format("GraphicsUI SdkRenderer · D3D12 · {}", m_impl->adapter);
+    return std::format("GraphicsUI SdkRenderer · {} · {}", m_impl->backend, m_impl->adapter);
 }
 
-#else // SDK 렌더러가 없는 빌드 (Windows 밖 · 설치본 SDK — cmake/SbxGraphicsUiSdk.cmake)
+#else // SDK 렌더러가 없는 빌드 (설치본 SDK — cmake/SbxGraphicsUiSdk.cmake)
 
 struct GraphicsUiSdkRenderer::Impl {};
 
 Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(rhi::IRenderDevice&) {
-    return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer 가 이 빌드에 없다 (Windows · 함께 빌드한 GraphicsSDK 만 — ADR-0256)");
+    return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer 가 이 빌드에 없다 (함께 빌드한 GraphicsSDK 만 — ADR-0256 · ADR-0282)");
 }
 
 Expected<void> GraphicsUiSdkRenderer::registerFont(gui::FontId, std::string_view) {

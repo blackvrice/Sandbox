@@ -1,0 +1,143 @@
+// UI-R1-10 (ADR-0282) GPU 시험: GraphicsUI GPU 층 — SdkRenderer 가 그린 텍스처를 창의 ImGui 렌더러에 외부 텍스처로 걸어, ImGui 배경
+// 그리기 목록의 이미지 하나로 UI 패스에서 합성한다 (Studio · IDE · Hub 의 GraphicsUI 화면이 창에 그려지는 길). 불투명 사각형은 그 색,
+// 투명 영역은 아래 (지운 바탕) 가 그대로, 반투명은 곱하지 않은 알파로 섞인다 (작업 공간의 통과 영역). 크기가 바뀌면 텍스처를 다시 만든다.
+// D3D12 (WARP) 에서만 — 그 밖의 백엔드는 층이 없거나 (Metal) 미검증 (Vulkan — 사용자 결정, 업스트림 검증 뒤).
+#include <doctest/doctest.h>
+
+#include <array>
+#include <memory>
+
+#include <imgui.h>
+
+#include "apps/shell/GraphicsUiGpuLayer.hpp"
+#include "render/imgui/ImGuiRenderer.hpp"
+#include "tests/render/RenderTestEnv.hpp"
+#include "uihost/DisplayListComposer.hpp"
+
+using namespace sbx;
+using sbx::rendertest::device;
+using sbx::rendertest::readback;
+using sbx::rendertest::submitAndWait;
+
+namespace {
+
+namespace gui = graphics_ui::core;
+
+constexpr u32 kW = 320, kH = 200;
+constexpr gui::RenderColor kOpaque{200, 30, 30, 255};
+constexpr gui::RenderColor kHalf{255, 255, 255, 128};
+constexpr rhi::ClearColor kBack{0.f, 0.f, 1.f, 1.f}; // 파랑 — 층 아래 (월드 · 바탕)
+
+bool near(const u8* px, int r, int g, int b, int tol = 6) {
+    const auto d = [tol](int a, int e) { return (a > e ? a - e : e - a) <= tol; };
+    return d(px[0], r) && d(px[1], g) && d(px[2], b);
+}
+
+} // namespace
+
+TEST_SUITE("render.gpu") {
+
+    TEST_CASE("graphics-ui layer: SdkRenderer texture composites through the ImGui UI pass with straight alpha (UI-R1-10)") {
+        rhi::IRenderDevice& dev = device();
+        ImGuiContext* ctx = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {static_cast<float>(kW), static_cast<float>(kH)};
+        io.DeltaTime = 1.f / 60.f;
+        io.Fonts->AddFontDefaultBitmap();
+        auto imgui = std::make_unique<render::ImGuiRenderer>(dev);
+        REQUIRE(imgui->init(rhi::Format::RGBA8Unorm, io, ImGui::GetPlatformIO()));
+
+        auto made = appshell::GraphicsUiGpuLayer::create(dev, *imgui);
+        if (dev.caps().backend != rhi::BackendType::D3D12) {
+            // Metal = 업스트림이 외부 장치를 거절 (Unsupported), Vulkan = 미검증 — 결과만 남긴다
+            MESSAGE("GraphicsUI GPU 층 (", rhi::backendName(dev.caps().backend), "): ",
+                    made ? (*made)->status() : made.error().describe());
+            made = std::unexpected(Error{ErrorCode::Unsupported, ""});
+        } else {
+            REQUIRE_MESSAGE(made, (made ? std::string() : made.error().describe()));
+        }
+        if (made) {
+            appshell::GraphicsUiGpuLayer& layer = **made;
+            MESSAGE(layer.status());
+            CHECK(layer.textEmScale() > 0.5);
+            CHECK(layer.textEmScale() <= 1.0);
+
+            // 왼쪽 위 불투명 사각형 · 가운데 반투명 흰 사각형 · 나머지는 그리지 않는다 (투명) — 글자 하나 (글꼴 1 이 등록됐다)
+            uihost::DisplayListComposer composer;
+            composer.setTextEmScale(layer.textEmScale());
+            composer.begin({kW, kH});
+            gui::DrawText text;
+            text.bounds = {200, 150, 100, 30};
+            text.font = 1;
+            text.em_size = 18;
+            text.utf8 = "가A";
+            text.color = {255, 255, 0, 255};
+            const std::array<gui::RenderCommand, 3> cmds{gui::FillRect{{0, 0, 100, 80}, kOpaque}, gui::FillRect{{120, 60, 60, 60}, kHalf}, text};
+            composer.add(cmds);
+            auto list = composer.finish();
+            REQUIRE(list);
+            auto frame = layer.render(*list, kW, kH, 1.f);
+            REQUIRE_MESSAGE(frame, (frame ? std::string() : frame.error().describe()));
+            CHECK(frame->texture != 0);
+            CHECK(frame->width == kW);
+            CHECK(frame->height == kH);
+
+            rhi::TextureDesc td;
+            td.width = kW;
+            td.height = kH;
+            td.usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc;
+            td.debugName = "graphics-ui layer composite";
+            const rhi::RhiTexture target = dev.createTexture(td);
+            REQUIRE(target.valid());
+            rhi::ResourceState targetState = rhi::ResourceState::Undefined;
+            const auto composite = [&](u64 texture) {
+                ImGui::NewFrame();
+                ImGui::GetBackgroundDrawList()->AddImage(ImTextureRef(static_cast<ImTextureID>(texture)), {0.f, 0.f},
+                                                         {static_cast<float>(kW), static_cast<float>(kH)});
+                ImGui::Render();
+                submitAndWait(dev, [&](rhi::ICommandList& cl) {
+                    const rhi::ResourceBarrier toRt{target, targetState, rhi::ResourceState::RenderTarget};
+                    cl.barrier({&toRt, 1});
+                    rhi::RenderPassDesc clear;
+                    clear.colorCount = 1;
+                    clear.colors[0] = {target, rhi::LoadOp::Clear, rhi::StoreOp::Store, kBack};
+                    cl.beginRenderPass(clear);
+                    cl.endRenderPass();
+                    imgui->record(cl, target, ImGui::GetDrawData());
+                    const rhi::ResourceBarrier toCopy{target, rhi::ResourceState::RenderTarget, rhi::ResourceState::CopySrc};
+                    cl.barrier({&toCopy, 1});
+                });
+                targetState = rhi::ResourceState::CopySrc;
+                return readback(dev, target, rhi::ResourceState::CopySrc);
+            };
+            render::Image img = composite(frame->texture);
+            CHECK(near(img.pixel(10, 10), kOpaque.red, kOpaque.green, kOpaque.blue));
+            CHECK(near(img.pixel(300, 20), 0, 0, 255)); // 투명 — 아래 파랑이 그대로
+            CHECK(near(img.pixel(150, 90), 128, 128, 255, 10)); // 흰색 × 0.5 + 파랑 × 0.5 (곱하지 않은 알파)
+            int yellow = 0; // 글자 칸에 노란 픽셀 (DirectWrite 글리프)
+            for (u32 y = 150; y < 180; ++y) {
+                for (u32 x = 200; x < 300; ++x) {
+                    const u8* p = img.pixel(x, y);
+                    if (p[0] > 180 && p[1] > 180 && p[2] < 100) {
+                        ++yellow;
+                    }
+                }
+            }
+            CHECK(yellow > 10);
+
+            // 크기가 바뀌면 다시 만든다 — 160 × 100 픽셀, 배율 0.5 (같은 목록이 반 크기)
+            auto half = layer.render(*list, kW / 2, kH / 2, 0.5f);
+            REQUIRE(half);
+            CHECK(half->width == kW / 2);
+            img = composite(half->texture);
+            CHECK(near(img.pixel(20, 20), kOpaque.red, kOpaque.green, kOpaque.blue)); // 이미지를 창 전체로 늘려 그린다
+            dev.destroy(target);
+        }
+        made = std::unexpected(Error{ErrorCode::Unsupported, ""}); // 층 먼저 (ImGui 렌더러에 건 텍스처를 놓는다)
+        imgui->shutdown(ImGui::GetPlatformIO());
+        dev.waitIdle();
+        imgui.reset();
+        ImGui::DestroyContext(ctx);
+    }
+}

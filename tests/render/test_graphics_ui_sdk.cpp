@@ -1,6 +1,7 @@
 // GUI-UP-01 (ADR-0256) GPU 시험: GraphicsUI 의 SdkRenderer 가 Genesyra 의 렌더 장치 (GraphicsSDK — EXTERNAL 모드, 한 프로세스 한 SDK)
 // 위에서 DisplayList 를 Genesyra 가 만든 RGBA8 텍스처에 그린다 — 채운 사각형 · 글자 · 배율 · 지우기 색, 그 뒤 Genesyra RHI 가 같은 텍스처를
-// 읽는다 (상태 추적 · 같은 큐 순서). D3D12 (WARP) 에서만 — 다른 백엔드는 create 가 Unsupported 인지 본다.
+// 읽는다 (상태 추적 · 같은 큐 순서). D3D12 (WARP) 에서만 — Metal 은 create 가 Unsupported (업스트림이 외부 장치를 거절), Vulkan 은
+// 미검증 (ADR-0282 — 사용자 결정, 업스트림 검증 뒤) 이라 결과만 남긴다.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -66,10 +67,15 @@ TEST_SUITE("render.gpu") {
     TEST_CASE("graphics-ui sdk: SdkRenderer draws a DisplayList into a Genesyra texture on the shared GraphicsSDK device (GUI-UP-01)") {
         rhi::IRenderDevice& dev = device();
         auto made = appshell::GraphicsUiSdkRenderer::create(dev);
-        if (dev.caps().backend != rhi::BackendType::D3D12) {
-            // 업스트림 1.0.0 의 제품 경로는 D3D12 만 — 그 밖은 과도기 ImGui 브리지 (Unsupported 로 알린다)
+        if (dev.caps().backend == rhi::BackendType::Metal) {
+            // 업스트림의 외부 장치 경로는 D3D12 · Vulkan — Metal 은 과도기 ImGui 브리지 (Unsupported 로 알린다)
             REQUIRE_FALSE(made);
             CHECK(made.error().code == ErrorCode::Unsupported);
+            return;
+        }
+        if (dev.caps().backend != rhi::BackendType::D3D12) {
+            MESSAGE("GraphicsUI SdkRenderer (", rhi::backendName(dev.caps().backend), ", 미검증): ",
+                    made ? (*made)->status() : made.error().describe());
             return;
         }
         REQUIRE_MESSAGE(made, (made ? std::string() : made.error().describe()));

@@ -109,6 +109,7 @@ add_executable(GenesyraTests
     unit/ui/test_ui_scroll.cpp
     unit/uihost/test_ui_host.cpp
     unit/uihost/test_document_view.cpp
+    unit/uihost/test_display_list_composer.cpp
     unit/project/test_export_profile.cpp
     unit/project/test_pack_source.cpp
     unit/project/test_git_source.cpp

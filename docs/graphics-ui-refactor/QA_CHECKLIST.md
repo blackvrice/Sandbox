@@ -16,3 +16,4 @@
 | Q-05 | Scene · Game Viewport · 피킹 · 기즈모 (UI-R4) | [계획] | | — |
 | Q-06 | Script 작성 → 빌드 → Test Play · 한국어 IME · 대용량 문서 (UI-R5) | [계획] | | — |
 | Q-07 | 비정상 종료 복구 (자동 저장 · 레이아웃) | [계획] | | — |
+| Q-08 | GraphicsUI GPU 층 — Windows 실제 창 (UI-R1-10, ADR-0282) | `GenesyraStudio --ui graphicsui` (홈 · 설정 · 프로젝트 → 작업 공간 · 장면 통과), `GenesyraIDE`, `GenesyraHub` — D3D12 (기본), Studio 는 `--rhi vulkan` 도. 비교: 같은 명령을 환경 변수 `GENESYRA_GUI_BRIDGE=1` 로 (과도기 브리지) | 로그에 "GraphicsUI 화면을 GPU 층으로 그린다 — GraphicsUI SdkRenderer · D3D12 (또는 Vulkan) · … · Malgun Gothic". 브리지 실행과 배치 · 색이 같다 · 글자 크기 · 기준선이 거의 같다 (글자 너비가 칸을 넘지 않는다). 알림 · 명령 팔레트 (ImGui 창) 가 화면 위에 뜬다. 장면 통과 영역에 월드가 비치고 모드 띠의 반투명이 맞다. 창 크기 바꾸기 · 최소화 → 복원 · DPI 125 % 에서 흐려지거나 어긋나지 않는다. Vulkan 은 미검증 경로 — 실패하면 로그 경고 뒤 브리지로 계속 그려진다 (기록) | [ ] |

@@ -20,6 +20,7 @@
 #include "apps/ide/IdeOptions.hpp"
 #include "apps/ide/IdeProcessLauncher.hpp"
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/GraphicsUiPresenter.hpp"
 #include "apps/shell/ImGuiLayer.hpp"
 #include "apps/shell/UiRenderer.hpp"
 #include "core/version/ProgramVersion.hpp"
@@ -121,6 +122,7 @@ int main(int argc, char** argv) {
         return kExitError;
     }
     ide::gui::IdeWorkspace& ws = **made;
+    appshell::GraphicsUiPresenter presenter; // GPU 층 (SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
     ws.setTheme(editor::services::studioThemeFromName(opts->theme.value_or("dark")).value_or(editor::services::StudioTheme::Dark));
     // 사용자 설정 (ADR-0221) — 창이면 <사용자 설정 폴더>/ide.json, 헤드리스는 --settings 를 줄 때만 (시험이 사용자 설정을 건드리지 않게)
     std::filesystem::path settingsFile;
@@ -238,13 +240,15 @@ int main(int argc, char** argv) {
             (void)layer->endFrame(platform::CursorShape::Arrow);
             break;
         }
-        ImDrawList& bg = *ImGui::GetBackgroundDrawList();
-        (void)appshell::drawCommands((*draw)->chrome, bg, nullptr, 0.f, 0.f, scale);
+        // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층 (없으면 브리지)
+        presenter.setGpu(uiRendered ? renderer->graphicsUi() : nullptr);
+        presenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
+        presenter.add((*draw)->chrome);
         for (const editor::gui::WorkspaceDraw::Pane& p : (*draw)->panes) {
-            (void)appshell::drawDisplayList(*p.list, bg, nullptr, static_cast<float>(p.origin.x) * scale,
-                                            static_cast<float>(p.origin.y) * scale, scale);
+            presenter.add(*p.list, p.origin);
         }
-        (void)appshell::drawCommands((*draw)->overlay, bg, nullptr, 0.f, 0.f, scale);
+        presenter.add((*draw)->overlay);
+        (void)presenter.present(*ImGui::GetBackgroundDrawList());
         // 글자 입력 (IME) — 편집기 · 글 칸에 포커스가 있는 동안만 켠다 (우리가 켠 것만 끈다)
         const uihost::TextInputState ti = ws.dock().textInput();
         if (ti.active && !window->textInputActive()) {

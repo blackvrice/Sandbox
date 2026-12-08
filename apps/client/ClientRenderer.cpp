@@ -5,6 +5,7 @@
 #include <format>
 
 #include "apps/client/FrameRenderer.hpp"
+#include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include "foundation/log/Log.hpp"
 #include "render/asset/AssetManager.hpp"
 #include "render/renderer/Renderer.hpp"
@@ -40,6 +41,7 @@ public:
 
     ~ClientRenderer() override {
         m_dev->waitIdle();
+        m_gui.reset(); // ImGui 렌더러에 건 텍스처를 먼저 놓는다
         m_ui.reset();
         m_renderer.reset();
         m_assets.reset();
@@ -68,11 +70,26 @@ public:
     }
 
     void detachImGui(ImGuiPlatformIO& platformIo) override {
+        m_gui.reset();
+        m_guiTried = false;
         if (m_ui) {
             m_ui->shutdown(platformIo);
             m_dev->waitIdle();
             m_ui.reset();
         }
+    }
+
+    appshell::GraphicsUiGpuLayer* graphicsUi() override {
+        if (!m_guiTried && m_ui) { // 처음 부를 때 — GraphicsUI 화면이 없는 게임 클라이언트는 만들지 않는다
+            m_guiTried = true;
+            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, *m_ui);
+            if (made) {
+                m_gui = std::move(*made);
+            } else {
+                log::info("render", "GraphicsUI GPU 층 없음 — 과도기 ImGui 브리지로 그린다: {}", made.error().describe());
+            }
+        }
+        return m_gui.get();
     }
 
     [[nodiscard]] FrameRendererInfo info() const override {
@@ -180,6 +197,8 @@ private:
     std::unique_ptr<rhi::ICommandList> m_list;
     std::unique_ptr<render::AssetManager> m_assets;
     std::unique_ptr<render::ImGuiRenderer> m_ui;  // 8C (attachImGui)
+    std::unique_ptr<appshell::GraphicsUiGpuLayer> m_gui; // GraphicsUI 화면 (UI-R1-10, ADR-0282) — 처음 graphicsUi() 에서
+    bool m_guiTried = false;
     std::unique_ptr<render::Renderer> m_renderer; // 셰이더가 없거나 만들지 못하면 없음 (지우기만)
     bool m_drewWorld = false;
     Clock::time_point m_fpsStart;

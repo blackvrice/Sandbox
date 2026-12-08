@@ -1,0 +1,66 @@
+#pragma once
+// 창 렌더러 하나의 GraphicsUI GPU 층 (UI-R1-10, ADR-0282) — GraphicsUI 화면을 GraphicsUI 의 GPU 렌더러 (SdkRenderer — Genesyra 의
+// GraphicsSDK 장치 · 큐를 빌린다) 로 창 크기 RGBA8 텍스처에 그리고, 그 텍스처를 그 창의 ImGui 렌더러에 외부 텍스처로 건다. 화면은
+// GraphicsUiPresenter 가 그 텍스처를 ImGui 배경 그리기 목록에 이미지 하나로 놓는다 — 알림 · 팔레트 같은 남은 ImGui 창이 그 위에 온다.
+// ImDrawList 로 GraphicsUI 명령을 옮겨 그리던 과도기 브리지 (GraphicsUiImGuiBridge) 를 대신한다.
+//
+// 투명: 텍스처는 투명으로 지운다. SdkRenderer 의 결과는 곱하지 않은 RGBA (resolve 셰이더) 라 ImGui 의 알파 혼합으로 그대로 합성된다 —
+// 작업 공간의 통과 영역 (월드가 비치는 곳) 이 그대로 비친다.
+// 순서: SdkRenderer 는 render 안에서 같은 그래픽 큐에 제출한다 → 그 뒤 창 렌더러의 프레임 (이 텍스처를 읽는 UI 패스) 이 같은 큐에 —
+// 큐 순서 · 렌더러의 배리어가 쓰기 → 읽기를 잇는다. 다음 frame 의 쓰기도 앞 프레임의 읽기 뒤 (같은 큐).
+// 글꼴: FontId 1 = 이 OS 의 UI 글꼴 후보 가운데 처음 등록되는 것 (systemUiFonts — ImGui 사슬의 바탕과 같은 글꼴). 크기 기준이 달라 (ImGui = 줄 높이,
+// SdkRenderer = em) textEmScale 을 합성기에 건다.
+//
+// 어디서 되나: SdkRenderer 가 장치의 백엔드를 받는 곳 (D3D12 · Vulkan) + 글리프 공급자가 있는 OS (Windows — DirectWrite). 그 밖
+// (Metal · Windows 밖의 글자) 은 create 가 Unsupported → 과도기 브리지. D3D12 밖은 미검증 (사용자 결정 — 업스트림이 Vulkan · macOS 를
+// 검증한 뒤 확인한다). 환경 변수 GENESYRA_GUI_BRIDGE=1 이면 늘 브리지 (사람 QA 의 비교용).
+// 스레드: UI 스레드 (만든 스레드 — SdkRenderer 계약).
+
+#include <memory>
+#include <string>
+
+#include <graphics-ui/core/render.hpp>
+
+#include "foundation/types/Error.hpp"
+#include "foundation/types/Types.hpp"
+
+namespace sbx::rhi {
+class IRenderDevice;
+}
+namespace sbx::render {
+class ImGuiRenderer;
+}
+
+namespace sbx::appshell {
+
+struct GpuLayerFrame {
+    u64 texture = 0; // ImTextureID — 그 창의 ImGui 렌더러에서만 뜻이 있다
+    u32 width = 0;
+    u32 height = 0;
+    u32 drawCalls = 0;
+};
+
+class GraphicsUiGpuLayer {
+public:
+    // device · imgui = 그 창 렌더러의 것 (층보다 오래 산다 — 렌더러가 detachImGui · 파괴 때 층을 먼저 지운다)
+    [[nodiscard]] static Expected<std::unique_ptr<GraphicsUiGpuLayer>> create(rhi::IRenderDevice& device, render::ImGuiRenderer& imgui);
+    ~GraphicsUiGpuLayer();
+    GraphicsUiGpuLayer(const GraphicsUiGpuLayer&) = delete;
+    GraphicsUiGpuLayer& operator=(const GraphicsUiGpuLayer&) = delete;
+
+    // list (UI 단위) 를 width × height 픽셀 텍스처에 그린다 (투명으로 지우고). scale = 픽셀 / UI 단위. 크기가 바뀌면 텍스처를 다시
+    // 만든다 (앞 것은 GPU 가 끝난 뒤 해제)
+    [[nodiscard]] Expected<GpuLayerFrame> render(const graphics_ui::core::DisplayList& list, u32 width, u32 height, f32 scale);
+
+    // DrawText em_size 에 곱할 값 (ImGui 크기 → em) — DisplayListComposer::setTextEmScale
+    [[nodiscard]] double textEmScale() const noexcept;
+    [[nodiscard]] std::string status() const; // "GraphicsUI SdkRenderer · D3D12 · <어댑터> · Malgun Gothic"
+
+private:
+    struct Impl;
+    explicit GraphicsUiGpuLayer(std::unique_ptr<Impl> impl) noexcept;
+    void release();
+    std::unique_ptr<Impl> m_impl;
+};
+
+} // namespace sbx::appshell

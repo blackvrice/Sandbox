@@ -1,5 +1,6 @@
 #include "apps/shell/UiRenderer.hpp"
 
+#include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include <format>
 #include <utility>
 
@@ -20,6 +21,7 @@ public:
 
     ~RhiUiRenderer() override {
         m_dev->waitIdle();
+        m_gui.reset(); // ImGui 렌더러에 건 텍스처를 먼저 놓는다
         m_ui.reset();
         m_list.reset();
         m_swapChain.reset(); // 장치보다 먼저
@@ -42,6 +44,8 @@ public:
     }
 
     void detachImGui(ImGuiPlatformIO& platformIo) override {
+        m_gui.reset();
+        m_guiTried = false;
         if (m_ui) {
             m_ui->shutdown(platformIo);
             m_dev->waitIdle();
@@ -78,6 +82,19 @@ public:
         m_dev->endFrame();
     }
 
+    GraphicsUiGpuLayer* graphicsUi() override {
+        if (!m_guiTried && m_ui) {
+            m_guiTried = true;
+            auto made = GraphicsUiGpuLayer::create(*m_dev, *m_ui);
+            if (made) {
+                m_gui = std::move(*made);
+            } else {
+                log::info("render", "GraphicsUI GPU 층 없음 — 과도기 ImGui 브리지로 그린다: {}", made.error().describe());
+            }
+        }
+        return m_gui.get();
+    }
+
     [[nodiscard]] std::string status() const override {
         const rhi::DeviceCaps& c = m_dev->caps();
         return std::format("{}{} · {}", rhi::backendName(c.backend), c.softwareAdapter ? " (소프트웨어)" : "", c.adapterName);
@@ -88,6 +105,8 @@ private:
     std::unique_ptr<rhi::ISwapChain> m_swapChain;
     std::unique_ptr<rhi::ICommandList> m_list;
     std::unique_ptr<render::ImGuiRenderer> m_ui;
+    std::unique_ptr<GraphicsUiGpuLayer> m_gui; // 처음 graphicsUi() 에서 (UI-R1-10, ADR-0282)
+    bool m_guiTried = false;
 };
 
 } // namespace
