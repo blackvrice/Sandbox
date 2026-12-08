@@ -1,4 +1,15 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/utility/Fnv1a.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx {
+using axiontela::fnv1a64;
+using axiontela::Fnv1a64;
+using axiontela::kFnv1a64Offset;
+using axiontela::kFnv1a64Prime;
+} // namespace sbx
+#else
 // FNV-1a 64비트.
 //
 // ★ 동결: 이 함수의 결과는 stableId(컴포넌트·콘텐츠 id), 세이브, 리플레이, WorldHash 에 영구히 남는다.
@@ -65,3 +76,4 @@ private:
 }
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

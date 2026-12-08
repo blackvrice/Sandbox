@@ -1,4 +1,14 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/task/JobSystem.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx {
+using axiontela::JobGroup;
+using axiontela::JobSystem;
+using axiontela::parallelFor;
+} // namespace sbx
+#else
 // Worker 스레드 풀. docs/01-ARCHITECTURE.md 5장 (T2·T3), docs/04-DETERMINISM.md D5.
 //
 //   JobSystem jobs(4);           // 0 이면 Worker 없음 — submit 이 그 자리에서 실행한다
@@ -104,3 +114,4 @@ void parallelFor(JobSystem* jobs, usize count, usize minPerChunk, Fn&& fn) {
 }
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

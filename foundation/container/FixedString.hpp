@@ -1,4 +1,13 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/collections/FixedString.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx {
+using axiontela::FixedString;
+using ContentId = FixedString<48>; // Sandbox 전용 별칭 — Axiontela 에는 없다
+} // namespace sbx
+#else
 // 고정 용량 문자열 (힙 할당 없음). 컴포넌트 필드에 콘텐츠 id ("eco.rabbit") 같은 짧은 이름을 담는다.
 //
 // - 용량 N-1 바이트 + 길이. 넘치는 대입은 실패를 돌려준다 (잘라내지 않는다 — id 가 조용히 바뀌면 안 된다).
@@ -59,3 +68,4 @@ private:
 using ContentId = FixedString<48>;
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

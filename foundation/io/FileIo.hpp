@@ -1,4 +1,17 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/io/FileIo.hpp>
+#include "foundation/types/Error.hpp"
+namespace sbx::io {
+using axiontela::io::createDirectories;
+using axiontela::io::displayPath;
+using axiontela::io::readFile;
+using axiontela::io::renameRetrying;
+using axiontela::io::replaceDirectory;
+using axiontela::io::writeFileAtomic;
+} // namespace sbx::io
+#else
 // 파일 읽기·쓰기. docs/09-SERIALIZATION.md 3.4.
 //
 // 실패는 Expected 로 돌려준다 (예외를 밖으로 내지 않는다 — std::filesystem 의 error_code 오버로드만 쓴다).
@@ -35,3 +48,4 @@ namespace sbx::io {
 [[nodiscard]] std::string displayPath(const std::filesystem::path& path);
 
 } // namespace sbx::io
+#endif // SBX_USE_AXIONTELA
