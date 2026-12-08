@@ -7,6 +7,21 @@
 
 ---
 
+## 2026-12-08 — external · tools · cmake · docs: GraphicsUI 6a74c49 — SDK 렌더러 Metal · macOS 글리프 (ADR-0286)
+
+**무엇을** — `external/graphics-ui` 를 4906ae6 → `6a74c49170d3a85244ee0d03801a95fecbeceeed` 로 다시 가져왔다 (`tools/vendor_graphics_ui.py`). 도구가 `src/sdk/metal_shaders.hpp` ·
+`glyph_atlas_macos.mm` 도 가져오고 macOS 글리프 목록을 `SDK_RENDERER_APPLE_SOURCES.txt` 에 적는다, `cmake/SbxGraphicsUiSdk.cmake` 는 Apple 이면 그 목록
+(Objective-C++ · ARC · CoreText). GPU 층 · GuiWindowHost 주석, ADR-0286 · 0174 상태 줄 · external/README · graphics-ui-refactor DEPENDENCY_CONTRACT · README ·
+ARCHITECTURE · CURRENT_STATUS · UPSTREAM_REQUIREMENTS (GUI-UP-01).
+
+**왜** — ImGui 삭제 (UI-R10) 의 걸림돌이던 Metal: 업스트림 SdkRenderer 가 Metal 외부 장치를 받게 되었다 (사용자가 GraphicsUI 쪽에서 고친 커밋들).
+
+**검증** — /WX · Debug 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs. macOS 는 빌드하지 않았다 (ADR-0279 · 사용자 결정).
+
+**남은 일** — 게임 런타임 UI (UI-R7-01) · Studio ImGui UI 삭제 (UI-R10).
+
+---
+
 ## 2026-12-08 — uihost · render · apps · tools · docs: ImGui 없는 GraphicsUI 창 — GenesyraIDE · GenesyraHub (ADR-0285)
 
 **무엇을**

@@ -1,6 +1,6 @@
 # ADR-0174. GraphicsUI 통합 — Core 만 고정 커밋으로, 통합 계층 uihost, 과도기 렌더 경로, ImGui 와 선택 실행
 
-- 상태: **Accepted** (고정 커밋은 [ADR-0214](0214-graphics-ui-core-1e071e6-revendor.md) 가 fa1e371 → 1e071e6, [ADR-0253](0253-graphics-ui-core-1-0-0-revendor.md) 이 → 4d54489 (1.0.0), [ADR-0281](0281-graphics-ui-4906ae6-revendor.md) 이 → 4906ae6 으로 옮겼다. 결정 2 (SdkRenderer 보류) 는 [ADR-0256](0256-graphics-ui-sdk-renderer-external.md) 이 EXTERNAL 모드로 가져와 풀기 시작했다 — 창은 아직 과도기 경로) · 날짜: 2026-11-26
+- 상태: **Accepted** (고정 커밋은 [ADR-0214](0214-graphics-ui-core-1e071e6-revendor.md) 가 fa1e371 → 1e071e6, [ADR-0253](0253-graphics-ui-core-1-0-0-revendor.md) 이 → 4d54489 (1.0.0), [ADR-0281](0281-graphics-ui-4906ae6-revendor.md) 이 → 4906ae6, [ADR-0286](0286-graphics-ui-6a74c49-revendor-metal.md) 이 → 6a74c49 로 옮겼다. 결정 2 (SdkRenderer 보류) 는 [ADR-0256](0256-graphics-ui-sdk-renderer-external.md) 이 EXTERNAL 모드로 가져와 풀기 시작했다 — 창은 아직 과도기 경로) · 날짜: 2026-11-26
 - 관련: [ADR-0168](0168-graphics-sdk-rhi-backend.md) · [ADR-0169](0169-graphics-sdk-vendored-pinned-commit.md) (Graphics SDK 공급),
   [ADR-0023](0023-imgui-docking-1-92-dynamic-textures-own-platform-layer.md) (ImGui), [ADR-0079](0079-game-ui-runtime-declarative-documents-renderer-adapter.md) (게임 UI 런타임), [ADR-0118](0118-studio-shell-dockspace-design-system.md) (Studio 셸),
   [25](../25-STUDIO-ARCHITECTURE.md) 6장 (UI 기술 대안 — "GraphicsUI v0.8 이후 재평가"), 리팩터링 문서 [graphics-ui-refactor/](../graphics-ui-refactor/README.md)

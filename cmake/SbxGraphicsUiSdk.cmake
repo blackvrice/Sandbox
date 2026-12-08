@@ -5,9 +5,9 @@
 #               tools/vendor_graphics_ui.py)
 #   버전 계약   SDK_REQUIRED_VERSION (업스트림 gui_sdk_required_version) = external/graphics-sdk 의 project VERSION — 다르면 구성을 멈춘다
 #               (업스트림 GraphicsSDKDependency.cmake 의 EXTERNAL 검사와 같은 판정). 렌더러 소스의 static_assert (gfx::version) 도 본다
-#   백엔드      장치의 것 (ADR-0282) — 업스트림 외부 장치 경로 = D3D12 · Vulkan (Vulkan 은 미리 만든 SPIR-V). 모든 OS 에서 만든다:
-#               Windows = DirectWrite 글리프 (dwrite), 그 밖 = 업스트림 glyph_atlas.cpp 의 "글리프 공급자 없음" (글자를 그리지 못해
-#               GraphicsUiGpuLayer 가 과도기 ImGui 브리지로 간다), Metal (macOS) = 업스트림이 외부 장치를 거절 — 같은 브리지.
+#   백엔드      장치의 것 (ADR-0282) — 업스트림 외부 장치 경로 = D3D12 · Vulkan (미리 만든 SPIR-V) · Metal (MSL — ADR-0286).
+#               모든 OS 에서 만든다: Windows = DirectWrite 글리프 (dwrite), macOS = CoreText 글리프 (SDK_RENDERER_APPLE_SOURCES.txt —
+#               Objective-C++ · ARC), 그 밖 = 업스트림 glyph_atlas.cpp 의 "글리프 공급자 없음" (Linux 빌드 없음 — ADR-0279).
 #               Windows 의 D3D12 밖과 Windows 밖은 미검증 (사용자 결정 — 업스트림이 Vulkan · macOS 를 검증한 뒤)
 #   설치본 SDK  SBX_SYSTEM_GRAPHICS_SDK=ON 이면 만들지 않는다 (설치본의 버전 변수가 render/ 범위라 같은 판정을 할 수 없다)
 #
@@ -20,16 +20,23 @@ if(SBX_SYSTEM_GRAPHICS_SDK OR NOT TARGET GraphicsSDK::Core OR NOT TARGET Graphic
 endif()
 
 set(_sbx_gui_dir "${PROJECT_SOURCE_DIR}/external/graphics-ui")
-foreach(_f SDK_RENDERER_SOURCES.txt SDK_REQUIRED_VERSION)
+foreach(_f SDK_RENDERER_SOURCES.txt SDK_RENDERER_APPLE_SOURCES.txt SDK_REQUIRED_VERSION)
     if(NOT EXISTS "${_sbx_gui_dir}/${_f}")
         message(FATAL_ERROR "external/graphics-ui/${_f} 가 없다 — tools/vendor_graphics_ui.py 로 다시 가져온다")
     endif()
 endforeach()
 file(STRINGS "${_sbx_gui_dir}/SDK_RENDERER_SOURCES.txt" _sbx_gui_sdk_sources)
+file(STRINGS "${_sbx_gui_dir}/SDK_RENDERER_APPLE_SOURCES.txt" _sbx_gui_sdk_apple_sources)
 file(STRINGS "${_sbx_gui_dir}/SDK_REQUIRED_VERSION" _sbx_gui_sdk_required LIMIT_COUNT 1)
+if(APPLE) # Windows 글리프 (DirectWrite) 대신 CoreText — 업스트림 CMakeLists 의 elseif(APPLE) 와 같다
+    list(FILTER _sbx_gui_sdk_sources EXCLUDE REGEX "glyph_atlas\\.cpp$")
+    list(APPEND _sbx_gui_sdk_sources ${_sbx_gui_sdk_apple_sources})
+    enable_language(OBJCXX)
+endif()
 list(TRANSFORM _sbx_gui_sdk_sources PREPEND "${_sbx_gui_dir}/")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${_sbx_gui_dir}/SDK_RENDERER_SOURCES.txt" "${_sbx_gui_dir}/SDK_REQUIRED_VERSION")
+    "${_sbx_gui_dir}/SDK_RENDERER_SOURCES.txt" "${_sbx_gui_dir}/SDK_RENDERER_APPLE_SOURCES.txt"
+    "${_sbx_gui_dir}/SDK_REQUIRED_VERSION")
 
 # 소비자 SDK 의 패키지 버전 — 함께 빌드한 디렉터리의 project VERSION (업스트림 EXTERNAL 모드와 같은 읽기)
 get_target_property(_sbx_gfx_alias GraphicsSDK::Core ALIASED_TARGET)
@@ -48,6 +55,9 @@ target_compile_features(GraphicsUISdkRenderer PUBLIC cxx_std_23)
 target_link_libraries(GraphicsUISdkRenderer PUBLIC GraphicsUI::Core PRIVATE GraphicsSDK::Core)
 if(WIN32)
     target_link_libraries(GraphicsUISdkRenderer PRIVATE dwrite) # 글리프 공급자 (DirectWrite)
+elseif(APPLE)
+    target_link_libraries(GraphicsUISdkRenderer PRIVATE "-framework Foundation" "-framework CoreText" "-framework CoreGraphics")
+    set_source_files_properties("${_sbx_gui_dir}/src/sdk/glyph_atlas_macos.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 target_compile_definitions(GraphicsUISdkRenderer
     PRIVATE GRAPHICSUI_SDK_REQUIRED_VERSION="${_sbx_gui_sdk_required}"

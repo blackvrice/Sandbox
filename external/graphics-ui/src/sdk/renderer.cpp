@@ -2,6 +2,7 @@
 
 #include "glyph_atlas.hpp"
 #include "vulkan_shaders.hpp"
+#include "metal_shaders.hpp"
 #include "../core/owner_id.hpp"
 
 #include <algorithm>
@@ -81,7 +82,7 @@ bool validBackend(Backend backend) noexcept {
 }
 
 bool productBackend(Backend backend) noexcept {
-    return backend == Backend::d3d12 || backend == Backend::vulkan;
+    return backend == Backend::d3d12 || backend == Backend::vulkan || backend == Backend::metal;
 }
 
 gfx::Backend sdkBackend(Backend backend) noexcept {
@@ -248,9 +249,15 @@ struct Pipelines { gfx::PipelinePtr solid, textured, opaque_viewport, accumulate
 struct NativeSurfacePipelines { gfx::PipelinePtr solid, opaque_viewport, resolve; };
 
 gfx::ShaderBinary shaderProgram(gfx::Device& device, std::string_view source, std::string_view entry,
-    gfx::ShaderStage stage, std::span<const std::uint32_t> spirv, std::string_view operation) {
+    gfx::ShaderStage stage, std::span<const std::uint32_t> spirv, std::string_view msl, std::string_view operation) {
     if (device.caps().backend == gfx::Backend::D3D12)
         return checked(gfx::compileHlsl(source, entry, stage), operation);
+    if (device.caps().backend == gfx::Backend::Metal) {
+        if (msl.empty())
+            throw SdkFailure{{ErrorCode::unsupported_backend, "No Metal MSL shader profile for the requested stage"}};
+        const auto bytes = std::as_bytes(std::span<const char>(msl.data(), msl.size()));
+        return {stage, {bytes.begin(), bytes.end()}, gfx::ShaderFormat::MSL};
+    }
     if (device.caps().backend != gfx::Backend::Vulkan)
         throw SdkFailure{{ErrorCode::unsupported_backend, "No renderer shader profile for the selected backend"}};
     // SDK Vulkan accepts externally validated SPIR-V, with entry point main.
@@ -298,8 +305,8 @@ float4 PS(Fragment input) : SV_Target0 { return input.color; }
 )";
     static_assert(std::is_trivially_copyable_v<ViewportVertex3D> && sizeof(ViewportVertex3D) == 20);
     gfx::GraphicsPipelineDesc desc;
-    desc.vertex = shaderProgram(device, source, "VS", gfx::ShaderStage::Vertex, detail::spirv::depth_vs, "Compile depth viewport vertex shader");
-    desc.fragment = shaderProgram(device, source, "PS", gfx::ShaderStage::Fragment, detail::spirv::depth_ps, "Compile depth viewport pixel shader");
+    desc.vertex = shaderProgram(device, source, "VS", gfx::ShaderStage::Vertex, detail::spirv::depth_vs, detail::msl::depth_vs, "Compile depth viewport vertex shader");
+    desc.fragment = shaderProgram(device, source, "PS", gfx::ShaderStage::Fragment, detail::spirv::depth_ps, detail::msl::depth_ps, "Compile depth viewport pixel shader");
     desc.vertexLayout.buffers = {{0, sizeof(ViewportVertex3D)}};
     desc.vertexLayout.attributes = {{"POSITION", 0, gfx::VertexFormat::Float4, 0, 0},
                                     {"COLOR", 0, gfx::VertexFormat::UNorm8x4, 0, offsetof(ViewportVertex3D, color)}};
@@ -311,7 +318,7 @@ float4 PS(Fragment input) : SV_Target0 { return input.color; }
 gfx::GraphicsPipelineDesc geometryPipelineDescription(gfx::Device& device) {
     gfx::GraphicsPipelineDesc desc;
     desc.colorFormat = gfx::Format::RGBA8UNorm;
-    desc.vertex = shaderProgram(device, shader, "VS", gfx::ShaderStage::Vertex, detail::spirv::geometry_vs, "Compile geometry vertex shader");
+    desc.vertex = shaderProgram(device, shader, "VS", gfx::ShaderStage::Vertex, detail::spirv::geometry_vs, detail::msl::geometry_vs, "Compile geometry vertex shader");
     desc.vertexLayout.buffers = {{0, sizeof(GeometryVertex)}};
     desc.vertexLayout.attributes = {{"POSITION", 0, gfx::VertexFormat::Float2, 0, offsetof(GeometryVertex, x)},
                                     {"TEXCOORD", 0, gfx::VertexFormat::Float2, 0, offsetof(GeometryVertex, u)},
@@ -321,7 +328,7 @@ gfx::GraphicsPipelineDesc geometryPipelineDescription(gfx::Device& device) {
 
 gfx::PipelinePtr createImagePipeline(gfx::Device& device) {
     auto desc = geometryPipelineDescription(device);
-    desc.fragment = shaderProgram(device, shader, "ImagePS", gfx::ShaderStage::Fragment, detail::spirv::image_ps, "Compile external image shader");
+    desc.fragment = shaderProgram(device, shader, "ImagePS", gfx::ShaderStage::Fragment, detail::spirv::image_ps, detail::msl::image_ps, "Compile external image shader");
     desc.renderTargets = gfx::RenderTargetLayout{{gfx::Format::RGBA16Float, gfx::Format::RGBA16Float,
                                                  gfx::Format::RGBA16Float}, {}};
     desc.alphaBlend = true;
@@ -516,7 +523,7 @@ float4 MaterialPS(VertexOutput input) : SV_Target0 {
 
 Pipelines createPipelines(gfx::Device& device, const gfx::DeviceCaps& caps, bool supports_text) {
     auto desc = geometryPipelineDescription(device);
-    desc.fragment = shaderProgram(device, shader, "SolidPS", gfx::ShaderStage::Fragment, detail::spirv::solid_ps, "Compile solid pixel shader");
+    desc.fragment = shaderProgram(device, shader, "SolidPS", gfx::ShaderStage::Fragment, detail::spirv::solid_ps, detail::msl::solid_ps, "Compile solid pixel shader");
     Pipelines pipelines;
     pipelines.solid = checked(device.createGraphicsPipeline(desc), "Create RGBA8 solid pipeline");
     if (caps.bindingLayouts) {
@@ -527,13 +534,13 @@ Pipelines createPipelines(gfx::Device& device, const gfx::DeviceCaps& caps, bool
             pipelines.stencil_mask = std::move(sm);
             pipelines.stencil_clipped_rect = std::move(sc);
         }
-        desc.fragment = shaderProgram(device, shader, "TexturedPS", gfx::ShaderStage::Fragment, detail::spirv::textured_ps, "Compile textured pixel shader");
+        desc.fragment = shaderProgram(device, shader, "TexturedPS", gfx::ShaderStage::Fragment, detail::spirv::textured_ps, detail::msl::textured_ps, "Compile textured pixel shader");
         desc.bindingLayout.entries = textureLayout(device.caps().backend, 1);
         desc.bindingLayout.samplers = {{0, 0, gfx::ShaderVisibility::Fragment, gfx::SamplerFilter::Point, gfx::SamplerAddress::Clamp,
             gfx::SamplerMipFilter::Nearest, 1, gfx::SamplerCompareOp::None, gfx::SamplerBorderColor::TransparentBlack}};
         pipelines.textured = checked(device.createGraphicsPipeline(desc), "Create RGBA8 textured pipeline");
         if (caps.multipleRenderTargets) {
-            desc.fragment = shaderProgram(device, shader, "OpaqueViewportPS", gfx::ShaderStage::Fragment, detail::spirv::opaque_viewport_ps, "Compile opaque viewport pixel shader");
+            desc.fragment = shaderProgram(device, shader, "OpaqueViewportPS", gfx::ShaderStage::Fragment, detail::spirv::opaque_viewport_ps, detail::msl::opaque_viewport_ps, "Compile opaque viewport pixel shader");
             pipelines.opaque_viewport = checked(device.createGraphicsPipeline(desc), "Create opaque viewport pipeline");
             // The pinned SDK blends RGB with source-over factors and overwrites the alpha channel.
             // RGB attachments accumulate opacity and squared transmittance using their own source alpha.
@@ -541,22 +548,22 @@ Pipelines createPipelines(gfx::Device& device, const gfx::DeviceCaps& caps, bool
             desc.renderTargets = gfx::RenderTargetLayout{{gfx::Format::RGBA16Float, gfx::Format::RGBA16Float,
                                                          gfx::Format::RGBA16Float}, {}};
             desc.alphaBlend = true;
-            desc.fragment = shaderProgram(device, shader, "AccumulatePS", gfx::ShaderStage::Fragment, detail::spirv::accumulate_ps, "Compile source-over accumulation shader");
+            desc.fragment = shaderProgram(device, shader, "AccumulatePS", gfx::ShaderStage::Fragment, detail::spirv::accumulate_ps, detail::msl::accumulate_ps, "Compile source-over accumulation shader");
             pipelines.accumulate = checked(device.createGraphicsPipeline(desc), "Create source-over accumulation pipeline");
             if (supports_text) {
                 desc.bindingLayout.entries = textureLayout(device.caps().backend, 1);
-                desc.fragment = shaderProgram(device, shader, "GlyphPS", gfx::ShaderStage::Fragment, detail::spirv::glyph_ps, "Compile glyph shader");
+                desc.fragment = shaderProgram(device, shader, "GlyphPS", gfx::ShaderStage::Fragment, detail::spirv::glyph_ps, detail::msl::glyph_ps, "Compile glyph shader");
                 pipelines.glyphs = checked(device.createGraphicsPipeline(desc), "Create glyph composition pipeline");
             }
             desc.bindingLayout.entries = textureLayout(device.caps().backend, 2);
             desc.bindingLayout.samplers = {{0, 0, gfx::ShaderVisibility::Fragment, gfx::SamplerFilter::Point, gfx::SamplerAddress::Clamp}};
-            desc.fragment = shaderProgram(device, shader, "ViewportPS", gfx::ShaderStage::Fragment, detail::spirv::viewport_ps, "Compile viewport composition shader");
+            desc.fragment = shaderProgram(device, shader, "ViewportPS", gfx::ShaderStage::Fragment, detail::spirv::viewport_ps, detail::msl::viewport_ps, "Compile viewport composition shader");
             pipelines.viewport = checked(device.createGraphicsPipeline(desc), "Create viewport composition pipeline");
             desc.renderTargets.reset();
             desc.alphaBlend = false;
             desc.bindingLayout.samplers.clear();
             desc.bindingLayout.entries = textureLayout(device.caps().backend, 3);
-            desc.fragment = shaderProgram(device, shader, "ResolvePS", gfx::ShaderStage::Fragment, detail::spirv::resolve_ps, "Compile straight RGBA resolve shader");
+            desc.fragment = shaderProgram(device, shader, "ResolvePS", gfx::ShaderStage::Fragment, detail::spirv::resolve_ps, detail::msl::resolve_ps, "Compile straight RGBA resolve shader");
             pipelines.resolve = checked(device.createGraphicsPipeline(desc), "Create RGBA8 resolve pipeline");
         }
     }
@@ -568,17 +575,17 @@ NativeSurfacePipelines createBgraSurfacePipelines(gfx::Device& device, const Pip
     // textures and the three RGBA16Float accumulation attachments stay unchanged.
     auto desc = geometryPipelineDescription(device);
     desc.colorFormat = gfx::Format::BGRA8UNorm;
-    desc.fragment = shaderProgram(device, shader, "SolidPS", gfx::ShaderStage::Fragment, detail::spirv::solid_ps, "Compile BGRA8 solid shader");
+    desc.fragment = shaderProgram(device, shader, "SolidPS", gfx::ShaderStage::Fragment, detail::spirv::solid_ps, detail::msl::solid_ps, "Compile BGRA8 solid shader");
     NativeSurfacePipelines result;
     result.solid = checked(device.createGraphicsPipeline(desc), "Create BGRA8 surface solid pipeline");
     if (rgba.opaque_viewport) {
-        desc.fragment = shaderProgram(device, shader, "OpaqueViewportPS", gfx::ShaderStage::Fragment, detail::spirv::opaque_viewport_ps, "Compile BGRA8 viewport shader");
+        desc.fragment = shaderProgram(device, shader, "OpaqueViewportPS", gfx::ShaderStage::Fragment, detail::spirv::opaque_viewport_ps, detail::msl::opaque_viewport_ps, "Compile BGRA8 viewport shader");
         desc.bindingLayout.entries = textureLayout(device.caps().backend, 1);
         desc.bindingLayout.samplers = {{0, 0, gfx::ShaderVisibility::Fragment, gfx::SamplerFilter::Point, gfx::SamplerAddress::Clamp}};
         result.opaque_viewport = checked(device.createGraphicsPipeline(desc), "Create BGRA8 opaque viewport pipeline");
     }
     if (rgba.resolve) {
-        desc.fragment = shaderProgram(device, shader, "ResolvePS", gfx::ShaderStage::Fragment, detail::spirv::resolve_ps, "Compile BGRA8 resolve shader");
+        desc.fragment = shaderProgram(device, shader, "ResolvePS", gfx::ShaderStage::Fragment, detail::spirv::resolve_ps, detail::msl::resolve_ps, "Compile BGRA8 resolve shader");
         desc.bindingLayout.entries = textureLayout(device.caps().backend, 3);
         desc.bindingLayout.samplers.clear();
         result.resolve = checked(device.createGraphicsPipeline(desc), "Create BGRA8 surface resolve pipeline");
@@ -1358,7 +1365,7 @@ void verifyDevice(gfx::Device& device, const AdapterInfo& adapter) {
 
 Capabilities capabilitiesFor(const gfx::DeviceCaps& caps, const Pipelines& pipelines, const Options& options) noexcept {
     const bool modern_rhi = bool(pipelines.modern_rhi_rect);
-    const bool gpu_copy = caps.backend == gfx::Backend::D3D12 || caps.backend == gfx::Backend::Vulkan;
+    const bool gpu_copy = caps.backend == gfx::Backend::D3D12 || caps.backend == gfx::Backend::Vulkan || caps.backend == gfx::Backend::Metal;
     const bool stencil_clip = bool(pipelines.stencil_mask && pipelines.stencil_clipped_rect);
     const bool gpu_material = bool(pipelines.material_surface);
     return {true, true, true, bool(pipelines.textured), bool(pipelines.resolve), bool(pipelines.glyphs),
@@ -1662,7 +1669,8 @@ struct Renderer::Impl {
         }
         selection.adapter = std::move(adapter);
         selection.capabilities = capabilities;
-        selection.route = caps.backend == gfx::Backend::Vulkan ? Route::vulkan : Route::d3d12;
+        selection.route = caps.backend == gfx::Backend::Vulkan ? Route::vulkan
+                        : (caps.backend == gfx::Backend::Metal ? Route::metal : Route::d3d12);
         selection.device_ownership = ownership;
         pipelines = std::move(candidate_pipelines);
         glyph_atlas = std::move(candidate_atlas);
@@ -2239,7 +2247,8 @@ struct Renderer::Impl {
         cached_frame.reset();
         selection.adapter = AdapterInfo{identity, caps.adapterName, kind};
         selection.capabilities = capabilities;
-        selection.route = caps.backend == gfx::Backend::Vulkan ? Route::vulkan : Route::d3d12;
+        selection.route = caps.backend == gfx::Backend::Vulkan ? Route::vulkan
+                        : (caps.backend == gfx::Backend::Metal ? Route::metal : Route::d3d12);
         selection.submission_owner = context.submission_owner;
         pipelines = std::move(replacement);
         external_device = std::move(context.device);
@@ -3268,6 +3277,61 @@ Result<SurfaceHandle> Renderer::createSurface(Win32Surface surface, double dpi_s
         }
         const auto id = ++impl_->last_surface_id;
         impl_->surfaces.emplace(id, AttachedSurface{id, surface.window, native, description, std::move(chain), {}, dpi_scale, 1, suspended});
+        return SurfaceHandle{impl_->renderer_id, id};
+    });
+}
+
+Result<SurfaceHandle> Renderer::createSurface(XcbSurface surface, double dpi_scale) {
+    return adapterOperation<SurfaceHandle>([&]() -> Result<SurfaceHandle> {
+        impl_->requireDevice();
+        if (!impl_->selection.capabilities.surface_frames)
+            return std::unexpected(Error{ErrorCode::unsupported_capability, "Swapchain buffers are unavailable"});
+        impl_->validateDpiValue(dpi_scale);
+        if (!surface.connection || surface.window_id == 0)
+            return std::unexpected(Error{ErrorCode::invalid_argument, "A valid XCB connection and window ID are required"});
+        void* const identity_key = reinterpret_cast<void*>(static_cast<std::uintptr_t>(surface.window_id));
+        if (impl_->windowAlreadyAttached(identity_key))
+            return std::unexpected(Error{ErrorCode::invalid_state, "Window is already attached to another surface"});
+        if (impl_->last_surface_id == core::detail::serial_limit)
+            return std::unexpected(Error{ErrorCode::limit_exceeded, "Surface handle identity exhausted"});
+        const gfx::Surface native{gfx::SurfaceKind::Xcb, nullptr, surface.connection, surface.window_id};
+        checked(impl_->device->checkSurfaceSupport(native), "Check the supplied XCB window");
+        const bool suspended = (surface.width == 0 || surface.height == 0);
+        const gfx::SwapChainDesc description{surface.width, surface.height, 2, false};
+        std::unique_ptr<gfx::SwapChain> chain;
+        if (!suspended) {
+            validateGpuTarget({surface.width, surface.height});
+            chain = checked(impl_->device->createSwapChain(native, description), "Create swapchain for the supplied XCB window");
+        }
+        const auto id = ++impl_->last_surface_id;
+        impl_->surfaces.emplace(id, AttachedSurface{id, identity_key, native, description, std::move(chain), {}, dpi_scale, 1, suspended});
+        return SurfaceHandle{impl_->renderer_id, id};
+    });
+}
+
+Result<SurfaceHandle> Renderer::createSurface(MetalLayerSurface surface, double dpi_scale) {
+    return adapterOperation<SurfaceHandle>([&]() -> Result<SurfaceHandle> {
+        impl_->requireDevice();
+        if (!impl_->selection.capabilities.surface_frames)
+            return std::unexpected(Error{ErrorCode::unsupported_capability, "Swapchain buffers are unavailable"});
+        impl_->validateDpiValue(dpi_scale);
+        if (!surface.metal_layer)
+            return std::unexpected(Error{ErrorCode::invalid_argument, "A valid CAMetalLayer handle is required"});
+        if (impl_->windowAlreadyAttached(surface.metal_layer))
+            return std::unexpected(Error{ErrorCode::invalid_state, "CAMetalLayer is already attached to another surface"});
+        if (impl_->last_surface_id == core::detail::serial_limit)
+            return std::unexpected(Error{ErrorCode::limit_exceeded, "Surface handle identity exhausted"});
+        const gfx::Surface native{gfx::SurfaceKind::MetalLayer, surface.metal_layer};
+        checked(impl_->device->checkSurfaceSupport(native), "Check the supplied CAMetalLayer");
+        const bool suspended = (surface.width == 0 || surface.height == 0);
+        const gfx::SwapChainDesc description{surface.width, surface.height, 2, false};
+        std::unique_ptr<gfx::SwapChain> chain;
+        if (!suspended) {
+            validateGpuTarget({surface.width, surface.height});
+            chain = checked(impl_->device->createSwapChain(native, description), "Create swapchain for the supplied CAMetalLayer");
+        }
+        const auto id = ++impl_->last_surface_id;
+        impl_->surfaces.emplace(id, AttachedSurface{id, surface.metal_layer, native, description, std::move(chain), {}, dpi_scale, 1, suspended});
         return SurfaceHandle{impl_->renderer_id, id};
     });
 }

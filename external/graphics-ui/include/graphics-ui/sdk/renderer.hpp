@@ -22,7 +22,7 @@ enum class AdapterClass { hardware, software };
 enum class Fallback { none, mock };
 enum class SurfaceKind { offscreen, presentation };
 enum class Format { rgba8_unorm, bgra8_unorm, rgba16_float };
-enum class Route { d3d12, mock, vulkan };
+enum class Route { d3d12, mock, vulkan, metal };
 enum class DeviceOwnership { none, renderer, host };
 enum class SubmissionOwner { renderer, host };
 
@@ -249,6 +249,17 @@ struct Win32Surface {
     std::uint32_t width{}, height{};
 };
 
+struct XcbSurface {
+    void* connection{}; // Borrowed xcb_connection_t* on the renderer's creating thread.
+    std::uint32_t window_id{};
+    std::uint32_t width{}, height{};
+};
+
+struct MetalLayerSurface {
+    void* metal_layer{}; // Borrowed CAMetalLayer* on the macOS main thread.
+    std::uint32_t width{}, height{};
+};
+
 class SurfaceHandle {
 public:
     SurfaceHandle() = default;
@@ -365,6 +376,8 @@ public:
     [[nodiscard]] Result<void> detachSurface();
     // Multi-surface API: independent per-window swapchain, DPI, zero-extent suspend and in-flight tickets.
     [[nodiscard]] Result<SurfaceHandle> createSurface(Win32Surface surface, double dpi_scale = 1.0);
+    [[nodiscard]] Result<SurfaceHandle> createSurface(XcbSurface surface, double dpi_scale = 1.0);
+    [[nodiscard]] Result<SurfaceHandle> createSurface(MetalLayerSurface surface, double dpi_scale = 1.0);
     [[nodiscard]] Result<SurfaceState> surfaceState(SurfaceHandle surface) const;
     [[nodiscard]] Result<void> resizeSurface(SurfaceHandle surface, std::uint32_t width, std::uint32_t height,
                                              std::optional<double> dpi_scale = std::nullopt);

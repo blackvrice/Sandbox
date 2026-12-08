@@ -25,7 +25,7 @@ Genesyra 의 Dear ImGui 기반 Studio UI 와 자체 게임 UI 표현 계층을, 
 ## 한눈에
 
 ```text
-GraphicsUI Core (external/graphics-ui · 고정 4906ae6)  ─►  uihost/ (GenesyraUiHost — 응용 호스트 · 입력 변환)
+GraphicsUI Core (external/graphics-ui · 고정 6a74c49)  ─►  uihost/ (GenesyraUiHost — 응용 호스트 · 입력 변환)
         ─►  apps/client (GuiStudioHome — --ui graphicsui)  ─►  DisplayList → ImDrawList (과도기)  ─►  기존 ImGui 렌더러 (GraphicsSDK)
 GraphicsUI 화면은 GraphicsUI 의 GPU 렌더러 (SdkRenderer — Genesyra 장치 공유) 로 그려 ImGui UI 패스에 이미지 하나로 합성한다 (GPU 층 — UI-R1-10, ADR-0282). 층이 없으면 (헤드리스 · Metal · Windows 밖) 과도기 브리지.
 ```

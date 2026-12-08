@@ -11,9 +11,9 @@
 // 글꼴: FontId 1 = 이 OS 의 UI 글꼴 후보 가운데 처음 등록되는 것 (systemUiFonts — ImGui 사슬의 바탕과 같은 글꼴). 크기 기준이 달라 (ImGui = 줄 높이,
 // SdkRenderer = em) textEmScale 을 합성기에 건다.
 //
-// 어디서 되나: SdkRenderer 가 장치의 백엔드를 받는 곳 (D3D12 · Vulkan) + 글리프 공급자가 있는 OS (Windows — DirectWrite). 그 밖
-// (Metal · Windows 밖의 글자) 은 create 가 Unsupported → 과도기 브리지. D3D12 밖은 미검증 (사용자 결정 — 업스트림이 Vulkan · macOS 를
-// 검증한 뒤 확인한다). 환경 변수 GENESYRA_GUI_BRIDGE=1 이면 늘 브리지 (사람 QA 의 비교용).
+// 어디서 되나: SdkRenderer 가 장치의 백엔드를 받는 곳 (D3D12 · Vulkan · Metal — ADR-0286) + 글리프 공급자가 있는 OS (Windows —
+// DirectWrite, macOS — CoreText). 그 밖 (Linux 글자) 은 create 가 Unsupported → 과도기 브리지. D3D12 밖은 미검증 (사용자 결정 —
+// 업스트림이 Vulkan · macOS 를 검증한 뒤 확인한다). 환경 변수 GENESYRA_GUI_BRIDGE=1 이면 늘 브리지 (사람 QA 의 비교용).
 // 스레드: UI 스레드 (만든 스레드 — SdkRenderer 계약).
 
 #include <memory>

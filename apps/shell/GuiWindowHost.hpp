@@ -5,7 +5,7 @@
 //   ImGui 없이 (기본)  글자 재기 = 글꼴 파일 (uihost::FontTextMeasure — ImGui 와 같은 값, loadUiTextFonts), 크기 = 창의 논리 크기, 배율 = 창의
 //                      DPI 배율 (frame 마다 — 모니터를 옮기면 따라간다). 그리기 = 묶음 → 합성기 → GPU 층 (SdkRenderer) → 창 렌더러가 바탕 위에
 //                      직접 덮는다 (UiRenderer::render 의 layer). 커서 = 앱이 준 모양 그대로.
-//   ImGui 로 (대체)    GPU 층을 만들 수 없는 곳 (Metal — 업스트림이 외부 장치를 아직 거절 · Windows 밖 글자 · GENESYRA_GUI_BRIDGE=1) 또는 GPU 층이
+//   ImGui 로 (대체)    GPU 층을 만들 수 없는 곳 (글리프 공급자가 없는 OS · GENESYRA_GUI_BRIDGE=1 — Metal 은 6a74c49 부터 층, ADR-0286) 또는 GPU 층이
 //                      그리다 실패하면 — 예전 길: ImGuiLayer (같은 글꼴 사슬) + GraphicsUiPresenter (과도기 브리지). 글자 재기는 그대로 글꼴
 //                      파일 (두 길의 배치가 같다).
 //   헤드리스 (렌더러 없음)  ImGui 없이 합치기까지만 (그리지 않는다 — 시험은 배치 · 묶음 수를 본다).
