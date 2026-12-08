@@ -56,7 +56,8 @@ endif()
 # job) 가 Axiontela 로 전달되고, 그 .cpp 는 컴파일하지 않는다. 원래 파일은 지우지 않는다 — OFF 로 되돌리면 옛 구현 그대로.
 # 남는 것: audio/WavDecoder · diag/Scrub · diag/Report (Sandbox 전용).
 option(SBX_USE_AXIONTELA "foundation 범용 코드를 Axiontela 로 전달" OFF)
-set(SBX_AXIONTELA_MODE "SOURCE" CACHE STRING "Axiontela 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+# 기본 PACKAGE: axiontela.lock.json 의 버전 · 체크섬으로 GitHub Releases 바이너리를 받는다 (캐시 AXIONTELA_CACHE_DIR). SDK 를 고치며 시험할 때만 SOURCE.
+set(SBX_AXIONTELA_MODE "PACKAGE" CACHE STRING "Axiontela 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
 set_property(CACHE SBX_AXIONTELA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
 set(_sbx_axiontela_default "${PROJECT_SOURCE_DIR}/../Axiontela")
 if(NOT EXISTS "${_sbx_axiontela_default}/CMakeLists.txt" AND EXISTS "${PROJECT_SOURCE_DIR}/../CoreSDK/CMakeLists.txt")
