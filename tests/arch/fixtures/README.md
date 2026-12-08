@@ -30,4 +30,5 @@
 | `apps/client/player/BadPlayer.cpp` | subpath-direction(editor/ui · apps/client/Application) = 2 — 게임 앱 층은 ImGui · 테마는 되고 제작 코드 · Studio 쪽 파일은 모른다 (APP-B-02, ADR-0250) |
 | `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
 | `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
-| **합계** | **30** |
+| `apps/ide/BadIdeMain.cpp` | banned-header(imgui) = 1 — GenesyraIDE · GenesyraHub 의 main 은 ImGui 를 모른다 (GuiWindowHost, ADR-0285) |
+| **합계** | **31** |

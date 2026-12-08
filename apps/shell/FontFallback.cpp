@@ -4,6 +4,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <system_error>
 
 #include "foundation/text/Utf8.hpp"
 
@@ -193,6 +194,27 @@ std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem
     }
     std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     return readFontVerticalMetrics(std::as_bytes(std::span(bytes)));
+}
+
+UiTextFonts loadUiTextFonts(const std::filesystem::path& font, std::span<const std::filesystem::path> settingsFonts) {
+    UiTextFonts out;
+    const std::vector<FontGroup> groups = defaultFontGroups();
+    const FontChain chain = buildFontChain(font, settingsFonts, groups, [](const std::filesystem::path& p) {
+        std::error_code ec;
+        return std::filesystem::is_regular_file(p, ec);
+    });
+    out.warnings = chain.warnings;
+    for (const std::filesystem::path& p : chain.files) {
+        if (auto r = out.measure.addFont(p); !r) {
+            out.warnings.push_back(std::format("UI 폰트 '{}' 을 읽지 못했다 — 건너뛴다 ({})", p.generic_string(), r.error().message));
+            continue;
+        }
+        out.name += (out.name.empty() ? "" : " + ") + p.filename().generic_string();
+    }
+    if (out.name.empty()) {
+        out.name = "어림 (글꼴 없음 — --font 로 지정)";
+    }
+    return out;
 }
 
 double pixelHeightToEm(const FontVerticalMetrics& m) noexcept {

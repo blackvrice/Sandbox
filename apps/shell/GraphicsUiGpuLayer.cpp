@@ -39,7 +39,7 @@ bool bridgeForced() {
 
 struct GraphicsUiGpuLayer::Impl {
     rhi::IRenderDevice& device;
-    render::ImGuiRenderer& imgui;
+    render::ImGuiRenderer* imgui; // 없으면 ImGui 없는 창 (ADR-0285)
     std::unique_ptr<GraphicsUiSdkRenderer> sdk;
     std::string family;
     double textEmScale = 1.0;
@@ -54,7 +54,7 @@ struct GraphicsUiGpuLayer::Impl {
     bool imageWarned = false;
 };
 
-Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IRenderDevice& device, render::ImGuiRenderer& imgui) {
+Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IRenderDevice& device, render::ImGuiRenderer* imgui) {
     if (bridgeForced()) {
         return makeError(ErrorCode::Unsupported, "GENESYRA_GUI_BRIDGE — 과도기 ImGui 브리지로 그린다");
     }
@@ -98,8 +98,8 @@ GraphicsUiGpuLayer::~GraphicsUiGpuLayer() {
 }
 
 void GraphicsUiGpuLayer::release() {
-    if (m_impl->texture != 0) {
-        m_impl->imgui.unregisterExternal(m_impl->texture);
+    if (m_impl->texture != 0 && m_impl->imgui != nullptr) {
+        m_impl->imgui->unregisterExternal(m_impl->texture);
         m_impl->texture = 0;
     }
     if (m_impl->target.valid()) {
@@ -134,14 +134,15 @@ Expected<GpuLayerFrame> GraphicsUiGpuLayer::render(const gui::DisplayList& list,
     if (!frame) {
         return std::unexpected(frame.error());
     }
-    if (m.texture == 0) {
-        m.texture = m.imgui.registerExternal(m.target);
+    if (m.texture == 0 && m.imgui != nullptr) {
+        m.texture = m.imgui->registerExternal(m.target);
         if (m.texture == 0) {
             return makeError(ErrorCode::Unknown, "GraphicsUI GPU 층: ImGui 렌더러에 텍스처를 걸지 못했다");
         }
     }
     GpuLayerFrame out;
     out.texture = m.texture;
+    out.target = m.target;
     out.width = frame->width;
     out.height = frame->height;
     out.drawCalls = frame->drawCalls;

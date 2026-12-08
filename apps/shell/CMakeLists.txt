@@ -7,6 +7,7 @@
 #                          (GUI-UP-01, ADR-0256 — 장치의 백엔드: D3D12 · Vulkan, ADR-0282)
 #   GraphicsUiGpuLayer     창 렌더러 하나의 GPU 층 — SdkRenderer 텍스처를 그 창의 ImGui 렌더러에 외부 텍스처로 (UI-R1-10, ADR-0282)
 #   GraphicsUiPresenter    화면의 그리기 묶음 → 합친 DisplayList → GPU 층 (없으면 과도기 브리지) (UI-R1-10, ADR-0282)
+#   GuiWindowHost          GraphicsUI 프로그램 (IDE · Hub) 의 창 frame — ImGui 없이 글꼴 재기 · GPU 층을 창에 직접, 안 되면 ImGui 길 (ADR-0285)
 # Core (ECS) · Network · Editor · Studio 화면을 모른다 (루트의 sbx_forbid_link).
 add_library(GenesyraAppShell STATIC
     ImGuiLayer.hpp
@@ -23,6 +24,8 @@ add_library(GenesyraAppShell STATIC
     GraphicsUiGpuLayer.cpp
     GraphicsUiPresenter.hpp
     GraphicsUiPresenter.cpp
+    GuiWindowHost.hpp
+    GuiWindowHost.cpp
 )
 add_library(Genesyra::AppShell ALIAS GenesyraAppShell)
 target_link_libraries(GenesyraAppShell PUBLIC GenesyraPlatform GenesyraUiHost GraphicsUI::Core PRIVATE GenesyraRender sbx_imgui sbx_warnings) # Render — UiRenderer (바탕 + UI 패스)

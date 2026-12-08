@@ -1,8 +1,9 @@
 // GenesyraIDE 진입점 (IDE-P2, ADR-0217) — 스크립트 · 코드 개발 환경. GenesyraClient 와 따로 실행한다: 게임 월드 · 시뮬레이션 · 네트워크
 // 세션을 만들지 않는다 (GenesyraNetwork · GenesyraEditor (ImGui 패널) · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
 //
-// frame: 창 이벤트 → ImGui (글꼴 · IME · 클립보드 — 앱 셸) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 그리기 명령을 ImDrawList 로 (과도기 경로) →
-// 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 (시험).
+// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기, ImGui 없이) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 묶음을 GPU 층
+// (GraphicsUI SdkRenderer) 으로 → 렌더러 (바탕 + 층). GPU 층을 쓸 수 없는 곳은 host 가 예전 ImGui 길로. --headless 는 창 · GPU 없이 같은 frame
+// 을 돈다 (시험 — 그리지 않는다).
 //
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
 
@@ -15,13 +16,9 @@
 #include <thread>
 #include <vector>
 
-#include <imgui.h>
-
 #include "apps/ide/IdeOptions.hpp"
 #include "apps/ide/IdeProcessLauncher.hpp"
-#include "apps/shell/GraphicsUiImGuiBridge.hpp"
-#include "apps/shell/GraphicsUiPresenter.hpp"
-#include "apps/shell/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "apps/shell/UiRenderer.hpp"
 #include "core/version/ProgramVersion.hpp"
 #include "editor/services/StudioTokens.hpp"
@@ -108,21 +105,19 @@ int main(int argc, char** argv) {
         renderer = std::move(*r);
     }
 
-    appshell::ImGuiLayerDesc ud;
-    ud.font = opts->font;
-    auto layer = std::make_unique<appshell::ImGuiLayer>(*window, ud);
-    const bool uiRendered = renderer != nullptr && renderer->attachImGui(layer->io(), layer->platformIo());
-    log::info("ide", "GenesyraIDE {} — 창 {}, 렌더러 {}, 글꼴 {}", build::kVersionString, window->backendName(),
-              renderer ? renderer->status() : std::string("없음"), layer->fontName());
+    appshell::GuiWindowHostDesc gd;
+    gd.font = opts->font;
+    gd.logTag = "ide";
+    appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다)
+    log::info("ide", "GenesyraIDE {} — 창 {}, 렌더러 {}, 글꼴 {}{}", build::kVersionString, window->backendName(),
+              renderer ? renderer->status() : std::string("없음"), gui.fontName(), gui.imgui() ? " (ImGui 길)" : "");
 
-    appshell::GuiImGuiTextMeasure text; // ImGui frame 안에서 잰다 (배치는 frame 안에서만)
-    auto made = ide::gui::IdeWorkspace::create(text);
+    auto made = ide::gui::IdeWorkspace::create(gui.textMeasure());
     if (!made) {
         log::error("ide", "IDE 작업 공간을 만들지 못했다: {}", made.error().describe());
         return kExitError;
     }
     ide::gui::IdeWorkspace& ws = **made;
-    appshell::GraphicsUiPresenter presenter; // GPU 층 (SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
     ws.setTheme(editor::services::studioThemeFromName(opts->theme.value_or("dark")).value_or(editor::services::StudioTheme::Dark));
     // 사용자 설정 (ADR-0221) — 창이면 <사용자 설정 폴더>/ide.json, 헤드리스는 --settings 를 줄 때만 (시험이 사용자 설정을 건드리지 않게)
     std::filesystem::path settingsFile;
@@ -227,28 +222,22 @@ int main(int argc, char** argv) {
         last = Clock::now();
         now += dt;
         ws.setTime(now);
-        layer->feed(events.events());
-        layer->beginFrame(dt);
-        const float scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
-        ws.setScale(scale);
+        const appshell::GuiWindowFrame f = gui.beginFrame(events.events(), dt);
+        ws.setScale(f.scale);
         ws.feed(events.events());
-        const ImVec2 size = ImGui::GetIO().DisplaySize;
-        auto draw = ws.frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+        auto draw = ws.frame(f.logical);
         if (!draw) {
             log::error("ide", "작업 공간을 그리지 못했다: {}", draw.error().describe());
             exitCode = kExitError;
-            (void)layer->endFrame(platform::CursorShape::Arrow);
+            (void)gui.endFrame(platform::CursorShape::Arrow);
             break;
         }
-        // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층 (없으면 브리지)
-        presenter.setGpu(uiRendered ? renderer->graphicsUi() : nullptr);
-        presenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
-        presenter.add((*draw)->chrome);
+        // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층
+        gui.add((*draw)->chrome);
         for (const editor::gui::WorkspaceDraw::Pane& p : (*draw)->panes) {
-            presenter.add(*p.list, p.origin);
+            gui.add(*p.list, p.origin);
         }
-        presenter.add((*draw)->overlay);
-        (void)presenter.present(*ImGui::GetBackgroundDrawList());
+        gui.add((*draw)->overlay);
         // 글자 입력 (IME) — 편집기 · 글 칸에 포커스가 있는 동안만 켠다 (우리가 켠 것만 끈다)
         const uihost::TextInputState ti = ws.dock().textInput();
         if (ti.active && !window->textInputActive()) {
@@ -266,12 +255,7 @@ int main(int argc, char** argv) {
             window->setTitle(title);
             lastTitle = std::move(title);
         }
-        ImDrawData* ui = layer->endFrame(platform::CursorShape::Arrow);
-        if (uiRendered) {
-            renderer->render(ui);
-        } else {
-            layer->acknowledgeTextures();
-        }
+        (void)gui.endFrame(platform::CursorShape::Arrow);
         ++frames;
         if (opts->frames && frames >= *opts->frames) {
             break;
@@ -298,10 +282,5 @@ int main(int argc, char** argv) {
     ws.setRunner(nullptr, {});  // 작업 공간 (먼저 만들었다) 이 런처보다 오래 산다 — 런처가 없어지기 전에 떼어 둔다
     log::info("ide", "GenesyraIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
               ws.documents().openDocuments().size(), lastTitle, ws.analyses(), diagErrors, ws.diagnostics().size() - diagErrors);
-    if (renderer) {
-        renderer->detachImGui(layer->platformIo());
-    }
-    layer.reset();
-    renderer.reset();
-    return exitCode;
+    return exitCode; // 지우는 차례: 화면 → gui (ImGui 길이면 렌더러에서 뗀다) → 렌더러 → 창 (만든 차례의 거꾸로)
 }

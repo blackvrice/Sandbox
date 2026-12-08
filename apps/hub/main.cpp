@@ -2,8 +2,8 @@
 // 띄운 서버를 보이고, 고른 것을 다른 프로그램으로 따로 띄운다 (proc::spawnDetached — Hub 를 닫아도 돈다). 다른 프로그램을 링크하지 않는다:
 // GenesyraNetwork · GenesyraEditor · GenesyraStudioGui · GenesyraIdeGui · GenesyraStudioApp · GenesyraClientGame 은 루트의 sbx_forbid_link 가 막는다.
 //
-// frame: 창 이벤트 → ImGui (글꼴 · IME — 앱 셸) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 그리기 명령을 ImDrawList 로 (과도기 경로,
-// IDE 와 같다) → 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 — 띄우기는 명령을 로그에만 낸다.
+// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기, ImGui 없이) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 묶음을
+// GPU 층으로 → 렌더러 (바탕 + 층) — IDE 와 같다. --headless 는 창 · GPU 없이 같은 frame 을 돈다 — 띄우기는 명령을 로그에만 낸다.
 //
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
 
@@ -17,13 +17,9 @@
 #include <thread>
 #include <vector>
 
-#include <imgui.h>
-
 #include "appservices/ProgramCatalog.hpp"
 #include "apps/hub/HubOptions.hpp"
-#include "apps/shell/GraphicsUiImGuiBridge.hpp"
-#include "apps/shell/GraphicsUiPresenter.hpp"
-#include "apps/shell/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "apps/shell/UiRenderer.hpp"
 #include "core/version/ProgramVersion.hpp"
 #include "editor/services/StudioTokens.hpp"
@@ -152,19 +148,17 @@ int main(int argc, char** argv) {
         }
         renderer = std::move(*r);
     }
-    appshell::ImGuiLayerDesc ud;
-    ud.font = opts->font;
-    auto layer = std::make_unique<appshell::ImGuiLayer>(*window, ud);
-    const bool uiRendered = renderer != nullptr && renderer->attachImGui(layer->io(), layer->platformIo());
+    appshell::GuiWindowHostDesc gd;
+    gd.font = opts->font;
+    gd.logTag = "hub";
+    appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다) — ImGui 없이 (ADR-0285)
 
-    appshell::GuiImGuiTextMeasure text; // ImGui frame 안에서 잰다 (배치는 frame 안에서만)
-    auto host = uihost::UiHost::create(text);
+    auto host = uihost::UiHost::create(gui.textMeasure());
     if (!host) {
         log::error("hub", "UI 호스트를 만들지 못했다: {}", host.error().describe());
         return kExitError;
     }
     hub::gui::HubScreen screen(service, std::string(build::kVersionString));
-    appshell::GraphicsUiPresenter presenter; // GPU 층 (SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
     screen.setTheme(editor::services::studioThemeFromName(opts->theme.value_or("dark")).value_or(editor::services::StudioTheme::Dark));
     screen.setProbeOnRefresh(!opts->noProbe);
     if (opts->section) {
@@ -209,31 +203,20 @@ int main(int argc, char** argv) {
         }
         const double dt = opts->headless ? 1.0 / 60.0 : std::chrono::duration<double>(Clock::now() - last).count();
         last = Clock::now();
-        layer->feed(events.events());
-        layer->beginFrame(dt);
-        const float scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
-        (*host)->setScale(scale);
+        const appshell::GuiWindowFrame f = gui.beginFrame(events.events(), dt);
+        (*host)->setScale(f.scale);
         (*host)->feed(events.events());
-        const ImVec2 size = ImGui::GetIO().DisplaySize;
-        auto list = (*host)->frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+        auto list = (*host)->frame(f.logical);
         if (!list) {
             log::error("hub", "Hub 화면을 그리지 못했다: {}", list.error().describe());
             exitCode = kExitError;
-            (void)layer->endFrame(platform::CursorShape::Arrow);
+            (void)gui.endFrame(platform::CursorShape::Arrow);
             break;
         }
         if (*list != nullptr) {
-            presenter.setGpu(uiRendered ? renderer->graphicsUi() : nullptr);
-            presenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
-            presenter.add(**list);
-            (void)presenter.present(*ImGui::GetBackgroundDrawList());
+            gui.add(**list);
         }
-        ImDrawData* ui = layer->endFrame(platform::CursorShape::Arrow);
-        if (uiRendered) {
-            renderer->render(ui);
-        } else {
-            layer->acknowledgeTextures();
-        }
+        (void)gui.endFrame(platform::CursorShape::Arrow);
         ++frames;
         if (frames == 1 && opts->action) {
             const usize slot = static_cast<usize>(*opts->action);
@@ -260,10 +243,5 @@ int main(int argc, char** argv) {
     log::info("hub", "GenesyraHub 끝: frames {} · 갈래 {} · 결과 \"{}\"", frames, hub::services::sectionTitle(screen.section()),
               screen.status());
     (void)(*host)->setScreen(nullptr);
-    if (renderer) {
-        renderer->detachImGui(layer->platformIo());
-    }
-    layer.reset();
-    renderer.reset();
-    return exitCode;
+    return exitCode; // 지우는 차례: 화면 → gui (ImGui 길이면 렌더러에서 뗀다) → 렌더러 → 창 (만든 차례의 거꾸로)
 }

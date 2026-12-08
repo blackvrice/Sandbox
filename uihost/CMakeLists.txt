@@ -13,6 +13,8 @@ add_library(GenesyraUiHost STATIC
     DisplayListComposer.cpp
     GuiImageStore.hpp
     GuiImageStore.cpp
+    FontTextMeasure.hpp
+    FontTextMeasure.cpp
 )
 add_library(Genesyra::UiHost ALIAS GenesyraUiHost)
 

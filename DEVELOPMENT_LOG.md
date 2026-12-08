@@ -7,6 +7,36 @@
 
 ---
 
+## 2026-12-08 — uihost · render · apps · tools · docs: ImGui 없는 GraphicsUI 창 — GenesyraIDE · GenesyraHub (ADR-0285)
+
+**무엇을**
+- `uihost/FontTextMeasure` (새) — 글꼴 파일 (TrueType · OpenType · .ttc) 의 cmap (형식 4 · 12) · hmtx · hhea · maxp 로 글자 재기. ImGui
+  CalcTextSizeA 와 같은 값 (크기 = 줄 높이, 사슬의 처음 글꼴 · 제 세로 단위, '\n' · '\r' · 탭 = 공백 × 4 · 대체 글자 U+FFFD → '?' → ' ' · 끝 줄).
+  `appshell::loadUiTextFonts` — ImGuiLayer 와 같은 사슬 (--font → 설정 → OS 묶음).
+- `render/renderer/TextureOverlayPass` (새) — 텍스처 하나를 타깃 전체에 곱하지 않은 알파로 (basic_texture 셰이더 — 새 셰이더 없음).
+  `GraphicsUiGpuLayer::create(device, imgui*)` — ImGui 가 없으면 텍스처를 걸지 않고 `GpuLayerFrame::target` 만. `UiRenderer::render(ui, layer)` —
+  바탕을 지우는 패스 안에서 층을 덮는다.
+- `apps/shell/GuiWindowHost` (새) — GraphicsUI 프로그램의 창 frame: ImGui 없이 (창의 논리 크기 · DPI 배율 · 글꼴 재기 · 합성기 → GPU 층 → 창),
+  층을 만들 수 없거나 실패하면 예전 ImGui 길 (ImGuiLayer · presenter), 헤드리스는 합치기만.
+- GenesyraIDE · GenesyraHub 의 main 이 `GuiWindowHost` 만 쓴다 (imgui.h · ImGuiLayer · presenter 를 모른다). `tools/check_includes.py` 에
+  `apps/ide/` · `apps/hub/` 규칙 (ImGui · 창 · 그래픽 API 헤더 금지) + 자체 검사 픽스처 (30 → 31).
+- 시험: `unit_uihost` 글꼴 재기 2 케이스 (만든 글꼴), `unit_client` 2 케이스 (이 기계의 사슬로 잰 값 = ImGui · GuiWindowHost 헤드리스),
+  `render_tests_warp` "graphics-ui layer without ImGui".
+- 문서: ADR-0285 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · TASK_REGISTRY (UI-R1-10 · R10-02) · CURRENT_STATUS · ide ARCHITECTURE · ide DEPENDENCY_CONTRACT
+  3장 · ide CURRENT_STATUS · 17-SOURCE-MAP · tests/arch/fixtures/README.
+
+**왜** — ImGui 대체 5 단계 (IDE · Hub · 셸). 두 프로그램의 화면은 이미 GraphicsUI 인데 frame (글자 재기 · 크기 · 창에 놓기) 이 ImGui 를 지났다.
+GraphicsUI SDK 에는 글자 재기 API 가 없어 글꼴 표를 우리가 읽는다 — ImGui 와 같은 규칙이라 배치 · GPU 층의 em 배율이 그대로다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), `sbx_render_tests --rhi dx12 --warp --debug -tc="*without
+ImGui*"` (26 단언 · Debug Layer 경고 0 · 남은 자원 0), 이 기계의 사슬 (malgun + segoeui + seguisym) 로 잰 값 = ImGui (크기 13 · 16 · 23.5, 상대 오차
+1e-4 — 86 단언), check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08), Vulkan · macOS 는 검증하지 않았다 (사용자 결정).
+
+**남은 일** — Studio 의 frame 을 ImGui 없이 (남은 ImGui 창 — 메뉴 · 툴바 · 여러 줄 콘텐츠 편집 — 이 GraphicsUI 로 간 뒤), Metal (업스트림) 뒤 대체 길 ·
+sbx_imgui 링크 끊기 (UI-R10), 게임 런타임 UI (6 단계 — 같은 글꼴 재기를 쓸 수 있다), 사람 QA Q-08.
+
+---
+
 ## 2026-12-08 — apps · tests · docs: Studio 의 기본 UI 를 GraphicsUI 로 (ADR-0284)
 
 **무엇을**

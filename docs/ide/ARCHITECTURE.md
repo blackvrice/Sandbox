@@ -39,9 +39,10 @@ GenesyraCore 는 링크되지만 (Editor Services 가 PUBLIC 으로) IDE 는 Reg
 ## 3. 프레임
 
 ```text
-pollEvents → ImGuiLayer.feed · beginFrame (DPI 배율) → IdeWorkspace.feed → frame:
-    메뉴 명령 · 단축키 → 탭 · 상태 표시줄 · 메뉴 갱신 → DockWorkspace.frame (패널마다 UiHost 배치 · 그리기)
-→ 그리기 명령 → ImDrawList (apps/shell 브리지 — 과도기) → IME 켜기 · 자리 → 창 제목 → ImGuiLayer.endFrame → UiRenderer (apps/shell — 바탕 + UI, Hub 와 같이)
+pollEvents → GuiWindowHost.beginFrame (창의 논리 크기 · DPI 배율 — ADR-0285) → IdeWorkspace.feed → frame:
+    메뉴 명령 · 단축키 → 탭 · 상태 표시줄 · 메뉴 갱신 → DockWorkspace.frame (패널마다 UiHost 배치 · 그리기 — 글자 재기 = 글꼴 파일)
+→ 묶음 → GuiWindowHost.add → IME 켜기 · 자리 → 창 제목 → GuiWindowHost.endFrame (합성기 → GPU 층 → UiRenderer 가 바탕 위에 직접, Hub 와 같이)
+   GPU 층이 없는 곳 (Metal · GENESYRA_GUI_BRIDGE) 은 host 안에서 예전 ImGui 길 (ImGuiLayer · 과도기 브리지)
 ```
 
 최소화 중에는 그리지 않고 이벤트를 기다린다 (유휴 CPU · GPU).

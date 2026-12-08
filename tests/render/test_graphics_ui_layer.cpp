@@ -11,6 +11,7 @@
 
 #include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include "render/imgui/ImGuiRenderer.hpp"
+#include "render/renderer/TextureOverlayPass.hpp"
 #include "tests/render/RenderTestEnv.hpp"
 #include "uihost/DisplayListComposer.hpp"
 #include "uihost/GuiImageStore.hpp"
@@ -49,7 +50,7 @@ TEST_SUITE("render.gpu") {
         auto imgui = std::make_unique<render::ImGuiRenderer>(dev);
         REQUIRE(imgui->init(rhi::Format::RGBA8Unorm, io, ImGui::GetPlatformIO()));
 
-        auto made = appshell::GraphicsUiGpuLayer::create(dev, *imgui);
+        auto made = appshell::GraphicsUiGpuLayer::create(dev, imgui.get());
         if (dev.caps().backend != rhi::BackendType::D3D12) {
             // Metal = 업스트림이 외부 장치를 거절 (Unsupported), Vulkan = 미검증 — 결과만 남긴다
             MESSAGE("GraphicsUI GPU 층 (", rhi::backendName(dev.caps().backend), "): ",
@@ -168,5 +169,69 @@ TEST_SUITE("render.gpu") {
         dev.waitIdle();
         imgui.reset();
         ImGui::DestroyContext(ctx);
+    }
+
+    TEST_CASE("graphics-ui layer without ImGui: SdkRenderer texture overlaid on the target by TextureOverlayPass (ADR-0285)") {
+        rhi::IRenderDevice& dev = device();
+        auto made = appshell::GraphicsUiGpuLayer::create(dev, nullptr); // ImGui 없는 창 — GenesyraIDE · GenesyraHub (GuiWindowHost)
+        if (dev.caps().backend != rhi::BackendType::D3D12) {
+            MESSAGE("GraphicsUI GPU 층 (", rhi::backendName(dev.caps().backend), "): ", made ? (*made)->status() : made.error().describe());
+            return;
+        }
+        REQUIRE_MESSAGE(made, (made ? std::string() : made.error().describe()));
+        appshell::GraphicsUiGpuLayer& layer = **made;
+        uihost::DisplayListComposer composer;
+        composer.setTextEmScale(layer.textEmScale());
+        composer.begin({kW, kH});
+        const std::array<gui::RenderCommand, 2> cmds{gui::FillRect{{0, 0, 100, 80}, kOpaque}, gui::FillRect{{120, 60, 60, 60}, kHalf}};
+        composer.add(cmds);
+        auto list = composer.finish();
+        REQUIRE(list);
+
+        rhi::TextureDesc td;
+        td.width = kW;
+        td.height = kH;
+        td.usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc;
+        td.debugName = "graphics-ui overlay target";
+        const rhi::RhiTexture target = dev.createTexture(td);
+        REQUIRE(target.valid());
+        render::TextureOverlayPass overlay(dev);
+        REQUIRE(overlay.init(rhi::Format::RGBA8Unorm));
+        CHECK(overlay.ready());
+        CHECK(overlay.init(rhi::Format::RGBA8Unorm)); // 같은 형식 — 아무 일도 하지 않는다
+        rhi::ResourceState targetState = rhi::ResourceState::Undefined;
+        const auto draw = [&](rhi::RhiTexture texture) {
+            submitAndWait(dev, [&](rhi::ICommandList& cl) {
+                const rhi::ResourceBarrier toRt{target, targetState, rhi::ResourceState::RenderTarget};
+                cl.barrier({&toRt, 1});
+                rhi::RenderPassDesc pass; // UiRenderer 와 같다 — 지우는 패스 안에서 덮는다
+                pass.colorCount = 1;
+                pass.colors[0] = {target, rhi::LoadOp::Clear, rhi::StoreOp::Store, kBack};
+                cl.beginRenderPass(pass);
+                REQUIRE(overlay.record(cl, texture, kW, kH));
+                cl.endRenderPass();
+                const rhi::ResourceBarrier toCopy{target, rhi::ResourceState::RenderTarget, rhi::ResourceState::CopySrc};
+                cl.barrier({&toCopy, 1});
+            });
+            targetState = rhi::ResourceState::CopySrc;
+            return readback(dev, target, rhi::ResourceState::CopySrc);
+        };
+        auto frame = layer.render(*list, kW, kH, 1.f);
+        REQUIRE_MESSAGE(frame, (frame ? std::string() : frame.error().describe()));
+        CHECK(frame->texture == 0); // ImGui 에 걸지 않았다
+        REQUIRE(frame->target.valid());
+        render::Image img = draw(frame->target);
+        CHECK(near(img.pixel(10, 10), kOpaque.red, kOpaque.green, kOpaque.blue));
+        CHECK(near(img.pixel(300, 20), 0, 0, 255));          // 투명 — 아래 파랑
+        CHECK(near(img.pixel(150, 90), 128, 128, 255, 10)); // 곱하지 않은 알파 — ImGui 이미지로 놓을 때와 같은 값
+
+        // 크기가 바뀌면 층이 텍스처를 다시 만든다 — 덮기는 바인드 그룹을 새 텍스처로 (반 크기를 늘려 그린다)
+        auto half = layer.render(*list, kW / 2, kH / 2, 0.5f);
+        REQUIRE(half);
+        CHECK(half->target != frame->target);
+        img = draw(half->target);
+        CHECK(near(img.pixel(20, 20), kOpaque.red, kOpaque.green, kOpaque.blue));
+        CHECK(near(img.pixel(300, 20), 0, 0, 255));
+        dev.destroy(target);
     }
 }

@@ -27,6 +27,8 @@ add_library(GenesyraRender STATIC
     renderer/RenderWorld.hpp
     renderer/DebugDraw.hpp
     renderer/DebugDraw.cpp
+    renderer/TextureOverlayPass.hpp
+    renderer/TextureOverlayPass.cpp
     renderer/TerrainPass.hpp
     renderer/TerrainPass.cpp
     renderer/OverlayPasses.hpp

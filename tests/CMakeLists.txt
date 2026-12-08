@@ -110,6 +110,7 @@ add_executable(GenesyraTests
     unit/uihost/test_ui_host.cpp
     unit/uihost/test_document_view.cpp
     unit/uihost/test_display_list_composer.cpp
+    unit/uihost/test_font_text_measure.cpp
     unit/project/test_export_profile.cpp
     unit/project/test_pack_source.cpp
     unit/project/test_git_source.cpp
@@ -1059,7 +1060,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 30
+            --expect 31
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)

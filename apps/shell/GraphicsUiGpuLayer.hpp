@@ -24,6 +24,7 @@
 
 #include "foundation/types/Error.hpp"
 #include "foundation/types/Types.hpp"
+#include "render/rhi/RhiTypes.hpp"
 
 namespace sbx::rhi {
 class IRenderDevice;
@@ -38,7 +39,8 @@ class GuiImageStore;
 namespace sbx::appshell {
 
 struct GpuLayerFrame {
-    u64 texture = 0; // ImTextureID — 그 창의 ImGui 렌더러에서만 뜻이 있다
+    u64 texture = 0;        // ImTextureID — 그 창의 ImGui 렌더러에서만 뜻이 있다 (ImGui 없이 만든 층은 0)
+    rhi::RhiTexture target; // 그린 텍스처 (ShaderRead) — ImGui 없이 창에 놓을 때 (UiRenderer::render, ADR-0285)
     u32 width = 0;
     u32 height = 0;
     u32 drawCalls = 0;
@@ -46,8 +48,9 @@ struct GpuLayerFrame {
 
 class GraphicsUiGpuLayer {
 public:
-    // device · imgui = 그 창 렌더러의 것 (층보다 오래 산다 — 렌더러가 detachImGui · 파괴 때 층을 먼저 지운다)
-    [[nodiscard]] static Expected<std::unique_ptr<GraphicsUiGpuLayer>> create(rhi::IRenderDevice& device, render::ImGuiRenderer& imgui);
+    // device · imgui = 그 창 렌더러의 것 (층보다 오래 산다 — 렌더러가 detachImGui · 파괴 때 층을 먼저 지운다). imgui 가 없으면 (ADR-0285 —
+    // ImGui 없는 창) 텍스처를 ImGui 에 걸지 않는다 — 창 렌더러가 frame.target 을 직접 덮는다
+    [[nodiscard]] static Expected<std::unique_ptr<GraphicsUiGpuLayer>> create(rhi::IRenderDevice& device, render::ImGuiRenderer* imgui);
     ~GraphicsUiGpuLayer();
     GraphicsUiGpuLayer(const GraphicsUiGpuLayer&) = delete;
     GraphicsUiGpuLayer& operator=(const GraphicsUiGpuLayer&) = delete;

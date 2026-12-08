@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "foundation/types/Types.hpp"
+#include "uihost/FontTextMeasure.hpp"
 
 namespace sbx::appshell {
 
@@ -84,5 +85,14 @@ struct FontVerticalMetrics {
 [[nodiscard]] std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem::path& file);
 // ImGui 크기 1 의 em — 표가 이상하면 (단위 0 · 높이 0 이하) 1
 [[nodiscard]] double pixelHeightToEm(const FontVerticalMetrics& m) noexcept;
+
+// ImGui 없이 GraphicsUI 화면을 잴 글꼴 (ADR-0285) — ImGuiLayer 와 같은 사슬 (--font → 설정 폰트 → OS 묶음) 을 uihost::FontTextMeasure 로.
+// 읽지 못한 파일은 건너뛴다 (warnings), 하나도 없으면 measure 는 어림 (ApproxTextMeasure) — name 이 그렇다고 말한다
+struct UiTextFonts {
+    uihost::FontTextMeasure measure;
+    std::string name; // "malgun.ttf + segoeui.ttf + seguisym.ttf"
+    std::vector<std::string> warnings;
+};
+[[nodiscard]] UiTextFonts loadUiTextFonts(const std::filesystem::path& font, std::span<const std::filesystem::path> settingsFonts);
 
 } // namespace sbx::appshell

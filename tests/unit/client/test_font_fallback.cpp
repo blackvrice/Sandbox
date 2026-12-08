@@ -3,6 +3,7 @@
 // · 제어 글자 그대로), 실제 ImGui 사슬 (OS 폰트가 있으면 합친 이름 · 기본 라틴 · 한글)
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <set>
@@ -14,6 +15,8 @@
 #include <imgui.h>
 
 #include "apps/client/ui/FontFallback.hpp"
+#include "apps/shell/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "apps/client/ui/GameUiImGui.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "platform/common/HeadlessWindow.hpp"
@@ -107,6 +110,67 @@ TEST_SUITE("client") {
         const ImGuiTextMeasure covered(&g);
         CHECK(covered.measure("AB", 16)[0] == plain.measure("AB", 16)[0]);
         CHECK(covered.measure("\xEE\x80\x80", 16)[0] > 0.0f); // 대체 글자의 너비
+        (void)layer.endFrame(CursorShape::Arrow);
+        layer.acknowledgeTextures();
+    }
+
+    TEST_CASE("gui window host: 헤드리스 — ImGui 없이 글꼴 재기 · 창의 논리 크기 · DPI 배율 · 합치기만 · 커서 (ADR-0285)") {
+        WindowDesc wd;
+        wd.width = 800;
+        wd.height = 500;
+        HeadlessWindow window(wd, 1.5f);
+        appshell::GuiWindowHost host(window, nullptr);
+        CHECK_FALSE(host.imgui());
+        CHECK(host.path().find("헤드리스") != std::string::npos);
+        CHECK_FALSE(host.fontName().empty());
+        const appshell::UiTextFonts fonts = appshell::loadUiTextFonts({}, {});
+        CHECK(host.textMeasure().measure("프로젝트 Abc", 16.0).width == doctest::Approx(fonts.measure.measure("프로젝트 Abc", 16.0).width));
+
+        const appshell::GuiWindowFrame f = host.beginFrame({}, 1.0 / 60.0);
+        CHECK(f.logical.width == doctest::Approx(window.windowSize().width));
+        CHECK(f.logical.height == doctest::Approx(window.windowSize().height));
+        CHECK(f.scale == doctest::Approx(1.5f));
+        const std::array<graphics_ui::core::RenderCommand, 2> cmds{graphics_ui::core::FillRect{{0, 0, 10, 10}, {255, 0, 0, 255}},
+                                                                   graphics_ui::core::FillRect{{20, 0, 10, 10}, {0, 255, 0, 255}}};
+        host.add(cmds);
+        host.add(cmds, {50, 50});
+        const appshell::GuiWindowStats s = host.endFrame(CursorShape::TextInput);
+        CHECK(s.segments == 2);
+        CHECK(s.draws == 4);
+        CHECK_FALSE(s.drawn); // 렌더러 없음 — 그리지 않는다
+        CHECK_FALSE(s.imgui);
+        CHECK(window.cursor() == CursorShape::TextInput);
+    }
+
+    TEST_CASE("font text measure: ImGui 없이 잰 값 = ImGui 의 값 — 같은 사슬 · 라틴 · 한글 · 기호 · 탭 · 줄 바꿈 (ADR-0285)") {
+        HeadlessWindow window;
+        ImGuiLayer layer(window);
+        PlatformEventQueue q;
+        window.pollEvents(q);
+        layer.feed(q);
+        layer.beginFrame(1.0 / 60.0);
+        const appshell::GuiImGuiTextMeasure imgui;
+        const appshell::UiTextFonts fonts = appshell::loadUiTextFonts({}, {});
+        MESSAGE("ImGui: ", layer.fontName(), " · 글꼴 재기: ", fonts.name);
+        CHECK(fonts.warnings.empty());
+        if (fonts.measure.fonts() == 0) {
+            MESSAGE("이 기계에 OS 글꼴이 없다 — 어림만 본다");
+            CHECK(fonts.measure.measure("AB", 16.0).width > 0.0);
+        } else {
+            CHECK(fonts.name == layer.fontName()); // 같은 사슬 · 같은 차례
+            const char* texts[] = {"Hello, World!", "프로젝트 열기 — 최근 4", "Ünïcödé ✓ ★ ←", "a\tb", "첫 줄\n둘째 줄이 더 길다\n", "",
+                                   "WWW iii 0123456789"};
+            for (const double size : {13.0, 16.0, 23.5}) {
+                for (const char* t : texts) {
+                    const graphics_ui::core::LayoutSize a = imgui.measure(t, size);
+                    const graphics_ui::core::LayoutSize b = fonts.measure.measure(t, size);
+                    CAPTURE(t);
+                    CAPTURE(size);
+                    CHECK(b.width == doctest::Approx(a.width).epsilon(1e-4));
+                    CHECK(b.height == doctest::Approx(a.height));
+                }
+            }
+        }
         (void)layer.endFrame(CursorShape::Arrow);
         layer.acknowledgeTextures();
     }

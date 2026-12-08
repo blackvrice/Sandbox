@@ -132,6 +132,8 @@ RESTRICTED = [
     ("ide/", set()),
     ("appservices/", set()),
     ("hub/", set()),
+    ("apps/ide/", set()),  # GenesyraIDE · GenesyraHub 의 main — 창 frame 은 GuiWindowHost (ImGui 없이, ADR-0285)
+    ("apps/hub/", set()),
     ("platform/common/", set()),
     ("uihost/", set()),
     ("theme/", set()),

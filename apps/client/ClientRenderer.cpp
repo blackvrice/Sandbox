@@ -82,7 +82,7 @@ public:
     appshell::GraphicsUiGpuLayer* graphicsUi() override {
         if (!m_guiTried && m_ui) { // 처음 부를 때 — GraphicsUI 화면이 없는 게임 클라이언트는 만들지 않는다
             m_guiTried = true;
-            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, *m_ui);
+            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, m_ui.get());
             if (made) {
                 m_gui = std::move(*made);
             } else {
