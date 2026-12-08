@@ -129,7 +129,8 @@ int main(int argc, char** argv) {
                                                                  opts.newTemplate};
         }
     }
-    cfg.graphicsUiHome = opts.graphicsUi; // UI-R1 (ADR-0174)
+    // UI-R1 (ADR-0174) · 기본 GraphicsUI (ADR-0284). --no-ui 면 UI 레이어가 없으니 묻지 않는다 ("기존 UI 로" 경고를 내지 않게)
+    cfg.graphicsUiHome = opts.graphicsUi && !opts.noUi;
     if (opts.world) {
         cfg.saveName = launch.saveDefaults().saveName; // 게임 프로젝트면 시작 월드 — Ctrl+S 가 편집한 맵을 게임에 (M1-T5)
     }

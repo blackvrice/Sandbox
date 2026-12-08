@@ -92,7 +92,8 @@ clip_to_bounds), 창 렌더러의 GPU 층이 있으면 그것으로, 없으면 �
 
 ## 5. 선택 실행 · 입력 중복 방지
 
-- `--ui graphicsui` 는 홈만 바꾼다. 홈 → 프로젝트에 들어가면 ImGui 셸 (같은 Application 흐름 — enterProject).
+- 기본 UI 는 GraphicsUI (ADR-0284 — 그 전에는 `--ui graphicsui` 선택 실행), `--ui imgui` 는 기존 ImGui 홈 · 셸 (UI-R10 까지). 홈 → 프로젝트에
+  들어가면 GraphicsUI 작업 공간 (ADR-0179 — "기존 UI 로" 로 ImGui 셸, 같은 Application 흐름 — enterProject).
 - GraphicsUI 홈이 그려지는 동안 ImGui 홈 창은 없다 — 같은 클릭을 두 UI 가 처리하지 않는다. 앱 단축키 (명령 · Ctrl+N 등) 는
   CommandService 로 그대로 (두 홈이 같은 명령을 쓴다).
 - "기존 UI 로" → 트리를 비우고 ImGui 홈. GraphicsUI 오류 → 로그 + ImGui 홈 (사용자는 계속 쓸 수 있다).

@@ -25,7 +25,7 @@
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
-[FEATURE_MATRIX](FEATURE_MATRIX.md) 2장). 그 밖에 미리보기: Dock 작업 공간 (UI-R2-05) 의 패널 셋 — 콘솔 (일부) · 단축키 표 · 정보. 기본 UI 는 ImGui, GPU 렌더러는 과도기 경로다.
+[FEATURE_MATRIX](FEATURE_MATRIX.md) 2장). 그 밖에 미리보기: Dock 작업 공간 (UI-R2-05) 의 패널 셋 — 콘솔 (일부) · 단축키 표 · 정보. 기본 UI 는 GraphicsUI (2026-12-08, ADR-0284 — `--ui imgui` 는 UI-R10 까지 기존 UI), 화면은 GPU 층 (ADR-0282).
 
 ## 2. 등록부
 

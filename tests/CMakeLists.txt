@@ -515,9 +515,26 @@ if(TARGET GenesyraClient)
         set_tests_properties(studio_version PROPERTIES LABELS "unit;client" PASS_REGULAR_EXPRESSION "GenesyraStudio ${PROJECT_VERSION} ")
         add_test(NAME studio_rejects_player COMMAND GenesyraStudio --player --headless)
         set_tests_properties(studio_rejects_player PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
+        # 기본 UI = GraphicsUI (ADR-0284) — 옵션 없이 띄우면 GraphicsUI 홈
         add_test(NAME studio_headless_smoke COMMAND GenesyraStudio --headless --frames 30 --fps 120)
         set_tests_properties(studio_headless_smoke PROPERTIES LABELS "unit;client"
-            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 30 state Shutdown")
+            PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+.*GenesyraStudio 끝: frames 30 state Shutdown"
+            FAIL_REGULAR_EXPRESSION "기존 UI 로:")
+        # --ui imgui (ADR-0284) — UI-R10 까지 남는 기존 ImGui 홈 · 셸. GraphicsUI 화면을 만들면 FAIL
+        add_test(NAME studio_imgui_home_headless COMMAND GenesyraStudio --headless --ui imgui --frames 30 --fps 120)
+        set_tests_properties(studio_imgui_home_headless PROPERTIES LABELS "unit;client"
+            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 30 state Shutdown"
+            FAIL_REGULAR_EXPRESSION "GraphicsUI 홈:;GraphicsUI 평균")
+        add_test(NAME studio_imgui_world_headless
+            COMMAND GenesyraStudio --headless --safe-mode --ui imgui --world ecosystem_small --frames 60 --fps 120)
+        set_tests_properties(studio_imgui_world_headless PROPERTIES LABELS "unit;client"
+            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 60"
+            FAIL_REGULAR_EXPRESSION "GraphicsUI 작업 공간")
+        # --no-ui — UI 레이어가 없으면 GraphicsUI 를 묻지 않는다 (기본이 graphicsui 여도 "기존 UI 로" 경고 없음)
+        add_test(NAME studio_no_ui_headless COMMAND GenesyraStudio --headless --no-ui --frames 10 --fps 120)
+        set_tests_properties(studio_no_ui_headless PROPERTIES LABELS "unit;client"
+            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 10 state Shutdown"
+            FAIL_REGULAR_EXPRESSION "UI 레이어가 없다")
     endif()
     # GenesyraClient 는 게임 (IDE-P14-01, ADR-0242) — 제작 옵션은 거절하고 GenesyraStudio 로 안내한다
     add_test(NAME client_rejects_studio_options COMMAND GenesyraClient --headless --new-project x --frames 5)

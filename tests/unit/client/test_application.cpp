@@ -257,6 +257,21 @@ TEST_SUITE("client") {
         }
     }
 
+    TEST_CASE("client options: Studio 의 기본 UI 는 GraphicsUI, --ui imgui 로 기존 UI (ADR-0284)") {
+        const std::vector<std::string_view> none{};
+        const std::vector<std::string_view> imgui{"--ui", "imgui"};
+        const std::vector<std::string_view> gui{"--ui", "graphicsui"};
+        const std::vector<std::string_view> bad{"--ui", "qt"};
+        REQUIRE(parseClientOptions(none).has_value());
+        CHECK(parseClientOptions(none)->graphicsUi);
+        REQUIRE(parseClientOptions(imgui).has_value());
+        CHECK_FALSE(parseClientOptions(imgui)->graphicsUi);
+        REQUIRE(parseClientOptions(gui).has_value());
+        CHECK(parseClientOptions(gui)->graphicsUi);
+        CHECK_FALSE(parseClientOptions(bad).has_value());
+        CHECK(clientUsage().find("기본 graphicsui") != std::string::npos);
+    }
+
     TEST_CASE("client options: --crash-test · --abort-after-autosaves 는 시험 훅 구성에만 (ADR-0216)") {
         const std::vector<std::string_view> crash{"--crash-test"};
         const std::vector<std::string_view> abort{"--abort-after-autosaves", "2"};

@@ -111,8 +111,9 @@ struct ClientOptions {
     // UI (Phase 8C)
     std::string font;     // --font <ttf|ttc>: ImGui 폰트 (비면 OS 한글 폰트 → 내장)
     bool noUi = false;    // --no-ui: ImGui 패널 없이
-    // --ui imgui|graphicsui (UI-R1, ADR-0174): Studio 홈을 GraphicsUI 로. 기본 imgui — 프로젝트 안은 어느 쪽이든 ImGui
-    bool graphicsUi = false;
+    // --ui imgui|graphicsui (UI-R1, ADR-0174): Studio 의 UI. 기본 graphicsui (ADR-0284) — 홈 · 프로젝트 안 작업 공간 (ADR-0179),
+    // imgui = 기존 ImGui 홈 · 셸 (UI-R10 까지 남는다). --no-ui 면 어느 쪽이든 UI 없이
+    bool graphicsUi = true;
     bool noAudio = false; // --no-audio: 소리 장치를 열지 않는다 (Null — v0.11 NG-17)
 };
 

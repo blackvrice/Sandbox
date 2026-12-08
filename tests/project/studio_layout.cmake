@@ -21,7 +21,8 @@ if(NOT rc EQUAL 0)
 endif()
 
 function(run expect what)
-    execute_process(COMMAND "${CLIENT}" --headless --world "${game}" --frames 20000 ${ARGN}
+    # ImGui 배치 (.ini) 의 시험 — 기본 UI 가 GraphicsUI 라 (ADR-0284) 기존 UI 로 띄운다 (작업 공간 배치는 unit_client_dock UI-R2-07)
+    execute_process(COMMAND "${CLIENT}" --headless --ui imgui --world "${game}" --frames 20000 ${ARGN}
         RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e TIMEOUT 300)
     message("${what} → ${rc}\n${o}${e}")
     if(NOT rc EQUAL ${expect})

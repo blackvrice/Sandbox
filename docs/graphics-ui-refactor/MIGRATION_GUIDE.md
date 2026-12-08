@@ -12,7 +12,7 @@
                             layout  컴포넌트마다 LayoutNode 하나 (컨테이너 = row/column/grid/flex, 글자 = intrinsic → host.text())
                             paint   보이는 상자마다 DrawCommand (컴포넌트 기준 좌표, 크기는 0 이상 — fit)
 3. 행동을 꺼낸다             핸들러가 "의도" 를 저장 → 앱이 frame 뒤 takeIntent 로 읽어 기존 처리로 (콜백에서 앱 상태를 바꾸지 않는다)
-4. 선택 실행에 묶는다        --ui graphicsui 일 때 ImGui 화면 대신 (같은 프레임에 둘을 그리지 않는다 — 입력 중복)
+4. 선택 실행에 묶는다        GraphicsUI (기본 — ADR-0284) 일 때 ImGui 화면 대신, --ui imgui 면 ImGui 화면 (같은 프레임에 둘을 그리지 않는다 — 입력 중복)
 5. 시험                     헤드리스 UiHost + 입력 주입 (tests/unit/client/test_gui_studio_home.cpp 처럼) + ImGui 판과 같은 서비스 시험
 ```
 

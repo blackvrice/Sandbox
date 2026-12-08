@@ -7,6 +7,28 @@
 
 ---
 
+## 2026-12-08 — apps · tests · docs: Studio 의 기본 UI 를 GraphicsUI 로 (ADR-0284)
+
+**무엇을**
+- `ClientOptions::graphicsUi` 기본 `true` — 옵션 없이 띄운 GenesyraStudio 는 GraphicsUI 홈 · 프로젝트 안 작업 공간. `--ui imgui` 는 기존 ImGui 홈 ·
+  셸 (UI-R10 까지), 도움말 `--ui graphicsui|imgui`. `--no-ui` 면 GraphicsUI 를 묻지 않는다 (`graphicsUiHome = graphicsUi && !noUi` — "UI 레이어가
+  없다" 경고가 매번 나오지 않게).
+- 시험: `unit_client` 옵션 케이스, CTest `studio_headless_smoke` 가 GraphicsUI 홈을 요구, 새 `studio_imgui_home_headless` ·
+  `studio_imgui_world_headless` (GraphicsUI 화면이 생기면 FAIL) · `studio_no_ui_headless`, `studio_layout` 은 ImGui `.ini` 시험이라 `--ui imgui`.
+- 문서: ADR-0284 (새 — 제품 태스크 등록은 리팩터 가지를 master 에 합칠 때로) · adr/README · graphics-ui-refactor ROADMAP · TASK_REGISTRY ·
+  ARCHITECTURE 5장 · CURRENT_STATUS · MIGRATION_GUIDE · 29-STUDIO-UI.
+
+**왜** — ImGui 대체 4 단계 (사용자 결정 2026-12-08): 기본이 ImGui 면 실제 사용 · QA 가 GraphicsUI 를 거치지 않는다. 작업 공간이 장면 · 목록 ·
+인스펙터 · 편집 · 콘텐츠 · 탐색기 · 에셋 · 콘솔 · 빌드 · 테스트 · UI 디자이너를 갖췄고 GPU 층 · 그림이 들어왔다 (ADR-0282 · 0283).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — 처음 돌렸을 때 `studio_layout` 만 실패: ImGui `.ini` 를 보는 시험이
+기본 작업 공간으로 떠서, `--ui imgui` 로 고침), 서버 전용 구성 · 빌드, check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08).
+
+**남은 일** — master 에 합칠 때 제품 태스크 등록 (목표 버전은 사람이), ImGui 셸에만 남은 것 (메뉴 · 툴바 · 여러 줄 콘텐츠 편집 — FEATURE_MATRIX),
+UI 디자이너 미리보기 image 텍스처 (R6-03), 장면 · 게임 뷰포트 합성 (R4-01 · 02), IDE · Hub · 셸 (5 단계), 게임 런타임 UI (6 단계), UI-R10.
+
+---
+
 ## 2026-12-08 — uihost · editor · apps · docs: GraphicsUI 그림 (DrawImage) · 에셋 패널 썸네일 (UI-R3-04, ADR-0283)
 
 **무엇을**
