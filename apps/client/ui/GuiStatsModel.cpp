@@ -4,10 +4,9 @@
 #include <format>
 
 #include "apps/client/Application.hpp"
-#include "apps/client/ui/GamePanel.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
-#include "apps/client/ui/PlayersPanel.hpp"
-#include "apps/client/ui/WorldPanel.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "core/simulation/SimConstants.hpp"
 #include "editor/services/ProjectHome.hpp"
 #include "network/protocol/Messages.hpp"

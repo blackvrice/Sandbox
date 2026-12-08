@@ -143,4 +143,21 @@ TEST_SUITE("editor") {
         REQUIRE(s.setChecked("world.pause", [] { return false; })); // 바꾼다 (둘이 되지 않는다)
         CHECK_FALSE(s.checked("world.pause"));
     }
+
+    TEST_CASE("command service: 눌린 키 → 단축키 (UI-R10-01 — 플랫폼 키 이름 · 수정자 비트, ImGui::Shortcut 대신)") {
+        constexpr u8 kShift = 1, kCtrl = 2, kAlt = 4, kSuper = 8;
+        CHECK(shortcutFromKey("P", kCtrl | kShift) == "Ctrl+Shift+P");
+        CHECK(shortcutFromKey("Digit1", 0) == "1");
+        CHECK(shortcutFromKey("F5", kShift) == "Shift+F5");
+        CHECK(shortcutFromKey("Equal", kCtrl) == "Ctrl+=");
+        CHECK(shortcutFromKey("Period", 0) == ".");
+        CHECK(shortcutFromKey("Slash", kAlt | kSuper) == "Alt+Super+/");
+        CHECK(shortcutFromKey("Escape", 0) == "Escape");
+        CHECK(shortcutFromKey("PageUp", kCtrl) == "Ctrl+PageUp");
+        CHECK(shortcutFromKey("LeftCtrl", kCtrl).empty()); // 수정자 키 자체
+        CHECK(shortcutFromKey("Kp1", 0).empty());
+        // 명령 표와 맞는다 — 맞춘 꼴이 같다
+        CHECK(shortcutFromKey("B", kCtrl) == norm("ctrl+b"));
+        CHECK(shortcutFromKey("Z", kShift | kCtrl) == norm("shift+control+z"));
+    }
 }

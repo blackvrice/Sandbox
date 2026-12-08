@@ -1,6 +1,6 @@
 # ADR-0284. Studio 의 기본 UI 를 GraphicsUI 로 — `--ui imgui` 는 UI-R10 까지 남는다
 
-- 상태: **Accepted** · 날짜: 2026-12-08
+- 상태: **Accepted** · 날짜: 2026-12-08 · 결정 2 (`--ui imgui` · "기존 UI 로") 는 [ADR-0287](0287-remove-imgui-studio-ui.md) 로 **Superseded**
 - 관련: [ADR-0174](0174-graphics-ui-integration.md) (`--ui imgui|graphicsui` 선택 실행), [ADR-0179](0179-workspace-in-world-passthrough-scene.md)
   (프로젝트 안의 GraphicsUI 작업 공간), [ADR-0282](0282-graphics-ui-gpu-layer-window-drawing.md) (GPU 층), [ADR-0283](0283-graphics-ui-images-and-asset-panel.md)
   (그림 · 에셋 패널), 문서 [graphics-ui-refactor ROADMAP](../graphics-ui-refactor/ROADMAP.md) · [TASK_REGISTRY](../graphics-ui-refactor/TASK_REGISTRY.md)

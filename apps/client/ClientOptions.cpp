@@ -235,12 +235,12 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             if (!v) {
                 return std::unexpected(v.error());
             }
-            if (*v == "graphicsui") {
-                opts.graphicsUi = true;
-            } else if (*v == "imgui") {
-                opts.graphicsUi = false;
-            } else {
-                return makeError(ErrorCode::InvalidArgument, std::format("--ui 는 imgui|graphicsui: '{}'", *v));
+            // GraphicsUI 만 남았다 (UI-R10-01, ADR-0287) — graphicsui 는 예전 명령줄 호환으로 받는다, imgui 는 없다
+            if (*v == "imgui") {
+                return makeError(ErrorCode::InvalidArgument, "--ui imgui: 예전 ImGui UI 는 지웠다 (UI-R10, ADR-0287) — 옵션을 뺀다");
+            }
+            if (*v != "graphicsui") {
+                return makeError(ErrorCode::InvalidArgument, std::format("--ui 는 graphicsui 만: '{}'", *v));
             }
         } else if (a == "--no-audio") {
             opts.noAudio = true;
@@ -588,8 +588,7 @@ std::string clientUsage(std::string_view app) {
            "      --font <file>      UI 폰트 (.ttf/.ttc — 기본: Windows 맑은 고딕 · Linux Noto CJK · 나눔고딕, 없으면 "
            "내장 영문)\n"
            "      --no-ui            ImGui 패널 없이 (제목 줄만)\n"
-           "      --ui graphicsui|imgui  Studio 의 UI (기본 graphicsui — 홈 · 작업 공간, ADR-0284). imgui = 기존 ImGui 홈 · "
-           "셸\n"
+           "      --ui graphicsui    (예전 명령줄 호환 — UI 는 GraphicsUI 만, ADR-0287)\n"
            "      --no-audio         소리 장치를 열지 않는다 (헤드리스는 늘 — v0.11)"
            "\n"
            "창 안 단축키 (수동 QA, docs/qa/MANUAL-QA.md): F2 글자 입력 켜기/끄기, F3 마우스 캡처, F4 커서 모양,\n"

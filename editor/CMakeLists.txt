@@ -135,12 +135,6 @@ add_library(GenesyraEditor STATIC
     PrefabFromEntity.hpp
     PrefabFromEntity.cpp
     SpriteDrop.cpp
-    ui/UiDesignerPanel.hpp
-    ui/UiDesignerPanel.cpp
-    ui/AssetBrowserPanel.hpp
-    ui/AssetBrowserPanel.cpp
-    ui/ProjectExplorerPanel.hpp
-    ui/ProjectExplorerPanel.cpp
     EditorHost.hpp
     Editor.hpp
     Editor.cpp
@@ -150,32 +144,8 @@ add_library(GenesyraEditor STATIC
     ContentItems.cpp
     PackGroups.hpp
     PackGroups.cpp
-    ui/EditorPanel.hpp
-    ui/EditorPanel.cpp
-    ui/InspectorPanel.hpp
-    ui/InspectorPanel.cpp
-    ui/ContentPanel.hpp
-    ui/ContentPanel.cpp
-    ui/ScriptEditor.hpp
-    ui/ScriptEditor.cpp
-    ui/ScriptDebugPanel.hpp
-    ui/ScriptDebugPanel.cpp
-    ui/TriggerForm.hpp
-    ui/TriggerForm.cpp
-    ui/TriggerCanvas.hpp
-    ui/TriggerCanvas.cpp
-    ui/BuildPanel.hpp
-    ui/BuildPanel.cpp
-    ui/LayoutPanel.hpp
-    ui/LayoutPanel.cpp
-    ui/TestPanel.hpp
-    ui/TestPanel.cpp
-    ui/StudioTheme.hpp # → theme/imgui (옛 이름 — ADR-0249)
-    ui/StudioWidgets.hpp
-    ui/ConsolePanel.hpp
-    ui/ConsolePanel.cpp
-    ui/CommandPalette.hpp
-    ui/CommandPalette.cpp
+    ContentEdit.hpp # 콘텐츠 편집 규칙 — 검사 · 틀 · 스크립트 파일 (UI 없음 — UI-R10-01, ADR-0287)
+    ContentEdit.cpp
 )
-target_link_libraries(GenesyraEditor PUBLIC GenesyraCore GenesyraRender GenesyraEditorServices GenesyraImGuiTheme PRIVATE sbx_imgui sbx_warnings)
+target_link_libraries(GenesyraEditor PUBLIC GenesyraCore GenesyraRender GenesyraEditorServices PRIVATE sbx_warnings)
 endif() # SBX_BUILD_AUTHORING_GUI

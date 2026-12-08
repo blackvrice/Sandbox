@@ -20,8 +20,8 @@
 | UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 1 | 0 | 0 | R9-03 대량 목록 · 바인딩 ✅ (ADR-0188 · 0192 · 0200) |
-| UI-R10 기존 UI 제거 | 5 | 0 | 0 | 5 | 기능 동등 · GUI-UP-01 뒤 |
-| **합계** | **81** | **49 (60 %)** | 8 | 15 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
+| UI-R10 기존 UI 제거 | 5 | 1 | 0 | 4 | R10-01 ImGui Studio UI 제거 ✅ (ADR-0287), 남음: 브리지 · ImGui 렌더러 · sbx_imgui · 설정 옮기기 · 전체 회귀 |
+| **합계** | **81** | **50 (62 %)** | 8 | 14 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -107,7 +107,7 @@
 | UI-R9-02 | CPU · GPU · RAM · VRAM · draw call · upload | Planned | R1-10 | bench | |
 | UI-R9-03 | 배치 · 바인딩 · 대량 목록 비용 | Done | R3-02 | bench · editor/gui | 벤치 `gui.workspace_hierarchy` (작업 공간 한 frame · 목록 패널 개체 0 / 1k / 10k / 100k, 창 · GPU 없이) + 목록 패널 고침 (글은 보이는 줄만 · 줄 찾기는 목록 번호 — ADR-0188): 10 만 개체 29.6 → 4.7 ms (RelWithDebInfo). 다른 목록 — 벤치 `gui.workspace_list` (콘텐츠 · 월드 · 프로파일 × 1k · 10k · 100k, 모델 비용 따로) · 목록 검색어 (`query`), 콘텐츠 줄은 보기를 빌리고 차례 키는 줄 수가 바뀔 때만 (ADR-0192): 콘텐츠 패널 쪽 10 만 18.7 → 3.6 ms. 콘텐츠 판 번호 (`IEditorHost::contentRevision`) · 보기 열쇠 — 앱은 열쇠가 바뀔 때만 보기를 만든다 (ADR-0200): 10 만 항목 frame 15.1 → 0.09 ms (`cached`). GXML 바인딩 벤치 `gui.gxml_binding` — 필드 하나는 측정 잡음 안 (0.02 ms) |
 | UI-R9-04 | 유휴 CPU · GPU (화면이 바뀌지 않을 때 그리지 않기) | Planned | R1-10 | apps/client | |
-| UI-R10-01 | 기존 ImGui Studio UI 제거 | Blocked | R2 ~ R9 동등성 | editor/ui · apps/client | |
+| UI-R10-01 | 기존 ImGui Studio UI 제거 | Done | R2 ~ R9 동등성 | editor/ui · apps/client | ADR-0287 (사용자 결정 2026-12-08) — editor/ui · 진단 · 접속자 · 월드 · 게임 · 스크립트 프로파일 창 · ImGui 셸 · 홈 · `--ui imgui` 삭제. UI 없는 규칙은 editor/ContentEdit · StudioPanelState · StudioShell. 잃는 것: 트리거 캔버스 (GUI-UP-06) · 레이아웃 다른 이름 저장 · "windows" 설정. ImGuiLayer 는 아직 프레임 운반 (R7-01 · R10-02) |
 | UI-R10-02 | 과도기 브리지 · ImGui 렌더러 제거 | Blocked | R1-10 · R10-01 | render/imgui · apps/client | IDE · Hub 는 기본 길에서 ImGui 없음 (ADR-0285 — 층이 없는 곳의 대체 길로만 남음) |
 | UI-R10-03 | 의존 · CMake 정리 (sbx_imgui) | Blocked | R10-02 | external | |
 | UI-R10-04 | 레거시 설정 마이그레이션 (imgui ini · studio.json) | Blocked | R2-07 | editor/services | |

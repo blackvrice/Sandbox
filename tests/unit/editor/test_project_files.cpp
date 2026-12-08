@@ -12,20 +12,15 @@
 #include <random>
 #include <string>
 
-#include <imgui.h>
-#include <imgui_internal.h>
 #include <nlohmann/json.hpp>
 
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "core/asset/AssetDatabase.hpp"
 #include "core/asset/AssetRefs.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "core/project/GameProject.hpp"
 #include "editor/services/ProjectFiles.hpp"
-#include "editor/ui/ProjectExplorerPanel.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "platform/common/HeadlessWindow.hpp"
 #include "render/asset/Image.hpp"
 
 using namespace sbx;
@@ -369,98 +364,5 @@ TEST_SUITE("editor") {
         CHECK_FALSE(newScriptPath(p.root(), "content/nopack", "x").has_value());     // 없는 팩
         REQUIRE(createProjectFolder(p.root(), "content/game/scripts", "Bad").has_value());
         CHECK_FALSE(newScriptPath(p.root(), "content/game/scripts/Bad", "x").has_value()); // id 마디 아님
-    }
-
-    TEST_CASE("project explorer panel (v0.13 ST-08-3, ImGui 헤드리스): 트리 · 에셋 id · 묻는 창 · 이름 바꾸기 · 휴지통 거절") {
-        Project p("panel");
-        platform::HeadlessWindow window;
-        client::ImGuiLayer layer(window);
-        editor::ProjectExplorerState st;
-        std::optional<editor::ProjectExplorerAction> last;
-        const auto frame = [&] {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            if (auto a = editor::drawProjectExplorer(st, p.root())) {
-                last = std::move(a);
-            }
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        };
-        frame();
-        frame();
-        CHECK(listed(st.entries, "content/game/scripts/rules.ts"));
-        REQUIRE(st.assetIds.contains("assets/art/hero.png"));
-        CHECK(st.assetIds.at("assets/art/hero.png") == p.heroId); // 끌기 원천 = 에셋 id (월드 · UI 디자이너가 받는다)
-        const ImGuiWindow* w = ImGui::FindWindowByName("프로젝트");
-        REQUIRE(w != nullptr);
-        CHECK(w->WasActive);
-        CHECK(editor::projectParentOf("a/b/c.ts") == "a/b");
-        CHECK(editor::projectParentOf("top.json").empty());
-
-        // 묻는 창 — 열림 (OpenPopup) 을 그린 뒤, [바꾸기] 와 같은 길 (applyExplorerAsk) → FilesChanged (새 · 옛 경로).
-        // 클릭 · Enter 자체는 창 QA (MANUAL-QA v0.13 ST-08-3)
-        st.ask = editor::ProjectExplorerState::Ask::Rename;
-        st.askOpen = true;
-        st.askTarget = "content/game/scripts/rules.ts";
-        st.askInput = {};
-        const std::string_view name = "logic.ts";
-        std::copy(name.begin(), name.end(), st.askInput.begin());
-        frame();
-        CHECK(ImGui::IsPopupOpen("##project-ask", ImGuiPopupFlags_AnyPopupId));
-        CHECK_FALSE(st.askOpen);
-        last = editor::applyExplorerAsk(st, p.root());
-        REQUIRE(last.has_value());
-        CHECK(last->kind == editor::ProjectExplorerAction::Kind::FilesChanged);
-        CHECK(last->rel == "content/game/scripts/logic.ts");
-        CHECK(last->oldRel == "content/game/scripts/rules.ts");
-        CHECK(fs::exists(p.root() / "content" / "game" / "scripts" / "logic.ts"));
-        CHECK(st.ask == editor::ProjectExplorerState::Ask::None);
-        CHECK_FALSE(st.statusError);
-        frame();
-        CHECK(listed(st.entries, "content/game/scripts/logic.ts")); // 다시 훑었다
-        CHECK_FALSE(listed(st.entries, "content/game/scripts/rules.ts"));
-        CHECK_FALSE(ImGui::IsPopupOpen("##project-ask", ImGuiPopupFlags_AnyPopupId)); // 다음 그리기에서 닫혔다
-        // 에셋 이름 바꾸기 → 그 에셋 id (앱이 스프라이트를 다시 올린다), 휴지통 거절 (쓰는 곳) → 상태 글 오류
-        st.ask = editor::ProjectExplorerState::Ask::Rename;
-        st.askTarget = "assets/art/hero.png";
-        st.askInput = {};
-        const std::string_view png = "player.png";
-        std::copy(png.begin(), png.end(), st.askInput.begin());
-        last = editor::applyExplorerAsk(st, p.root());
-        REQUIRE(last.has_value());
-        CHECK(last->assetId == p.heroId);
-        frame();
-        st.ask = editor::ProjectExplorerState::Ask::Trash;
-        st.askTarget = "assets/art/player.png";
-        CHECK_FALSE(editor::applyExplorerAsk(st, p.root()).has_value());
-        CHECK(st.statusError);
-        CHECK(fs::exists(p.root() / "assets" / "art" / "player.png"));
-
-        // 새 스크립트 (v0.13 ST-08-4) — 팩 폴더에서만, 자리만 정하고 NewScript (만들기 · 열기는 앱)
-        CHECK(editor::canCreateScriptIn("content/game"));
-        CHECK(editor::canCreateScriptIn("content/game/scripts"));
-        CHECK(editor::canCreateScriptIn("content/game/scripts/ai"));
-        CHECK_FALSE(editor::canCreateScriptIn("content"));
-        CHECK_FALSE(editor::canCreateScriptIn("content/game/presentation"));
-        CHECK_FALSE(editor::canCreateScriptIn("assets"));
-        CHECK_FALSE(editor::canCreateScriptIn(""));
-        st.ask = editor::ProjectExplorerState::Ask::NewScript;
-        st.askTarget = "content/game";
-        st.askInput = {};
-        const std::string_view script = "enemy_ai";
-        std::copy(script.begin(), script.end(), st.askInput.begin());
-        last = editor::applyExplorerAsk(st, p.root());
-        REQUIRE(last.has_value());
-        CHECK(last->kind == editor::ProjectExplorerAction::Kind::NewScript);
-        CHECK(last->rel == "content/game/scripts/enemy_ai.ts");
-        CHECK_FALSE(fs::exists(p.root() / "content" / "game" / "scripts" / "enemy_ai.ts")); // 앱이 저장 길로 만든다
-        st.ask = editor::ProjectExplorerState::Ask::NewScript;
-        st.askInput = {};
-        const std::string_view bad = "Bad-Name";
-        std::copy(bad.begin(), bad.end(), st.askInput.begin());
-        CHECK_FALSE(editor::applyExplorerAsk(st, p.root()).has_value());
-        CHECK(st.statusError);
     }
 }

@@ -137,9 +137,6 @@ std::optional<gui::ComponentHandle> StudioHomeScreen::handleOf(Part part) const 
         case Role::PickNext:
             match = part == (n.index == kTemplatePicker ? Part::TemplateNext : Part::ExampleNext);
             break;
-        case Role::Switch:
-            match = part == Part::Switch;
-            break;
         case Role::Density:
             match = part == Part::Density;
             break;
@@ -204,8 +201,6 @@ std::string StudioHomeScreen::textOf(const Node& n) const {
         return "복사해서 열기";
     case Role::Message:
         return m_status.empty() ? std::string(" ") : m_status;
-    case Role::Switch:
-        return "기존 UI 로";
     case Role::Density:
         return m_compact ? "간격: 촘촘" : "간격: 보통";
     case Role::Settings:
@@ -358,9 +353,6 @@ void StudioHomeScreen::activate(const Node& n) {
         break;
     case Role::CopyExample:
         submit(Part::CopyExample);
-        break;
-    case Role::Switch:
-        m_intent = StudioHomeIntent{StudioHomeIntent::Kind::SwitchToClassic, {}, {}, {}, {}, {}, false};
         break;
     case Role::Density:
         m_intent = StudioHomeIntent{StudioHomeIntent::Kind::Density, {}, {}, {}, {}, {}, !m_compact};
@@ -599,11 +591,10 @@ Expected<void> StudioHomeScreen::mount(uihost::UiHost& host) {
     }
     push(root, Role::Message, 4);
     const usize bar = push(root, Role::Bar, 5);
-    push(bar, Role::Switch, 1);
-    push(bar, Role::Density, 2);
-    push(bar, Role::Settings, 3);
-    push(bar, Role::Workspace, 4);
-    push(bar, Role::Quit, 5);
+    push(bar, Role::Density, 1);
+    push(bar, Role::Settings, 2);
+    push(bar, Role::Workspace, 3);
+    push(bar, Role::Quit, 4);
     push(root, Role::Note, 6);
 
     if (auto r = host.tree().commit(specs); !r) {
@@ -697,7 +688,6 @@ Expected<void> StudioHomeScreen::mount(uihost::UiHost& host) {
         case Role::Create:
         case Role::Open:
         case Role::CopyExample:
-        case Role::Switch:
         case Role::Density:
         case Role::Settings:
         case Role::Workspace:
@@ -803,7 +793,6 @@ Expected<void> StudioHomeScreen::layout(uihost::UiHost& host, const gui::Compone
         case Role::Create:
         case Role::Open:
         case Role::CopyExample:
-        case Role::Switch:
         case Role::Density:
         case Role::Settings:
         case Role::Workspace:
@@ -942,7 +931,6 @@ Expected<void> StudioHomeScreen::paint(uihost::UiHost& host, const gui::LayoutFr
         case Role::Create:
         case Role::Open:
         case Role::CopyExample:
-        case Role::Switch:
         case Role::Density:
         case Role::Settings:
         case Role::Workspace:

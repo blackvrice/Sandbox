@@ -15,6 +15,10 @@ namespace sbx::theme {
 
 // 테마 (v0.8 ST-06-2): 어두움 (기본) · 밝음 · 고대비. theme::Theme (ImGui 테마) 은 이 별칭이다
 enum class StudioTheme : u8 { Dark, Light, HighContrast };
+using Theme = StudioTheme;
+
+// 간격 밀도 (v0.8 UI-1 — studio.json "density"). ImGui 테마에서 옮겼다 (UI-R10-01, ADR-0287 — 화면 상태는 ImGui 를 모른다)
+enum class Density : u8 { Comfortable, Compact };
 
 // "dark" · "light" · "high-contrast" (studio.json "theme" · 명령 view.theme-<이름> · GCSS 변형 이름)
 [[nodiscard]] constexpr std::string_view studioThemeName(StudioTheme t) noexcept {
@@ -35,6 +39,14 @@ enum class StudioTheme : u8 { Dark, Light, HighContrast };
         }
     }
     return std::nullopt;
+}
+
+// 옛 이름 (ImGui 테마의 themeName · themeFromName — 같은 값)
+[[nodiscard]] constexpr std::string_view themeName(Theme t) noexcept {
+    return studioThemeName(t);
+}
+[[nodiscard]] constexpr std::optional<Theme> themeFromName(std::string_view name) noexcept {
+    return studioThemeFromName(name);
 }
 
 struct Rgba8 {

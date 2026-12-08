@@ -1,7 +1,6 @@
-// 스크립트 디버거 서비스 · 창 (v0.9 ST-06-7 조각 3 — editor/services/ScriptDebugService · editor/ui/ScriptDebugPanel ·
-// 편집기의 줄 번호 칸, ADR-0134): 기록 찾기, 열기 (팩을 콘텐츠 폴더에서 · 시작 세이브), 중단점이 세션 사이에 남는다,
-// 멈춘 자리, 멈춘 동안 거두기 → 끝 (해시 같음), 끝난 뒤 바꾼 것은 처음부터에 넣는다, 열기 오류, 창 그리기 (상태마다),
-// 편집기 줄 번호 칸을 누르면 그 줄, [편집기에서 보기] → 콘텐츠 창이 그 스크립트 · 줄.
+// 스크립트 디버거 서비스 (v0.9 ST-06-7 조각 3 — editor/services/ScriptDebugService, ADR-0134): 기록 찾기, 열기 (팩을 콘텐츠 폴더에서 · 시작 세이브), 중단점이 세션 사이에 남는다,
+// 멈춘 자리, 멈춘 동안 거두기 → 끝 (해시 같음), 끝난 뒤 바꾼 것은 처음부터에 넣는다, 열기 오류. 창 · 줄 번호 칸은
+// GraphicsUI 디버거 패널 (test_gui_debugger) — 예전 ImGui 창 시험은 지웠다 (UI-R10-01, ADR-0287).
 #include <doctest/doctest.h>
 
 #include <chrono>
@@ -9,18 +8,12 @@
 #include <fstream>
 #include <thread>
 
-#include <imgui.h>
-
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentLoader.hpp"
 #include "core/persist/WorldSave.hpp"
 #include "core/replay/Replay.hpp"
 #include "core/simulation/SimulationWorld.hpp"
 #include "editor/services/ScriptDebugService.hpp"
-#include "editor/ui/ContentPanel.hpp"
-#include "editor/ui/ScriptDebugPanel.hpp"
-#include "editor/ui/ScriptEditor.hpp"
-#include "foundation/text/TextPosition.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
@@ -114,23 +107,6 @@ export const Mana = defineComponent({ id: "t.mana", fields: { current: field.f32
     }
 };
 
-// 창 하나 · 기본 글꼴 — 렌더러 없이 프레임만
-struct Ui {
-    ImGuiContext* ctx = nullptr;
-    Ui() {
-        ctx = ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DisplaySize = {1000.f, 800.f};
-        io.DeltaTime = 1.f / 60.f;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        io.Fonts->AddFontDefaultBitmap();
-    }
-    ~Ui() { ImGui::DestroyContext(ctx); }
-    Ui(const Ui&) = delete;
-    Ui& operator=(const Ui&) = delete;
-};
-
 } // namespace
 
 TEST_SUITE("editor") {
@@ -209,115 +185,5 @@ TEST_SUITE("editor") {
         CHECK_FALSE(svc.open(p.root / "saves" / "plain", p.root / "content").has_value());
         CHECK_FALSE(svc.open(recs[0].dir, p.root / "empty-content").has_value());
         CHECK_FALSE(svc.isOpen());
-    }
-
-    TEST_CASE("script debugger window (v0.9 ST-06-7): 상태마다 그리기 · 편집기 줄 번호 칸 · [편집기에서 보기]") {
-        Project p("window");
-        Ui ui;
-        ImGuiIO& io = ImGui::GetIO();
-        services::ScriptDebugService svc;
-        ScriptDebugPanelState panel;
-        bool open = true;
-        const auto frame = [&] {
-            ImGui::NewFrame();
-            const ScriptDebugPanelResult r =
-                drawScriptDebugPanel(svc, panel, p.root / "saves", p.root / "content", open);
-            ImGui::Render();
-            return r;
-        };
-        (void)frame(); // 닫힌 세션 — 기록 목록
-        REQUIRE(panel.recordings.size() == 1);
-        REQUIRE(svc.open(panel.recordings[0].dir, p.root / "content").has_value());
-        svc.setBreakpoint("t", kFile, 14);
-        svc.setWatches({"m.ticks", "e"});
-        (void)frame(); // Ready
-        svc.start();
-        REQUIRE(svc.session()->wait(10s) == DebugSessionState::Paused);
-        for (int i = 0; i < 3; ++i) {
-            (void)frame(); // Paused — 스택 · 지역 · 감시
-        }
-        CHECK(panel.frameStop == 1);
-        svc.session()->resume(StepAction::Into);
-        REQUIRE(svc.session()->wait(10s) == DebugSessionState::Paused);
-        (void)frame(); // 새 멈춤 — 창이 안쪽 프레임으로 돌아간다
-        CHECK(panel.frameStop == 2);
-        CHECK(panel.frame == 0);
-        panel.frame = 1; // 바깥 프레임 고르기 — 감시를 디버그 스레드에 묻는다
-        (void)frame();
-        (void)frame();
-        REQUIRE(panel.frameWatches.size() == 2);
-        CHECK(panel.frameWatches[0].var.value == "1");
-        svc.session()->abort();
-        REQUIRE(svc.session()->wait(10s) == DebugSessionState::Finished);
-        (void)frame(); // 끝 — 결과 줄
-
-        // 편집기의 줄 번호 칸: 중단점 줄 · 멈춘 줄을 그리고, 누른 줄이 나온다
-        std::string text(kRegen);
-        ScriptEditorState st;
-        st.breakpointGutter = true;
-        st.breakpointLines = {14};
-        st.execLine = 4;
-        ImVec2 base{};
-        f32 padY = 0.f;
-        f32 lineH = 0.f;
-        const auto drawEditor = [&] {
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos({0.f, 0.f});
-            ImGui::SetNextWindowSize({700.f, 600.f});
-            ImGui::Begin("editor-test");
-            base = ImGui::GetCursorScreenPos();
-            padY = ImGui::GetStyle().FramePadding.y;
-            lineH = ImGui::GetFontSize();
-            (void)drawScriptEditor("##ed", text, {600.f, 500.f}, false, st, {});
-            ImGui::End();
-            ImGui::Render();
-        };
-        drawEditor();
-        CHECK(st.shownExecLine == std::optional<u32>(4));
-        CHECK_FALSE(st.toggledLine.has_value());
-        io.AddMousePosEvent(base.x + 4.f, base.y + padY + lineH * 1.5f); // 2 줄의 줄 번호 칸
-        drawEditor();
-        io.AddMouseButtonEvent(0, true);
-        drawEditor();
-        CHECK(st.toggledLine == std::optional<u32>(2));
-        io.AddMouseButtonEvent(0, false);
-        drawEditor();
-        CHECK_FALSE(st.toggledLine.has_value());
-        // 칸 밖 (글) 을 누르면 아니다
-        io.AddMousePosEvent(base.x + 200.f, base.y + padY + lineH * 1.5f);
-        drawEditor();
-        io.AddMouseButtonEvent(0, true);
-        drawEditor();
-        CHECK_FALSE(st.toggledLine.has_value());
-        io.AddMouseButtonEvent(0, false);
-        drawEditor();
-        // 디버거가 없는 편집기는 칸을 눌러도 아니다
-        st.breakpointGutter = false;
-        io.AddMousePosEvent(base.x + 4.f, base.y + padY + lineH * 1.5f);
-        drawEditor();
-        io.AddMouseButtonEvent(0, true);
-        drawEditor();
-        CHECK_FALSE(st.toggledLine.has_value());
-        io.AddMouseButtonEvent(0, false);
-        drawEditor();
-
-        // [편집기에서 보기] — 콘텐츠 창이 그 스크립트 · 줄로
-        content::ContentLoadResult loaded =
-            content::ContentLoader::load(p.root / "content", std::vector<std::string>{"t"}, engine());
-        REQUIRE(loaded.ok());
-        ContentPanelState cp;
-        CHECK(showScriptLine(cp, loaded.db, {"t", std::string(kFile), 14}));
-        CHECK(cp.kind == content::ContentKind::Script);
-        CHECK(cp.selected == "t.regen");
-        CHECK(cp.text == kRegen);
-        REQUIRE(cp.script.gotoOffset.has_value());
-        CHECK(*cp.script.gotoOffset == text::offsetAt(kRegen, {14, 1}));
-        // 이미 고친 채 열려 있으면 글은 그대로, 줄만
-        cp.text += "// 고치는 중\n";
-        CHECK(showScriptLine(cp, loaded.db, {"t", std::string(kFile), 5}));
-        CHECK(cp.text.ends_with("// 고치는 중\n"));
-        CHECK(*cp.script.gotoOffset == text::offsetAt(cp.text, {5, 1}));
-        CHECK_FALSE(showScriptLine(cp, loaded.db, {"t", "scripts/없음.ts", 1}));
-        CHECK_FALSE(showScriptLine(cp, loaded.db, {"t", "Scripts/Bad.ts", 1}));
     }
 }

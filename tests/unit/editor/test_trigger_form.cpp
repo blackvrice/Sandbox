@@ -1,17 +1,14 @@
 // 트리거 폼 (v0.2 M4-T3, ADR-0052): 표의 기본값으로 만든 노드는 모두 검사를 통과한다, 노드 id · 지우기 · 머리 줄 · 실행
-// 표현 줄, 트리거 EditContent (되돌리기 한 칸), 폼 · 콘텐츠 패널 그리기 (ImGui 헤드리스).
+// 표현 줄, 트리거 EditContent (되돌리기 한 칸). 폼 그리기는 GraphicsUI 콘텐츠 패널 — 예전 ImGui 폼 시험은 지웠다 (ADR-0287).
 #include <doctest/doctest.h>
 
 #include <variant>
 
-#include <imgui.h>
-
 #include "FakeEditorHost.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "core/content/ContentLoader.hpp"
-#include "editor/ui/ContentPanel.hpp"
-#include "editor/ui/TriggerForm.hpp"
-#include "platform/common/HeadlessWindow.hpp"
+#include "editor/ContentEdit.hpp"
+#include "editor/Editor.hpp"
+#include "editor/services/TriggerNodes.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
@@ -31,7 +28,7 @@ const content::ContentDatabase& eco(const ecs::ComponentCatalog& catalog) {
     return db;
 }
 
-std::string dump(const std::vector<ContentPanelState::Issue>& issues) {
+std::string dump(const std::vector<ContentIssue>& issues) {
     std::string s;
     for (const auto& i : issues) {
         s += i.text + "\n";
@@ -46,7 +43,7 @@ TEST_SUITE("editor") {
     TEST_CASE("trigger form: 틀 · 모든 종류의 기본 노드가 검사를 통과한다") {
         FakeHost host;
         host.contentDb = &eco(host.cat);
-        std::vector<ContentPanelState::Issue> issues;
+        std::vector<ContentIssue> issues;
         const ecs::Json t = triggerTemplate("eco.fresh");
         CHECK(t == contentTemplate(ContentKind::Trigger, "eco.fresh"));
         CHECK(checkContentEdit(host, ContentKind::Trigger, "eco.fresh", t.dump(2), issues));
@@ -263,40 +260,5 @@ TEST_SUITE("editor") {
         ed.update(in, host);
         CHECK(host.last<cmd::EditContent>().kind == ContentKind::Trigger);
         CHECK(host.last<cmd::EditContent>().value.is_null()); // 오버레이에 없던 것 — 팩 값으로
-    }
-
-    TEST_CASE("trigger form: 폼 · 콘텐츠 패널의 트리거 탭을 그린다 (보기만 · 고치기)") {
-        FakeHost host;
-        host.contentDb = &eco(host.cat);
-        platform::HeadlessWindow window;
-        client::ImGuiLayer layer(window);
-        Editor ed;
-        ContentPanelState st;
-        st.kind = ContentKind::Trigger;
-        st.selected = "eco.rabbit_lost";
-        st.text = st.loaded = host.contentDb->findTrigger("eco.rabbit_lost")->raw.dump(2);
-        bool open = true;
-        TriggerFormState form;
-        ecs::Json all{{"id", "eco.all"}, {"nodes", ecs::Json::array()}, {"links", ecs::Json::array()}};
-        for (const trigger::NodeTypeSpec& spec : trigger::nodeTypes()) { // 모든 위젯
-            all["nodes"].push_back(defaultTriggerNode(spec, freeNodeId(all, "n"), host.contentDb, "eco"));
-        }
-        all["links"].push_back(ecs::Json{{"from", "n"}, {"to", "n_2"}});
-        for (int i = 0; i < 3; ++i) {
-            host.perms.content = i != 1;
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            drawContentPanel(ed, st, host, open);
-            ImGui::Begin("all");
-            ecs::Json copy = all;
-            CHECK_FALSE(drawTriggerForm(copy, form, *host.contentDb, i == 1)); // 입력이 없으면 바뀌지 않는다
-            CHECK(copy == all);
-            ImGui::End();
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        }
-        CHECK(st.text == st.loaded);
     }
 }

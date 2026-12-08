@@ -1,11 +1,8 @@
 #pragma once
-// Studio 셸 (v0.8 UI-1 — docs/29-STUDIO-UI.md 4 · 5장, ADR-0118). 월드에 들어가 있을 때 (워크스페이스): 메뉴 막대 ·
-// 툴바 · 상태 막대 · 도크 공간 (가운데 노드는 통과 — 월드 그림 · 게임 입력) · 모드 띠 (Scene — 편집 / Game — 테스트
-// 플레이 / 재생). 배치 프리셋 (scene · scripting · play) 은 DockBuilder 로 — 그 이름의 저장된 ini 가 없을 때만
-// (Application 이 pendingPreset 으로 알린다).
-//
-// 화면은 고른 일만 돌려준다 (ShellActions) — 일은 Application 이 기존 길 (명령 표 · Editor · PanelActions · WorldOp) 로
-// 한다. 할 수 없는 항목은 끈다 (장식 단추 없음). 창 이름은 바꾸지 않는다 (저장된 배치 · 시험 — M6-T6 호환).
+// Studio 셸의 상태 (v0.8 UI-1 — docs/29-STUDIO-UI.md 4 · 5장, ADR-0118): 켜진 창 (보기) · 테마 · 간격 · 개발자 창 · 배치 프리셋,
+// 툴바 · 상태 표시줄의 입력 (ShellInputs) 과 명령 · 패널이 고른 일 (ShellActions). 그리기는 GraphicsUI 작업 공간 (editor/gui —
+// StudioWorkspace) — 예전 ImGui 메뉴 · 툴바 · 도크 (DockBuilder) 는 지웠다 (UI-R10-01, ADR-0287). 일은 Studio 앱이 기존 길
+// (명령 표 · Editor · PanelActions · WorldOp) 로 한다. 빌드 · 테스트 창의 고른 값 (BuildPanelState · TestPanelState) 도 여기.
 
 #include <optional>
 #include <string>
@@ -13,7 +10,13 @@
 #include <vector>
 
 #include "editor/Editor.hpp"
-#include "editor/ui/StudioTheme.hpp"
+#include "editor/services/BuildService.hpp"
+#include "editor/services/TestService.hpp"
+#include "theme/DesignTokens.hpp"
+
+namespace sbx::editor {
+namespace theme = ::sbx::theme; // 옛 이름 (editor::theme::Theme · Density)
+} // namespace sbx::editor
 
 namespace sbx::client {
 
@@ -44,10 +47,9 @@ struct ShellState {
     bool developerPanels = false; // 시뮬레이션 · 통계 · 네트워크 · 스크립트 프로파일 · 접속자 · 키 · 레이아웃 창
     editor::theme::Density density = editor::theme::Density::Comfortable;
     editor::theme::Theme theme = editor::theme::Theme::Dark; // v0.8 ST-06-2
-    std::optional<std::string> pendingPreset; // 다음 프레임에 DockBuilder 로 만들 배치 (scene · scripting · play)
+    std::optional<std::string> pendingPreset; // 다음 프레임에 쓸 배치 프리셋 (scene · scripting · play — 보기를 바꾼다)
     // 프리셋이 보기 (켜진 창) 도 바꾸나 (v0.13 ST-08-2). 시작 때 저장된 "windows" 가 있으면 첫 프리셋은 도킹만 — 한 번 쓰면 true
     bool presetSetsView = true;
-    unsigned dockId = 0;                      // 도크 공간 id (ImGuiID)
 };
 
 struct ShellInputs {
@@ -117,7 +119,21 @@ struct ShellActions {
 [[nodiscard]] std::vector<std::string> openWindowNames(const ShellView& view);
 void applyWindowNames(ShellView& view, const std::vector<std::string>& names);
 
-// 그린다 — 다른 창보다 먼저 (ImGui 프레임 안). 메뉴 · 툴바 · 상태 막대 · 도크 공간 · 모드 띠
-[[nodiscard]] ShellActions drawStudioShell(ShellState& state, const ShellInputs& in);
+// 빌드 창 (v0.8 M6-T3) — 고른 export 프로필 · 마지막 보고
+struct BuildPanelState {
+    int profileIndex = 0; // 0 = 프로필 없이, 1 ~ = profiles[i - 1]
+    std::optional<editor::services::BuildReport> last;
+};
+[[nodiscard]] std::string chosenProfile(const BuildPanelState& state, const std::vector<std::string>& profiles);
+
+// 테스트 창 (v0.8 ST-06-9) — 클라이언트 수 · 망 흉내
+struct TestPanelState {
+    int clients = 2;
+    float latencyMs = 0.f;
+    float jitterMs = 0.f;
+    float lossPercent = 0.f;
+};
+// 고른 값을 계획에 (범위를 자른다 — 클라이언트 1 ~ kMaxClients · 지연 0 ~ 2000 ms · 손실 0 ~ 50 %)
+void applyTestPanel(const TestPanelState& state, editor::services::TestPlan& plan);
 
 } // namespace sbx::client

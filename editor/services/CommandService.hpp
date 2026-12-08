@@ -50,6 +50,10 @@ enum class RunResult : u8 { Ran, Unknown, Disabled };
 // 단축키를 맞춘 꼴로 ("ctrl+shift+p" → "Ctrl+Shift+P", "shift+control+z" → "Ctrl+Shift+Z"). 빈 글자는 빈 글자
 [[nodiscard]] Expected<std::string> normalizeShortcut(std::string_view text);
 [[nodiscard]] bool isCommandId(std::string_view id) noexcept;
+// 눌린 키 → 단축키 글자 (UI-R10-01, ADR-0287 — ImGui::Shortcut 대신). keyName = 플랫폼 키 이름 (platform::keyName — "A" · "Digit1" ·
+// "Minus" · "F5" · "Escape"), mods = 비트 Shift 1 · Ctrl 2 · Alt 4 · Super 8 (platform::Modifiers 와 같은 값). 수정자 키 자체 ·
+// 단축키로 쓸 수 없는 키는 빈 글자. 결과는 맞춘 꼴 ("Ctrl+Shift+P") — runShortcut 에 그대로 준다
+[[nodiscard]] std::string shortcutFromKey(std::string_view keyName, u8 mods);
 
 class CommandService {
 public:

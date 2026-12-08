@@ -18,7 +18,7 @@
 #include "apps/client/studio/EditChannel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/ui/ScriptOverlay.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "core/script/ClientScriptHost.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "editor/Editor.hpp"
@@ -214,19 +214,7 @@ export default defineSystem({
         CHECK(sys->timed());
         CHECK(script::describeScriptSystems(*sys)[0].find(" · 시간 ") != std::string::npos);
 
-        // 패널 그리기 (헤드리스 ImGui) · 줄 계산
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        platform::PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-        drawScriptProfilePanel(p);
-        drawScriptProfilePanel(ScriptProfileInfo{
-            .server = {}, .serverOmitted = 3, .client = {}, .serverFunctions = {}, .clientFunctions = {}, .engine = {}});
-        (void)layer.endFrame(platform::CursorShape::Arrow);
-        layer.acknowledgeTextures();
-
+        // 줄 계산 (작업 공간의 스크립트 프로파일 패널이 쓰는 값 — makeGuiScriptProfileModel)
         const ScriptProfileRow r = scriptProfileRow("a.b", 10, 5000, 2'000'000, 2.0, 400'000, 900, 1, 2, 3, true);
         CHECK(r.callsPerSecond == 5);
         CHECK(r.fuelPerCall == 500);

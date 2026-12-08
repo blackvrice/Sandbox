@@ -71,6 +71,9 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 
 ## 3. 디자인 시스템 (theme/imgui/ImGuiTheme · ImGuiWidgets — 옛 editor/ui/StudioTheme · StudioWidgets)
 
+> 2026-12-08 — 예전 ImGui 홈 · 셸 · 창은 지웠다 (UI-R10-01, ADR-0287 — `--ui imgui` 는 인자 오류). Studio 는 GraphicsUI 홈 · 설정 · 작업 공간만이고,
+> 이 장의 ImGui 테마 · 위젯은 다음 단계 (게임 런타임 UI · UI-R10-02) 까지 Player 화면이 쓴다.
+>
 > 2026-12-08 — Studio 의 기본 UI 는 GraphicsUI (ADR-0284). `--ui imgui` 는 기존 ImGui 홈 · 셸 (UI-R10 까지), 실행 중에는 "기존 UI 로".
 >
 > 2026-11-27 — `--ui graphicsui` 는 프로젝트 안에서도 GraphicsUI 작업 공간을 ImGui 셸 대신 그린다 (통과 장면 패널 — ADR-0179, 미리보기: 목록 · 인스펙터 (ADR-0180) · 편집 (툴 — ADR-0181) · 콘텐츠 (ADR-0182 — Prefab 폼, 그 밖은 읽기만) 는 작업 공간에, 메뉴 · 툴바 · 여러 줄 콘텐츠 편집 (JSON · 트리거 · 스크립트) 은 아직 "기존 UI 로"). 상태 표시줄 · 알림은 작업 공간의 아래 띠 · 알림 탭 (2026-11-28, ADR-0189).

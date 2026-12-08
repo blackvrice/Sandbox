@@ -9,7 +9,7 @@
 
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
-#include "apps/client/ui/DebugPanels.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
 #include "platform/common/HeadlessWindow.hpp"
@@ -205,7 +205,8 @@ TEST_SUITE("client") {
         CHECK(layer.shownWindows() == std::set<std::string>{"Hidden title", "Later", "통계"}); // 처음부터 모은다
     }
 
-    TEST_CASE("app with ui: panels drawn, clicks over a panel do not reach the world (I1), F1 hides panels") {
+    TEST_CASE("app with ui: workspace drawn, clicks over it do not reach the world (I1), F1 hides it") {
+        // 예전 ImGui 개발자 창 대신 GraphicsUI 작업 공간 (UI-R10-01, ADR-0287) — 왼쪽 위 (메뉴 · 툴바) 는 작업 공간이 가져간다
         HeadlessWindow window;
         NullAudioBackend audio;
         audio.init({});
@@ -217,47 +218,39 @@ TEST_SUITE("client") {
         cfg.fixedDt = 1.0 / 60.0;
         Application app(window, defaults(), audio, cfg);
         for (int i = 0; i < 4; ++i) {
-            REQUIRE(app.frame()); // Boot → … → InWorld, 패널이 한 번 그려진다
+            REQUIRE(app.frame()); // Boot → … → InWorld
         }
         REQUIRE(app.state() == AppState::InWorld);
         CHECK(app.panels().visible);
         CHECK(app.panels().count >= 1);
 
-        // 시뮬레이션 패널(왼쪽 위 12, 12) 위 클릭: ImGui 가 가져간다 → 월드 선택 없음
-        window.inject(MouseMove{{40, 40}, {0, 0}});
+        window.inject(MouseMove{{40, 12}, {0, 0}});
         REQUIRE(app.frame());
-        window.inject(MouseButtonDown{MouseButton::Left, {40, 40}});
+        window.inject(MouseButtonDown{MouseButton::Left, {40, 12}});
         REQUIRE(app.frame());
-        window.inject(MouseButtonUp{MouseButton::Left, {40, 40}});
+        window.inject(MouseButtonUp{MouseButton::Left, {40, 12}});
         REQUIRE(app.frame());
         CHECK(world.picks == 0);
-        // 패널 밖(가운데) 클릭은 월드로
-        window.inject(MouseMove{{800, 450}, {0, 0}});
-        REQUIRE(app.frame());
-        window.inject(MouseButtonDown{MouseButton::Left, {800, 450}});
-        REQUIRE(app.frame());
-        window.inject(MouseButtonUp{MouseButton::Left, {800, 450}});
-        REQUIRE(app.frame());
-        CHECK(world.picks == 1);
 
-        // F1: 패널 숨기기 → 같은 자리 클릭이 월드로 간다
+        // F1: 작업 공간 숨기기 → 같은 자리 클릭이 월드로 간다. 누른 뒤 키는 작업 공간이 가진다 (ADR-0187) — Esc 로 장면에 돌려준다
+        window.inject(KeyDown{Key::Escape, 0, {}, false});
+        window.inject(KeyUp{Key::Escape, 0, {}});
+        REQUIRE(app.frame());
         window.inject(KeyDown{Key::F1, 0, {}, false});
         window.inject(KeyUp{Key::F1, 0, {}});
         REQUIRE(app.frame());
         CHECK_FALSE(app.panels().visible);
-        window.inject(MouseMove{{40, 40}, {0, 0}});
+        window.inject(MouseMove{{40, 12}, {0, 0}});
         REQUIRE(app.frame());
         REQUIRE(app.frame());
-        window.inject(MouseButtonDown{MouseButton::Left, {40, 40}});
+        window.inject(MouseButtonDown{MouseButton::Left, {40, 12}});
         REQUIRE(app.frame());
-        window.inject(MouseButtonUp{MouseButton::Left, {40, 40}});
+        window.inject(MouseButtonUp{MouseButton::Left, {40, 12}});
         REQUIRE(app.frame());
-        CHECK(world.picks == 2);
+        CHECK(world.picks == 1);
     }
 
-    TEST_CASE("panels: actions come back instead of being applied, hidden panels return the inputs") {
-        HeadlessWindow window;
-        ImGuiLayer layer(window);
+    TEST_CASE("panels: frame-time ring keeps the last kHistory frames") {
         PanelState st;
         st.pushFrame(16.6);
         st.pushFrame(17.2);
@@ -266,26 +259,5 @@ TEST_SUITE("client") {
             st.pushFrame(10);
         }
         CHECK(st.count == PanelState::kHistory);
-        WorldInfo w;
-        w.name = "x";
-        w.paused = true;
-        PanelInputs in;
-        in.world = &w;
-        in.grid = true;
-        in.details = false;
-        PanelActions act;
-        uiFrame(layer, window, [&] { act = drawDebugPanels(st, in); });
-        CHECK(act.grid);
-        CHECK_FALSE(act.details);
-        CHECK_FALSE(act.togglePause);
-        st.visible = false;
-        in.grid = false;
-        uiFrame(layer, window, [&] { act = drawDebugPanels(st, in); });
-        CHECK_FALSE(act.grid);
-        // 월드 없음(메뉴)도 그린다
-        st.visible = true;
-        in.world = nullptr;
-        uiFrame(layer, window, [&] { act = drawDebugPanels(st, in); });
-        CHECK_FALSE(act.step);
     }
 }

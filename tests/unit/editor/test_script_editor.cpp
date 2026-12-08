@@ -6,7 +6,7 @@
 #include <fstream>
 
 #include "core/content/ContentLoader.hpp"
-#include "editor/ui/ContentPanel.hpp"
+#include "editor/ContentEdit.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
@@ -43,7 +43,7 @@ TEST_SUITE("editor") {
         FakeHost host;
         const content::ContentDatabase db = loadPack(host.cat);
         host.contentDb = &db;
-        std::vector<ContentPanelState::Issue> issues;
+        std::vector<ContentIssue> issues;
         const std::string ok = "import { defineSystem } from \"sandbox\"\nexport default defineSystem({ id: "
                                "\"t.regen\", intervalTicks: 3, onTick(ctx) { } })\n";
         CHECK(checkContentEdit(host, ContentKind::Script, "t.regen", ok, issues));

@@ -10,13 +10,7 @@
 
 #include "core/script/ClientScriptHost.hpp"
 
-#include "apps/client/ui/ActionPanel.hpp"
-#include "apps/client/ui/GamePanel.hpp"
-#include "apps/client/ui/GameUiImGui.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/PlayersPanel.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
-#include "apps/client/ui/WorldPanel.hpp"
 #include "apps/client/studio/EditChannel.hpp"
 
 #include <algorithm>
@@ -32,6 +26,7 @@
 
 #include "core/asset/AssetDatabase.hpp"
 #include "core/asset/AssetRefs.hpp"
+#include "editor/ContentEdit.hpp"
 #include "editor/SpriteDrop.hpp"
 #include "editor/services/IdeLink.hpp"
 #include "editor/services/ProjectFiles.hpp"
@@ -97,30 +92,12 @@ StudioApplication::StudioApplication(IWindow& window, ActionMap actions, IAudioB
     m_editor.attachUndo(&m_undoLine); // Ctrl+Z · 패널의 되돌리기는 하나의 줄로 (v0.8 ST-06-1 (3))
     registerStudioCommands();
     m_shell.developerPanels = m_config.developerPanels; // v0.8 UI-1
-    if (m_config.windows) {                             // v0.13 ST-08-2 — 닫은 창은 닫힌 채로
-        applyWindowNames(m_shell.view, *m_config.windows);
-        m_shell.presetSetsView = false; // 저장된 배치가 없어 시작 프리셋을 만들어도 창은 이것 그대로
-    }
-    m_savedWindows = openWindowNames(m_shell.view);
     m_shell.density = m_config.compactDensity ? editor::theme::Density::Compact : editor::theme::Density::Comfortable;
-    // GraphicsUI 홈 (UI-R1): 그리기가 ImGui 렌더러를 빌리므로 ImGui 레이어가 있어야 한다
-    m_guiHomeActive = m_config.graphicsUiHome && m_config.ui != nullptr;
-    m_guiWorldWorkspace = m_guiHomeActive; // 프로젝트 안에서도 GraphicsUI 작업 공간 (ADR-0179)
-    if (m_config.graphicsUiHome && !m_guiHomeActive) {
-        log::warn("client", "--ui graphicsui: UI 레이어가 없다 — 기존 UI 로");
-    }
+    // GraphicsUI 홈 · 작업 공간 (UI-R1 · ADR-0179 — 예전 ImGui 셸 · 창은 지웠다, UI-R10-01 · ADR-0287). 그리기가 창의 UI 프레임을 빌린다
+    m_guiHomeActive = m_config.ui != nullptr;
+    m_guiWorldWorkspace = m_guiHomeActive;
     m_shell.theme = editor::theme::themeFromName(m_config.theme).value_or(editor::theme::Theme::Dark); // v0.8 ST-06-2
-    if (m_config.ui != nullptr) {
-        applyTheme();
-        m_shell.pendingPreset = std::string("scene"); // 저장된 배치가 없으면 기본 (아래에서 지운다)
-    }
-    if (m_config.ui != nullptr && m_config.layouts != nullptr) { // v0.8 M6-T6 — 첫 프레임 전에 지금 레이아웃
-        const std::string layoutText = m_config.layouts->loadActive();
-        m_config.ui->applyLayout(layoutText);
-        // 저장된 배치가 있으면 그것 (사용자 · 프리셋을 고친 것), 없으면 이름의 프리셋 (v0.8 UI-1 — ADR-0118)
-        m_shell.pendingPreset = layoutText.empty()
-                                    ? std::optional<std::string>(std::string(presetFor(m_config.layouts->active())))
-                                    : std::nullopt;
+    if (m_config.layouts != nullptr) { // v0.8 M6-T6 — 레이아웃 이름 (작업 공간의 배치는 처음 열 때 — loadGuiWorkspaceLayout)
         m_layoutNames = m_config.layouts->names();
         log::info("studio", "레이아웃 '{}'{}", m_config.layouts->active(),
                   m_config.layouts->enabled() ? "" : " (안전 모드 — 저장하지 않는다)");
@@ -194,13 +171,6 @@ void StudioApplication::handleEditor(editor::IEditorHost& host, const render::Ca
 
 // ---- IGameAppHost (ADR-0259) — 게임 프레임에 Studio 가 끼어드는 자리 ----
 
-void StudioApplication::beforeUiFrame() {
-    if (m_pendingLayout) { // 레이아웃 바꾸기는 ImGui 프레임 밖에서 (v0.8 M6-T6)
-        m_config.ui->applyLayout(*m_pendingLayout);
-        m_pendingLayout.reset();
-    }
-}
-
 IGameAppHost::Capture StudioApplication::uiCapture(const InputState& raw) {
     // GraphicsUI 작업 공간 (ADR-0179): 장면 칸 밖의 작업 공간 위 · 끄는 중이면 마우스, 장면이 아닌 패널에 포커스면 키 (지난 frame 배치)
     Capture c;
@@ -249,8 +219,8 @@ WorldPointerHook StudioApplication::worldPointer(f64 dt) {
 
 void StudioApplication::afterWorldInput() {
     // 빠른 저장 (12D): "월드" 패널의 이름으로 (권한 · 결과는 서버 — 패널의 마지막 줄)
-    // 콘텐츠 창 (스크립트 편집기) 에 초점이면 Ctrl+S 는 그 창의 저장 (v0.13 ST-08-4)
-    if (pressed(m_ids.save) && m_config.world->worldOps() && !m_contentPanel.focused) {
+    // 작업 공간 (스크립트 편집기 등) 에 키 초점이면 Ctrl+S 는 그 패널의 것 — uiCapture 가 키를 가져가 여기 오지 않는다
+    if (pressed(m_ids.save) && m_config.world->worldOps()) {
         m_config.world->worldOp(WorldOp::Save, m_worldPanel.name);
     }
 }
@@ -268,7 +238,6 @@ void StudioApplication::stateApplied(AppState next) {
         log::info("studio", "테스트 세션을 모두 끝냈다");
     }
     if (next == AppState::Shutdown) {
-        (void)saveLayout(false); // 끝낼 때의 배치 (v0.8 M6-T6 — 기본 배치로 되돌린 뒤 움직이지 않았어도)
         saveGuiWorkspaceLayout(); // GraphicsUI 작업 공간의 아직 쓰지 않은 배치 (UI-R2-07)
     }
 }
@@ -291,282 +260,103 @@ void StudioApplication::afterRender() {
     }
     studioBuildFrame(); // 빌드 보고 · --run-command (v0.8 M6-T3)
     autosaveFrame();    // 자동 저장 · 복구 (v0.8 M6-T7)
-    layoutFrame();      // 배치가 바뀌었으면 저장 (v0.8 M6-T6)
 }
 
 void StudioApplication::drawUi(const UiPass& pass) {
-    // UI (8C): 패널 → (GameApp 이 게임 UI · 스크립트 글자 → ImGui::Render). 패널이 고른 일은 단축키와 같은 길로 적용한다
+    // UI (8C): GraphicsUI 홈 · 작업 공간 (예전 ImGui 셸 · 창은 지웠다 — UI-R10-01, ADR-0287) → GameApp 이 게임 UI · 스크립트 글자.
+    // 패널 · 명령이 고른 일은 단축키와 같은 길로 적용한다
     const bool inWorld = pass.inWorld;
     const f64 realDt = pass.realDt;
-    {
-        if (pressed(m_ids.togglePanels)) {
-            m_panels.visible = !m_panels.visible;
-        }
-        m_panels.pushFrame(realDt * 1000.0);
-        const FrameRendererInfo rinfo = m_config.renderer != nullptr ? m_config.renderer->info() : FrameRendererInfo{};
-        const WorldInfo winfo = inWorld ? m_config.world->info() : WorldInfo{};
-        PanelInputs pin;
-        pin.world = inWorld ? &winfo : nullptr;
-        pin.selection = inWorld ? m_config.world->selectionStatus() : std::string();
-        pin.timings = &game().stats().recent();
-        pin.renderer = m_config.renderer != nullptr ? &rinfo : nullptr;
-        pin.grid = game().renderWorld().overlay.grid;
-        pin.details = game().detailOverlay();
-        pin.zoom = game().camera().pixelsPerUnit;
-        pin.font = m_config.ui->fontName();
-        // 프로젝트 안의 GraphicsUI 작업 공간이면 ImGui 셸 · 창들을 그리지 않는다 (ADR-0179 — 같은 프레임에 두 UI 를 그리지 않는다)
-        const bool guiWorldUi = guiWorldActive();
-        const bool shellVisible = m_panels.visible && !guiWorldUi;
-        if (m_guiWorkspaceOpen || guiWorldUi) {
-            m_guiStats = makeGuiStatsModel(m_panels, pin); // GraphicsUI 통계 패널 (UI-R3-09) — 같은 입력
-            m_guiSimulation = makeGuiSimulationModel(pin); // 실행 패널 (ADR-0183) — 진단 창 "시뮬레이션" 과 같은 입력
-        }
-        // Studio 셸 (v0.8 UI-1 — ADR-0118): 월드 안이면 메뉴 · 툴바 · 도크 공간을 다른 창보다 먼저 (도킹 · 프리셋)
-        ShellActions shell;
-        if (inWorld && shellVisible) {
-            m_shell.view.content = m_editorPanel.contentOpen;
-            shell = drawStudioShell(m_shell, shellInputs(inWorld));
-            m_editorPanel.contentOpen = m_shell.view.content;
-            saveOpenWindows();
-        }
-        // 진단 창 (시뮬레이션 · 통계 · 네트워크) 은 개발자 창 — 제작 기능 (일시정지 · 격자 …) 은 툴바 · 보기 메뉴에
-        PanelActions act;
-        act.grid = pin.grid;
-        act.details = pin.details;
-        if (m_shell.developerPanels && !guiWorldUi) {
-            act = drawDebugPanels(m_panels, pin);
-        }
-        // 명령 (팔레트 · 단축키) 이 고른 셸 일 — 툴바 · 메뉴와 같은 길 (v0.8 ST-06-2)
-        dispatchShortcuts();
-        if (const auto id = editor::drawCommandPalette(m_palette, m_commands)) {
-            (void)m_commands.run(*id);
-        }
-        editor::drawShortcutTable(m_shortcutsOpen, m_commands);
-        {
-            ShellActions& c = m_commandShell;
-            shell.tool = shell.tool ? shell.tool : c.tool;
-            shell.undo |= c.undo;
-            shell.redo |= c.redo;
-            shell.clearSelection |= c.clearSelection;
-            shell.play |= c.play;
-            shell.stop |= c.stop;
-            shell.togglePause |= c.togglePause;
-            shell.step |= c.step;
-            shell.save |= c.save;
-            shell.fitCamera |= c.fitCamera;
-            shell.grid = shell.grid ? shell.grid : c.grid;
-            shell.details = shell.details ? shell.details : c.details;
-            shell.layout = shell.layout ? shell.layout : c.layout;
-            shell.resetLayout |= c.resetLayout;
-            shell.themeChanged |= c.themeChanged;
-            m_commandShell = ShellActions{};
-        }
-        if (shell.openPalette) {
-            editor::openPalette(m_palette);
-        }
-        if (shell.openShortcuts) {
-            m_shortcutsOpen = true;
-        }
-        if (inWorld) {
-            applyShellActions(shell, act);
-        } else if (shell.themeChanged) {
-            PanelActions unused;
-            applyShellActions(shell, unused);
-        }
-        if (!guiWorldUi && !m_guiWorkspaceOpen) { // GraphicsUI 작업 공간은 알림 패널 · 상태 표시줄로 (ADR-0189 — 두 UI 를 겹쳐 그리지 않는다)
-            drawNotices(m_config.notices, m_noticesOpen);
-        }
-        m_guiHomeDrawn = false;
-        m_guiWorkspaceDrawn = false;
-        // Studio 홈 (v0.8 M6-T1) — 월드가 없을 때 (MainMenu)
-        if (m_app.state() == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
-            StudioHomeView hv;
-            hv.projects = m_config.projects;
-            hv.autosave = m_config.autosave;
-            hv.version = m_config.engineVersion;
-            hv.compact = m_shell.density == editor::theme::Density::Compact;
-            // UI-R1: --ui graphicsui 면 GraphicsUI 홈 (같은 행동 → 아래 같은 처리), 아니면 · 기존 UI 로 바꾼 뒤엔 ImGui 홈
-            const std::optional<StudioHomeAction> homeAction =
-                m_guiHomeActive ? guiHomeFrame() : drawStudioHome(m_home, hv);
-            if (const auto& a = homeAction) {
-                switch (a->kind) {
-                case StudioHomeAction::Kind::CopyExample:
-                    studioCopyExample(a->dir, a->dest);
-                    break;
-                case StudioHomeAction::Kind::Quit:
-                    (void)request(AppState::Shutdown);
-                    break;
-                case StudioHomeAction::Kind::Density: {
-                    ShellActions d;
-                    m_shell.density =
-                        a->compact ? editor::theme::Density::Compact : editor::theme::Density::Comfortable;
-                    d.densityChanged = true;
-                    PanelActions unused;
-                    applyShellActions(d, unused);
-                    break;
+    if (pressed(m_ids.togglePanels)) {
+        m_panels.visible = !m_panels.visible;
+    }
+    m_panels.pushFrame(realDt * 1000.0);
+    const FrameRendererInfo rinfo = m_config.renderer != nullptr ? m_config.renderer->info() : FrameRendererInfo{};
+    const WorldInfo winfo = inWorld ? m_config.world->info() : WorldInfo{};
+    PanelInputs pin;
+    pin.world = inWorld ? &winfo : nullptr;
+    pin.selection = inWorld ? m_config.world->selectionStatus() : std::string();
+    pin.timings = &game().stats().recent();
+    pin.renderer = m_config.renderer != nullptr ? &rinfo : nullptr;
+    pin.grid = game().renderWorld().overlay.grid;
+    pin.details = game().detailOverlay();
+    pin.zoom = game().camera().pixelsPerUnit;
+    pin.font = m_config.ui->fontName();
+    const bool guiWorldUi = guiWorldActive();
+    if (m_guiWorkspaceOpen || guiWorldUi) {
+        m_guiStats = makeGuiStatsModel(m_panels, pin); // 통계 패널 (UI-R3-09)
+        m_guiSimulation = makeGuiSimulationModel(pin); // 실행 패널 (ADR-0183)
+    }
+    PanelActions act;
+    act.grid = pin.grid;
+    act.details = pin.details;
+    // 명령 (팔레트 · 단축키 · 메뉴 · 툴바) 이 고른 셸 일 (v0.8 ST-06-2)
+    dispatchShortcuts();
+    const ShellActions shell = std::exchange(m_commandShell, ShellActions{});
+    if (inWorld) {
+        applyShellActions(shell, act);
+    } else if (shell.themeChanged || shell.densityChanged || shell.layout || shell.resetLayout) {
+        PanelActions unused;
+        applyShellActions(shell, unused);
+    }
+    m_guiHomeDrawn = false;
+    m_guiWorkspaceDrawn = false;
+    // Studio 홈 (v0.8 M6-T1) — 월드가 없을 때 (MainMenu)
+    if (m_guiHomeActive && m_app.state() == AppState::MainMenu && m_config.world == nullptr && m_config.projects != nullptr) {
+        if (const std::optional<StudioHomeAction> a = guiHomeFrame()) {
+            switch (a->kind) {
+            case StudioHomeAction::Kind::CopyExample:
+                studioCopyExample(a->dir, a->dest);
+                break;
+            case StudioHomeAction::Kind::Quit:
+                (void)request(AppState::Shutdown);
+                break;
+            case StudioHomeAction::Kind::Density: {
+                ShellActions d;
+                m_shell.density = a->compact ? editor::theme::Density::Compact : editor::theme::Density::Comfortable;
+                d.densityChanged = true;
+                PanelActions unused;
+                applyShellActions(d, unused);
+                break;
+            }
+            case StudioHomeAction::Kind::NewProject:
+                // 홈은 단추를 끄지 않는다 — 안 되면 왜 안 되는지 적는다
+                if (m_commands.run("studio.new-project") != editor::services::RunResult::Ran) {
+                    m_home.failed = true;
+                    m_home.message = "만들 수 없다 — 폴더와 gameId (작성자.게임 — 소문자 · 숫자 · '_') 를 확인한다";
                 }
-                case StudioHomeAction::Kind::NewProject:
-                    // ImGui 홈은 canCreate 가 아니면 단추를 끈다 — GraphicsUI 홈은 누를 수 있으니 왜 안 되는지 적는다
-                    if (m_commands.run("studio.new-project") != editor::services::RunResult::Ran) {
-                        m_home.failed = true;
-                        m_home.message = "만들 수 없다 — 폴더와 gameId (작성자.게임 — 소문자 · 숫자 · '_') 를 확인한다";
-                    }
-                    break;
-                case StudioHomeAction::Kind::OpenProject:
-                    if (m_commands.run("studio.open-project") != editor::services::RunResult::Ran) {
-                        m_home.failed = true;
-                        m_home.message = "열 수 없다 — 프로젝트 폴더를 적는다";
-                    }
-                    break;
-                case StudioHomeAction::Kind::OpenRecent:
-                    studioOpen(a->dir);
-                    break;
-                case StudioHomeAction::Kind::ForgetRecent:
-                    m_config.projects->forget(a->dir);
-                    break;
+                break;
+            case StudioHomeAction::Kind::OpenProject:
+                if (m_commands.run("studio.open-project") != editor::services::RunResult::Ran) {
+                    m_home.failed = true;
+                    m_home.message = "열 수 없다 — 프로젝트 폴더를 적는다";
                 }
+                break;
+            case StudioHomeAction::Kind::OpenRecent:
+                studioOpen(a->dir);
+                break;
+            case StudioHomeAction::Kind::ForgetRecent:
+                m_config.projects->forget(a->dir);
+                break;
             }
         }
-        if (guiWorldUi) {
-            guiWorldFrame(); // 프로젝트 안의 작업 공간 (ADR-0179) — 셸 대신
+    }
+    if (guiWorldUi) {
+        guiWorldFrame(); // 프로젝트 안의 작업 공간 (ADR-0179)
+    }
+    if (m_window.fileDropEnabled() != m_guiWorkspaceDrawn) { // 바깥 파일 놓기는 작업 공간이 보일 때만 (ADR-0275)
+        m_window.setFileDropEnabled(m_guiWorkspaceDrawn);
+    }
+    if (!m_guiHomeDrawn && m_guiTextInput) { // GraphicsUI 화면을 떠났다 (F1 · 월드) — 우리가 켠 글자 입력을 끈다
+        m_window.setTextInputActive(false);
+        m_guiTextInput = false;
+    }
+    if (inWorld) {
+        if (m_guiSimAction) { // 실행 패널이 고른 일 (ADR-0183)
+            addSimAction(*m_guiSimAction, act);
+            m_guiSimAction.reset();
         }
-        if (m_window.fileDropEnabled() != m_guiWorkspaceDrawn) { // 바깥 파일 놓기는 작업 공간이 보일 때만 (ADR-0275 — ImGui 셸은 받지 않는다)
-            m_window.setFileDropEnabled(m_guiWorkspaceDrawn);
-        }
-        if (!m_guiHomeDrawn && m_guiTextInput) { // 홈을 떠났다 (프로젝트 · 기존 UI) — 우리가 켠 글자 입력을 끈다
-            m_window.setTextInputActive(false);
-            m_guiTextInput = false;
-        }
-        if (shellVisible && m_shell.developerPanels) { // v0.7 M4-T3 "키" — 개발자 창 (v0.8 UI-1)
-            KeysView view = buildKeysView(m_app.rebinder().editor(), game().playKeys());
-            view.canSave = m_app.rebinder().canSave();
-            if (const auto r = drawKeysPanel(view, m_app.rebinder().panel())) {
-                m_app.applyKeysRequest(*r, *this);
-            }
-        }
-        if (inWorld) {
-            if (m_guiSimAction) { // GraphicsUI 실행 패널이 고른 일 (ADR-0183)
-                addSimAction(*m_guiSimAction, act);
-                m_guiSimAction.reset();
-            }
-            applyPanelActions(act);
-            if (editor::IEditorHost* host = editorHost(); host != nullptr && shellVisible) {
-                if (m_shell.view.tools) {
-                    editor::drawEditorPanel(m_editor, m_editorPanel, *host, &m_shell.view.tools); // 12A "편집"
-                }
-                if (m_shell.view.inspector) {
-                    editor::drawInspectorPanel(m_editor, m_inspector, *host, &m_shell.view.inspector); // 12B
-                }
-                if (m_shell.view.hierarchy) {
-                    editor::drawHierarchyPanel(m_editor, m_inspector, *host, &m_shell.view.hierarchy);
-                }
-                m_contentPanel.documents = &m_documents;  // [저장 (팩 파일)] (v0.9 M6-T8)
-                m_contentPanel.debugger = &m_scriptDebug; // 줄 번호 칸의 중단점 · 멈춘 줄 (v0.9 ST-06-7)
-                editor::drawContentPanel(m_editor, m_contentPanel, *host, m_editorPanel.contentOpen); // 12C
-                // 스크립트 디버거 (v0.9 ST-06-7) — [편집기에서 보기] 는 콘텐츠 창의 스크립트 편집기를 그 줄로
-                const editor::ScriptDebugPanelResult dbg = editor::drawScriptDebugPanel(
-                    m_scriptDebug, m_debugPanel, m_config.savesRoot, m_config.contentRoot, m_shell.view.debugger);
-                if (dbg.showInEditor && host->content() != nullptr &&
-                    editor::showScriptLine(m_contentPanel, *host->content(), *dbg.showInEditor)) {
-                    m_editorPanel.contentOpen = true;
-                    m_shell.view.content = true;
-                }
-            }
-            // v0.8 M6-T7 복구 제안 — GraphicsUI 작업 공간이면 알림 패널의 복구 카드 (ADR-0195 — 두 UI 를 겹쳐 그리지 않는다)
-            if (m_config.autosave != nullptr && m_config.autosave->pending() && !guiWorldUi) {
-                if (const auto choice = drawRecoveryPrompt(*m_config.autosave->pending())) {
-                    if (*choice) {
-                        restoreRecovery();
-                    } else {
-                        m_config.autosave->discard(appSeconds());
-                        log::info("studio", "복구본을 버렸다");
-                    }
-                }
-            }
-            if (shellVisible && m_shell.view.console) { // v0.8 UI-3 "콘솔" — 로그의 최근 줄
-                editor::drawConsolePanel(m_console, &m_shell.view.console);
-            }
-            if (m_config.tests != nullptr && !m_projectDir.empty() && shellVisible &&
-                m_shell.view.test) { // ST-06-9
-                if (const auto a =
-                        editor::drawTestPanel(m_testPanel, m_config.tests->processes(), m_config.tests->running(),
-                                            &m_shell.view.test)) {
-                    (void)m_commands.run(*a == editor::TestPanelAction::Start ? "studio.test-start"
-                                                                              : "studio.test-stop");
-                }
-            }
-            if (!m_projectDir.empty() && shellVisible && m_shell.view.uiDesigner) { // ST-06-4 "UI 디자이너"
-                if (m_uiDocsProject != m_projectDir || m_uiDocsAge++ % 120 == 0) {      // 폴더 목록은 2 초쯤마다
-                    m_uiDocsProject = m_projectDir;
-                    m_uiDocs = editor::uiDocumentFiles(m_projectDir);
-                }
-                editor::drawUiDesignerPanel(m_uiDesigner, m_uiDesign, m_uiDocs, &m_shell.view.uiDesigner);
-            }
-            // 에셋을 월드 (가운데 — 창이 없는 곳) 에 끌어 놓기 → Sprite → Object (v0.13 ST-08-5). 놓는 프레임까지 끌기 값이
-            // 남아 있다 — 놓은 곳에 창이 있으면 그 창이 받는다 (UI 디자이너 · 프로젝트 폴더)
-            if (const ImGuiPayload* drag = ImGui::GetDragDropPayload();
-                drag != nullptr && drag->IsDataType(editor::kAssetPayload) && !m_projectDir.empty() &&
-                !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
-                ImGui::SetTooltip("월드에 놓으면 이 그림의 개체를 만든다 (Prefab 도)");
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-                    const f32 scale = m_window.contentScale() > 0.f ? m_window.contentScale() : 1.f;
-                    const ImVec2 mouse = ImGui::GetMousePos();
-                    const Vec2 at = game().camera().screenToWorld(Vec2{mouse.x, mouse.y} * scale);
-                    if (const std::string why = dropSpriteOnWorld(static_cast<const char*>(drag->Data), at); !why.empty()) {
-                        m_config.notices.push_back(why);
-                    }
-                }
-            }
-            if (!m_projectDir.empty() && shellVisible && m_shell.view.project) { // v0.13 ST-08-3 "프로젝트"
-                if (const auto a = editor::drawProjectExplorer(m_projectExplorer, m_projectDir, &m_shell.view.project)) {
-                    applyProjectExplorerAction(*a);
-                }
-            }
-            if (!m_projectDir.empty() && shellVisible && m_shell.view.assets) { // ST-06-3 "에셋"
-                if (const auto c = editor::drawAssetBrowser(m_assetBrowser, m_projectDir, &m_shell.view.assets)) {
-                    reloadAssetSprites(*c);
-                }
-            }
-            if (m_config.layouts != nullptr && shellVisible &&
-                m_shell.developerPanels) { // M6-T6 "레이아웃" — 개발자 창
-                if (const auto a = editor::drawLayoutPanel(m_layoutPanel, m_config.layouts->active(), m_layoutNames,
-                                                           m_config.layouts->enabled())) {
-                    applyLayoutAction(*a);
-                }
-            }
-            if (m_config.builds != nullptr && !m_projectDir.empty() && shellVisible &&
-                m_shell.view.build) { // M6-T3
-                if (const auto a =
-                        editor::drawBuildPanel(m_buildPanel, m_projectDir, m_profiles, m_config.builds->running(),
-                                             &m_shell.view.build)) {
-                    (void)m_commands.run(*a == editor::BuildPanelAction::Check ? "studio.check" : "studio.build");
-                }
-            }
-            if (const auto players = m_config.world->players();
-                players && shellVisible && m_shell.developerPanels) {
-                if (const auto req = drawPlayersPanel(*players)) { // 12C "접속자"
-                    m_config.world->requestRole(req->clientId, req->role);
-                }
-            }
-            if (const auto ops = m_config.world->worldOps(); ops && shellVisible && m_shell.view.world) {
-                if (auto req = drawWorldPanel(*ops, m_worldPanel, &m_shell.view.world)) { // 12D "월드"
-                    requestWorldOp(req->op, std::move(req->name), req->target);
-                }
-            }
-            if (auto game = m_config.world->game(); game && shellVisible && m_shell.view.game) {
-                m_app.gameUi().localize(*game);
-                if (const auto c = drawGamePanel(*game, &m_shell.view.game)) { // v0.2 M2-T3 "게임"
-                    m_config.world->gameCommand(*c);
-                }
-            }
-            if (auto acts = m_config.world->playerActions(); acts && shellVisible && m_shell.view.game) {
-                m_app.gameUi().localize(*acts);
-                drawActionPanel(*acts, m_app.actionPanel(), &m_shell.view.game); // v0.2 M3-T1 "행동"
-            } // 행동이 없어지면 쥔 것을 놓기 · 게임 UI · 스크립트 글자는 GameApp 이 이 뒤에 (ADR-0259)
-            if (const auto sp = m_config.world->scriptProfile(); sp && shellVisible && m_shell.developerPanels) {
-                drawScriptProfilePanel(*sp); // v0.3 M5-T4 "스크립트 프로파일"
-            }
-        }
+        applyPanelActions(act);
     }
 }
 
@@ -641,15 +431,14 @@ void StudioApplication::registerStudioCommands() {
     const auto hasLayouts = [this] { return m_config.ui != nullptr && m_config.layouts != nullptr; };
     add({"studio.save-layout", "레이아웃 저장", "", "global", hasLayouts,
          [this] { m_commandFailed = !saveLayout(true) || m_commandFailed; }});
-    add({"studio.reset-layout", "기본 배치로", "", "global", hasLayouts,
-         [this] { applyLayoutAction({editor::LayoutPanelAction::Kind::Reset, {}}); }});
+    add({"studio.reset-layout", "기본 배치로", "", "global", hasLayouts, [this] { resetLayout(); }});
     // 셸 일을 명령으로 (v0.8 ST-06-2 — 팔레트 · 단축키 표). 행동 표가 듣는 키는 keyHint (보이기만), 명령 표만의 키는
     // shortcut
     const auto inWorld = [this] { return m_app.state() == AppState::InWorld && m_config.world != nullptr; };
     const auto editing = [this, inWorld] { return inWorld() && editorHost() != nullptr; };
     const auto shell = [this](auto&& f) { return [this, f] { f(m_commandShell); }; };
     add({"studio.palette", "명령 팔레트", "Ctrl+Shift+P", "global", {}, [this] {
-             // GraphicsUI 작업 공간이 열려 있으면 그 떠 있는 팔레트 (UI-R2-08 — 같은 명령 표), 아니면 ImGui 팔레트
+             // 작업 공간의 떠 있는 팔레트 (UI-R2-08 — 같은 명령 표). 홈에는 팔레트가 없다 (단추 · 단축키)
              if (StudioWorkspace* ws = graphicsUiWorkspace()) {
                  if (auto r = ws->openPalette(); !r) {
                      log::warn("studio", "명령 팔레트를 열지 못했다: {}", r.error().describe());
@@ -657,9 +446,9 @@ void StudioApplication::registerStudioCommands() {
                  }
                  return;
              }
-             editor::openPalette(m_palette);
+             log::info("studio", "명령 팔레트는 작업 공간에서 연다");
          }});
-    add({"studio.shortcuts", "단축키 표 · 충돌", "", "global", {}, [this] { m_shortcutsOpen = true; }});
+    add({"studio.shortcuts", "단축키 표 · 충돌", "", "global", {}, [this] { showWorkspacePanel(StudioWorkspace::kShortcuts); }});
     add({"world.save", "월드 저장", "", "global", inWorld, shell([](ShellActions& a) { a.save = true; }), "Ctrl+S"});
     add({"world.play", "플레이 (테스트 플레이)", "F5", "global", inWorld,
          shell([](ShellActions& a) { a.play = true; })});
@@ -691,17 +480,9 @@ void StudioApplication::registerStudioCommands() {
     add({"view.developer-panels", "개발자 창 켜고 끄기", "", "global", {}, [this] {
              m_shell.developerPanels = !m_shell.developerPanels;
          }});
-    add({"view.graphicsui-workspace", "GraphicsUI 작업 공간 (미리보기) 켜고 끄기", "", "global",
-         [this, inWorld] { return inWorld() && m_config.ui != nullptr; }, [this] {
-             m_guiWorldWorkspace = !m_guiWorldWorkspace; // ADR-0179 — ImGui 셸 ↔ 작업 공간
-             log::info("client", "프로젝트 안 UI: {}", m_guiWorldWorkspace ? "GraphicsUI 작업 공간" : "기존 UI (ImGui 셸)");
-         }});
-    add({"view.console", "콘솔 창 켜고 끄기", "", "global", {}, [this] {
-             m_shell.view.console = !m_shell.view.console;
-         }});
-    add({"view.script-debugger", "스크립트 디버거 (기록 재생)", "", "global", {}, [this] {
-             m_shell.view.debugger = !m_shell.view.debugger;
-         }});
+    add({"view.console", "콘솔 보기", "", "global", {}, [this] { showWorkspacePanel(StudioWorkspace::kConsole); }});
+    add({"view.script-debugger", "스크립트 디버거 (기록 재생)", "", "global", {},
+         [this] { showWorkspacePanel(StudioWorkspace::kDebugger); }});
     for (const auto t : {editor::theme::Theme::Dark, editor::theme::Theme::Light, editor::theme::Theme::HighContrast}) {
         const char* title = t == editor::theme::Theme::Dark    ? "테마: 어두움"
                             : t == editor::theme::Theme::Light ? "테마: 밝음"
@@ -720,7 +501,7 @@ void StudioApplication::registerStudioCommands() {
                            profile.empty() ? std::string() : " (프로필 " + profile + ")");
              }
          }});
-    // 켜진 상태 (UI-R2-04, ADR-0269) — GraphicsUI 툴바의 눌린 모양 · 메뉴 체크. ImGui 툴바 (shellInputs) 와 같은 원천
+    // 켜진 상태 (UI-R2-04, ADR-0269) — 툴바의 눌린 모양 · 메뉴 체크 (상태 표시줄 shellInputs 와 같은 원천)
     for (usize i = 0; i < tools.size(); ++i) {
         const auto t = static_cast<editor::Tool>(i);
         (void)m_commands.setChecked(tools[i].first, [this, editing, t] { return editing() && m_editor.tool() == t; });
@@ -729,9 +510,6 @@ void StudioApplication::registerStudioCommands() {
     (void)m_commands.setChecked("studio.build", [this] { return m_config.builds != nullptr && m_config.builds->running(); });
     (void)m_commands.setChecked("view.grid", [this, inWorld] { return inWorld() && game().renderWorld().overlay.grid; });
     (void)m_commands.setChecked("view.developer-panels", [this] { return m_shell.developerPanels; });
-    (void)m_commands.setChecked("view.graphicsui-workspace", [this] { return m_guiWorldWorkspace; });
-    (void)m_commands.setChecked("view.console", [this] { return m_shell.view.console; });
-    (void)m_commands.setChecked("view.script-debugger", [this] { return m_shell.view.debugger; });
     for (const auto t : {editor::theme::Theme::Dark, editor::theme::Theme::Light, editor::theme::Theme::HighContrast}) {
         (void)m_commands.setChecked(std::format("view.theme-{}", editor::theme::themeName(t)), [this, t] { return m_shell.theme == t; });
     }
@@ -746,7 +524,7 @@ void StudioApplication::openInIde() {
     std::error_code ec;
     request.project = std::filesystem::weakly_canonical(m_projectDir, ec);
     request.from = "GenesyraStudio";
-    // 고른 스크립트와 캐럿 — GraphicsUI 작업 공간의 콘텐츠 패널이 먼저, 없으면 ImGui 콘텐츠 창
+    // 고른 스크립트와 캐럿 — 작업 공간의 콘텐츠 패널
     std::string id;
     u32 line = 0;
     u32 column = 0;
@@ -755,18 +533,6 @@ void StudioApplication::openInIde() {
         id = ws->content().selected();
         line = ws->content().caretLine();
         column = ws->content().caretColumn();
-    } else if (m_contentPanel.kind == content::ContentKind::Script && !m_contentPanel.selected.empty()) {
-        id = m_contentPanel.selected;
-        const std::string_view text = m_contentPanel.text;
-        const usize at = std::min(m_contentPanel.script.cursor, text.size());
-        const usize lineStart = text.rfind('\n', at == 0 ? 0 : at - 1);
-        line = static_cast<u32>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n') + 1);
-        column = 1;
-        for (usize i = lineStart == std::string_view::npos || at == 0 ? 0 : lineStart + 1; i < at; ++i) {
-            if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
-                ++column;
-            }
-        }
     }
     if (!id.empty()) {
         const editor::IEditorHost* host = editorHost();
@@ -1063,36 +829,38 @@ void StudioApplication::autosaveFrame() {
 
 // ---- 레이아웃 (v0.8 M6-T6 — ADR-0114) ----
 
-void StudioApplication::layoutFrame() {
-    if (m_config.ui == nullptr || m_config.layouts == nullptr || !m_config.ui->layoutChanged()) {
-        return;
-    }
-    (void)saveLayout(false);
-    m_config.ui->layoutSaved();
-}
-
 bool StudioApplication::saveLayout(bool announce) {
-    if (m_config.ui == nullptr || m_config.layouts == nullptr) {
+    if (m_config.layouts == nullptr) {
         return false;
     }
     editor::services::LayoutService& l = *m_config.layouts;
-    // 아직 적용하지 않은 배치 (기본 배치로 · 고르기 — 다음 프레임 앞) 가 있으면 그것이 지금 배치다 (곧바로 끝내도
-    // 남는다)
-    const std::string text = m_pendingLayout ? *m_pendingLayout : m_config.ui->layoutText();
-    if (const Expected<void> r = l.save(text); !r) {
-        log::warn("studio", "레이아웃 '{}' 을 저장하지 못했다 — {}", l.active(), r.error().describe());
-        m_layoutPanel.message = r.error().message;
-        return false;
+    if (m_guiWorkspace) { // 작업 공간을 열었으면 지금 배치를 그 이름에 (같은 바이트면 서비스가 쓰지 않는다)
+        auto bytes = m_guiWorkspace->dock().save();
+        if (!bytes) {
+            log::warn("studio", "작업 공간 배치를 꺼내지 못했다 — {}", bytes.error().describe());
+            return false;
+        }
+        if (const Expected<void> r = l.saveDock(*bytes); !r) {
+            log::warn("studio", "레이아웃 '{}' 을 저장하지 못했다 — {}", l.active(), r.error().describe());
+            return false;
+        }
+        if (const graphics_ui::core::DockFrame* frame = m_guiWorkspace->dock().lastFrame()) {
+            m_guiWorkspaceSaved = frame->revision;
+        }
     }
     if (announce) {
-        log::info("studio", "레이아웃 '{}' 을 저장했다{}", l.active(),
-                  l.enabled() ? ": " + l.fileFor(l.active()).generic_string()
-                              : std::string(" (안전 모드 — 파일 없음)"));
+        if (!m_guiWorkspace) {
+            log::info("studio", "레이아웃 '{}' — 작업 공간이 열려 있지 않아 저장할 배치가 없다", l.active());
+        } else if (!l.enabled()) {
+            log::info("studio", "레이아웃 '{}' 을 저장했다 (안전 모드 — 파일 없음)", l.active());
+        } else {
+            log::info("studio", "레이아웃 '{}' 을 저장했다: {}", l.active(), io::displayPath(l.dockFileFor(l.active())));
+        }
     }
     return true;
 }
 
-void StudioApplication::reloadAssetSprites(const editor::AssetChange& change) {
+void StudioApplication::reloadAssetSprites(const AssetChange& change) {
     render::AssetManager* assets = m_config.renderer != nullptr ? m_config.renderer->assets() : nullptr;
     if (assets == nullptr) {
         return; // 그리지 않는다 (--headless)
@@ -1143,51 +911,12 @@ std::string StudioApplication::dropSpriteOnWorld(const std::string& assetId, Vec
     return {};
 }
 
-void StudioApplication::applyProjectExplorerAction(const editor::ProjectExplorerAction& a) {
-    using Kind = editor::ProjectExplorerAction::Kind;
-    switch (a.kind) {
-    case Kind::OpenAsset: // PNG 두 번 클릭 — 에셋 창에서 그 그림 (참조 · 옮기기 · 다시 읽기)
-        m_shell.view.assets = true;
-        m_assetBrowser.selected = a.rel;
-        m_assetBrowser.moveTo = a.rel;
-        m_assetBrowser.stale = true;
-        break;
-    case Kind::OpenScript:
-    case Kind::NewScript: { // v0.13 ST-08-4 — 스크립트 편집기 (콘텐츠 창) 에서
-        editor::IEditorHost* host = editorHost();
-        const content::ContentDatabase* db = host != nullptr ? host->content() : nullptr;
-        if (db == nullptr) {
-            m_projectExplorer.status = "월드가 아직 열리지 않아 스크립트를 열 수 없다";
-            m_projectExplorer.statusError = true;
-            break;
-        }
-        m_contentPanel.documents = &m_documents;
-        const std::filesystem::path file = m_projectDir / std::filesystem::path(a.rel);
-        const std::string why = a.kind == Kind::OpenScript ? editor::openScriptFile(m_contentPanel, *db, file)
-                                                           : editor::createScriptFile(m_contentPanel, *db, file);
-        if (!why.empty()) {
-            m_projectExplorer.status = why;
-            m_projectExplorer.statusError = true;
-            log::warn("studio", "{}", why);
-            break;
-        }
-        m_editorPanel.contentOpen = true;
-        m_shell.view.content = true;
-        if (a.kind == Kind::NewScript) {
-            m_projectExplorer.stale = true;
-            log::info("studio", "새 스크립트 {} — 편집기에 열었다", a.rel);
-        }
-        break;
+void StudioApplication::projectFilesChanged(const std::string& assetId, const std::string& rel, const std::string& oldRel) {
+    m_uiDocsAge = 0; // UI 문서 목록도 다음 프레임에 다시
+    if (!assetId.empty() && !rel.empty()) {
+        reloadAssetSprites(AssetChange{assetId, rel, oldRel});
     }
-    case Kind::FilesChanged:
-        m_assetBrowser.stale = true;
-        m_uiDocsAge = 0; // UI 문서 목록도 다음 프레임에 다시
-        if (!a.assetId.empty() && !a.rel.empty()) {
-            reloadAssetSprites(editor::AssetChange{a.assetId, a.rel, a.oldRel});
-        }
-        log::info("studio", "프로젝트 파일: {}{}{}", a.oldRel, a.oldRel.empty() || a.rel.empty() ? "" : " → ", a.rel);
-        break;
-    }
+    log::info("studio", "프로젝트 파일: {}{}{}", oldRel, oldRel.empty() || rel.empty() ? "" : " → ", rel);
 }
 
 void StudioApplication::importGuiExternalFiles(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws,
@@ -1224,12 +953,8 @@ void StudioApplication::importGuiExternalFiles(const editor::gui::WorkspaceInten
     bool failed = r->imported.empty();
     explorer.rescan();
     if (!r->imported.empty()) {
-        // ImGui 탐색기 · 에셋 창과 같은 처리 (에셋 목록 · UI 문서 목록)
-        editor::ProjectExplorerAction a;
-        a.kind = editor::ProjectExplorerAction::Kind::FilesChanged;
-        a.rel = r->imported.front();
-        applyProjectExplorerAction(a);
-        m_projectExplorer.stale = true;
+        projectFilesChanged({}, r->imported.front(), {}); // UI 문서 목록
+        ws.assets().rescan();
     }
     if (scene && !r->imported.empty()) {
         // 가져온 첫 그림을 놓은 자리의 개체로 (탐색기 → 장면 끌기와 같은 dropSpriteOnWorld — ADR-0272)
@@ -1269,14 +994,8 @@ void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& 
     using K = editor::gui::WorkspaceIntent::Kind;
     editor::gui::ProjectExplorerPanel& explorer = ws.explorer();
     if (intent.kind == K::ProjectFilesChanged) {
-        // ImGui 탐색기와 같은 처리 (에셋 창 · UI 문서 목록 · 옮긴 에셋의 스프라이트) — ImGui 탐색기도 다시 훑는다
-        editor::ProjectExplorerAction a;
-        a.kind = editor::ProjectExplorerAction::Kind::FilesChanged;
-        a.rel = intent.command;
-        a.oldRel = intent.text;
-        a.assetId = intent.asset;
-        applyProjectExplorerAction(a);
-        m_projectExplorer.stale = true;
+        // UI 문서 목록 · 옮긴 에셋의 스프라이트
+        projectFilesChanged(intent.asset, intent.command, intent.text);
         explorer.rescan(); // 탐색기 · 에셋 패널 — 어느 쪽이 바꿨든 둘 다 다시 훑는다
         ws.assets().rescan();
         return;
@@ -1294,18 +1013,16 @@ void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& 
     }
     const std::filesystem::path file = m_projectDir / std::filesystem::path(rel);
     if (intent.kind == K::NewScriptFile) {
-        // ImGui 탐색기와 같은 길 — 틀 (scriptTemplate) 을 그 팩 파일에 저장 (문서 서비스), 그다음 아래 열기 (팩이 아직 모르는 파일 = 새 항목)
-        m_contentPanel.documents = &m_documents;
-        if (const std::string why = editor::createScriptFile(m_contentPanel, *db, file); !why.empty()) {
+        // 틀 (scriptTemplate) 을 그 팩 파일에 저장 (문서 서비스), 그다음 아래 열기 (팩이 아직 모르는 파일 = 새 항목)
+        if (const std::string why = editor::createScriptFile(*db, m_documents, file); !why.empty()) {
             explorer.setStatus(why, true);
             log::warn("studio", "{}", why);
             return;
         }
         explorer.rescan();
-        m_projectExplorer.stale = true;
         log::info("studio", "새 스크립트 {} — 콘텐츠 패널에 열었다", rel);
     }
-    // 열기 — 팩이 아는 스크립트면 그 항목 (고친 글은 drafts), 팩을 읽은 뒤 생긴 파일이면 디스크 글로 새 항목 (ImGui openScriptFile 과 같은 규칙)
+    // 열기 — 팩이 아는 스크립트면 그 항목 (고친 글은 drafts), 팩을 읽은 뒤 생긴 파일이면 디스크 글로 새 항목
     const std::optional<std::string> id = editor::scriptIdForFile(*db, file);
     if (!id) {
         explorer.setStatus(std::format("{} — 팩의 scripts/ 아래 스크립트가 아니거나 이름이 id 규칙 밖 (소문자 · 숫자 · '_')",
@@ -1327,39 +1044,17 @@ void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& 
     explorer.setStatus(std::format("{} — 콘텐츠 패널에 열었다", rel), false);
 }
 
-void StudioApplication::applyLayoutAction(const editor::LayoutPanelAction& a) {
+void StudioApplication::selectLayout(const std::string& name) {
     editor::services::LayoutService& l = *m_config.layouts;
-    using Kind = editor::LayoutPanelAction::Kind;
-    if (a.kind == Kind::Reset) {
-        m_pendingLayout = std::string(); // 다음 프레임 앞 — 끝낼 때 (또는 움직이면) 지금 이름으로 저장된다
-        m_shell.pendingPreset = std::string(presetFor(l.active())); // 그 이름의 프리셋 (v0.8 UI-1)
-        m_layoutPanel.message = "기본 배치로 되돌렸다";
-        log::info("studio", "레이아웃 '{}' — 기본 배치로", l.active());
+    (void)saveLayout(false); // 떠나는 레이아웃의 마지막 배치
+    if (Expected<std::string> r = l.select(name); !r) {
+        log::warn("studio", "레이아웃 고르기: {}", r.error().describe());
         return;
     }
-    if (a.kind == Kind::SaveAs) {
-        if (const Expected<void> r = l.saveAs(a.name, m_config.ui->layoutText()); !r) {
-            m_layoutPanel.message = r.error().message;
-            log::warn("studio", "레이아웃 저장: {}", r.error().describe());
-            return;
-        }
-        m_layoutNames = l.names();
-        m_layoutPanel.message = std::format("'{}' 으로 저장했다", a.name);
-        log::info("studio", "레이아웃 '{}' 으로 저장했다", a.name);
-    } else {
-        (void)saveLayout(false); // 떠나는 레이아웃의 마지막 배치
-        Expected<std::string> text = l.select(a.name);
-        if (!text) {
-            m_layoutPanel.message = text.error().message;
-            log::warn("studio", "레이아웃 고르기: {}", text.error().describe());
-            return;
-        }
-        if (text->empty()) {
-            m_shell.pendingPreset = std::string(presetFor(a.name)); // 저장된 배치가 없는 이름 = 프리셋 (v0.8 UI-1)
-        }
-        m_pendingLayout = std::move(*text);
-        m_layoutPanel.message.clear();
-        log::info("studio", "레이아웃 '{}'", a.name);
+    m_layoutNames = l.names();
+    log::info("studio", "레이아웃 '{}'", name);
+    if (m_guiWorkspace) {
+        loadGuiWorkspaceLayout(); // 그 이름의 저장된 배치 · 없으면 그 이름의 프리셋
     }
     for (const std::string& w : l.takeWarnings()) {
         log::warn("studio", "{}", w);
@@ -1368,12 +1063,36 @@ void StudioApplication::applyLayoutAction(const editor::LayoutPanelAction& a) {
     }
 }
 
+void StudioApplication::resetLayout() {
+    // 지금 레이아웃 이름의 프리셋으로 (v0.8 UI-1) — 작업 공간이 열려 있으면 곧바로, 그 이름에 저장
+    const std::string_view preset =
+        presetFor(m_config.layouts != nullptr ? m_config.layouts->active() : std::string_view("default"));
+    if (m_guiWorkspace) {
+        if (auto r = m_guiWorkspace->applyPreset(preset); !r) {
+            log::warn("studio", "작업 공간 배치를 되돌리지 못했다 — {}", r.error().describe());
+            return;
+        }
+        (void)saveLayout(false);
+    }
+    log::info("studio", "레이아웃 '{}' — 기본 배치로 (프리셋 {})",
+              m_config.layouts != nullptr ? m_config.layouts->active() : std::string("default"), preset);
+}
+
+void StudioApplication::showWorkspacePanel(graphics_ui::core::DockPaneId pane) {
+    StudioWorkspace* ws = graphicsUiWorkspace();
+    if (ws == nullptr) {
+        log::info("studio", "작업 공간이 열려 있지 않다");
+        return;
+    }
+    (void)ws->dock().layout().select(pane);
+}
+
 // ---- 테스트 세션 (v0.8 ST-06-9 — ADR-0115) ----
 
 void StudioApplication::testStart() {
     editor::services::TestPlan plan = m_config.testPlan;
     plan.project = m_projectDir;
-    editor::applyTestPanel(m_testPanel, plan);
+    applyTestPanel(m_testPanel, plan);
     if (const Expected<void> r = m_config.tests->start(plan); !r) {
         log::error("studio", "테스트 세션: {}", r.error().describe());
         m_commandFailed = true;
@@ -1405,15 +1124,6 @@ void StudioApplication::worldOpOutcomes(std::span<const WorldOpOutcome> outcomes
 }
 
 // ---- Studio 셸 (v0.8 UI-1 — ADR-0118) ----
-
-void StudioApplication::applyTheme() {
-    if (m_config.ui == nullptr) {
-        return;
-    }
-    ImGuiStyle& style = ImGui::GetStyle();
-    editor::theme::applyStudioTheme(style, m_shell.density, style.FontScaleDpi > 0.f ? style.FontScaleDpi : 1.f,
-                                    m_shell.theme);
-}
 
 ShellInputs StudioApplication::shellInputs(bool inWorld) const {
     ShellInputs in;
@@ -1505,13 +1215,10 @@ void StudioApplication::applyShellActions(const ShellActions& a, PanelActions& p
         (void)m_commands.run(*a.command);
     }
     if (a.layout && m_config.layouts != nullptr) {
-        applyLayoutAction({editor::LayoutPanelAction::Kind::Select, *a.layout});
+        selectLayout(*a.layout);
     }
-    if (a.resetLayout && m_config.layouts != nullptr) {
-        applyLayoutAction({editor::LayoutPanelAction::Kind::Reset, {}});
-    } else if (a.resetLayout) {
-        m_pendingLayout = std::string();
-        m_shell.pendingPreset = std::string("scene");
+    if (a.resetLayout) {
+        resetLayout();
     }
     if (a.toggleNotices) {
         m_noticesOpen = !m_noticesOpen;
@@ -1520,7 +1227,6 @@ void StudioApplication::applyShellActions(const ShellActions& a, PanelActions& p
         (void)request(AppState::Shutdown);
     }
     if (a.densityChanged) {
-        applyTheme();
         if (const Expected<void> w = editor::services::writeStudioSetting(
                 m_config.studioSettingsFile, "density",
                 m_shell.density == editor::theme::Density::Compact ? "\"compact\"" : "\"comfortable\"");
@@ -1529,7 +1235,6 @@ void StudioApplication::applyShellActions(const ShellActions& a, PanelActions& p
         }
     }
     if (a.themeChanged) { // v0.8 ST-06-2 — 다음 실행도 같게
-        applyTheme();
         const std::string name(editor::theme::themeName(m_shell.theme));
         if (const Expected<void> w =
                 editor::services::writeStudioSetting(m_config.studioSettingsFile, "theme", "\"" + name + "\"");
@@ -1545,23 +1250,6 @@ void StudioApplication::applyShellActions(const ShellActions& a, PanelActions& p
             !w) {
             log::warn("studio", "개발자 창 설정을 저장하지 못했다 — {}", w.error().describe());
         }
-    }
-}
-
-void StudioApplication::saveOpenWindows() {
-    std::vector<std::string> names = openWindowNames(m_shell.view);
-    if (names == m_savedWindows) {
-        return;
-    }
-    m_savedWindows = std::move(names);
-    m_config.windows = m_savedWindows;
-    if (m_config.studioSettingsFile.empty()) {
-        return; // 안전 모드 · 시험
-    }
-    const std::string json = ecs::Json(m_savedWindows).dump();
-    if (const Expected<void> w = editor::services::writeStudioSetting(m_config.studioSettingsFile, "windows", json);
-        !w) {
-        log::warn("studio", "창 설정을 저장하지 못했다 — {}", w.error().describe());
     }
 }
 
@@ -1605,7 +1293,7 @@ GuiPresentStats StudioApplication::guiPresent(f32 scale, const std::function<voi
 
 std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     const auto fallBack = [this](const Error& e) -> std::optional<StudioHomeAction> {
-        log::error("client", "GraphicsUI 홈을 그리지 못했다 — 기존 UI 로: {}", e.describe());
+        log::error("client", "GraphicsUI 홈을 그리지 못했다: {}", e.describe());
         m_guiHomeActive = false;
         (void)m_guiHost->setScreen(nullptr);
         return std::nullopt;
@@ -1614,7 +1302,7 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
         m_guiText = std::make_unique<GuiImGuiTextMeasure>();
         auto host = uihost::UiHost::create(*m_guiText);
         if (!host) {
-            log::error("client", "GraphicsUI 호스트를 만들지 못했다 — 기존 UI 로: {}", host.error().describe());
+            log::error("client", "GraphicsUI 호스트를 만들지 못했다: {}", host.error().describe());
             m_guiHomeActive = false;
             return std::nullopt;
         }
@@ -1636,7 +1324,7 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
         model.templates = m_config.projects->templates();
         model.examples = m_config.projects->examples();
         for (const editor::services::RecentProject& r : model.recent) {
-            // 복구 가능 표시 — ImGui 홈의 카드와 같은 조건 (자동 저장이 켜졌고 폴더가 있다)
+            // 복구 가능 표시 — 예전 ImGui 홈의 카드와 같은 조건 (자동 저장이 켜졌고 폴더가 있다)
             const auto info = m_config.autosave != nullptr && !r.missing ? m_config.autosave->peek(r.dir) : std::nullopt;
             model.recovery.push_back(info ? info->savedAt : std::string());
         }
@@ -1646,9 +1334,18 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
         }
         m_guiRecent = std::move(dirs);
     }
-    m_guiHome->setStatus(m_home.message, m_home.failed); // 결과 줄 = ImGui 홈과 같은 상태
+    // 결과 줄 — 마지막 결과, 없으면 알림 (안전 모드 · 깨진 설정 · 새 버전 — 작업 공간에서는 알림 패널)
+    if (!m_home.message.empty() || m_config.notices.empty()) {
+        m_guiHome->setStatus(m_home.message, m_home.failed);
+    } else {
+        m_guiHome->setStatus(m_config.notices.size() == 1
+                                 ? "알림 — " + m_config.notices.back()
+                                 : std::format("알림 — {} (외 {} — 작업 공간의 알림 패널)", m_config.notices.back(),
+                                               m_config.notices.size() - 1),
+                             false);
+    }
     m_guiHome->setCompact(m_shell.density == editor::theme::Density::Compact);
-    m_guiHome->setTheme(m_shell.theme); // ImGui 셸과 같은 테마 (UI-R2-03 — 같은 토큰 표)
+    m_guiHome->setTheme(m_shell.theme); // 작업 공간과 같은 테마 (UI-R2-03 — 같은 토큰 표)
     // UI 배율 = ImGui 와 같은 값 (ImGuiLayer — contentScale × 사용자 uiScale) — 두 UI 가 같은 크기로 보인다 (UI-R1-09)
     const f32 scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
     if (m_guiSettingsOpen && m_guiSettings) {
@@ -1664,7 +1361,7 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     if (!display) {
         return fallBack(display.error());
     }
-    // 배경 그리기 목록 — 알림 · 팔레트 같은 ImGui 창이 그 위에 온다 (GPU 층 또는 과도기 브리지 — guiPresent)
+    // 배경 그리기 목록 — 알림 · 팔레트 같은 예전 ImGui 창이 그 위에 온다 (GPU 층 또는 과도기 브리지 — guiPresent)
     const GuiPresentStats drawn = guiPresent(scale, [&](GraphicsUiPresenter& p) { p.add(**display); });
     // 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 후보 창을 캐럿에 — 우리가 켠 것만 끈다 (게임 UI · ImGui 와 같은 규칙)
     syncGuiTextInput(m_guiHost->textInput());
@@ -1725,7 +1422,7 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
         log::info("client", "GraphicsUI 작업 공간 (Dock — UI-R2-05)");
         return std::nullopt;
     case StudioHomeIntent::Kind::NewProject:
-        // ImGui 홈의 폼과 같은 상태를 채우고 같은 명령 (studio.new-project — 검사 · 만들기 · 들어가기 · 결과 줄)
+        // 홈의 폼 상태를 채우고 명령 (studio.new-project — 검사 · 만들기 · 들어가기 · 결과 줄)
         if (!fillHomeNewProject({intent->dir, intent->gameId, intent->name, intent->templateId})) {
             return std::nullopt;
         }
@@ -1740,12 +1437,6 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     case StudioHomeIntent::Kind::Quit:
         a.kind = StudioHomeAction::Kind::Quit;
         return a;
-    case StudioHomeIntent::Kind::SwitchToClassic:
-        log::info("client", "GraphicsUI 홈 → 기존 UI (ImGui)");
-        m_guiHomeActive = false;
-        m_guiWorldWorkspace = false; // 프로젝트 안도 기존 UI (명령 view.graphicsui-workspace 로 다시 켠다)
-        (void)m_guiHost->setScreen(nullptr); // 트리를 비운다 — 입력이 두 UI 에 가지 않는다
-        return std::nullopt;
     }
     return std::nullopt;
 }
@@ -1836,7 +1527,7 @@ bool StudioApplication::ensureGuiWorkspace() {
         }
         m_guiWorkspace = std::move(*made);
         m_guiContentKey = {}; // 새 패널 — 보기를 다시 준다
-        // 스크립트 디버거 (ADR-0211) — ImGui 창과 같은 서비스를 빌려 준다 (중단점 · 세션은 두 UI 가 같이 본다)
+        // 스크립트 디버거 (ADR-0211) — 앱의 서비스를 빌려 준다 (중단점 · 세션 — 콘텐츠 편집기의 줄 번호 칸과 같이 본다)
         m_guiWorkspace->debugger().setDebugger(&m_scriptDebug, m_config.savesRoot, m_config.contentRoot);
         m_guiWorkspace->content().setDebugger(&m_scriptDebug);
         m_guiWorkspace->dock().setClipboard({[this] { return m_window.clipboardText(); },
@@ -1845,14 +1536,14 @@ bool StudioApplication::ensureGuiWorkspace() {
     }
     if (!m_guiWorkspaceLayout ||
         (m_config.layouts != nullptr && *m_guiWorkspaceLayout != m_config.layouts->active())) {
-        loadGuiWorkspaceLayout(); // 처음 · ImGui 레이아웃 창에서 다른 이름을 고른 뒤
+        loadGuiWorkspaceLayout(); // 처음 · 다른 레이아웃 이름을 고른 뒤
     }
     return true;
 }
 
 void StudioApplication::guiWorldFrame() {
     if (!ensureGuiWorkspace()) {
-        m_guiWorldWorkspace = false; // 기존 UI 로 (로그에 까닭)
+        m_guiWorldWorkspace = false; // 그리지 않는다 (로그에 까닭)
         return;
     }
     const f32 scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
@@ -1872,7 +1563,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     ws.setCompact(m_shell.density == editor::theme::Density::Compact);
     ws.setScale(scale);
     ws.setNotices(m_config.notices); // 처음 생기면 알림 탭을 앞으로 — 아래 보이는 패널 세기 전에
-    // 복구 제안 (ADR-0195) — 월드 안에서만 (ImGui "복구" 창과 같다 — 복구 = 월드를 연다). 처음 생기면 알림 탭을 앞으로
+    // 복구 제안 (ADR-0195) — 월드 안에서만 (예전 ImGui "복구" 창과 같다 — 복구 = 월드를 연다). 처음 생기면 알림 탭을 앞으로
     if (inWorld && m_config.autosave != nullptr && m_config.autosave->pending()) {
         ws.setRecovery(makeGuiRecoveryOffer(*m_config.autosave->pending()));
     } else {
@@ -1890,7 +1581,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     ws.refreshShown();
     const auto shown = [&ws](auto id) { return ws.shown(id); };
     if (shown(StudioWorkspace::kBuild)) {
-        // 빌드 창 — ImGui "빌드" 창과 같은 원천 (BuildService · export 프로필 · 마지막 보고 m_buildPanel)
+        // 빌드 창 — 예전 ImGui "빌드" 창과 같은 원천 (BuildService · export 프로필 · 마지막 보고 m_buildPanel)
         editor::gui::BuildPanelModel bm;
         bm.available = m_app.state() == AppState::InWorld && m_config.builds != nullptr && !m_projectDir.empty();
         const std::u8string dir = m_projectDir.generic_u8string();
@@ -1902,7 +1593,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         ws.build().setModel(std::move(bm));
     }
     if (shown(StudioWorkspace::kTest)) {
-        // 테스트 창 — ImGui "테스트" 창과 같은 원천 (TestService · m_testPanel)
+        // 테스트 창 — 예전 ImGui "테스트" 창과 같은 원천 (TestService · m_testPanel)
         editor::gui::TestPanelModel tm;
         tm.available = m_app.state() == AppState::InWorld && m_config.tests != nullptr && !m_projectDir.empty();
         tm.running = m_config.tests != nullptr && m_config.tests->running();
@@ -1944,7 +1635,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
             m_app.actionPanel().armed.clear();
         }
         ws.game().setModel(makeGuiGameModel(game, acts, m_app.actionPanel()));
-        // 상태 표시줄 · 알림 (ADR-0189) — ImGui 셸의 상태 표시줄 · 알림 창과 같은 원천 (프로젝트 밖이어도 배치 이름)
+        // 상태 표시줄 · 알림 (ADR-0189) — 예전 ImGui 셸의 상태 표시줄 · 알림 창과 같은 원천 (프로젝트 밖이어도 배치 이름)
         ShellInputs sin = shellInputs(inWorld);
         if (sin.layout.empty() && m_config.layouts != nullptr) {
             sin.layout = m_config.layouts->active();
@@ -1962,7 +1653,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
             sin, inWorld, m_config.notices.size(), testsRunning,
             {StudioWorkspace::kNotices, StudioWorkspace::kBuild, StudioWorkspace::kTest});
         status.recovery = ws.notices().recovery().has_value(); // 알림 단추 = "복구" (ADR-0195)
-        // 장면 칸의 모드 띠 (ADR-0193) — ImGui 셸의 modeBand 와 같은 글 (상태 표시줄의 배지와 같은 값)
+        // 장면 칸의 모드 띠 (ADR-0193) — 예전 ImGui 셸의 modeBand 와 같은 글 (상태 표시줄의 배지와 같은 값)
         ws.scene().setMode(status.mode, status.live);
         ws.statusBar().setModel(std::move(status));
     }
@@ -1970,7 +1661,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     ws.explorer().setProject(inWorld ? m_projectDir : std::filesystem::path());
     ws.assets().setProject(inWorld ? m_projectDir : std::filesystem::path()); // 에셋 (UI-R3-04) — 같은 규칙
     if (shown(StudioWorkspace::kHierarchy)) {
-        // 목록 (Hierarchy — UI-R3-02) — ImGui "목록" 창과 같은 원천 (listEntities · Editor 의 그룹 · 선택). 개체가 많으면 가장 비싼 모델
+        // 목록 (Hierarchy — UI-R3-02) — 예전 ImGui "목록" 창과 같은 원천 (listEntities · Editor 의 그룹 · 선택). 개체가 많으면 가장 비싼 모델
         editor::gui::HierarchyView hv;
         m_guiEntities.clear();
         m_guiHierarchyRows.clear();
@@ -1990,30 +1681,30 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     }
     editor::IEditorHost* ihost = inWorld ? editorHost() : nullptr;
     if (shown(StudioWorkspace::kInspector)) {
-        // 인스펙터 (UI-R3-03) — ImGui "인스펙터" 창과 같은 원천 (첫 선택 개체의 컴포넌트 · Prefab 오버라이드 · 역할)
+        // 인스펙터 (UI-R3-03) — 예전 ImGui "인스펙터" 창과 같은 원천 (첫 선택 개체의 컴포넌트 · Prefab 오버라이드 · 역할)
         ws.inspector().setView(ihost != nullptr ? makeGuiInspectorView(*ihost) : editor::gui::InspectorView{});
     }
     if (shown(StudioWorkspace::kTools)) {
-        // 편집 (툴 — ADR-0181) — ImGui "편집" 창과 같은 원천 (Editor 의 툴 · 설정 · 기록, 역할, 콘텐츠의 Prefab · 머티리얼)
+        // 편집 (툴 — ADR-0181) — 예전 ImGui "편집" 창과 같은 원천 (Editor 의 툴 · 설정 · 기록, 역할, 콘텐츠의 Prefab · 머티리얼)
         ws.tools().setView(ihost != nullptr ? makeGuiToolView(m_editor, *ihost) : editor::gui::ToolPanelView{});
     }
     if (shown(StudioWorkspace::kUiDesigner)) {
-        // UI 디자이너 (UI-R6-03, ADR-0196) — ImGui "UI 디자이너" 창과 같은 서비스 · 같은 문서 목록 (폴더 목록은 2 초쯤마다)
+        // UI 디자이너 (UI-R6-03, ADR-0196) — 예전 ImGui "UI 디자이너" 창과 같은 서비스 · 같은 문서 목록 (폴더 목록은 2 초쯤마다)
         if (m_uiDocsProject != m_projectDir || m_uiDocsAge++ % 120 == 0) {
             m_uiDocsProject = m_projectDir;
-            m_uiDocs = m_projectDir.empty() ? std::vector<std::filesystem::path>{} : editor::uiDocumentFiles(m_projectDir);
+            m_uiDocs = m_projectDir.empty() ? std::vector<std::filesystem::path>{} : editor::services::uiDocumentFiles(m_projectDir);
         }
         ws.uiDesigner().setService(&m_uiDesign);
         ws.uiDesigner().setFiles(m_uiDocs);
     }
     if (shown(StudioWorkspace::kKeys)) {
-        // 키 (ADR-0194) — ImGui "키" 창과 같은 보기 · 상태 (KeyBindingEditor · 게임 키 맵 · 바꾸는 중)
+        // 키 (ADR-0194) — 예전 ImGui "키" 창과 같은 보기 · 상태 (KeyBindingEditor · 게임 키 맵 · 바꾸는 중)
         KeysView kv = buildKeysView(m_app.rebinder().editor(), game().playKeys());
         kv.canSave = m_app.rebinder().canSave();
         ws.keys().setModel(makeGuiKeysModel(kv, m_app.rebinder().panel()));
     }
     if (shown(StudioWorkspace::kContent)) {
-        // 콘텐츠 (ADR-0182) — ImGui "콘텐츠" 창과 같은 원천 (패널이 고른 종류 · 항목으로)
+        // 콘텐츠 (ADR-0182) — 예전 ImGui "콘텐츠" 창과 같은 원천 (패널이 고른 종류 · 항목으로)
         // 보기가 기대는 것 (콘텐츠 판 번호 · 고른 종류 · 항목 · 역할 …) 이 같으면 다시 만들지 않는다 (UI-R9-03, ADR-0200 — 항목 전부를
         // frame 마다 모으지 않게). 판 번호를 모르는 호스트면 매번
         if (ihost == nullptr) {
@@ -2027,7 +1718,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
             m_guiContentKey = std::move(key);
         }
         if (ihost != nullptr) {
-            // 실시간 진단 (스크립트 — ADR-0204) — 입력이 멈추면 ImGui 편집기와 같은 검사기 (UI 스레드 · 한 번)
+            // 실시간 진단 (스크립트 — ADR-0204) — 입력이 멈추면 예전 ImGui 편집기와 같은 검사기 (UI 스레드 · 한 번)
             runGuiScriptAnalysis(ws.content(), *ihost, appSeconds());
         }
     }
@@ -2056,15 +1747,14 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     using K = editor::gui::WorkspaceIntent::Kind;
     switch (intent->kind) {
     case K::Home:
-        if (inWorld) { // 프로젝트 안 — ImGui 셸로 (ADR-0179)
-            m_guiWorldWorkspace = false;
-            log::info("client", "GraphicsUI 작업 공간 → 기존 UI (ImGui 셸)");
+        if (inWorld) { // 프로젝트 안 — 홈은 프로젝트 밖에서만 (UI-R10-01 — 예전 ImGui 셸로 바꾸기는 지웠다)
+            log::info("client", "작업 공간 › 홈: 프로젝트 안에서는 작업 공간 그대로");
             return std::nullopt;
         }
         m_guiWorkspaceOpen = false; // 배치 · 패널 상태는 남는다 (다시 열면 그대로)
         return std::nullopt;
     case K::ResetLayout: {
-        // ImGui 의 "기본 배치로" 와 같은 뜻 — 지금 레이아웃 이름의 프리셋으로, 그 이름에 저장
+        // "기본 배치로" (명령 studio.reset-layout 과 같은 뜻) — 지금 레이아웃 이름의 프리셋으로, 그 이름에 저장
         const std::string_view preset =
             presetFor(m_config.layouts != nullptr ? m_config.layouts->active() : std::string_view("default"));
         if (auto r = ws.applyPreset(preset); !r) {
@@ -2074,7 +1764,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         return std::nullopt;
     }
     case K::SelectProfile:
-        m_buildPanel.profileIndex = intent->value; // 다음 studio.build 가 이 프로필로 (ImGui 창과 같은 상태)
+        m_buildPanel.profileIndex = intent->value; // 다음 studio.build 가 이 프로필로 (예전 ImGui 창과 같은 상태)
         return std::nullopt;
     case K::SelectEntities:
     case K::FocusSelection:
@@ -2083,7 +1773,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::UngroupSelection:
     case K::ToggleGroup:
     case K::RemoveGroup: {
-        // 목록 패널 (UI-R3-02) — ImGui "목록" 창과 같은 Editor · IEditorHost 호출
+        // 목록 패널 (UI-R3-02) — 예전 ImGui "목록" 창과 같은 Editor · IEditorHost 호출
         editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr) {
             return std::nullopt;
@@ -2106,7 +1796,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         case K::UngroupSelection:
             (void)m_editor.ungroupSelection(*host);
             break;
-        case K::RemoveGroup: // 맥락 메뉴 (UI-R3-11) — ImGui 창의 "그룹 지우기 (개체는 그대로)"
+        case K::RemoveGroup: // 맥락 메뉴 (UI-R3-11) — 예전 ImGui 창의 "그룹 지우기 (개체는 그대로)"
             (void)m_editor.groups().remove(intent->command);
             break;
         default: { // ToggleGroup
@@ -2122,7 +1812,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::AddComponent:
     case K::RemoveComponent:
     case K::RevertToPrefab: {
-        // 인스펙터 (UI-R3-03) — ImGui "인스펙터" 창과 같은 Editor 호출 (선택한 개체 중 그 컴포넌트가 있는 것 전부 · 되돌리기 기록)
+        // 인스펙터 (UI-R3-03) — 예전 ImGui "인스펙터" 창과 같은 Editor 호출 (선택한 개체 중 그 컴포넌트가 있는 것 전부 · 되돌리기 기록)
         editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr || !host->permissions().entities) {
             return std::nullopt;
@@ -2145,7 +1835,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         return std::nullopt;
     }
     case K::MakePrefab: {
-        // Prefab 으로 만들기 (ADR-0201) — ImGui "인스펙터" 창과 같은 Editor::prefabFromEntity (역할 · id 검사 · 한 되돌리기 단위)
+        // Prefab 으로 만들기 (ADR-0201) — 예전 ImGui "인스펙터" 창과 같은 Editor::prefabFromEntity (역할 · id 검사 · 한 되돌리기 단위)
         editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host != nullptr && intent->entities.size() == 1) {
             (void)m_editor.prefabFromEntity(*host, static_cast<NetEntityId>(intent->entities.front()), intent->command);
@@ -2154,7 +1844,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     }
     case K::SelectTool:
     case K::ToolSettings: {
-        // 편집 (툴) 패널 — ImGui 셸의 툴바 · "편집" 창과 같은 Editor 상태 (툴 · 설정은 이 클라이언트의 것 — 월드는 툴이 명령으로)
+        // 편집 (툴) 패널 — 예전 ImGui 셸의 툴바 · "편집" 창과 같은 Editor 상태 (툴 · 설정은 이 클라이언트의 것 — 월드는 툴이 명령으로)
         editor::IEditorHost* host = inWorld ? editorHost() : nullptr;
         if (host == nullptr) {
             return std::nullopt;
@@ -2175,7 +1865,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::ContentApply:
     case K::ContentRevert:
     case K::ContentNew: {
-        // 콘텐츠 패널 — ImGui "콘텐츠" 창과 같은 함수 (checkContentEdit · Editor::editContent · contentTemplate)
+        // 콘텐츠 패널 — 예전 ImGui "콘텐츠" 창과 같은 함수 (checkContentEdit · Editor::editContent · contentTemplate)
         if (editor::IEditorHost* host = inWorld ? editorHost() : nullptr) {
             runGuiContentIntent(*intent, ws.content(), m_editor, *host);
         }
@@ -2229,7 +1919,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         }
         return std::nullopt;
     }
-    case K::KeyBinding: { // 키 패널 (ADR-0194) — ImGui "키" 창과 같은 applyKeysRequest
+    case K::KeyBinding: { // 키 패널 (ADR-0194) — 예전 ImGui "키" 창과 같은 applyKeysRequest
         using KK = KeysPanelRequest::Kind;
         static_assert(static_cast<int>(KK::Capture) == editor::gui::KeyBindingsModel::kCapture &&
                       static_cast<int>(KK::Cancel) == editor::gui::KeyBindingsModel::kCancel &&
@@ -2248,7 +1938,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         return std::nullopt;
     case K::DropProjectFile: // 작업 공간이 처리한다 (takeIntent 가 놓은 패널로 바꾼다)
         return std::nullopt;
-    case K::DropAssetOnScene: { // 탐색기의 에셋을 장면 칸에 (UI-R3-10, ADR-0272) — ImGui 셸의 "월드에 끌어 놓기" 와 같은 dropSpriteOnWorld
+    case K::DropAssetOnScene: { // 탐색기의 에셋을 장면 칸에 (UI-R3-10, ADR-0272) — 예전 ImGui 셸의 "월드에 끌어 놓기" 와 같은 dropSpriteOnWorld
         if (!inWorld) {
             return std::nullopt;
         }
@@ -2273,7 +1963,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::ImportExternalFiles: // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275)
         importGuiExternalFiles(*intent, ws, inWorld);
         return std::nullopt;
-    case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — ImGui "복구" 창의 복구 · 버리기와 같은 길
+    case K::Recovery: // 알림 패널의 복구 카드 (ADR-0195) — 예전 ImGui "복구" 창의 복구 · 버리기와 같은 길
         if (m_config.autosave != nullptr && m_config.autosave->pending() && m_config.world != nullptr) {
             if (intent->value == 1) {
                 if (m_config.autosave->pending()->hasWorld) {
@@ -2288,7 +1978,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     case K::ShowPane: // 작업 공간이 처리한다 (takeIntent 가 꺼내지 않는다)
         return std::nullopt;
     case K::TestPlan:
-        // ImGui 창과 같은 상태 — studio.test-start 가 applyTestPanel 로 계획에 (범위도 거기서 다시 자른다)
+        // 예전 ImGui 창과 같은 상태 — studio.test-start 가 applyTestPanel 로 계획에 (범위도 거기서 다시 자른다)
         m_testPanel.clients = intent->test.clients;
         m_testPanel.latencyMs = static_cast<float>(intent->test.latencyMs);
         m_testPanel.jitterMs = static_cast<float>(intent->test.jitterMs);
@@ -2325,7 +2015,7 @@ void StudioApplication::loadGuiWorkspaceLayout() {
                 l->quarantineDock(r.error().message);
             }
         } else if (l->enabled() && std::filesystem::exists(l->fileFor(name))) {
-            log::info("studio", "레이아웃 '{}' — ImGui 배치 (.ini) 는 작업 공간으로 옮기지 않는다 (형식이 다르다), 프리셋 {} 으로",
+            log::info("studio", "레이아웃 '{}' — 예전 ImGui 배치 (.ini) 는 쓰지 않는다 (형식이 다르다), 프리셋 {} 으로",
                       name, preset);
         }
         for (const std::string& w : l->takeWarnings()) {
@@ -2371,33 +2061,35 @@ void StudioApplication::saveGuiWorkspaceLayout() {
 // ---- 단축키 (v0.8 ST-06-2 — 명령 표의 shortcut 만. 행동 표의 키는 행동 표가 듣는다) ----
 
 void StudioApplication::dispatchShortcuts() {
-    if (m_config.ui == nullptr || ImGui::GetIO().WantTextInput) {
-        return; // 글자 칸에 쓰는 중
+    if (m_config.ui == nullptr) {
+        return;
     }
     // 지금 그리는 GraphicsUI 화면 (설정 → 작업 공간 → 홈 차례 — guiHomeFrame 과 같다) 의 글자 칸
     const bool workspace = m_guiWorkspace && (m_guiWorkspaceOpen || guiWorldActive());
     const bool guiTyping = m_guiSettingsOpen && m_guiSettings ? m_guiSettings->view().textFocused()
                            : workspace                        ? m_guiWorkspace->dock().textFocused()
                                                               : m_guiHost && m_guiHost->textFocused();
-    if ((m_guiHomeActive || guiWorldActive()) && guiTyping) {
-        return; // GraphicsUI 글자 칸에 쓰는 중 (UI-R1-08 — Ctrl+A · C · V · Z 는 그 칸의 편집)
+    if (guiTyping) {
+        return; // 글자 칸에 쓰는 중 (UI-R1-08 — Ctrl+A · C · V · Z 는 그 칸의 편집)
     }
     const std::string_view context =
         m_app.state() == AppState::MainMenu ? std::string_view("home") : std::string_view("global");
-    for (const editor::services::CommandSpec& c : m_commands.commands()) {
-        if (c.shortcut.empty()) {
+    // 이번 frame 의 키 누름 (자동 반복은 빼고) → 단축키 글자 → 명령 표 (한 frame 에 하나)
+    for (const PlatformEvent& e : m_app.events().events()) {
+        const KeyDown* k = std::get_if<KeyDown>(&e);
+        if (k == nullptr || k->repeat) {
             continue;
         }
-        const std::optional<ImGuiKeyChord> chord = editor::shortcutChord(c.shortcut);
-        if (chord && ImGui::Shortcut(*chord, ImGuiInputFlags_RouteGlobal)) {
-            if (const auto ran = m_commands.runShortcut(c.shortcut, context)) {
-                log::info("studio", "단축키 {} → {}", c.shortcut, *ran);
-            }
-            return; // 한 프레임에 하나
+        const std::string chord = editor::services::shortcutFromKey(keyName(k->key), k->mods.bits);
+        if (chord.empty()) {
+            continue;
+        }
+        if (const auto ran = m_commands.runShortcut(chord, context)) {
+            log::info("studio", "단축키 {} → {}", chord, *ran);
+            return;
         }
     }
 }
-
 
 editor::IEditorHost* StudioApplication::editorHost() const {
     if (m_editChannelFor != m_config.world) {

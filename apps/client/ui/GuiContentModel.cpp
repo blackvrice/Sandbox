@@ -11,7 +11,7 @@
 #include "editor/PackGroups.hpp"
 #include "editor/services/ScriptAssist.hpp"
 #include "editor/services/TriggerNodes.hpp"
-#include "editor/ui/ContentPanel.hpp"
+#include "editor/ContentEdit.hpp"
 #include "foundation/text/TextPosition.hpp"
 #include "script/tools/LanguageIndex.hpp"
 
@@ -173,10 +173,10 @@ void runGuiContentIntent(const editor::gui::WorkspaceIntent& intent, editor::gui
     using K = editor::gui::WorkspaceIntent::Kind;
     const auto kind = static_cast<content::ContentKind>(intent.value);
     const content::ContentDatabase* db = host.content();
-    std::vector<editor::ContentPanelState::Issue> found;
+    std::vector<editor::ContentIssue> found;
     const auto result = [&](bool sent) {
         std::vector<editor::gui::ContentIssueLine> lines;
-        for (editor::ContentPanelState::Issue& i : found) {
+        for (editor::ContentIssue& i : found) {
             lines.push_back({i.error, std::move(i.text)});
         }
         panel.setResult(std::move(lines), sent);

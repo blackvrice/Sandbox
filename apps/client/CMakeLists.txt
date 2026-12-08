@@ -100,17 +100,11 @@ add_library(GenesyraStudioApp STATIC
     Application.hpp # 옛 이름 → studio/StudioApplication (시험이 쓴다 — ADR-0260)
     studio/StudioApplication.cpp
     ui/ImGuiLayer.hpp # → apps/shell
-    ui/DebugPanels.hpp
-    ui/DebugPanels.cpp
-    ui/PlayersPanel.hpp
-    ui/PlayersPanel.cpp
-    ui/WorldPanel.hpp
-    ui/WorldPanel.cpp
-    ui/GamePanel.hpp
-    ui/GamePanel.cpp
     studio/StudioHome.hpp
     studio/StudioHome.cpp
     ui/GraphicsUiImGuiBridge.hpp # → apps/shell
+    ui/StudioPanelState.hpp # 진단 · 월드 · 역할의 상태 · 규칙 (UI 없음 — UI-R10-01, ADR-0287)
+    ui/StudioPanelState.cpp
     ui/GuiStatsModel.hpp
     ui/GuiStatsModel.cpp
     ui/GuiInspectorModel.hpp
@@ -125,8 +119,6 @@ add_library(GenesyraStudioApp STATIC
     studio/StudioShell.cpp
     studio/EditChannel.hpp
     studio/EditChannel.cpp
-    ui/ScriptPanel.hpp
-    ui/ScriptPanel.cpp
 )
 target_link_libraries(GenesyraStudioApp PUBLIC GenesyraClientGame GenesyraClientRuntime GenesyraImGuiTheme GenesyraEditor GenesyraNetwork GenesyraRender GenesyraPlatform GenesyraCore GenesyraGameUI GenesyraUiHost GenesyraAppShell GenesyraStudioGui GenesyraCrash GenesyraProcess GenesyraAppServices sbx_imgui sbx_test_hooks
                                         PRIVATE sbx_warnings)

@@ -177,8 +177,7 @@ add_executable(GenesyraTests
     unit/editor/test_project_files.cpp
     unit/editor/test_prefab_from_entity.cpp
     unit/editor/test_studio_home_data.cpp
-    unit/editor/test_console_panel.cpp
-    unit/editor/test_command_palette.cpp
+    unit/editor/test_design_tokens.cpp
     unit/editor/test_test_service.cpp
     unit/editor/test_editor_roles.cpp
     unit/editor/test_editor_world_change.cpp
@@ -232,10 +231,6 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_gui_code_editor.cpp
         unit/client/test_gui_debugger.cpp
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioApplication.cpp" # Studio 앱 (ADR-0260)
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/DebugPanels.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/PlayersPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/WorldPanel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/GamePanel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioHome.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiStatsModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiInspectorModel.cpp"
@@ -243,7 +238,7 @@ if(SBX_BUILD_CLIENT)
         "${PROJECT_SOURCE_DIR}/apps/client/ui/GuiContentModel.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/StudioShell.cpp"
         "${PROJECT_SOURCE_DIR}/apps/client/studio/EditChannel.cpp"
-        "${PROJECT_SOURCE_DIR}/apps/client/ui/ScriptPanel.cpp") # 명령줄 (ClientOptions) · GameLaunch 는 게임 층 라이브러리에서 (ADR-0263)
+        "${PROJECT_SOURCE_DIR}/apps/client/ui/StudioPanelState.cpp") # 명령줄 (ClientOptions) · GameLaunch 는 게임 층 라이브러리에서 (ADR-0263)
     target_link_libraries(GenesyraTests PRIVATE GenesyraClientRuntime) # 게임 런타임 (APP-B-01, ADR-0248) — 앱과 같은 라이브러리
     target_link_libraries(GenesyraTests PRIVATE GenesyraClientGame) # 게임 앱 층 (APP-B-02, ADR-0250) — Player 화면 · 게임 UI 그리기 · 키 창
     # 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다 (ClientRenderer 는 게임 앱 층에 있지만 부르지 않는다)
@@ -521,16 +516,9 @@ if(TARGET GenesyraClient)
         set_tests_properties(studio_headless_smoke PROPERTIES LABELS "unit;client"
             PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+.*GenesyraStudio 끝: frames 30 state Shutdown"
             FAIL_REGULAR_EXPRESSION "기존 UI 로:")
-        # --ui imgui (ADR-0284) — UI-R10 까지 남는 기존 ImGui 홈 · 셸. GraphicsUI 화면을 만들면 FAIL
-        add_test(NAME studio_imgui_home_headless COMMAND GenesyraStudio --headless --ui imgui --frames 30 --fps 120)
-        set_tests_properties(studio_imgui_home_headless PROPERTIES LABELS "unit;client"
-            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 30 state Shutdown"
-            FAIL_REGULAR_EXPRESSION "GraphicsUI 홈:;GraphicsUI 평균")
-        add_test(NAME studio_imgui_world_headless
-            COMMAND GenesyraStudio --headless --safe-mode --ui imgui --world ecosystem_small --frames 60 --fps 120)
-        set_tests_properties(studio_imgui_world_headless PROPERTIES LABELS "unit;client"
-            PASS_REGULAR_EXPRESSION "GenesyraStudio 끝: frames 60"
-            FAIL_REGULAR_EXPRESSION "GraphicsUI 작업 공간")
+        # --ui imgui 는 인자 오류 (UI-R10-01, ADR-0287 — 예전 ImGui 홈 · 셸은 지웠다)
+        add_test(NAME studio_rejects_imgui COMMAND GenesyraStudio --headless --ui imgui --frames 5)
+        set_tests_properties(studio_rejects_imgui PROPERTIES LABELS "unit;client" WILL_FAIL TRUE)
         # --no-ui — UI 레이어가 없으면 GraphicsUI 를 묻지 않는다 (기본이 graphicsui 여도 "기존 UI 로" 경고 없음)
         add_test(NAME studio_no_ui_headless COMMAND GenesyraStudio --headless --no-ui --frames 10 --fps 120)
         set_tests_properties(studio_no_ui_headless PROPERTIES LABELS "unit;client"
@@ -779,7 +767,8 @@ if(TARGET sbx)
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/studio_recovery.cmake")
             set_tests_properties(studio_recovery PROPERTIES LABELS "content;client" TIMEOUT 900)
         endif()
-        # 레이아웃 · Studio 설정 (v0.8 M6-T6 — 25 4장): 저장한 배치 → 적용 · 꺼내기 왕복 · 기억 · 기본 배치로 · 깨진 ini · 안전 모드
+        # 레이아웃 · Studio 설정 (v0.8 M6-T6 — 25 4장, ADR-0287): 작업 공간 배치 (.guidock) 저장 · 기억 · 되살리기 · 기본 배치로 · 깨진 배치 ·
+        # 예전 .ini 는 쓰지 않음 · 안전 모드
         add_test(NAME studio_layout
             COMMAND "${CMAKE_COMMAND}" -DCLIENT=$<TARGET_FILE:GenesyraStudio> -DSBX=$<TARGET_FILE:sbx>
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/studio_layout"

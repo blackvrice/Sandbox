@@ -28,12 +28,13 @@
 #include "apps/client/ui/GuiStatsModel.hpp"
 #include "apps/client/ui/GuiToolModel.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "core/asset/AssetDatabase.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentLoader.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "editor/ContentItems.hpp"
+#include "editor/services/TriggerNodes.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/gui/UiPaintRenderer.hpp"
 #include "editor/services/AutosaveService.hpp"
@@ -42,7 +43,7 @@
 #include "editor/services/ProjectHome.hpp"
 #include "editor/services/UiDesignService.hpp"
 #include "editor/services/UndoService.hpp"
-#include "editor/ui/StudioTheme.hpp"
+#include "theme/DesignTokens.hpp"
 #include "foundation/log/Log.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
 #include "platform/common/HeadlessWindow.hpp"
@@ -5613,7 +5614,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         cfg.autosave = &autosave;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -5697,7 +5697,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -5757,7 +5756,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -5889,7 +5887,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -5975,7 +5972,6 @@ TEST_SUITE("graphics ui dock workspace") {
             cfg.ui = &imgui;
             cfg.projects = &projects;
             cfg.layouts = &layouts;
-            cfg.graphicsUiHome = true;
             auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
             REQUIRE(map.has_value());
             Application app(window, std::move(*map), audio, cfg);
@@ -6046,7 +6042,7 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::remove_all(root, ec);
     }
 
-    TEST_CASE("app (local server, --ui graphicsui): 프로젝트 안에서 작업 공간이 ImGui 셸 대신 — 장면 칸 입력은 게임으로, 기존 UI 로 · 명령으로 오간다 (ADR-0179)") {
+    TEST_CASE("app (local server, --ui graphicsui): 프로젝트 안에서 작업 공간이 셸 — 장면 칸 입력은 게임으로, 정보의 홈은 작업 공간을 남긴다 (ADR-0179 · 0287)") {
         render::MaterialLibrary mats;
         NetworkSessionDesc nd;
         nd.world = "ecosystem_small";
@@ -6064,7 +6060,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -6075,13 +6070,12 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE(app.frame());
         REQUIRE(app.frame());
 
-        // 작업 공간이 셸 대신 — ImGui DockSpace 를 만들지 않았다, 장면 패널은 통과
+        // 작업 공간이 셸 — 장면 패널은 통과
         CHECK(app.guiWorldActive());
         StudioWorkspace* ws = app.graphicsUiWorkspace();
         REQUIRE(ws != nullptr);
         CHECK(ws->inWorld());
         CHECK(ws->dock().passthrough(kScene));
-        CHECK(app.shell().dockId == 0);
         // 진단 입력이 온다 (프레임 시간) — 통계는 인스펙터 뒤 탭이라 보일 때 (UI-R3-12 — 숨은 탭은 모델을 만들지 않는다)
         CHECK_FALSE(ws->shown(kStats));
         REQUIRE(ws->dock().layout().select(kStats));
@@ -6559,7 +6553,7 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(ws->dock().focusedPane() == kScene);
         CHECK_FALSE(app.input().downstream().keyboardCaptured);
 
-        // 정보의 "기존 UI 로" — ImGui 셸이 다시 그린다
+        // 정보의 "홈" — 예전 ImGui 셸 (기존 UI 로) 은 지웠다 (UI-R10-01, ADR-0287): 작업 공간이 남는다
         for (const PlatformEvent& e : click(center(tabOf(d, kInfo).bounds, d.scale()))) {
             window.inject(e);
         }
@@ -6569,14 +6563,10 @@ TEST_SUITE("graphics ui dock workspace") {
         }
         REQUIRE(app.frame());
         REQUIRE(app.frame());
-        CHECK_FALSE(app.guiWorldActive());
-        CHECK(app.graphicsUiWorkspace() == nullptr);
-        CHECK(app.shell().dockId != 0);
-        // 명령으로 다시 (팔레트 · 단축키 패널과 같은 명령 표)
-        CHECK(app.commands().run("view.graphicsui-workspace") == editor::services::RunResult::Ran);
-        REQUIRE(app.frame());
         CHECK(app.guiWorldActive());
-        CHECK(app.graphicsUiWorkspace() != nullptr);
+        CHECK(app.graphicsUiWorkspace() == ws);
+        // 작업 공간 켜고 끄기 명령도 없다 — 작업 공간이 유일한 셸
+        CHECK(app.commands().run("view.graphicsui-workspace") != editor::services::RunResult::Ran);
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): 홈 → 작업 공간 → 단축키 패널이 기존 명령을 실행 → 홈으로") {
@@ -6594,7 +6584,6 @@ TEST_SUITE("graphics ui dock workspace") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);

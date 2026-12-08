@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-08 — editor · apps · tests · docs: 예전 ImGui Studio UI 삭제 (UI-R10-01, ADR-0287)
+
+**무엇을**
+- 지움: `editor/ui/` 전부 (콘텐츠 · 인스펙터 · 편집 · 레이아웃 · 명령 팔레트 · 콘솔 · 빌드 · 테스트 · 에셋 · 프로젝트 · UI 디자이너 · 스크립트
+  편집기 · 디버거 · 트리거 폼 · 캔버스 · 테마 별칭), `apps/client/ui/` 의 DebugPanels · PlayersPanel · WorldPanel · GamePanel · ScriptPanel,
+  StudioShell 의 ImGui 메뉴 · 툴바 · 도크, StudioHome 의 ImGui 홈 · 복구 창, 홈의 "기존 UI 로", 명령 `view.graphicsui-workspace`, `--ui imgui`
+  (인자 오류). GenesyraEditor 는 ImGui · ImGui 테마를 링크하지 않는다.
+- 옮김 (UI 없는 규칙): `editor/ContentEdit` (검사 · 틀 · 오버레이 값 · 스크립트 저장 · 파일 ↔ id · 새 스크립트 · 줄 발췌),
+  `apps/client/ui/StudioPanelState` (패널 상태 · 입력 · 역할 · 월드 줄), StudioShell 의 BuildPanelState · TestPanelState,
+  `theme/DesignTokens` 의 Density · Theme · themeName.
+- Studio 앱: 단축키를 플랫폼 키 이벤트로 (`CommandService::shortcutFromKey` — 새, 시험 포함), 레이아웃은 작업 공간 `.guidock` 만 (고르기 ·
+  기본 배치로 · 저장 — 저장 로그에 파일 경로), "보기" 명령은 작업 공간 패널 탭으로.
+- 시험: ImGui 창 그리기 케이스는 지우고 (같은 화면의 GraphicsUI 시험이 있다) 규칙 케이스는 옮긴 함수로 — 12 개 editor 시험 · client 3 개.
+  `test_command_palette` → `test_design_tokens` (대비), `test_console_panel` 지움. CTest `studio_imgui_*_headless` → `studio_rejects_imgui`,
+  `studio_layout` 을 `.guidock` 으로 다시 씀 (저장 · 기억 · 되살리기 · 기본 배치로 · 깨진 배치 · 예전 .ini 무시 · 안전 모드). arch 픽스처
+  BadPlayer 의 editor/ui → editor/gui.
+- 문서: ADR-0287 (새) · ADR-0284 상태 (결정 2 Superseded) · adr/README · 17-SOURCE-MAP · 29-STUDIO-UI · graphics-ui-refactor TASK_REGISTRY
+  (UI-R10-01 Done) · CURRENT_STATUS · FEATURE_MATRIX (잃은 것).
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 를 GraphicsUI 로 대체하는 남은 단계를 끝까지. 기본 UI 가 GraphicsUI 가 된 뒤 (ADR-0284) ImGui
+화면은 같은 일을 두 번 고치게 하는 짐이었다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes · check_docs.
+
+**남은 일** — 잃은 것: 트리거 그래프 캔버스 (GUI-UP-06) · 레이아웃 "다른 이름으로 저장" · studio.json "windows". 다음: 게임 런타임 UI ·
+Studio frame 을 GuiWindowHost 로 (UI-R7-01), ImGui 라이브러리 삭제 (UI-R10-02 · 03), 설정 옮기기 (UI-R10-04).
+
+---
+
 ## 2026-12-08 — external · tools · cmake · docs: GraphicsUI 6a74c49 — SDK 렌더러 Metal · macOS 글리프 (ADR-0286)
 
 **무엇을** — `external/graphics-ui` 를 4906ae6 → `6a74c49170d3a85244ee0d03801a95fecbeceeed` 로 다시 가져왔다 (`tools/vendor_graphics_ui.py`). 도구가 `src/sdk/metal_shaders.hpp` ·

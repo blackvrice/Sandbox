@@ -75,7 +75,7 @@ CLIENT_GAME_ALLOWED = CLIENT_RUNTIME_ALLOWED + CLIENT_GAME + ("theme/", "apps/sh
 SUBPATH_ALLOWED = [
     ("editor/services/", ("foundation/", "script/", "ui/", "core/", "editor/services/", "theme/DesignTokens")),  # ui = 순수 모델 · 배치 (ADR-0145)
     # editor/gui — GraphicsUI Studio 화면 (UI-R2-01, ADR-0175): 서비스 · 호스트 (uihost · platform/common 의 이벤트 타입) 만.
-    # ImGui 패널 (editor/ui) · render 를 모른다
+    # render 를 모른다 (예전 ImGui 패널 editor/ui 는 지웠다 — UI-R10-01, ADR-0287)
     ("editor/gui/", ("foundation/", "script/", "ui/", "core/", "editor/services/", "editor/gui/", "uihost/",
                      "platform/common/", "theme/DesignTokens")),
     # ide/services — UI 를 모르는 IDE 서비스 (ADR-0217): Editor Services 까지. ide/gui — 공용 컨트롤 (editor/gui) · uihost 위의 화면

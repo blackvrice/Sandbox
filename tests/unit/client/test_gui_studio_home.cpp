@@ -20,7 +20,6 @@
 #include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/services/StudioTokens.hpp"
-#include "editor/ui/StudioTheme.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
 #include "uihost/GuiImageStore.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
@@ -265,11 +264,7 @@ TEST_SUITE("client") {
         REQUIRE(open);
         CHECK(open->kind == StudioHomeIntent::Kind::OpenFolder);
         CHECK(open->dir == std::filesystem::path("XC:/Games/Mine"));
-        // 단추: 기존 UI 로 · 종료
-        f.feed(clickAt(*f.host, f.h(Part::Switch)));
-        const auto sw = f.home.takeIntent();
-        REQUIRE(sw);
-        CHECK(sw->kind == StudioHomeIntent::Kind::SwitchToClassic);
+        // 단추: 종료 (예전 "기존 UI 로" 는 지웠다 — UI-R10-01, ADR-0287)
         f.feed(clickAt(*f.host, f.h(Part::Quit)));
         const auto quit = f.home.takeIntent();
         REQUIRE(quit);
@@ -446,7 +441,6 @@ TEST_SUITE("client") {
         cfg.ui = &imgui;
         cfg.projects = &projects;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -523,11 +517,7 @@ TEST_SUITE("client") {
         REQUIRE(app.frame());
         CHECK(projects.recent().size() == before - 1);
 
-        // 기존 UI 로 — 우리가 켠 글자 입력을 끈다, 트리를 비운다
-        inject(clickAt(host, *home.handleOf(Part::Switch)));
-        REQUIRE(app.frame());
-        CHECK_FALSE(app.graphicsUiHomeActive());
-        CHECK_FALSE(window.textInputActive());
+        CHECK(app.graphicsUiHomeActive()); // 홈은 남는다 (기존 UI 로 바꾸는 단추는 없다 — ADR-0287)
         std::error_code ec;
         fs::remove_all(root, ec);
     }
@@ -547,7 +537,6 @@ TEST_SUITE("client") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -642,7 +631,6 @@ TEST_SUITE("client") {
         cfg.fixedDt = 1.0 / 60.0;
         cfg.ui = &imgui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -693,18 +681,12 @@ TEST_SUITE("client") {
     }
 #endif
 
-    TEST_CASE("studio tokens (UI-R2-03): one table — ImGui theme, GraphicsUI home and GXML settings use the same colors") {
+    TEST_CASE("studio tokens (UI-R2-03): one table — GraphicsUI home and GXML settings use the same colors") {
         using editor::services::StudioTheme;
-        // ImGui 테마는 표의 값을 그대로 (0..1 로)
         for (const StudioTheme t : {StudioTheme::Dark, StudioTheme::Light, StudioTheme::HighContrast}) {
-            const editor::services::StudioColors& c = editor::services::studioColors(t);
-            const editor::theme::Tokens& k = editor::theme::tokensOf(t);
-            CHECK(k.background.x == doctest::Approx(c.background.r / 255.0));
-            CHECK(k.text.y == doctest::Approx(c.text.g / 255.0));
-            CHECK(k.accent.z == doctest::Approx(c.accent.b / 255.0));
             CHECK(editor::services::studioThemeFromName(editor::services::studioThemeName(t)) == t);
         }
-        // 옮기기 전 값 그대로 (ImGui 화면이 바뀌지 않는다) — 어두움 바탕 #15171B · 밝음 강조 #8A5A00
+        // 옮기기 전 값 그대로 — 어두움 바탕 #15171B · 밝음 강조 #8A5A00
         CHECK(editor::services::studioColors(StudioTheme::Dark).background == editor::services::Rgba8{0x15, 0x17, 0x1B, 0xFF});
         CHECK(editor::services::studioColors(StudioTheme::Light).accent == editor::services::Rgba8{0x8A, 0x5A, 0x00, 0xFF});
         CHECK_FALSE(editor::services::studioThemeFromName("sepia"));

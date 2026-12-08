@@ -45,14 +45,6 @@ const Tokens& tokens() noexcept {
     return tokensOf(g_theme);
 }
 
-std::string_view themeName(Theme t) noexcept {
-    return studioThemeName(t);
-}
-
-std::optional<Theme> themeFromName(std::string_view name) noexcept {
-    return studioThemeFromName(name);
-}
-
 ImVec4 statusColor(Status s) noexcept {
     const Tokens& t = tokens();
     switch (s) {

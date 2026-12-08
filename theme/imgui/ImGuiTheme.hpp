@@ -17,12 +17,8 @@
 
 namespace sbx::theme {
 
-enum class Density : u8 { Comfortable, Compact };
 // 테마 (v0.8 ST-06-2): 어두움 (기본) · 밝음 · 고대비 — 대비는 WCAG 공식으로 계산 (29 3장). 정본은 디자인 토큰 표 (DesignTokens)
 // (UI-R2-03, ADR-0176 — GraphicsUI 화면과 같은 값)
-using Theme = StudioTheme;
-[[nodiscard]] std::string_view themeName(Theme t) noexcept; // "dark" · "light" · "high-contrast"
-[[nodiscard]] std::optional<Theme> themeFromName(std::string_view name) noexcept;
 enum class Status : u8 { Info, Muted, Success, Warning, Error, Accent };
 
 struct Tokens {
