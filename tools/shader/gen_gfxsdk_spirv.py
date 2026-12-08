@@ -388,52 +388,10 @@ float4 main(VSOut i) : SV_Target {
 }
 """,
     ),
-    (
-        "kImguiVs",
-        "vs",
-        r"""
-struct VSIn {
-    float2 pos : POSITION;
-    float2 uv : TEXCOORD0;
-    float4 col : COLOR0;
-};
-cbuffer Push : register(b1, space0) {
-    float4 xform;
-};
-struct VSOut {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-    float4 col : COLOR0;
-};
-VSOut main(VSIn i) {
-    VSOut o;
-    o.position = float4(i.pos * xform.xy + xform.zw, 0.0, 1.0);
-    o.uv = i.uv;
-    o.col = i.col;
-    return o;
-}
-""",
-    ),
-    (
-        "kImguiPs",
-        "ps",
-        r"""
-struct VSOut {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-    float4 col : COLOR0;
-};
-Texture2D tex : register(t0, space0);
-SamplerState texSampler : register(s32, space0);
-float4 main(VSOut i) : SV_Target {
-    return i.col * tex.Sample(texSampler, i.uv);
-}
-""",
-    ),
 ]
 
 
-CANONICAL = ["basic_color", "basic_texture", "sprite", "terrain", "grid", "lines", "imgui"]
+CANONICAL = ["basic_color", "basic_texture", "sprite", "terrain", "grid", "lines"]
 SHADERS_DIR = pathlib.Path(__file__).resolve().parents[2] / "shaders"
 _INCLUDE = re.compile(r'#include "(common/[A-Za-z0-9_]+\.hlsli)"')
 

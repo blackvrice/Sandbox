@@ -1,5 +1,5 @@
 #pragma once
-// Player 화면 (GraphicsUI — ImGui 대체 3 단계, ADR-0287): 받는 사람의 홈 (게임 파일 열기 · 최근 게임 — v0.8 NG-03, ADR-0121) · 열지
+// Player 화면 (GraphicsUI — ImGui 대체 3 단계, ADR-0288): 받는 사람의 홈 (게임 파일 열기 · 최근 게임 — v0.8 NG-03, ADR-0121) · 열지
 // 못했을 때의 오류 화면 (무엇이 · 무엇을 하면 · 자세히 · 보고 묶음) · "알림" 카드 (안전 모드 · 깨진 설정 · 새 버전 — 게임 안에서도).
 // 예전 ImGui 화면 (PlayerScreens · NoticesPanel) 과 같은 데이터 · 같은 행동 (PlayerAction — PlayerApplication 이 같은 처리).
 //

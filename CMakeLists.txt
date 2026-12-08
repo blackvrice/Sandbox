@@ -49,12 +49,12 @@ endif()
 add_subdirectory(foundation)
 add_subdirectory(script)
 add_subdirectory(ui)
-add_subdirectory(theme) # 디자인 토큰 · ImGui 테마 (APP-B-02, ADR-0249)
+add_subdirectory(theme) # 디자인 토큰 (APP-B-02, ADR-0249)
 add_subdirectory(core)
 # Network 는 Core 위. 서버 · 클라이언트 · 테스트가 쓴다 (헤드리스 — OS 창 · GPU 없음)
 add_subdirectory(network)
 # GUI 스택 (SBX_BUILD_GUI — cmake/SbxOptions.cmake, APP-C-03 · ADR-0244): 창을 가진 프로그램 · 시험 · 벤치가 하나라도 있으면 만든다.
-# 서버 · 도구 전용 구성은 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 — Platform 은 크래시 · 프로세스 하위 라이브러리만 (서버 · sbx 가 쓴다)
+# 서버 · 도구 전용 구성은 창 · 렌더 · GraphicsSDK · GraphicsUI 없이 — Platform 은 크래시 · 프로세스 하위 라이브러리만 (서버 · sbx 가 쓴다)
 if(SBX_BUILD_GUI)
     # Platform: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
     add_subdirectory(platform)
@@ -85,7 +85,7 @@ if(SBX_BUILD_SERVER)
     add_subdirectory(apps/server)
 endif()
 
-# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · Studio · IDE · Hub) 이 같이 쓰는 ImGuiLayer · 과도기 렌더 경로
+# 앱 셸 (ADR-0217) — 창을 가진 앱 (클라이언트 · Studio · IDE · Hub) 이 같이 쓰는 창 frame · GPU 층 (ADR-0285 · 0288)
 if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB)
     add_subdirectory(apps/shell)
 endif()
@@ -133,12 +133,12 @@ sbx_forbid_link(GenesyraScript     GenesyraCore GenesyraNetwork GenesyraPlatform
 sbx_forbid_link(GenesyraCore       GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
 sbx_forbid_link(GenesyraNetwork    GenesyraPlatform GenesyraRender GenesyraEditor)
 sbx_forbid_link(GenesyraPlatform   GenesyraCore GenesyraNetwork GenesyraRender GenesyraEditor)
-sbx_forbid_link(GenesyraCrash      GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor imgui)
-sbx_forbid_link(GenesyraProcess    GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor imgui)
+sbx_forbid_link(GenesyraCrash      GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
+sbx_forbid_link(GenesyraProcess    GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
 sbx_forbid_link(GenesyraRender     GenesyraCore GenesyraNetwork GenesyraEditor)
 sbx_forbid_link(GenesyraEditor     GenesyraNetwork)
-sbx_forbid_link(GenesyraEditorServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor sbx_imgui)
-sbx_forbid_link(GenesyraServer     GenesyraPlatform GenesyraRender GenesyraEditor imgui GenesyraUiHost GraphicsUICore GenesyraStudioGui
+sbx_forbid_link(GenesyraEditorServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
+sbx_forbid_link(GenesyraServer     GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraStudioGui
                                   GenesyraGuiKit GenesyraAppShell GenesyraIdeServices GenesyraIdeGui)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (GenesyraUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower GenesyraFoundation GenesyraScript GenesyraGameUI GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender
@@ -146,44 +146,42 @@ foreach(_sbx_lower GenesyraFoundation GenesyraScript GenesyraGameUI GenesyraCore
                    GenesyraHubServices)
     sbx_forbid_link(${_sbx_lower} GenesyraUiHost GraphicsUICore)
 endforeach()
-sbx_forbid_link(GenesyraUiHost     GenesyraCore GenesyraNetwork GenesyraRender GenesyraEditor GenesyraEditorServices imgui sbx_imgui)
-sbx_forbid_link(GenesyraStudioGui  GenesyraNetwork GenesyraRender GenesyraEditor imgui sbx_imgui)  # UI-R2-01 (ADR-0175)
+sbx_forbid_link(GenesyraUiHost     GenesyraCore GenesyraNetwork GenesyraRender GenesyraEditor GenesyraEditorServices)
+sbx_forbid_link(GenesyraStudioGui  GenesyraNetwork GenesyraRender GenesyraEditor)  # UI-R2-01 (ADR-0175)
 # 공용 GraphicsUI 컨트롤 (ADR-0217) — Studio 화면 · IDE 가 같이. 앱 셸 — ECS · 네트워크 · 편집기 · Studio 화면을 모른다
-sbx_forbid_link(GenesyraGuiKit     GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui imgui sbx_imgui)
+sbx_forbid_link(GenesyraGuiKit     GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui)
 sbx_forbid_link(GenesyraAppShell   GenesyraCore GenesyraNetwork GenesyraEditor GenesyraEditorServices GenesyraStudioGui GenesyraGuiKit)
-# GenesyraIDE (ADR-0217) — 게임 월드 · 세션 · ImGui 패널 · Studio 화면을 링크하지 않는다. 서비스는 UI 를, 화면은 Studio · ImGui 를 모른다
+# GenesyraIDE (ADR-0217) — 게임 월드 · 세션 · 편집기 · Studio 화면을 링크하지 않는다. 서비스는 UI 를, 화면은 Studio 를 모른다
 sbx_forbid_link(GenesyraIDE         GenesyraNetwork GenesyraEditor GenesyraStudioGui)
 sbx_forbid_link(GenesyraIdeServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraGuiKit
-                                   GenesyraAppShell imgui sbx_imgui)
-sbx_forbid_link(GenesyraIdeGui      GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraAppShell imgui sbx_imgui)
-sbx_forbid_link(sbx_net_probe     GenesyraPlatform GenesyraRender GenesyraEditor imgui)
-sbx_forbid_link(sbx               GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor imgui)
+                                   GenesyraAppShell)
+sbx_forbid_link(GenesyraIdeGui      GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraAppShell)
+sbx_forbid_link(sbx_net_probe     GenesyraPlatform GenesyraRender GenesyraEditor)
+sbx_forbid_link(sbx               GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
 # 플랫폼 명령줄 (APP-E-03, ADR-0245) — 다른 프로그램은 따로 띄운다 (링크하지 않는다). 그래픽 · 창 · 네트워크 · GUI 없음
 # 프로그램들이 같이 쓰는 서비스 (APP-E-01, ADR-0246) — UI · 창 · 렌더 · 네트워크 · 다른 앱을 모른다
 sbx_forbid_link(GenesyraAppServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraEditorServices GenesyraStudioGui
-                                   GenesyraGuiKit GenesyraIdeGui GenesyraIdeServices GenesyraAppShell GenesyraStudioApp imgui sbx_imgui)
-# GenesyraHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · ImGui 패널 · Studio · IDE 화면 ·
-# 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · ImGui · 렌더를 모른다
+                                   GenesyraGuiKit GenesyraIdeGui GenesyraIdeServices GenesyraAppShell GenesyraStudioApp)
+# GenesyraHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · 편집기 · Studio · IDE 화면 ·
+# 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · 렌더를 모른다
 sbx_forbid_link(GenesyraHub         GenesyraNetwork GenesyraEditor GenesyraStudioGui GenesyraIdeGui GenesyraStudioApp GenesyraClientGame)
 sbx_forbid_link(GenesyraHubServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraGuiKit
-                                   GenesyraStudioGui GenesyraIdeGui GenesyraAppShell GenesyraStudioApp imgui sbx_imgui)
+                                   GenesyraStudioGui GenesyraIdeGui GenesyraAppShell GenesyraStudioApp)
 sbx_forbid_link(GenesyraHubGui      GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraIdeGui GenesyraAppShell
-                                   GenesyraStudioApp imgui sbx_imgui)
+                                   GenesyraStudioApp)
 sbx_forbid_link(GenesyraCliCore    GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraGuiKit
-                                  GenesyraIdeGui GenesyraAppShell imgui sbx_imgui)
+                                  GenesyraIdeGui GenesyraAppShell)
 sbx_forbid_link(genesyra           GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraGuiKit
-                                  GenesyraIdeGui GenesyraAppShell GenesyraStudioApp imgui sbx_imgui)
-# 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 토큰은 Foundation 만, ImGui 테마 · 위젯은 토큰 · ImGui 만
+                                  GenesyraIdeGui GenesyraAppShell GenesyraStudioApp)
+# 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 토큰은 Foundation 만 (ImGui 테마는 지웠다 — ADR-0289)
 sbx_forbid_link(GenesyraDesignTokens GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraEditorServices
-                                    GenesyraUiHost GraphicsUICore imgui sbx_imgui)
-sbx_forbid_link(GenesyraImGuiTheme   GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraEditorServices
-                                    GenesyraUiHost GraphicsUICore GenesyraStudioGui GenesyraAppShell GenesyraStudioApp)
-# 게임 앱 층 (APP-B-02, ADR-0250) — 런타임 위의 게임 화면 (Player · 게임 UI 그리기 · 키 창 · 프레임 렌더러 · GameApp). ImGui · 앱 셸 · 테마는 되고
+                                    GenesyraUiHost GraphicsUICore)
+# 게임 앱 층 (APP-B-02, ADR-0250) — 런타임 위의 게임 화면 (Player · 게임 UI 그리기 · 키 창 · 프레임 렌더러 · GameApp). 앱 셸 · 토큰 · uihost 는 되고 (ImGui 는 없다 — ADR-0288 · 0289)
 # 제작 코드 · IDE · Studio 앱 (ADR-0260) 은 링크하지 않는다
 sbx_forbid_link(GenesyraClientGame  GenesyraEditor GenesyraEditorServices GenesyraStudioGui GenesyraGuiKit GenesyraIdeGui GenesyraIdeServices
                                    GenesyraStudioApp)
 # 게임 런타임 (APP-B-01, ADR-0248) — GenesyraClient 와 GenesyraStudio 가 같이 쓰는 게임 쪽. 제작 코드 (Editor · Studio 화면 · Studio 서비스) ·
-# IDE · 앱 셸 · Studio 앱을 링크하지 않는다. ImGui 는 include 만 막는다 (check_includes) — Render 의 과도기 ImGui 렌더 백엔드로 링크에는 들어온다
+# IDE · 앱 셸 · Studio 앱을 링크하지 않는다
 sbx_forbid_link(GenesyraClientRuntime GenesyraEditor GenesyraEditorServices GenesyraStudioGui GenesyraGuiKit GenesyraIdeGui
                                      GenesyraIdeServices GenesyraAppShell GenesyraStudioApp)
 # GenesyraClient 실행 파일 (APP-C-02, ADR-0263) — 게임만 (GameLaunch + PlayerApplication). Studio 앱 · 제작 코드 (Editor · Studio 서비스 ·
@@ -199,14 +197,14 @@ endforeach()
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
 if(NOT SBX_BUILD_GUI)
-    foreach(_sbx_gui_target GenesyraPlatform GenesyraRender GraphicsSDKCore GenesyraUiHost GraphicsUICore GraphicsUISdkRenderer sbx_imgui GenesyraAppShell
-                            GenesyraGuiKit GenesyraStudioGui GenesyraEditor GenesyraImGuiTheme GenesyraIdeGui GenesyraClientRuntime GenesyraClientGame GenesyraStudioApp GenesyraClient GenesyraStudio GenesyraIDE
+    foreach(_sbx_gui_target GenesyraPlatform GenesyraRender GraphicsSDKCore GenesyraUiHost GraphicsUICore GraphicsUISdkRenderer GenesyraAppShell
+                            GenesyraGuiKit GenesyraStudioGui GenesyraEditor GenesyraIdeGui GenesyraClientRuntime GenesyraClientGame GenesyraStudioApp GenesyraClient GenesyraStudio GenesyraIDE
                             GenesyraHubGui GenesyraHub)
         if(TARGET ${_sbx_gui_target})
             message(FATAL_ERROR "SBX headless build violation: GUI 타깃 ${_sbx_gui_target} 이 서버 · 도구 전용 구성에 생겼다 (APP-C-03)")
         endif()
     endforeach()
-    message(STATUS "SBX headless build: no GUI targets — 창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui 없이 구성 (APP-C-03)")
+    message(STATUS "SBX headless build: no GUI targets — 창 · 렌더 · GraphicsSDK · GraphicsUI 없이 구성 (APP-C-03)")
 endif()
 
 # 게임만 구성 (APP-G-01, ADR-0266): GUI 스택은 있지만 (Client) 제작 화면 스택이 없는 구성 — Studio · IDE · Hub · 시험 · 벤치를 끔.

@@ -2,7 +2,7 @@
 // 띄운 서버를 보이고, 고른 것을 다른 프로그램으로 따로 띄운다 (proc::spawnDetached — Hub 를 닫아도 돈다). 다른 프로그램을 링크하지 않는다:
 // GenesyraNetwork · GenesyraEditor · GenesyraStudioGui · GenesyraIdeGui · GenesyraStudioApp · GenesyraClientGame 은 루트의 sbx_forbid_link 가 막는다.
 //
-// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기, ImGui 없이) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 묶음을
+// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기) → UiHost (HubScreen — GraphicsUI 배치 · 입력) → 묶음을
 // GPU 층으로 → 렌더러 (바탕 + 층) — IDE 와 같다. --headless 는 창 · GPU 없이 같은 frame 을 돈다 — 띄우기는 명령을 로그에만 낸다.
 //
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
@@ -151,7 +151,7 @@ int main(int argc, char** argv) {
     appshell::GuiWindowHostDesc gd;
     gd.font = opts->font;
     gd.logTag = "hub";
-    appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다) — ImGui 없이 (ADR-0285)
+    appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다)
 
     auto host = uihost::UiHost::create(gui.textMeasure());
     if (!host) {
@@ -243,5 +243,5 @@ int main(int argc, char** argv) {
     log::info("hub", "GenesyraHub 끝: frames {} · 갈래 {} · 결과 \"{}\"", frames, hub::services::sectionTitle(screen.section()),
               screen.status());
     (void)(*host)->setScreen(nullptr);
-    return exitCode; // 지우는 차례: 화면 → gui (ImGui 길이면 렌더러에서 뗀다) → 렌더러 → 창 (만든 차례의 거꾸로)
+    return exitCode; // 지우는 차례: 화면 → gui → 렌더러 → 창 (만든 차례의 거꾸로)
 }

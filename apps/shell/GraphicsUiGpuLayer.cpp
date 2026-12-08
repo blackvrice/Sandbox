@@ -1,17 +1,14 @@
 #include "apps/shell/GraphicsUiGpuLayer.hpp"
 
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <optional>
-#include <string_view>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
 
 #include "apps/shell/FontFallback.hpp"
 #include "apps/shell/GraphicsUiSdkRenderer.hpp"
-#include "render/imgui/ImGuiRenderer.hpp"
 #include "foundation/log/Log.hpp"
 #include "render/rhi/RenderDevice.hpp"
 #include "uihost/GuiImageStore.hpp"
@@ -20,31 +17,12 @@ namespace sbx::appshell {
 
 namespace gui = graphics_ui::core;
 
-namespace {
-
-// GENESYRA_GUI_BRIDGE=1 (0 · 빈 값이 아니면) — 늘 과도기 브리지 (사람 QA 의 비교)
-bool bridgeForced() {
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4996) // getenv — 읽기만
-#endif
-    const char* v = std::getenv("GENESYRA_GUI_BRIDGE");
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
-    return v != nullptr && *v != '\0' && std::string_view(v) != "0";
-}
-
-} // namespace
-
 struct GraphicsUiGpuLayer::Impl {
     rhi::IRenderDevice& device;
-    render::ImGuiRenderer* imgui; // 없으면 ImGui 없는 창 (ADR-0285)
     std::unique_ptr<GraphicsUiSdkRenderer> sdk;
     std::string family;
     double textEmScale = 1.0;
     rhi::RhiTexture target;
-    u64 texture = 0; // ImTextureID
     u32 width = 0;
     u32 height = 0;
     // 그림 — 저장소의 논리 핸들 value → 렌더러 핸들 (ADR-0283)
@@ -54,10 +32,7 @@ struct GraphicsUiGpuLayer::Impl {
     bool imageWarned = false;
 };
 
-Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IRenderDevice& device, render::ImGuiRenderer* imgui) {
-    if (bridgeForced()) {
-        return makeError(ErrorCode::Unsupported, "GENESYRA_GUI_BRIDGE — 과도기 ImGui 브리지로 그린다");
-    }
+Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IRenderDevice& device) {
     auto sdk = GraphicsUiSdkRenderer::create(device);
     if (!sdk) {
         return std::unexpected(sdk.error());
@@ -87,7 +62,7 @@ Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IR
         }
         break;
     }
-    auto impl = std::make_unique<Impl>(Impl{device, imgui, std::move(*sdk), std::move(font->family), em, {}, 0, 0, 0, {}, 0, 0, false});
+    auto impl = std::make_unique<Impl>(Impl{device, std::move(*sdk), std::move(font->family), em, {}, 0, 0, {}, 0, 0, false});
     return std::unique_ptr<GraphicsUiGpuLayer>(new GraphicsUiGpuLayer(std::move(impl)));
 }
 
@@ -98,10 +73,6 @@ GraphicsUiGpuLayer::~GraphicsUiGpuLayer() {
 }
 
 void GraphicsUiGpuLayer::release() {
-    if (m_impl->texture != 0 && m_impl->imgui != nullptr) {
-        m_impl->imgui->unregisterExternal(m_impl->texture);
-        m_impl->texture = 0;
-    }
     if (m_impl->target.valid()) {
         m_impl->device.destroy(m_impl->target); // 지연 해제 — 이 텍스처를 읽은 프레임이 끝난 뒤
         m_impl->target = {};
@@ -134,14 +105,7 @@ Expected<GpuLayerFrame> GraphicsUiGpuLayer::render(const gui::DisplayList& list,
     if (!frame) {
         return std::unexpected(frame.error());
     }
-    if (m.texture == 0 && m.imgui != nullptr) {
-        m.texture = m.imgui->registerExternal(m.target);
-        if (m.texture == 0) {
-            return makeError(ErrorCode::Unknown, "GraphicsUI GPU 층: ImGui 렌더러에 텍스처를 걸지 못했다");
-        }
-    }
     GpuLayerFrame out;
-    out.texture = m.texture;
     out.target = m.target;
     out.width = frame->width;
     out.height = frame->height;

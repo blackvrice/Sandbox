@@ -14,7 +14,7 @@ option(SBX_WARNINGS_AS_ERRORS   "경고를 에러로 (CI 에서 ON)"            
 # 배포 묶음 구성은 OFF — 꺼지면 그 옵션은 "모르는 옵션" 이고, 그 옵션을 쓰는 CTest 는 등록하지 않는다
 option(SBX_ENABLE_TEST_HOOKS    "시험 훅 (--crash-test · --abort-after-autosaves) — 배포 구성은 OFF" ${SBX_BUILD_TESTS})
 
-# GUI 스택 (APP-C-03, ADR-0244) — 창 · GPU · GraphicsSDK · GraphicsUI · ImGui · 렌더 · 셰이더 · 편집기 / IDE 화면 라이브러리. 옵션이 아니라
+# GUI 스택 (APP-C-03, ADR-0244) — 창 · GPU · GraphicsSDK · GraphicsUI · 렌더 · 셰이더 · 편집기 / IDE 화면 라이브러리. 옵션이 아니라
 # 위 옵션에서 정한다: 창을 가진 프로그램 (Client · Studio · IDE · Hub) · 시험 · 벤치 중 하나라도 켜면 ON. 모두 끄면 (서버 · 도구 전용 구성)
 # configure 가 그 타깃을 만들지 않고, 만들어졌으면 실패한다 (루트 CMakeLists 끝). 서버 · sbx · 헤드리스 도구만 남는다.
 if(SBX_BUILD_CLIENT OR SBX_BUILD_IDE OR SBX_BUILD_HUB OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH)
@@ -23,7 +23,7 @@ else()
     set(SBX_BUILD_GUI OFF)
 endif()
 
-# 제작 화면 스택 (APP-G-01, ADR-0266) — ImGui 편집기 (GenesyraEditor) · 공용 GraphicsUI 컨트롤 (GenesyraGuiKit) · Studio 화면 (GenesyraStudioGui) ·
+# 제작 화면 스택 (APP-G-01, ADR-0266) — 편집기 (GenesyraEditor) · 공용 GraphicsUI 컨트롤 (GenesyraGuiKit) · Studio 화면 (GenesyraStudioGui) ·
 # IDE 화면 · Hub 화면 (둘 다 GuiKit 위). 옵션이 아니라 위 옵션에서: Studio · IDE · Hub · 시험 · 벤치 중 하나라도 켜면 ON. 게임만 구성
 # (Client · Server · 도구 — Studio · IDE · Hub · 시험을 끔) 은 GUI 스택은 있어도 이 타깃을 만들지 않는다 (루트 CMakeLists 끝이 검사)
 if(SBX_BUILD_GUI AND ((SBX_BUILD_CLIENT AND SBX_BUILD_STUDIO) OR SBX_BUILD_IDE OR SBX_BUILD_HUB OR SBX_BUILD_TESTS OR SBX_BUILD_BENCH))

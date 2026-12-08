@@ -76,7 +76,7 @@ clip_to_bounds), 창 렌더러의 GPU 층이 있으면 그것으로, 없으면 �
 | GPU 자원 · 펜스 · 스왑체인 | 텍스처 하나 (창 크기, 크기가 바뀌면 다시 — 지연 해제). 펜스 · 스왑체인은 Genesyra 렌더러 것, SdkRenderer 는 같은 큐에 제출 | 새로 만들지 않는다 — ImGui 렌더러 것 |
 | 장치 손실 | UI-R1-11 | ImGui 렌더러의 복구 (ADR-0173) |
 | ImGui 없는 창 (ADR-0285) | GenesyraIDE · GenesyraHub — `GuiWindowHost`: 글자 재기 = 글꼴 파일 (`uihost::FontTextMeasure`, ImGui 와 같은 값), 층 텍스처를 창 렌더러가 바탕 위에 직접 덮는다 (`render::TextureOverlayPass`) | 층이 없는 곳 (Metal · `GENESYRA_GUI_BRIDGE`) 은 host 안에서 예전 ImGui 길 |
-| 남은 것 | Studio 의 frame 을 ImGui 없이 (남은 ImGui 창이 GraphicsUI 로 간 뒤), Metal (업스트림) — 그 뒤 대체 길 · sbx_imgui 링크를 끊는다 (UI-R10) | UI-R10 에서 지운다 |
+| ImGui 삭제 (ADR-0288 · 0289 — 2026-12-08) | Studio · Client 의 frame 도 ImGui 없이 (게임 렌더러가 층을 월드 위에), 대체 길 · ImGuiLayer · 브리지 · ImGui 렌더러 · 테마 · external/imgui 를 지웠다 — 층이 없으면 UI 없음 | 지웠다 |
 | 그림 (`DrawImage` — ADR-0283) | 저장소의 그림을 GraphicsSDK 로 직접 올려 (같은 큐 · RHI 업로드 링 밖) `registerExternalImage` — 합성기가 논리 → 렌더러 핸들로 바꾼다, 못 올린 그림은 버린다 | 그림마다 ImGui 사용자 텍스처 (`GuiBridgeImages`) — resolver 가 `AddImage` |
 
 **그림 (ADR-0283)**: 패널은 GPU 를 모르니 `uihost::GuiImageStore` (CPU RGBA8 + 논리 `ImageHandle`, `PanelContext::images`) 의 핸들만 낸다. 앱

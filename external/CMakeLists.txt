@@ -17,27 +17,6 @@ target_compile_definitions(sbx_doctest INTERFACE DOCTEST_CONFIG_USE_STD_HEADERS)
 add_library(sbx_stb INTERFACE)
 target_include_directories(sbx_stb SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/stb")
 
-# Dear ImGui (MIT, docking 브랜치 — 06 10장 I2). 정적 라이브러리 하나. 백엔드(imgui_impl_*)는 쓰지 않는다 —
-# 렌더러는 render/imgui/ImGuiRenderer(RHI), 입력은 apps/client/ui/ImGuiLayer (ADR-0008 · ADR-0023).
-if(SBX_BUILD_GUI) # 서버 · 도구 전용 구성에는 없다 (APP-C-03)
-add_library(sbx_imgui STATIC
-    imgui/imgui.cpp
-    imgui/imgui_demo.cpp
-    imgui/imgui_draw.cpp
-    imgui/imgui_tables.cpp
-    imgui/imgui_widgets.cpp
-)
-target_include_directories(sbx_imgui SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/imgui")
-target_compile_definitions(sbx_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
-target_compile_features(sbx_imgui PUBLIC cxx_std_20)
-# 서드파티 코드의 경고는 우리 정책(경고 = 오류)에서 뺀다
-if(MSVC)
-    target_compile_options(sbx_imgui PRIVATE /w)
-else()
-    target_compile_options(sbx_imgui PRIVATE -w)
-endif()
-endif() # SBX_BUILD_GUI
-
 # ENet 1.3.18 (MIT) — 신뢰성 UDP, SandboxNetwork 의 EnetTransport 만 쓴다 (ADR-0010 · ADR-0024). C 라이브러리라 C 언어를
 # 켠다. 헤더(enet/*.h)는 network/transport 에서만 include 할 수 있다 (tools/check_includes.py). Windows 는 winsock.
 enable_language(C)

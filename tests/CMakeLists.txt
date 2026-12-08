@@ -203,7 +203,6 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_sprite_drop.cpp
         unit/client/test_player_mode.cpp
         unit/client/test_network_session.cpp
-        unit/client/test_imgui_layer.cpp
         unit/client/test_game_app_ui.cpp
         unit/client/test_editor_session.cpp
         unit/client/test_roles_content.cpp
@@ -244,10 +243,10 @@ if(SBX_BUILD_CLIENT)
     target_link_libraries(GenesyraTests PRIVATE GenesyraClientGame) # 게임 앱 층 (APP-B-02, ADR-0250) — Player 화면 · 게임 UI 그리기 · 키 창
     # 클라이언트 테스트는 가짜 IFrameRenderer 를 쓴다 (ClientRenderer 는 게임 앱 층에 있지만 부르지 않는다)
 endif()
-target_link_libraries(GenesyraTests PRIVATE GenesyraFoundation GenesyraScript GenesyraGameUI GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraProcess GenesyraAppServices GenesyraUiHost GenesyraStudioGui sbx_imgui sbx_doctest sbx_test_hooks sbx_warnings)
+target_link_libraries(GenesyraTests PRIVATE GenesyraFoundation GenesyraScript GenesyraGameUI GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraProcess GenesyraAppServices GenesyraUiHost GenesyraStudioGui sbx_doctest sbx_test_hooks sbx_warnings)
 target_link_libraries(GenesyraTests PRIVATE GenesyraIdeGui) # GenesyraIDE 서비스 · 화면 (ADR-0217)
 target_link_libraries(GenesyraTests PRIVATE GenesyraHubGui) # GenesyraHub 서비스 · 화면 (ADR-0246)
-if(TARGET GenesyraAppShell) # 앱 셸 (ImGuiLayer · 과도기 렌더 경로 — ADR-0217)
+if(TARGET GenesyraAppShell) # 앱 셸 (창 frame · GPU 층 — ADR-0217 · 0285)
     target_link_libraries(GenesyraTests PRIVATE GenesyraAppShell)
 endif()
 # MSVC: 큰 시험 파일 (test_gui_dock_workspace.cpp — doctest SUBCASE · 람다가 많다) 은 RelWithDebInfo 에서 COFF 섹션 한도
@@ -535,13 +534,13 @@ if(TARGET GenesyraClient)
     add_test(NAME client_headless_smoke COMMAND GenesyraClient --headless --frames 30 --fps 120)
     set_tests_properties(client_headless_smoke PROPERTIES LABELS "unit;client"
         PASS_REGULAR_EXPRESSION "GenesyraClient 끝: frames 30 state Shutdown")
-    # UI-R1 (ADR-0174): --ui graphicsui — Studio 홈을 GraphicsUI 호스트 · 화면 · 과도기 브리지로 (헤드리스: ImGui 레이어는 있고
-    # 렌더러는 없다 — 배치 · 입력 · DisplayList · ImDrawList 까지). 실패해 기존 UI 로 돌아가면 FAIL
+    # UI-R1 (ADR-0174): --ui graphicsui — Studio 홈을 GraphicsUI 호스트 · 화면으로 (헤드리스: 창 frame 은 있고 렌더러 · GPU 층은
+    # 없다 — 배치 · 입력 · 합친 DisplayList 까지, ADR-0288). 실패해 기존 UI 로 돌아가면 FAIL
     add_test(NAME client_graphicsui_home_headless COMMAND GenesyraStudio --headless --ui graphicsui --frames 30 --fps 120) # Studio 화면 — ADR-0242
     set_tests_properties(client_graphicsui_home_headless PROPERTIES LABELS "unit;client"
         PASS_REGULAR_EXPRESSION "GraphicsUI 홈: 컴포넌트 [0-9]+ · 그리기 명령 [1-9][0-9]*.*GraphicsUI 평균 \\([0-9]+ 프레임\\).*버린 입력 0 · 작업자 오류 0.*GenesyraStudio 끝: frames 30 state Shutdown"
         FAIL_REGULAR_EXPRESSION "기존 UI 로:")
-    # ADR-0179: --ui graphicsui 로 월드에 들어가면 ImGui 셸 대신 작업 공간 (장면 통과). --safe-mode — 사용자의 지금 레이아웃
+    # ADR-0179: --ui graphicsui 로 월드에 들어가면 작업 공간 (장면 통과). --safe-mode — 사용자의 지금 레이아웃
     # (studio.json · studio/layouts) 을 읽지도 쓰지도 않는다 (그 이름의 프리셋에 따라 그룹 수가 달라진다)
     add_test(NAME client_graphicsui_world_headless
         COMMAND GenesyraStudio --headless --safe-mode --ui graphicsui --world ecosystem_small --frames 90 --fps 120)
@@ -576,7 +575,7 @@ if(TARGET GenesyraClient)
                 PASS_REGULAR_EXPRESSION "GraphicsSDK 스왑체인.*창 X11.*GenesyraClient 끝: frames 90 state Shutdown"
                 FAIL_REGULAR_EXPRESSION "렌더러 없이 계속합니다"
                 ENVIRONMENT "VK_DRIVER_FILES=${SBX_LAVAPIPE_ICD};VK_ICD_FILENAMES=${SBX_LAVAPIPE_ICD}")
-            # UI-R1 (ADR-0174): 실제 X11 창 · lavapipe 스왑체인 위에서 GraphicsUI 홈 (과도기 경로 = ImGui 렌더러가 GPU 로 그린다)
+            # UI-R1 (ADR-0174): 실제 X11 창 · lavapipe 스왑체인 위에서 GraphicsUI 홈 (GPU 층 — Vulkan 은 미검증 경로, 사용자 결정)
             add_test(NAME client_x11_graphicsui_home
                 COMMAND "${SBX_XVFB_RUN}" -a -s "-screen 0 1280x800x24 -noreset"
                         $<TARGET_FILE:GenesyraStudio> --ui graphicsui --frames 60 --width 800 --height 500) # Studio 화면 — ADR-0242
@@ -1050,7 +1049,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 32
+            --expect 35
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)
@@ -1123,7 +1122,7 @@ if(SBX_BUILD_SERVER)
     endif()
 endif()
 
-# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): Client · IDE · 시험 · 벤치를 끈 구성이 GUI 스택 (창 · 렌더 · GraphicsSDK · GraphicsUI · ImGui ·
+# 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): Client · IDE · 시험 · 벤치를 끈 구성이 GUI 스택 (창 · 렌더 · GraphicsSDK · GraphicsUI ·
 # 편집기 / IDE 화면) 없이 구성된다 — 루트 CMakeLists 끝의 검사가 그 타깃이 생기면 구성을 멈춘다. 구성만 한다 (전체 빌드 · 서버 실행은
 # CI 의 server-only 잡 — 이 시험은 그 경계가 깨지면 로컬에서 바로 알린다). 위 시험과 같은 컴파일러 · 생성기 · 환경 전달.
 if(SBX_BUILD_SERVER)

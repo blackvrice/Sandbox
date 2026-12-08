@@ -70,9 +70,12 @@
 
 ## 4. 공통 기반 (호스트 · 렌더 · 플랫폼)
 
+> 2026-12-08 — ImGui 라이브러리 · 렌더러 · ImGuiLayer · 테마 · 과도기 브리지는 지웠다 (UI-R10-02 · 03, [ADR-0289](../adr/0289-remove-imgui-libraries.md)).
+> 아래 "Genesyra 지금" 열의 ImGui 항목은 옮기기 전의 모습 (이력) 이고, 지금은 모두 GraphicsUI 쪽 (GuiWindowHost · uihost · GPU 층) 이다.
+
 | 기능 | Genesyra 지금 | GraphicsUI | 분류 | 상태 · 작업 |
 |---|---|---|---|---|
-| 응용 호스트 (트리 · 상태 · 입력 소유, 프레임) | GuiWindowHost (게임 창 · IDE · Hub — ADR-0285 · 0288), ImGuiLayer 는 IDE · Hub 의 대체 길만 | ComponentTree · StateStore · InputDispatcher (호스트 없음 — 예제에만 Win32 · GTK · AppKit) | 어댑터 | ✅ `uihost/UiHost` (UI-R1-02) |
+| 응용 호스트 (트리 · 상태 · 입력 소유, 프레임) | GuiWindowHost (게임 창 · IDE · Hub — ADR-0285 · 0288, ImGui 없음 — ADR-0289) | ComponentTree · StateStore · InputDispatcher (호스트 없음 — 예제에만 Win32 · GTK · AppKit) | 어댑터 | ✅ `uihost/UiHost` (UI-R1-02) |
 | 포인터 · 키 · 포커스 | ImGuiLayer.feed | InputDispatcher (논리 입력) | 어댑터 | ✅ `uihost/InputRouting` (UI-R1-03) |
 | 글자 입력 · IME · 클립보드 | ImGuiLayer (TextInput · setTextInputActive · 창 클립보드) | TextInput 편집 엔진 · 조합 미리보기 (호스트가 OS 조합을 넘긴다) | 어댑터 | ✅ `UiHost::setTextTarget` · `setClipboard` · 창 글자 입력 · IME 자리 (UI-R1-08). 칸 안 조합 미리보기는 S-04 |
 | 작업자 → UI 스레드 | 각 서비스의 poll (BuildService 등) | StateSender · drain | 즉시 | ✅ (UI-R1-07) |

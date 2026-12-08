@@ -1,6 +1,6 @@
 # ADR-0008. ImGui는 RHI 위 자체 렌더러로 통합
 
-- 상태: **Accepted** · 날짜: 2026-10-05
+- 상태: **Superseded** by [ADR-0289](0289-remove-imgui-libraries.md) (ImGui · ImGui 렌더러를 지웠다 — 2026-12-08) · 날짜: 2026-10-05
 - 관련: [06-RENDERING](../06-RENDERING.md) 10장
 
 ## 맥락

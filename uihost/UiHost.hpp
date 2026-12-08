@@ -4,8 +4,8 @@
 //   frame(크기)   → 작업자 결과 (StateSender) 적용 → 화면의 배치 설명 → measure · arrange → 그리기 설명 → DisplayList
 // 를 돈다. 화면 (IUiScreen) 이 트리 모양 · 배치 · 그리기를 정하고, 호스트는 수명 · 순서 · 오류만 맡는다.
 //
-// 무엇을 모르나: GPU · OS 창 · ImGui · Genesyra Core (ECS). DisplayList 를 픽셀로 만드는 것은 렌더 어댑터 (지금은 과도기 —
-// apps/client/ui/GraphicsUiImGuiBridge, 목표는 GraphicsUI 의 SDK 렌더러 — UPSTREAM GUI-UP-01). 글자 크기는 ITextMeasure.
+// 무엇을 모르나: GPU · OS 창 · Genesyra Core (ECS). DisplayList 를 픽셀로 만드는 것은 앱 셸 (GuiWindowHost → GPU 층 — GraphicsUI 의
+// SDK 렌더러, ADR-0282 · 0285). 글자 크기는 ITextMeasure.
 // 스레드: GraphicsUI Core 는 만든 스레드에서만 쓴다 — 호스트를 만든 스레드가 feed · frame · 파괴를 부른다. 다른 스레드는
 // sender() 의 StateSender 로 값만 보낸다 (다음 frame 이 순서대로 적용).
 
@@ -127,8 +127,8 @@ public:
     [[nodiscard]] const ITextMeasure& text() const noexcept { return m_text; }
     // 이번 frame 의 화면 크기 (UI 단위 = 논리 ÷ 배율) — 화면의 layout 이 읽는다
     [[nodiscard]] gui::LayoutSize viewport() const noexcept { return m_viewport; }
-    // UI 배율 (UI-R1-09) — UI 단위 1 = 논리 단위 scale. ImGui 와 같은 크기로 보이게 앱이 같은 값 (contentScale × 사용자 uiScale —
-    // ImGuiLayer 의 FontScaleDpi) 을 준다. 배치 · 그리기 명령 · hit-test 는 UI 단위, 창과 주고받는 좌표 (포인터 · IME 자리 · 화면 크기) 만
+    // UI 배율 (UI-R1-09) — UI 단위 1 = 논리 단위 scale. 앱이 창 frame 의 배율 (contentScale × 사용자 uiScale —
+    // GuiWindowFrame::scale) 을 준다. 배치 · 그리기 명령 · hit-test 는 UI 단위, 창과 주고받는 좌표 (포인터 · IME 자리 · 화면 크기) 만
     // 여기서 바꾼다. 0 이하 · NaN 은 1
     void setScale(f32 scale) noexcept { m_scale = scale > 0.f ? scale : 1.f; }
     [[nodiscard]] f32 scale() const noexcept { return m_scale; }

@@ -1,2 +1,2 @@
-// 위반 1: banned-header (imgui) — GenesyraIDE 의 main 은 ImGui 를 모른다 (GuiWindowHost — ADR-0285)
+// 위반 1: imgui — ImGui 는 어디에도 없다 (ADR-0289, GenesyraIDE 의 main 은 GuiWindowHost — ADR-0285)
 #include <imgui.h>

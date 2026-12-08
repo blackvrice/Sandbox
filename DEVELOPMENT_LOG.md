@@ -7,6 +7,31 @@
 
 ---
 
+## 2026-12-08 — apps · render · theme · external · tools · tests · docs: ImGui 라이브러리 삭제 (UI-R10-02 · 03, ADR-0289)
+
+**무엇을**
+- 지움: `apps/shell/ImGuiLayer` · `GraphicsUiImGuiBridge` · `GraphicsUiPresenter`, `render/imgui/ImGuiRenderer` · `shaders/imgui.hlsl` (내장
+  셰이더 표 · Vulkan 생성 SPIR-V · 원본 SHA-256 · 생성기 항목), `theme/imgui` (GenesyraImGuiTheme), `external/imgui` (sbx_imgui), 시험
+  `test_imgui_layer` · `tests/render/test_imgui` · 브리지 케이스 둘 · "ImGui 와 같은 값" 케이스.
+- `GuiWindowHost` 는 GPU 층 하나 — 대체 길 · `imgui()` · `GENESYRA_GUI_BRIDGE` 없음 (층이 없거나 실패하면 바탕만 · UI 없이).
+  `UiRenderer::render(layer)`, `GraphicsUiGpuLayer::create(device)`, `GpuLayerFrame` 에 ImTextureID 없음.
+- GPU 층 시험 (`test_graphics_ui_layer`) 을 TextureOverlayPass 하나로 — 곱하지 않은 알파 · 글자 (DirectWrite) · 그림 · 크기 바꾸기.
+- CMake: 링크 규칙 · 헤드리스 GUI 타깃 목록에서 imgui · sbx_imgui · GenesyraImGuiTheme 을 뺐다. GenesyraIDE · GenesyraHub · Render · 시험의
+  sbx_imgui 링크 제거. check_includes: ImGui 헤더는 어디서도 (위반 `imgui`), 픽스처 `apps/shell/BadImGui.cpp` 추가 · `theme/imgui/ThemeOk.cpp`
+  제거 (자체 검사 35).
+- 문서: ADR-0289 (새) · ADR-0008 · 0023 Superseded · 0249 · 0285 일부 Superseded · adr/README · AGENTS.md 경계 · 17-SOURCE-MAP · 06-RENDERING 10장
+  (이력 표시) · 15-BUILD · ide/DEPENDENCY_CONTRACT · external/README · graphics-ui-refactor (TASK_REGISTRY R10-02 · 03 Done · CURRENT_STATUS ·
+  FEATURE_MATRIX 4장 · ARCHITECTURE · QA_CHECKLIST Q-08 · phases/UI-R10). 코드 주석의 "ImGui 와 같은 …" 같은 이력 문장은 그대로 두었다.
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 대체의 남은 단계를 끝까지. ADR-0288 뒤 ImGui 는 IDE · Hub 의 대체 길과 그 시험만 썼다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes (0) · check_docs.
+
+**남은 일** — 설정 옮기기 (UI-R10-04 — 예전 `.ini` 레이아웃 · studio.json "windows"), 전체 회귀 (UI-R10-05). 실제 창은 QA Q-08 · Q-09,
+Vulkan · Metal 미검증.
+
+---
+
 ## 2026-12-08 — apps · tests · tools · docs: 게임 런타임 UI · 게임 창을 GraphicsUI 로 (UI-R7-01, ADR-0288)
 
 **무엇을**

@@ -33,8 +33,6 @@ add_library(GenesyraRender STATIC
     renderer/TerrainPass.cpp
     renderer/OverlayPasses.hpp
     renderer/OverlayPasses.cpp
-    imgui/ImGuiRenderer.hpp
-    imgui/ImGuiRenderer.cpp
     renderer/SpriteBatcher.hpp
     renderer/SpriteBatcher.cpp
     renderer/Renderer.hpp
@@ -54,7 +52,7 @@ include(SbxGraphicsSdk)
 include(SbxEmbedHlsl)
 sbx_embed_hlsl(OUTPUT "${SBX_GENERATED_DIR}/render/generated/GraphicsSdkHlslSources.hpp"
                SOURCE_DIR "${PROJECT_SOURCE_DIR}/shaders"
-               NAMES basic_color basic_texture sprite terrain grid lines imgui)
+               NAMES basic_color basic_texture sprite terrain grid lines)
 target_include_directories(GenesyraRender PRIVATE "${SBX_GENERATED_DIR}")
 target_sources(GenesyraRender PRIVATE
     graphics_sdk/GraphicsSdkTypes.hpp
@@ -96,7 +94,7 @@ endif()
 
 target_link_libraries(GenesyraRender
     PUBLIC GenesyraPlatform
-    PRIVATE sbx_stb sbx_nlohmann_json sbx_imgui sbx_warnings)
+    PRIVATE sbx_stb sbx_nlohmann_json sbx_warnings)
 
 # 내장 셰이더 (06 6장, ADR-0019) — SBX_BUILD_SHADERS=ON 일 때만. 생성 헤더: render/generated/<Pascal>Shader.hpp
 sbx_add_shader(TARGET GenesyraRender NAME basic_color SOURCE shaders/basic_color.hlsl STAGES vs:VSMain ps:PSMain)
@@ -105,7 +103,6 @@ sbx_add_shader(TARGET GenesyraRender NAME sprite SOURCE shaders/sprite.hlsl STAG
 sbx_add_shader(TARGET GenesyraRender NAME terrain SOURCE shaders/terrain.hlsl STAGES vs:VSMain ps:PSMain)
 sbx_add_shader(TARGET GenesyraRender NAME grid SOURCE shaders/grid.hlsl STAGES vs:VSMain ps:PSMain)
 sbx_add_shader(TARGET GenesyraRender NAME lines SOURCE shaders/lines.hlsl STAGES vs:VSMain ps:PSMain)
-sbx_add_shader(TARGET GenesyraRender NAME imgui SOURCE shaders/imgui.hlsl STAGES vs:VSMain ps:PSMain)
 if(SBX_BUILD_SHADERS)
     target_compile_definitions(GenesyraRender PUBLIC SBX_HAS_SHADERS=1)
     if(SBX_SHADER_MSL)

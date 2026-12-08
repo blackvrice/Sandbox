@@ -12,7 +12,7 @@
 //                   --game-ui-scale 이 이긴다. 좌표는 논리 단위라 DPI 는 따로 — 프레임버퍼 배율)
 //                   "audio": {"master" · "sfx" · "ambient" · "ui": 0 ~ 1} = 버스 볼륨 시작 값 (v0.12 RT-06-15 — client
 //                   스크립트 ctx.setVolume 이 그 위에 바꾼다, 저장하지 않는다)
-//                   uiScale 0.5~3 (ImGui — DPI 배율에 곱한다), updateCheck false 면 새 버전 알림을 끈다, updateFeed =
+//                   uiScale 0.5~3 (GraphicsUI — DPI 배율에 곱한다), updateCheck false 면 새 버전 알림을 끈다, updateFeed =
 //                   릴리스 피드 파일 (ReleaseFeed.hpp — --update-feed 가 이긴다). 모르는 키는 경고 (새 클라이언트가
 //                   쓴 키일 수 있다)
 //     input.json    키 바인딩 (settings/input.json 형식 — 기본 바인딩 위, --input 아래)

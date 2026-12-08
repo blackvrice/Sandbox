@@ -4,7 +4,7 @@
 
 | 타깃 | 링크해도 되는 것 | 링크하면 안 되는 것 |
 |------|------------------|----------------------|
-| GenesyraIDE | GenesyraIdeGui · GenesyraIdeServices · GenesyraAppShell · GenesyraPlatform · GenesyraRender · sbx_imgui (앱 셸의 대체 길로만 — 기본 길은 ImGui 없음, ADR-0285) | GenesyraNetwork · GenesyraEditor (ImGui 패널) · GenesyraStudioGui · 클라이언트 코드 |
+| GenesyraIDE | GenesyraIdeGui · GenesyraIdeServices · GenesyraAppShell · GenesyraPlatform · GenesyraRender (ImGui 없음 — ADR-0285 · 0289) | GenesyraNetwork · GenesyraEditor · GenesyraStudioGui · 클라이언트 코드 |
 | GenesyraIdeGui | GenesyraIdeServices · GenesyraGuiKit · GenesyraUiHost | GenesyraNetwork · GenesyraRender · GenesyraEditor · GenesyraStudioGui · GenesyraAppShell · imgui |
 | GenesyraIdeServices | GenesyraEditorServices (→ Core · Script · Foundation) | GenesyraNetwork · GenesyraPlatform · GenesyraRender · GenesyraEditor · GenesyraUiHost · GraphicsUI · GenesyraGuiKit · GenesyraAppShell · imgui |
 | GenesyraGuiKit | GenesyraEditorServices · GenesyraUiHost | GenesyraNetwork · GenesyraRender · GenesyraEditor · GenesyraStudioGui · imgui |

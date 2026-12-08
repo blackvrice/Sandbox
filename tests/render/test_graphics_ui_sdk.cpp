@@ -68,7 +68,7 @@ TEST_SUITE("render.gpu") {
         rhi::IRenderDevice& dev = device();
         auto made = appshell::GraphicsUiSdkRenderer::create(dev);
         if (dev.caps().backend == rhi::BackendType::Metal) {
-            // 업스트림의 외부 장치 경로는 D3D12 · Vulkan — Metal 은 과도기 ImGui 브리지 (Unsupported 로 알린다)
+            // 업스트림의 외부 장치 경로는 D3D12 · Vulkan — Metal 은 업스트림이 거절하면 Unsupported (그 창은 UI 없이 — ADR-0289)
             REQUIRE_FALSE(made);
             CHECK(made.error().code == ErrorCode::Unsupported);
             return;

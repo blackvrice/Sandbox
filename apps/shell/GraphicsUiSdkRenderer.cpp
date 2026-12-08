@@ -77,9 +77,8 @@ Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(r
     if (!shared) {
         return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer: GraphicsSDK 장치가 아니다 (또는 장치 손실)");
     }
-    // 장치의 백엔드를 그대로 요청한다 (ADR-0282). 업스트림 4906ae6 의 외부 장치 경로 = D3D12 · Vulkan — Metal 은 createExternal 이
-    // unsupported_backend 로 거절해 (업스트림 P11-06 전) 부른 쪽이 과도기 ImGui 브리지로 간다. D3D12 밖은 아직 미검증 (사용자 결정 —
-    // 업스트림이 Vulkan · macOS 를 검증한 뒤 확인한다)
+    // 장치의 백엔드를 그대로 요청한다 (ADR-0282 · 0286). 업스트림이 거절하면 부른 쪽은 UI 없이 (ADR-0289). D3D12 밖은 아직 미검증
+    // (사용자 결정 — 업스트림이 Vulkan · macOS 를 검증한 뒤 확인한다)
     sdk::Backend backend = sdk::Backend::d3d12;
     switch (shared->caps().backend) {
     case gfx::Backend::D3D12: backend = sdk::Backend::d3d12; break;

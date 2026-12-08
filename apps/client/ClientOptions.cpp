@@ -587,7 +587,7 @@ std::string clientUsage(std::string_view app) {
            "      --assets <dir>     에셋 루트 — 스프라이트 PNG · materials.json (기본: 저장소의 assets/)\n"
            "      --font <file>      UI 폰트 (.ttf/.ttc — 기본: Windows 맑은 고딕 · Linux Noto CJK · 나눔고딕, 없으면 "
            "내장 영문)\n"
-           "      --no-ui            ImGui 패널 없이 (제목 줄만)\n"
+           "      --no-ui            UI 없이 (GraphicsUI 화면을 그리지 않는다 — 제목 줄만)\n"
            "      --ui graphicsui    (예전 명령줄 호환 — UI 는 GraphicsUI 만, ADR-0287)\n"
            "      --no-audio         소리 장치를 열지 않는다 (헤드리스는 늘 — v0.11)"
            "\n"

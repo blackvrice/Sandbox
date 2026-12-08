@@ -8,8 +8,7 @@
 # APP-B-01 (ADR-0248): 게임 런타임 — 정적 라이브러리 GenesyraClientRuntime. 월드 세션 (NetworkSession — 로컬 · 원격 서버의 복제본) ·
 #   presentation/ (복제 월드 → RenderWorld · 소리 · 게임 UI 층) · 입력 기본값 · 플레이 키 · 사용자 설정 · 배포 소식 · 세션 글자.
 #   Editor · StudioGui · EditorServices · IdeGui 를 링크하지 않는다 (루트의 sbx_forbid_link — configure 가 막는다). 편집 통로 (IEditorHost) 는
-#   Studio 쪽 (studio/EditChannel — ADR-0247). ImGui 헤더도 쓰지 않는다 (check_includes) — 게임 UI 를 ImGui 로 그리는 것 (ui/GameUiImGui) 은
-#   아직 앱 쪽.
+#   Studio 쪽 (studio/EditChannel — ADR-0247). 게임 UI 그리기 (ui/GameUiGraphics — GraphicsUI 명령, ADR-0288) 는 게임 앱 층.
 add_library(GenesyraClientRuntime STATIC
     AppStates.hpp # 상태 기계 · 구간 시간 (APP-B-02 조각 3, ADR-0251)
     AppStates.cpp

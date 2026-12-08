@@ -49,11 +49,11 @@ add_library(Genesyra::EditorServices ALIAS GenesyraEditorServices)
 # GenesyraScriptTools — 스크립트 도움 (ScriptAssist — 완성 · 서식 · 색인, ADR-0268). 게임 런타임은 이것을 모른다
 target_link_libraries(GenesyraEditorServices PUBLIC GenesyraCore GenesyraScriptTools GenesyraDesignTokens PRIVATE sbx_warnings)
 
-# 아래 (GraphicsUI 컨트롤 · Studio 화면 · ImGui 편집기) 는 제작 화면 스택이 있을 때만 — 서버 · 도구 전용 구성 (APP-C-03) 과 게임만 구성
+# 아래 (GraphicsUI 컨트롤 · Studio 화면 · 편집기) 는 제작 화면 스택이 있을 때만 — 서버 · 도구 전용 구성 (APP-C-03) 과 게임만 구성
 # (APP-G-01, ADR-0266) 은 Editor Services 만
 if(SBX_BUILD_AUTHORING_GUI)
 # GenesyraStudioGui — GraphicsUI 로 그리는 Studio 화면 (editor/gui — UI-R2-01, ADR-0175). Editor Services (데이터 · 행동) ·
-# uihost (GraphicsUI 호스트 · 입력) 위. ImGui · Render · 나머지 editor/ (ImGui 패널) 를 모른다 — check_includes · sbx_forbid_link.
+# uihost (GraphicsUI 호스트 · 입력) 위. Render · 나머지 editor/ 를 모른다 — check_includes · sbx_forbid_link.
 # GenesyraGuiKit — Studio 화면 · GenesyraIDE 가 같이 쓰는 GraphicsUI 컨트롤 (ADR-0217, IDE-P1-01): Dock 작업 공간 (메뉴 바 · 아래 띠) ·
 # 코드 편집 컨트롤 · 구문 색 · 한 줄 글 칸 · 패널 도우미 · 스크립트 편집 도움 (ScriptCodeAssist — ADR-0219) · 스크립트 디버거 패널 (DebuggerPanel — ADR-0223) · 명령 팔레트 (CommandPalette — ADR-0227). 파일은 editor/gui 그대로 (Studio 패널을 include 하지 않는다)
 add_library(GenesyraGuiKit STATIC

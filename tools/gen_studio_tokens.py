@@ -6,7 +6,8 @@
     python tools/gen_studio_tokens.py --root . --gcss dark --output <파일.gcss>
                                                             GXML 화면용 GCSS 변수 블록 (:root { --background: … }) — 빌드 때
 
-C++ 표를 빌드 때 만들지 않는 까닭: ImGui 테마 (theme/imgui) 는 Python 없이도 빌드되어야 한다 (GXML 은 Python 이 있을 때만 — ADR-0175).
+C++ 표를 빌드 때 만들지 않는 까닭: 토큰 표 (GenesyraDesignTokens — 서버 · 도구 전용 구성에도 있다) 는 Python 없이도 빌드되어야 한다
+(GXML 은 Python 이 있을 때만 — ADR-0175).
 """
 
 from __future__ import annotations

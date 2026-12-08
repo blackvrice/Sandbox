@@ -6,12 +6,12 @@ add_executable(sbx_render_tests
 )
 # 7B · 8A · 8B · 8C 그리기 테스트는 셰이더가 내장됐을 때만 (SBX_BUILD_SHADERS — cmake/SbxShaders.cmake)
 if(SBX_BUILD_SHADERS)
-    target_sources(sbx_render_tests PRIVATE test_rhi_draw.cpp test_sprites.cpp test_world_passes.cpp test_imgui.cpp)
+    target_sources(sbx_render_tests PRIVATE test_rhi_draw.cpp test_sprites.cpp test_world_passes.cpp)
 endif()
-target_link_libraries(sbx_render_tests PRIVATE GenesyraRender GenesyraPlatform sbx_imgui sbx_doctest sbx_warnings)
+target_link_libraries(sbx_render_tests PRIVATE GenesyraRender GenesyraPlatform sbx_doctest sbx_warnings)
 target_link_libraries(sbx_render_tests PRIVATE GraphicsSDK::Core) # Graphics UI 브리지 시험 (render/ 가 찾은 SDK — ADR-0169)
 # GraphicsUI SDK 렌더러 (GUI-UP-01, ADR-0256) — 함께 빌드한 GraphicsSDK 에만 있다 (cmake/SbxGraphicsUiSdk.cmake). 앱 셸의 어댑터를 시험한다.
-# GPU 층 (UI-R1-10, ADR-0282) 은 ImGui 렌더러로 합성하니 셰이더가 내장됐을 때만
+# GPU 층 (UI-R1-10, ADR-0282) 은 TextureOverlayPass (basic_texture 셰이더) 로 합성하니 셰이더가 내장됐을 때만
 if(TARGET GraphicsUISdkRenderer AND TARGET GenesyraAppShell)
     target_sources(sbx_render_tests PRIVATE test_graphics_ui_sdk.cpp)
     if(SBX_BUILD_SHADERS)

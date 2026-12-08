@@ -1,6 +1,6 @@
 #pragma once
-// 폰트 대체 (v0.7 M4-T2 (2) — ADR-0083 4, docs/20-CREATOR-ALPHA.md 5장). ImGui 를 모른다 — 사슬 고르기 · 글자 덮기만
-// (ImGuiLayer 가 사슬의 파일을 한 ImFont 에 합치고, 게임 UI 그리기가 GlyphCoverage 로 글자를 덮는다).
+// 폰트 대체 (v0.7 M4-T2 (2) — ADR-0083 4, docs/20-CREATOR-ALPHA.md 5장). 사슬 고르기 · 글자 덮기 · 글꼴 파일 재기
+// (loadUiTextFonts 가 사슬의 파일로 FontTextMeasure 를 만들고, 게임 UI 그리기가 GlyphCoverage 로 글자를 덮는다 — ADR-0288).
 //
 //   사슬   --font → client.json "fonts" (차례대로) → OS 기본 묶음 (묶음마다 처음 있는 파일 — 한국어 · 라틴 · 기호).
 //          없는 파일은 건너뛴다 (--font · 설정의 것이면 경고), 같은 파일은 한 번. 첫 파일이 바탕, 나머지는 합친다 —
@@ -83,10 +83,10 @@ struct FontVerticalMetrics {
 };
 [[nodiscard]] std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::byte> file);
 [[nodiscard]] std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem::path& file);
-// ImGui 크기 1 의 em — 표가 이상하면 (단위 0 · 높이 0 이하) 1
+// 줄 높이 크기 1 의 em (Genesyra 의 글자 크기 = ascender − descender — FontTextMeasure) — 표가 이상하면 (단위 0 · 높이 0 이하) 1
 [[nodiscard]] double pixelHeightToEm(const FontVerticalMetrics& m) noexcept;
 
-// ImGui 없이 GraphicsUI 화면을 잴 글꼴 (ADR-0285) — ImGuiLayer 와 같은 사슬 (--font → 설정 폰트 → OS 묶음) 을 uihost::FontTextMeasure 로.
+// GraphicsUI 화면을 잴 글꼴 (ADR-0285) — 사슬 (--font → 설정 폰트 → OS 묶음) 을 uihost::FontTextMeasure 로.
 // 읽지 못한 파일은 건너뛴다 (warnings), 하나도 없으면 measure 는 어림 (ApproxTextMeasure) — name 이 그렇다고 말한다
 struct UiTextFonts {
     uihost::FontTextMeasure measure;

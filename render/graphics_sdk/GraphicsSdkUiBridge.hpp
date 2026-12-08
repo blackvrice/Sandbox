@@ -4,7 +4,7 @@
 // Graphics UI 프레임워크는 Genesyra 에 의존하지 않고 GraphicsSDK 공개 API(<graphics/Graphics.hpp>)만 직접 사용한다.
 // 이 브리지는 Genesyra RHI 핸들(IRenderDevice · ICommandList · RhiTexture)에서
 // GraphicsSDK 네이티브 객체(gfx::Device · gfx::CommandList · gfx::TexturePtr)를 안전하게 연결하여,
-// 단일 프레임 · 단일 커맨드 리스트 안에서 World Pass -> Graphics UI -> Dear ImGui 순으로 합성할 수 있게 한다.
+// 단일 프레임 · 단일 커맨드 리스트 안에서 World Pass -> Graphics UI 순으로 합성할 수 있게 한다.
 
 #include <graphics/Graphics.hpp>
 #include <functional>

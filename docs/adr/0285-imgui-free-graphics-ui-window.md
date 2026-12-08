@@ -1,6 +1,6 @@
 # ADR-0285. ImGui 없는 GraphicsUI 창 — 글꼴 파일로 재기 · GPU 층을 창에 직접 · GuiWindowHost (GenesyraIDE · GenesyraHub)
 
-- 상태: **Accepted** · 날짜: 2026-12-08
+- 상태: **Accepted** · 날짜: 2026-12-08 · 결정 3 의 "ImGui 로 (대체)" 길 · 결정 4 의 sbx_imgui 링크는 [ADR-0289](0289-remove-imgui-libraries.md) 로 **Superseded** (대체 길 없음)
 - 관련: [ADR-0282](0282-graphics-ui-gpu-layer-window-drawing.md) (GPU 층 · 글자 em 배율), [ADR-0283](0283-graphics-ui-images-and-asset-panel.md) (그림),
   [ADR-0217](0217-sandbox-ide-separate-executable-shared-gui-libraries.md) (GenesyraIDE) · [ADR-0246](0246-sandbox-hub-launcher.md) (GenesyraHub), 문서
   [graphics-ui-refactor ARCHITECTURE](../graphics-ui-refactor/ARCHITECTURE.md) 3장 · [TASK_REGISTRY](../graphics-ui-refactor/TASK_REGISTRY.md) UI-R1-10 · UI-R10

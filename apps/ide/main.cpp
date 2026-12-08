@@ -1,8 +1,8 @@
 // GenesyraIDE 진입점 (IDE-P2, ADR-0217) — 스크립트 · 코드 개발 환경. GenesyraClient 와 따로 실행한다: 게임 월드 · 시뮬레이션 · 네트워크
-// 세션을 만들지 않는다 (GenesyraNetwork · GenesyraEditor (ImGui 패널) · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
+// 세션을 만들지 않는다 (GenesyraNetwork · GenesyraEditor · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
 //
-// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기, ImGui 없이) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 묶음을 GPU 층
-// (GraphicsUI SdkRenderer) 으로 → 렌더러 (바탕 + 층). GPU 층을 쓸 수 없는 곳은 host 가 예전 ImGui 길로. --headless 는 창 · GPU 없이 같은 frame
+// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 묶음을 GPU 층
+// (GraphicsUI SdkRenderer) 으로 → 렌더러 (바탕 + 층). GPU 층을 쓸 수 없는 곳은 바탕만 (ADR-0289 — ImGui 없음). --headless 는 창 · GPU 없이 같은 frame
 // 을 돈다 (시험 — 그리지 않는다).
 //
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
@@ -109,8 +109,8 @@ int main(int argc, char** argv) {
     gd.font = opts->font;
     gd.logTag = "ide";
     appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다)
-    log::info("ide", "GenesyraIDE {} — 창 {}, 렌더러 {}, 글꼴 {}{}", build::kVersionString, window->backendName(),
-              renderer ? renderer->status() : std::string("없음"), gui.fontName(), gui.imgui() ? " (ImGui 길)" : "");
+    log::info("ide", "GenesyraIDE {} — 창 {}, 렌더러 {}, 글꼴 {}", build::kVersionString, window->backendName(),
+              renderer ? renderer->status() : std::string("없음"), gui.fontName());
 
     auto made = ide::gui::IdeWorkspace::create(gui.textMeasure());
     if (!made) {
@@ -282,5 +282,5 @@ int main(int argc, char** argv) {
     ws.setRunner(nullptr, {});  // 작업 공간 (먼저 만들었다) 이 런처보다 오래 산다 — 런처가 없어지기 전에 떼어 둔다
     log::info("ide", "GenesyraIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
               ws.documents().openDocuments().size(), lastTitle, ws.analyses(), diagErrors, ws.diagnostics().size() - diagErrors);
-    return exitCode; // 지우는 차례: 화면 → gui (ImGui 길이면 렌더러에서 뗀다) → 렌더러 → 창 (만든 차례의 거꾸로)
+    return exitCode; // 지우는 차례: 화면 → gui → 렌더러 → 창 (만든 차례의 거꾸로)
 }

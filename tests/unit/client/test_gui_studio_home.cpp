@@ -1,5 +1,5 @@
 // UI-R1-04 · 05 · 08, UI-R2-09 (ADR-0174): GraphicsUI Studio 홈 — 검색 글자 칸 · 가상 목록 (휠 · 키 · 클릭) · 새 프로젝트 폼 (제안 ·
-// 템플릿 · Enter · 만들기) · 폴더 열기 · 클립보드 · IME 자리, DisplayList → ImDrawList 브리지, Application 의 같은 명령 길.
+// 템플릿 · Enter · 만들기) · 폴더 열기 · 클립보드 · IME 자리, Application 의 같은 명령 길.
 // 창 · GPU 없이 (HeadlessWindow + 헤드리스 창 frame GuiWindowHost — 렌더러 없음, ADR-0288).
 #include <doctest/doctest.h>
 
@@ -11,17 +11,13 @@
 #include <string>
 #include <vector>
 
-#include <imgui.h>
-
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "editor/gui/StudioHomeScreen.hpp"
 #include "apps/client/studio/StudioHome.hpp"
-#include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/services/StudioTokens.hpp"
 #include "apps/shell/GuiWindowHost.hpp"
-#include "apps/shell/ImGuiLayer.hpp" // 과도기 브리지 시험 (UI-R10-02 에 지운다)
 #include "uihost/GuiImageStore.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
@@ -32,6 +28,7 @@ using namespace sbx;
 using namespace sbx::client;
 using namespace sbx::platform;
 using Part = StudioHomeScreen::Part;
+namespace gui = graphics_ui::core;
 
 namespace {
 
@@ -340,90 +337,6 @@ TEST_SUITE("client") {
         REQUIRE((*host)->frame({1280, 720}));
         CHECK(home.rowHeight() == doctest::Approx(StudioHomeScreen::kCompactRowHeight));
         REQUIRE((*host)->setScreen(nullptr));
-    }
-
-    TEST_CASE("gui bridge: display list becomes ImDrawList commands with clips, ImGui font measures text") {
-        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer layer(window);
-        PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-
-        GuiImGuiTextMeasure measure;
-        const auto narrow = measure.measure("ab", 16);
-        const auto wide = measure.measure("abcdefgh", 16);
-        CHECK(narrow.width > 0.0);
-        CHECK(wide.width > narrow.width);
-        CHECK(measure.measure("", 16).width == 0.0);
-
-        auto host = uihost::UiHost::create(measure);
-        REQUIRE(host);
-        StudioHomeScreen home;
-        home.setModel(model(2));
-        REQUIRE((*host)->setScreen(&home));
-        const auto d = (*host)->frame({1280, 720});
-        REQUIRE(d);
-        ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        const int before = dl->VtxBuffer.Size;
-        const GuiBridgeStats st = drawDisplayList(**d, *dl);
-        CHECK(st.rects >= 10); // 배경 · 칸 5 (+ 밑줄) · 목록 · 행 2 · 단추
-        CHECK(st.texts >= 12); // 제목 · 판 · 제목들 · 칸 5 · 행 2 × 2 · 단추
-        CHECK(st.clips >= 1);
-        CHECK(dl->VtxBuffer.Size > before);
-        CHECK(dl->_ClipRectStack.Size == 1); // clip 짝이 맞는다 (배경 목록의 기본 clip 하나만 남는다)
-        // 배율 (UI-R1-09): 같은 목록을 배율 2 로 그리면 꼭짓점이 두 배 자리 (UI 단위 → 논리)
-        const auto maxX = [&](int from) {
-            float m = 0.f;
-            for (int i = from; i < dl->VtxBuffer.Size; ++i) {
-                m = std::max(m, dl->VtxBuffer[i].pos.x);
-            }
-            return m;
-        };
-        const float x1 = maxX(before);
-        const int mid = dl->VtxBuffer.Size;
-        (void)drawDisplayList(**d, *dl, nullptr, 0.f, 0.f, 2.f);
-        CHECK(maxX(mid) == doctest::Approx(x1 * 2.f).epsilon(0.02));
-        CHECK(dl->_ClipRectStack.Size == 1);
-        (void)layer.endFrame(CursorShape::Arrow);
-        layer.acknowledgeTextures();
-        REQUIRE((*host)->setScreen(nullptr)); // 화면을 먼저 놓는다 (호스트보다 화면이 먼저 사라지지 않게)
-    }
-
-    TEST_CASE("gui bridge: DrawImage draws the store's picture as an ImGui user texture (ADR-0283)") {
-        HeadlessWindow window(WindowDesc{.width = 640, .height = 480});
-        ImGuiLayer layer(window);
-        PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-        {
-            uihost::GuiImageStore store;
-            const gui::ImageHandle logical = store.put("thumb", "v1", uihost::GuiPixels{2, 2, std::vector<u8>(16, 200)});
-            REQUIRE(static_cast<bool>(logical));
-            appshell::GuiBridgeImages images;
-            images.sync(store);
-            CHECK(images.size() == 1);
-            REQUIRE(images.find(logical) != nullptr);
-            CHECK(images.find(gui::ImageHandle{logical.owner + 1000, 1, logical.value}) == nullptr);
-
-            const std::array<gui::RenderCommand, 2> cmds{
-                gui::DrawImage{{10, 10, 48, 48}, logical, {0, 0, 1, 1}, {255, 255, 255, 255}},
-                gui::DrawImage{{70, 10, 48, 48}, gui::ImageHandle{logical.owner, 1, logical.value + 7}, {0, 0, 1, 1}, {255, 255, 255, 255}}};
-            ImDrawList* dl = ImGui::GetBackgroundDrawList();
-            const int before = dl->VtxBuffer.Size;
-            const auto st = appshell::drawCommands(cmds, *dl, nullptr, 0.f, 0.f, 1.f,
-                                                   [&](const gui::ImageHandle& h) { return images.find(h); });
-            CHECK(st.images == 1); // 모르는 그림은 그리지 않는다
-            CHECK(dl->VtxBuffer.Size == before + 4);
-            CHECK(appshell::drawCommands(cmds, *dl).images == 0); // resolver 없음
-
-            store.remove("thumb"); // 없어진 그림 — 지우기를 요청한다
-            images.sync(store);
-            CHECK(images.size() == 0);
-        }
-        (void)layer.endFrame(CursorShape::Arrow);
-        layer.acknowledgeTextures();
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): GraphicsUI 홈에서 새 프로젝트 — 같은 명령 · 결과 줄 · IME 켜고 끄기") {

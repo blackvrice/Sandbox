@@ -1,6 +1,6 @@
 # ADR-0023. ImGui 는 1.92 docking 을 벤더링하고, 렌더러는 동적 텍스처 프로토콜로 RHI 위에, 입력은 PlatformEvent 로 직접 먹인다
 
-- 상태: **Accepted** · 날짜: 2026-10-07
+- 상태: **Superseded** by [ADR-0289](0289-remove-imgui-libraries.md) (external/imgui · ImGuiLayer 를 지웠다 — 2026-12-08) · 날짜: 2026-10-07
 - 관련: [ADR-0008](0008-imgui-on-rhi.md) (구체화), [06-RENDERING](../06-RENDERING.md) 10 · 14장,
   [07-PLATFORM](../07-PLATFORM.md) (I1), [16-ROADMAP](../16-ROADMAP.md) 8.4
 

@@ -71,7 +71,7 @@ public:
     [[nodiscard]] Expected<void> init(rhi::Format targetFormat);
     [[nodiscard]] bool ready() const noexcept { return m_pipeline.valid(); }
 
-    // ui: 월드 패스가 끝난 뒤(패스 밖) 부른다 — 자기 업로드 · 렌더 패스(LoadOp::Load)를 기록한다 (ImGuiRenderer).
+    // ui: 월드 패스가 끝난 뒤(패스 밖) 부른다 — 자기 렌더 패스(LoadOp::Load)를 기록한다 (GraphicsUI GPU 층 덮기 — ADR-0288).
     // 그 뒤 타임스탬프 kMarkUi → resolve. 없으면 UI 시간 0
     void record(rhi::ICommandList& cl, rhi::RhiTexture target, const RenderWorld& world,
                 const std::function<void(rhi::ICommandList&)>& ui = {});

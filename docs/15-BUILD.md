@@ -158,7 +158,7 @@ GenesyraUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Cor
 sbx_spirv_cross           STATIC     external/spirv-cross (코어 · GLSL · MSL, 경고 끔). SBX_SHADER_MSL 일 때만 (14A)
 sbx_msl                   EXECUTABLE tools/shader/sbx_msl.cpp — 빌드 때 SPIR-V → MSL 호스트 도구. 셰이더 생성이 의존한다 (14A)
 GenesyraNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Transport · Protocol · ServerHost · ClientSession
-GenesyraEditor             STATIC     PUBLIC Core Render, PRIVATE sbx_imgui (Phase 12A). 항상 빌드 (툴 단위 테스트). Network 를 모른다
+GenesyraEditor             STATIC     PUBLIC Core Render (Phase 12A — ImGui 는 지웠다, ADR-0289). 항상 빌드 (툴 단위 테스트). Network 를 모른다
 sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
 GenesyraServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
 GenesyraIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
@@ -199,7 +199,7 @@ sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와
 계획 (Phase 6 이후):
 
 ```cmake
-add_library(GenesyraEditor   STATIC …)   # PUBLIC Core Render, PRIVATE imgui  — Phase 12A 에 생겼다 (위 목록)
+add_library(GenesyraEditor   STATIC …)   # PUBLIC Core Render — Phase 12A 에 생겼다 (위 목록, ImGui 는 지웠다 — ADR-0289)
 add_executable(GenesyraClient …)         # Editor Network Render Platform Core
 if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX) platform/linux   # 렌더 백엔드는 모두 render/graphics_sdk (ADR-0168)
 ```
@@ -215,7 +215,6 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
 | ENet                                   | Transport            | Network                     | vendored — **v1.3.18** (`external/enet/`, C, ADR-0024)                           |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
-| Dear ImGui (docking)                   | Editor UI            | Editor/Render               | vendored, 백엔드 파일 미사용                                                     |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
 | D3D12 Memory Allocator                 | D3D12 메모리         | Render/dx12                 | vendored                                                                         |

@@ -747,7 +747,12 @@ ExtractionSystem 자리 — 엔티티별 transform 표본 둘을 보간, render.
 
 ---
 
-## 10. ImGui 통합
+## 10. ImGui 통합 (지웠다 — 이력)
+
+> **2026-12-08 지웠다** ([ADR-0289](adr/0289-remove-imgui-libraries.md)): ImGui · ImGuiRenderer · imgui 셰이더 · ImGuiLayer 는 저장소에 없다.
+> UI 는 GraphicsUI — 화면의 그리기 묶음 → GraphicsUI SdkRenderer (GPU 층 — 창 크기 텍스처) → 창 렌더러가 `render::TextureOverlayPass` 로
+> 월드 · 바탕 위에 덮는다 ([ADR-0282](adr/0282-graphics-ui-gpu-layer-window-drawing.md) · [0285](adr/0285-imgui-free-graphics-ui-window.md) ·
+> [0288](adr/0288-game-runtime-ui-graphicsui-window-frame.md)). 아래는 Phase 8C 의 기록이다.
 
 ```text
 GenesyraEditor  : ImGui:: 호출만 (패널 코드). 백엔드·native 타입 모름

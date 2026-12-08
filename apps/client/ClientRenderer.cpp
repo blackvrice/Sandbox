@@ -65,7 +65,7 @@ public:
     appshell::GraphicsUiGpuLayer* graphicsUi() override {
         if (!m_guiTried) { // 처음 부를 때 (UI 가 있는 실행 — --no-ui 는 만들지 않는다)
             m_guiTried = true;
-            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, nullptr);
+            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev);
             if (made) {
                 m_gui = std::move(*made);
             } else {
