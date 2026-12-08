@@ -1,6 +1,6 @@
 // UI-R2-05: GraphicsUI Dock 작업 공간 — DockLayout 위의 탭 · 분할 · 끌어 옮기기 · 분할선 · 저장 바이트, 패널 (정보 · 단축키 · 콘솔)
 // 마다 UiHost 하나 (내용 좌표로 옮긴 포인터 · 포커스된 패널의 키 · 글자), 배율, Application 의 홈 → 작업 공간 → 홈.
-// 창 · GPU 없이 (HeadlessWindow + ImGuiLayer — 렌더러 없음).
+// 창 · GPU 없이 (HeadlessWindow + 헤드리스 창 frame GuiWindowHost — 렌더러 없음, ADR-0288).
 #include <doctest/doctest.h>
 
 #include "../editor/FakeEditorHost.hpp"
@@ -27,7 +27,7 @@
 #include "apps/client/ui/GuiInspectorModel.hpp"
 #include "apps/client/ui/GuiStatsModel.hpp"
 #include "apps/client/ui/GuiToolModel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "apps/client/SessionFormat.hpp"
 #include "core/asset/AssetDatabase.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
@@ -5606,13 +5606,13 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
         cfg.projectDir = project;
         cfg.autosave = &autosave;
@@ -5689,13 +5689,13 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -5748,13 +5748,13 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -5879,13 +5879,13 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -5964,12 +5964,12 @@ TEST_SUITE("graphics ui dock workspace") {
         const auto run = [&](const std::function<void(Application&, HeadlessWindow&, StudioWorkspace&)>& body) {
             editor::services::LayoutService layouts(folder, root / "studio.json", "");
             HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-            ImGuiLayer imgui(window);
+            appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
             NullAudioBackend audio;
             audio.init({});
             AppConfig cfg;
             cfg.fixedDt = 1.0 / 60.0;
-            cfg.ui = &imgui;
+            cfg.ui = &gui;
             cfg.projects = &projects;
             cfg.layouts = &layouts;
             auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -6052,13 +6052,13 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 800}); // 800 — 툴바 띠 (ADR-0229) 아래에서도 인스펙터의 필드 줄이 보이게
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -6577,12 +6577,12 @@ TEST_SUITE("graphics ui dock workspace") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());

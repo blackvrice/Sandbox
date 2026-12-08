@@ -10,7 +10,6 @@
 
 #include "core/script/ClientScriptHost.hpp"
 
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "apps/client/studio/EditChannel.hpp"
 
 #include <algorithm>
@@ -21,8 +20,6 @@
 #include <cstdlib>
 #include <format>
 #include <type_traits>
-
-#include <imgui.h>
 
 #include "core/asset/AssetDatabase.hpp"
 #include "core/asset/AssetRefs.hpp"
@@ -1269,11 +1266,10 @@ std::string StudioApplication::studioTitle() const {
     return std::format("{}{} — {}", name, mode, app);
 }
 
-// GraphicsUI 화면 한 frame → 창. 창 렌더러의 GPU 층 (SdkRenderer — UI-R1-10, ADR-0282) 이 있으면 그것으로, 없으면 과도기 브리지
-GuiPresentStats StudioApplication::guiPresent(f32 scale, const std::function<void(GraphicsUiPresenter&)>& layers) {
-    m_guiPresenter.setGpu(m_config.renderer != nullptr ? m_config.renderer->graphicsUi() : nullptr);
+// GraphicsUI 화면 한 frame → 창 frame (GuiWindowHost — 게임 UI · 스크립트 글자 위, GPU 층 → 게임 렌더러가 월드 위에 — ADR-0288)
+void StudioApplication::guiPresent(const std::function<void(appshell::GuiWindowHost&)>& layers) {
     if (!m_guiImages.canLoad()) {
-        // 패널의 그림 (ADR-0283) — PNG 는 렌더의 디코더 (에셋 매니저 · ImGui 에셋 창과 같은 loadPng). uihost 는 render 를 모른다
+        // 패널의 그림 (ADR-0283) — PNG 는 렌더의 디코더 (에셋 매니저와 같은 loadPng). uihost 는 render 를 모른다
         m_guiImages.setLoader([](const std::filesystem::path& file) -> Expected<uihost::GuiPixels> {
             auto img = render::loadPng(file);
             if (!img) {
@@ -1281,12 +1277,17 @@ GuiPresentStats StudioApplication::guiPresent(f32 scale, const std::function<voi
             }
             return uihost::GuiPixels{img->width, img->height, std::move(img->rgba)};
         });
-        m_guiPresenter.setImages(&m_guiImages);
+        m_config.ui->setImages(&m_guiImages); // 다음 beginFrame 부터 층에 올린다
     }
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    m_guiPresenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
-    layers(m_guiPresenter);
-    return m_guiPresenter.present(*ImGui::GetBackgroundDrawList());
+    layers(*m_config.ui);
+}
+
+f32 StudioApplication::guiScale() const {
+    return m_config.ui->frame().scale;
+}
+
+graphics_ui::core::LayoutSize StudioApplication::guiLogical() const {
+    return m_config.ui->frame().logical;
 }
 
 // ---- GraphicsUI 홈 (UI-R1 — ADR-0174) ----
@@ -1298,16 +1299,15 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
         (void)m_guiHost->setScreen(nullptr);
         return std::nullopt;
     };
-    if (!m_guiHost) { // 처음: ImGui 프레임 안이라 ImGui 글꼴로 잰다
-        m_guiText = std::make_unique<GuiImGuiTextMeasure>();
-        auto host = uihost::UiHost::create(*m_guiText);
+    if (!m_guiHost) { // 처음 — 창 frame 의 글꼴로 잰다
+        auto host = uihost::UiHost::create(m_config.ui->textMeasure());
         if (!host) {
             log::error("client", "GraphicsUI 호스트를 만들지 못했다: {}", host.error().describe());
             m_guiHomeActive = false;
             return std::nullopt;
         }
         m_guiHost = std::move(*host);
-        // 클립보드 = 창의 것 (ImGui 와 같은 곳 — 두 UI 사이 복사 · 붙여넣기가 된다)
+        // 클립보드 = 창의 것 (다른 프로그램과 복사 · 붙여넣기가 된다)
         m_guiHost->setClipboard({[this] { return m_window.clipboardText(); },
                                  [this](std::string_view t) { m_window.setClipboardText(t); }});
         m_guiHome = std::make_unique<StudioHomeScreen>();
@@ -1346,8 +1346,8 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     }
     m_guiHome->setCompact(m_shell.density == editor::theme::Density::Compact);
     m_guiHome->setTheme(m_shell.theme); // 작업 공간과 같은 테마 (UI-R2-03 — 같은 토큰 표)
-    // UI 배율 = ImGui 와 같은 값 (ImGuiLayer — contentScale × 사용자 uiScale) — 두 UI 가 같은 크기로 보인다 (UI-R1-09)
-    const f32 scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
+    // UI 배율 = 창 frame 의 값 (contentScale × 사용자 uiScale — UI-R1-09)
+    const f32 scale = guiScale();
     if (m_guiSettingsOpen && m_guiSettings) {
         return guiSettingsFrame(scale); // 설정 화면이 열린 동안 홈은 입력 · 그리기를 받지 않는다
     }
@@ -1356,22 +1356,20 @@ std::optional<StudioHomeAction> StudioApplication::guiHomeFrame() {
     }
     m_guiHost->setScale(scale);
     m_guiHost->feed(m_app.events().events());
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    auto display = m_guiHost->frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+    auto display = m_guiHost->frame(guiLogical());
     if (!display) {
         return fallBack(display.error());
     }
-    // 배경 그리기 목록 — 알림 · 팔레트 같은 예전 ImGui 창이 그 위에 온다 (GPU 층 또는 과도기 브리지 — guiPresent)
-    const GuiPresentStats drawn = guiPresent(scale, [&](GraphicsUiPresenter& p) { p.add(**display); });
-    // 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 후보 창을 캐럿에 — 우리가 켠 것만 끈다 (게임 UI · ImGui 와 같은 규칙)
+    guiPresent([&](appshell::GuiWindowHost& w) { w.add(**display); });
+    m_config.ui->markShown("Studio 홈");
+    // 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 후보 창을 캐럿에 — 우리가 켠 것만 끈다 (게임 UI 와 같은 규칙)
     syncGuiTextInput(m_guiHost->textInput());
     m_guiHomeDrawn = true;
     if (!m_guiHomeLogged) {
         const uihost::UiFrameStats& st = m_guiHost->stats();
         log::info("client",
-                  "GraphicsUI 홈: 컴포넌트 {} · 그리기 명령 {} (그린 것 {} · 자르기 조각 {}) · {} · 최근 {} · 템플릿 {} · "
-                  "배치 {:.3f} ms · 그리기 {:.3f} ms",
-                  st.components, st.commands, drawn.draws, drawn.segments, m_guiPresenter.path(), m_guiHome->listedCount(),
+                  "GraphicsUI 홈: 컴포넌트 {} · 그리기 명령 {} · 글꼴 {} · 최근 {} · 템플릿 {} · 배치 {:.3f} ms · 그리기 {:.3f} ms",
+                  st.components, st.commands, m_config.ui->fontName(), m_guiHome->listedCount(),
                   m_guiHome->model().templates.size(), st.layoutMs, st.paintMs);
         m_guiHomeLogged = true;
     }
@@ -1471,14 +1469,14 @@ std::optional<StudioHomeAction> StudioApplication::guiSettingsFrame(f32 scale) {
                              m_shell.density == editor::theme::Density::Compact, m_shell.developerPanels});
     view.setScale(scale);
     view.feed(m_app.events().events());
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    auto display = view.frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+    auto display = view.frame(guiLogical());
     if (!display) {
         log::error("client", "GraphicsUI 설정을 그리지 못했다 — 홈으로: {}", display.error().describe());
         m_guiSettingsOpen = false;
         return std::nullopt;
     }
-    (void)guiPresent(scale, [&](GraphicsUiPresenter& p) { p.add(**display); });
+    guiPresent([&](appshell::GuiWindowHost& w) { w.add(**display); });
+    m_config.ui->markShown("Studio 설정");
     syncGuiTextInput(view.textInput());
     m_guiHomeDrawn = true;
     const auto intent = m_guiSettings->takeIntent();
@@ -1517,10 +1515,7 @@ bool StudioApplication::guiWorldActive() const noexcept {
 
 bool StudioApplication::ensureGuiWorkspace() {
     if (!m_guiWorkspace) {
-        if (!m_guiText) { // 홈을 거치지 않고 프로젝트로 들어온 실행 (--project) — ImGui 프레임 안이라 ImGui 글꼴로 잰다
-            m_guiText = std::make_unique<GuiImGuiTextMeasure>();
-        }
-        auto made = StudioWorkspace::create(*m_guiText, m_commands, m_config.engineVersion);
+        auto made = StudioWorkspace::create(m_config.ui->textMeasure(), m_commands, m_config.engineVersion);
         if (!made) {
             log::warn("client", "GraphicsUI 작업 공간을 만들지 못했다 — {}", made.error().describe());
             return false;
@@ -1532,7 +1527,7 @@ bool StudioApplication::ensureGuiWorkspace() {
         m_guiWorkspace->content().setDebugger(&m_scriptDebug);
         m_guiWorkspace->dock().setClipboard({[this] { return m_window.clipboardText(); },
                                              [this](std::string_view t) { m_window.setClipboardText(t); }});
-        m_guiWorkspace->setImages(&m_guiImages); // 에셋 썸네일 (ADR-0283) — presenter 와 같은 저장소
+        m_guiWorkspace->setImages(&m_guiImages); // 에셋 썸네일 (ADR-0283) — 창 frame 과 같은 저장소
     }
     if (!m_guiWorkspaceLayout ||
         (m_config.layouts != nullptr && *m_guiWorkspaceLayout != m_config.layouts->active())) {
@@ -1546,8 +1541,7 @@ void StudioApplication::guiWorldFrame() {
         m_guiWorldWorkspace = false; // 그리지 않는다 (로그에 까닭)
         return;
     }
-    const f32 scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
-    (void)guiWorkspaceFrame(scale); // 프로젝트 안에서는 홈 행동이 없다
+    (void)guiWorkspaceFrame(guiScale()); // 프로젝트 안에서는 홈 행동이 없다
     if (!m_guiWorldLogged && m_guiWorkspace->dock().lastFrame() != nullptr) {
         log::info("client", "GraphicsUI 작업 공간 (프로젝트 안 — 장면 통과, 그룹 {} · 패널 {})",
                   m_guiWorkspace->dock().lastFrame()->groups.size(), m_guiWorkspace->dock().lastFrame()->tabs.size());
@@ -1722,21 +1716,21 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
             runGuiScriptAnalysis(ws.content(), *ihost, appSeconds());
         }
     }
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    auto draw = ws.dock().frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+    auto draw = ws.dock().frame(guiLogical());
     if (!draw) {
         log::error("client", "GraphicsUI 작업 공간을 그리지 못했다 — 홈으로: {}", draw.error().describe());
         m_guiWorkspaceOpen = false;
         return std::nullopt;
     }
-    // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층 (없으면 브리지)
-    (void)guiPresent(scale, [&](GraphicsUiPresenter& p) {
-        p.add((*draw)->chrome);
+    // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층
+    guiPresent([&](appshell::GuiWindowHost& w) {
+        w.add((*draw)->chrome);
         for (const editor::gui::WorkspaceDraw::Pane& pane : (*draw)->panes) {
-            p.add(*pane.list, pane.origin);
+            w.add(*pane.list, pane.origin);
         }
-        p.add((*draw)->overlay);
+        w.add((*draw)->overlay);
     });
+    m_config.ui->markShown("Studio 작업 공간");
     syncGuiTextInput(ws.dock().textInput());
     m_guiHomeDrawn = true;
     saveGuiWorkspaceLayout(); // 옮기기 · 분할선 · 탭을 놓은 뒤에만 (끄는 동안은 쓰지 않는다)

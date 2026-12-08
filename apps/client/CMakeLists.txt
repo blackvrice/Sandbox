@@ -52,30 +52,28 @@ add_library(GenesyraClientRuntime STATIC
 target_link_libraries(GenesyraClientRuntime PUBLIC GenesyraNetwork GenesyraRender GenesyraPlatform GenesyraCore GenesyraGameUI GenesyraProcess
                                            PRIVATE sbx_warnings)
 
-# APP-B-02 (ADR-0250): 게임 앱 층 — 정적 라이브러리 GenesyraClientGame. 런타임 위의 게임 화면: 프레임 렌더러 (월드 + ImGui) · Player 화면
-#   (게임 열기 · 최근 게임 · 오류) · 게임 UI 의 ImGui 그리기 · 키 다시 묶기 창. 앱 셸 (창 입력 · 글꼴) · ImGui 테마 · 위젯 · ImGui 는 되고,
+# APP-B-02 (ADR-0250): 게임 앱 층 — 정적 라이브러리 GenesyraClientGame. 런타임 위의 게임 화면: 프레임 렌더러 (월드 + GraphicsUI 층) · Player
+#   화면 (게임 열기 · 최근 게임 · 오류 · 알림 — GraphicsUI) · 게임 UI 의 GraphicsUI 그리기 · 키 다시 묶기. 앱 셸 (창 frame · 글꼴) · 디자인
+#   토큰 · uihost 는 되고 ImGui 는 없다 (UI-R7-01, ADR-0288),
 #   제작 코드 (Editor · Studio 서비스 · 화면) · IDE · 클라이언트 앱은 링크하지 않는다 (루트의 sbx_forbid_link). Application 의 게임 프레임이
 #   여기로 온다 — 조각 3 (ADR-0251): 게임 UI 한 프레임 (GameUiFrame) · 키 다시 묶기 진행 (KeyRebinder).
 add_library(GenesyraClientGame STATIC
     FrameRenderer.hpp
     ClientRenderer.cpp
-    player/PlayerScreens.hpp
-    player/PlayerScreens.cpp
-    ui/GameUiImGui.hpp
-    ui/GameUiImGui.cpp
+    player/PlayerScreens.hpp # Player 화면의 상태 · 행동
+    player/PlayerScreen.hpp # Player 화면 (GraphicsUI — 홈 · 오류 · 알림, ADR-0288)
+    player/PlayerScreen.cpp
+    ui/GameUiGraphics.hpp # 게임 UI · 스크립트 글자 → GraphicsUI 명령 (ADR-0288)
+    ui/GameUiGraphics.cpp
     ui/FontFallback.hpp # → apps/shell (이름만 넘기는 헤더 — ADR-0217)
     ui/KeysPanel.hpp
     ui/KeysPanel.cpp # + KeyRebinder (다시 묶기 진행 — ADR-0251)
     ui/GameUiFrame.hpp # 게임 UI 한 프레임 (ADR-0251)
     ui/GameUiFrame.cpp
-    ui/ScriptOverlay.hpp # client 스크립트의 개체 위 글자 · 줄 (게임 화면 — ADR-0257)
-    ui/ScriptOverlay.cpp
-    ui/ActionPanel.hpp # "행동" 창 · 쥔 행동 (게임 화면 — ADR-0259 로 앱에서 옮김)
+    ui/ActionPanel.hpp # 쥔 행동 (게임 화면 — ADR-0259 로 앱에서 옮김)
     ui/ActionPanel.cpp
     GameApp.hpp # 게임 앱 — 게임 프레임 루프, Studio 는 IGameAppHost (APP-B-02 조각 7, ADR-0259)
     GameApp.cpp
-    ui/NoticesPanel.hpp # "알림" 창 (Player · Studio — ADR-0262)
-    ui/NoticesPanel.cpp
     player/PlayerApplication.hpp # Player 앱 — GameApp 위의 받는 사람 화면 (APP-C-02 조각 1, ADR-0262)
     player/PlayerApplication.cpp
     ClientOptions.hpp # 명령줄 (GenesyraClient · GenesyraStudio — ADR-0263 으로 앱 라이브러리에서 옮김)
@@ -83,8 +81,8 @@ add_library(GenesyraClientGame STATIC
     GameLaunch.hpp # 실행 파일의 준비 · 끝 보고 (옛 main 의 공용 부분 — APP-C-02 조각 2, ADR-0263)
     GameLaunch.cpp
 )
-target_link_libraries(GenesyraClientGame PUBLIC GenesyraClientRuntime GenesyraAppShell GenesyraImGuiTheme GenesyraAppServices GenesyraRender
-                                               GenesyraPlatform GenesyraCrash sbx_imgui
+target_link_libraries(GenesyraClientGame PUBLIC GenesyraClientRuntime GenesyraAppShell GenesyraDesignTokens GenesyraUiHost GenesyraAppServices
+                                               GenesyraRender GenesyraPlatform GenesyraCrash
                                         PRIVATE sbx_warnings)
 # 배포 묶음이 아니면 저장소의 content/ · assets/ · samples/ (io::dataDir — v0.5 M1-T4)
 target_compile_definitions(GenesyraClientGame PUBLIC SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content"
@@ -99,10 +97,8 @@ add_library(GenesyraStudioApp STATIC
     studio/StudioApplication.hpp
     Application.hpp # 옛 이름 → studio/StudioApplication (시험이 쓴다 — ADR-0260)
     studio/StudioApplication.cpp
-    ui/ImGuiLayer.hpp # → apps/shell
     studio/StudioHome.hpp
     studio/StudioHome.cpp
-    ui/GraphicsUiImGuiBridge.hpp # → apps/shell
     ui/StudioPanelState.hpp # 진단 · 월드 · 역할의 상태 · 규칙 (UI 없음 — UI-R10-01, ADR-0287)
     ui/StudioPanelState.cpp
     ui/GuiStatsModel.hpp
@@ -120,7 +116,7 @@ add_library(GenesyraStudioApp STATIC
     studio/EditChannel.hpp
     studio/EditChannel.cpp
 )
-target_link_libraries(GenesyraStudioApp PUBLIC GenesyraClientGame GenesyraClientRuntime GenesyraImGuiTheme GenesyraEditor GenesyraNetwork GenesyraRender GenesyraPlatform GenesyraCore GenesyraGameUI GenesyraUiHost GenesyraAppShell GenesyraStudioGui GenesyraCrash GenesyraProcess GenesyraAppServices sbx_imgui sbx_test_hooks
+target_link_libraries(GenesyraStudioApp PUBLIC GenesyraClientGame GenesyraClientRuntime GenesyraDesignTokens GenesyraEditor GenesyraNetwork GenesyraRender GenesyraPlatform GenesyraCore GenesyraGameUI GenesyraUiHost GenesyraAppShell GenesyraStudioGui GenesyraCrash GenesyraProcess GenesyraAppServices sbx_test_hooks
                                         PRIVATE sbx_warnings)
 
 add_executable(GenesyraStudio studio/main.cpp)

@@ -15,7 +15,7 @@
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/presentation/GameUiLayer.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/components/core/Transform.hpp"
 #include "core/components/life/Life.hpp"
@@ -227,13 +227,13 @@ TEST_SUITE("client") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.gameUiScale = 1.5f; // v0.7 M4-T4 — 배율을 곱한 버튼을 눌러도 같은 길
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -397,13 +397,13 @@ export default defineSystem({
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -824,13 +824,13 @@ export default defineSystem({
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -1031,13 +1031,13 @@ export default defineSystem({
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -1351,13 +1351,13 @@ export default defineSystem({
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -1424,13 +1424,13 @@ export default defineSystem({
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window;
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = kDt;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.gamepads = &fake;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());

@@ -1,9 +1,11 @@
 #pragma once
 // 게임 앱 — 게임 프레임 루프 (APP-B-02 조각 7 — Application 에서 꺼냄, ADR-0259). 게임 앱 층 (GenesyraClientGame): 제작 코드를 모른다.
 //
-//   창 이벤트 → 입력 (패드) → ImGui 입력 · 게임 UI 길 · 캡처 · 게임 UI 글자 입력 → 키 다시 묶기 · 엔진 키 → 종료 키 → 오디오
-//   → 월드 (Connecting 진행 · InWorld: 뷰포트 · 월드 입력 · 듣는 자리 · 진행 · 오버레이) → UI (호스트 화면 · 쥔 행동 정리 · 게임 UI ·
-//   스크립트 글자) → 렌더 · 구간 시간 → 세션 흐름 → 끝 조건 → 상태 전이 → 제목
+//   창 이벤트 → 입력 (패드) → UI frame (GuiWindowHost — 논리 크기 · 배율) · 호스트 캡처 · 게임 UI 길 · 캡처 · 게임 UI 글자 입력 →
+//   키 다시 묶기 · 엔진 키 → 종료 키 → 오디오 → 월드 (Connecting 진행 · InWorld: 뷰포트 · 월드 입력 · 듣는 자리 · 진행 · 오버레이) →
+//   UI (쥔 행동 정리 · 게임 UI · 스크립트 글자 → 호스트 화면 — 먼저 넣은 것이 아래, GraphicsUI 층) → 렌더 (월드 + 층) · 구간 시간 →
+//   세션 흐름 → 끝 조건 → 상태 전이 → 제목
+// UI 는 GraphicsUI 하나 (ImGui 없음 — UI-R7-01, ADR-0288).
 //
 // Studio (StudioApplication) · Player (PlayerApplication — APP-C-02, ADR-0262) 는 IGameAppHost 로 그 사이에 끼어든다 (캡처 · 에디터 클릭 ·
 // 오버레이 · 패널 · 홈 · 빌드 · 자동 저장 · 제목). 호스트가 아무것도 하지 않으면 (GameApp::NoHost) 게임만 돈다.
@@ -29,7 +31,7 @@
 #include "apps/client/ui/ActionPanel.hpp"
 #include "apps/client/ui/GameUiFrame.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
-#include "apps/shell/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "foundation/types/Error.hpp"
 #include "platform/common/ActionMap.hpp"
 #include "platform/common/Audio.hpp"
@@ -49,8 +51,9 @@ struct GameConfig {
     IFrameRenderer* renderer = nullptr; // 없으면 그리지 않는다 (--headless, 렌더 백엔드가 없는 OS, --no-render)
     IWorldSession* world = nullptr;     // 있으면 InWorld 로 가서 진행 · 그린다 (10B NetworkSession)
     f64 fixedDt = 0;                    // > 0 이면 월드 진행에 실제 시간 대신 이 값 (헤드리스 시험 — 결과가 고정된다)
-    appshell::ImGuiLayer* ui = nullptr; // 8C: 있으면 패널을 그리고 입력을 먼저 본다 (I1)
-    bool uiRendered = false;            // renderer->attachImGui 가 성공했다 (아니면 텍스처 요청을 레이어가 받는다)
+    // UI 의 창 frame (ADR-0288 — GraphicsUI: 글자 재기 · 합성 · GPU 층). 있으면 호스트 화면 · 게임 UI 를 그리고 입력을 먼저 본다 (I1).
+    // 렌더러가 있으면 그 층 (graphicsUi), 없으면 헤드리스 (합치기만)
+    appshell::GuiWindowHost* ui = nullptr;
     // 프레임마다 묻는다 — true 면 끝낸다 (자동 플레이가 끝났다 — v0.2 M6-T1 --script 헤드리스)
     std::function<bool()> quitWhen;
     // 게임 UI 문자열 표의 사용자 로케일 (v0.7 M4-T1 — main 이 --locale → client.json → OS 로 정한다. 비면 팩의 기본 표)
@@ -96,7 +99,7 @@ public:
     };
 
     virtual ~IGameAppHost() = default;
-    // ImGui 입력을 넣은 뒤 · ImGui 프레임 앞 (레이아웃 바꾸기)
+    // UI frame 을 연 뒤 · 캡처 앞 (레이아웃 바꾸기)
     virtual void beforeUiFrame() {}
     // 호스트 UI 가 쓰는 장치 (raw = 이 프레임의 입력 — 지난 frame 배치로 판단)
     virtual Capture uiCapture(const platform::InputState& /*raw*/) { return {}; }
@@ -113,7 +116,7 @@ public:
     // 호스트가 월드 오버레이를 그린다 (참이면 끄는 박스 대신 drawWorldOverlay)
     [[nodiscard]] virtual bool editsWorld() { return false; }
     virtual void drawWorldOverlay(render::RenderWorld& /*rw*/) {}
-    // ImGui 프레임 안의 호스트 화면 (게임 UI · 스크립트 글자 앞)
+    // 호스트 화면 (게임 UI · 스크립트 글자 위 — GameConfig::ui 에 add)
     virtual void drawUi(const UiPass& /*pass*/) {}
     // 렌더 뒤 · 세션 흐름 앞의 호스트 일
     virtual void afterRender() {}
@@ -200,10 +203,12 @@ private:
     std::string m_lastTitle;
 
     bool m_gameUiTextInput = false; // 게임 UI 글자 칸이 창의 글자 입력을 켰다 (v0.7 NG-06 (2))
+    bool m_uiPointer = false;       // 이 frame 에 호스트 UI 가 마우스를 쓴다 (커서가 게임 화면 위가 아니다)
     Vec2 m_wheelTotal;
     platform::MouseButton m_lastClickButton = platform::MouseButton::Left;
     u8 m_lastClicks = 0;
-    platform::CursorShape m_cursor = platform::CursorShape::Arrow; // ImGui 가 마우스를 쓰지 않을 때의 앱 커서
+    platform::CursorShape m_cursor = platform::CursorShape::Arrow; // 앱 커서 (UI frame 이 창에 준다)
+    std::vector<graphics_ui::core::RenderCommand> m_uiCommands;    // 게임 UI · 스크립트 글자 (frame 마다 다시 — 용량은 남긴다)
     std::chrono::steady_clock::time_point m_startTime = std::chrono::steady_clock::now();
     std::chrono::steady_clock::time_point m_lastFrameTime = std::chrono::steady_clock::now();
 

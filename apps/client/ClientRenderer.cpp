@@ -1,6 +1,7 @@
 // GenesyraClient 렌더러 (IFrameRenderer). docs/06-RENDERING.md 8장, ADR-0020.
 //   RenderWorld 가 오면(InWorld) render::Renderer 로 — AssetManager 아틀라스 스프라이트 (Phase 8A)
 //   없으면(홈 · 메뉴 · 오류 화면) 고정 바탕색으로 지우고 UI 만 (ADR-0216)
+//   UI = GraphicsUI GPU 층 (ImGui 없이 — ADR-0288): 월드 · 바탕 뒤에 그 텍스처를 덮는다 (TextureOverlayPass)
 #include <chrono>
 #include <format>
 
@@ -9,6 +10,7 @@
 #include "foundation/log/Log.hpp"
 #include "render/asset/AssetManager.hpp"
 #include "render/renderer/Renderer.hpp"
+#include "render/renderer/TextureOverlayPass.hpp"
 #include "render/rhi/RenderDevice.hpp"
 
 namespace sbx::client {
@@ -24,7 +26,8 @@ class ClientRenderer final : public IFrameRenderer {
 public:
     ClientRenderer(std::unique_ptr<rhi::IRenderDevice> dev, std::unique_ptr<rhi::ISwapChain> sc,
                    std::unique_ptr<rhi::ICommandList> list, const RendererOptions& options)
-        : m_dev(std::move(dev)), m_swapChain(std::move(sc)), m_list(std::move(list)), m_fpsStart(Clock::now()) {
+        : m_dev(std::move(dev)), m_swapChain(std::move(sc)), m_list(std::move(list)),
+          m_overlay(std::make_unique<render::TextureOverlayPass>(*m_dev)), m_fpsStart(Clock::now()) {
         render::AssetManagerDesc ad;
         ad.root = options.assetRoot;
         m_assets = std::make_unique<render::AssetManager>(*m_dev, options.jobs, ad);
@@ -41,8 +44,8 @@ public:
 
     ~ClientRenderer() override {
         m_dev->waitIdle();
-        m_gui.reset(); // ImGui 렌더러에 건 텍스처를 먼저 놓는다
-        m_ui.reset();
+        m_gui.reset();
+        m_overlay.reset();
         m_renderer.reset();
         m_assets.reset();
         m_list.reset();
@@ -59,34 +62,14 @@ public:
         return m_assets && m_assets->atlas().valid() ? m_assets.get() : nullptr;
     }
 
-    bool attachImGui(ImGuiIO& io, ImGuiPlatformIO& platformIo) override {
-        auto ui = std::make_unique<render::ImGuiRenderer>(*m_dev);
-        if (auto r = ui->init(m_swapChain->format(), io, platformIo); !r) {
-            log::warn("render", "UI 를 그리지 않습니다: {}", r.error().describe());
-            return false;
-        }
-        m_ui = std::move(ui);
-        return true;
-    }
-
-    void detachImGui(ImGuiPlatformIO& platformIo) override {
-        m_gui.reset();
-        m_guiTried = false;
-        if (m_ui) {
-            m_ui->shutdown(platformIo);
-            m_dev->waitIdle();
-            m_ui.reset();
-        }
-    }
-
     appshell::GraphicsUiGpuLayer* graphicsUi() override {
-        if (!m_guiTried && m_ui) { // 처음 부를 때 — GraphicsUI 화면이 없는 게임 클라이언트는 만들지 않는다
+        if (!m_guiTried) { // 처음 부를 때 (UI 가 있는 실행 — --no-ui 는 만들지 않는다)
             m_guiTried = true;
-            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, m_ui.get());
+            auto made = appshell::GraphicsUiGpuLayer::create(*m_dev, nullptr);
             if (made) {
                 m_gui = std::move(*made);
             } else {
-                log::info("render", "GraphicsUI GPU 층 없음 — 과도기 ImGui 브리지로 그린다: {}", made.error().describe());
+                log::warn("render", "GraphicsUI GPU 층 없음 — UI 를 그리지 않는다: {}", made.error().describe());
             }
         }
         return m_gui.get();
@@ -104,14 +87,12 @@ public:
         if (m_renderer) {
             i.world = m_renderer->stats();
         }
-        if (m_ui) {
-            i.ui = m_ui->stats();
-        }
+        i.ui = m_uiStats;
         i.device = m_dev->stats();
         return i;
     }
 
-    void render(f64 /*timeSeconds*/, const render::RenderWorld* world, ImDrawData* ui) override {
+    void render(f64 /*timeSeconds*/, const render::RenderWorld* world, const appshell::GpuLayerFrame* ui) override {
         m_dev->beginFrame();
         const rhi::AcquireResult acq = m_swapChain->acquire();
         if (acq.skip) {
@@ -124,10 +105,31 @@ public:
                                             rhi::ResourceState::RenderTarget};
         cl.barrier({&toTarget, 1});
         m_drewWorld = world != nullptr && m_renderer != nullptr;
+        m_uiStats = {};
+        // GraphicsUI 층 (ADR-0288) — 월드 패스 뒤 자기 패스 (Load) 에서 덮는다. 층 텍스처는 SdkRenderer 가 ShaderRead 로 두었다
         const auto drawUi = [&](rhi::ICommandList& c) {
-            if (m_ui && ui != nullptr) {
-                m_ui->record(c, acq.backbuffer, ui);
+            if (ui == nullptr || !ui->target.valid() || !m_overlay) {
+                return;
             }
+            const rhi::Extent2D extent = m_swapChain->extent();
+            Expected<void> ready = m_overlay->init(m_swapChain->format()); // 같은 형식이면 아무 일도 하지 않는다
+            if (ready) {
+                rhi::RenderPassDesc pass;
+                pass.colorCount = 1;
+                pass.colors[0] = {acq.backbuffer, rhi::LoadOp::Load, rhi::StoreOp::Store, {}};
+                pass.debugLabel = "GraphicsUI";
+                c.beginRenderPass(pass);
+                ready = m_overlay->record(c, ui->target, extent.width, extent.height);
+                c.endRenderPass();
+            }
+            if (!ready) {
+                if (!m_overlayWarned) {
+                    m_overlayWarned = true;
+                    log::warn("render", "GraphicsUI 층을 창에 놓지 못했다: {}", ready.error().describe());
+                }
+                return;
+            }
+            m_uiStats = {true, ui->width, ui->height, ui->drawCalls};
         };
         if (m_drewWorld) {
             m_renderer->record(cl, acq.backbuffer, *world, drawUi);
@@ -196,9 +198,11 @@ private:
     std::unique_ptr<rhi::ISwapChain> m_swapChain;
     std::unique_ptr<rhi::ICommandList> m_list;
     std::unique_ptr<render::AssetManager> m_assets;
-    std::unique_ptr<render::ImGuiRenderer> m_ui;  // 8C (attachImGui)
-    std::unique_ptr<appshell::GraphicsUiGpuLayer> m_gui; // GraphicsUI 화면 (UI-R1-10, ADR-0282) — 처음 graphicsUi() 에서
+    std::unique_ptr<appshell::GraphicsUiGpuLayer> m_gui; // GraphicsUI 화면 (UI-R1-10 · ADR-0282 · 0288) — 처음 graphicsUi() 에서
     bool m_guiTried = false;
+    std::unique_ptr<render::TextureOverlayPass> m_overlay; // 층을 월드 위에 (ADR-0288)
+    bool m_overlayWarned = false;
+    FrameUiStats m_uiStats;
     std::unique_ptr<render::Renderer> m_renderer; // 셰이더가 없거나 만들지 못하면 없음 (지우기만)
     bool m_drewWorld = false;
     Clock::time_point m_fpsStart;

@@ -60,8 +60,10 @@
 |---|---|---|---|---|
 | 게임 UI 문서 · 검사 (`ui/model/UiDocument` — JSON, U1 ~ U8) | Genesyra 자체 형식 (팩 · 프로젝트에 저장됨) | GXML · GCSS · Document IR | **유지 — Genesyra 형식이 정본 (ADR-0196)**, 기존 데이터 변경 없음 · 디자이너 왕복 시험 (R6-02 ✅) | UI-R6-01 ✅ · 02 ✅ |
 | 배치 (`ui/layout` — 앵커 · 쌓기 · wrap · list · scroll) | 자체 | measureLayout (row · column · grid · flex) — 앵커 · 쌓기 모델이 다르다 | **유지 — ui/ 배치 그대로** (GraphicsUI 는 결과를 그리기만 — ADR-0196) | UI-R6 · R7 |
-| 그리기 (`ui/render/UiDraw` → `IUiRenderer` → `GameUiImGui`) | ImGui 로 그린다 | DisplayList | 보류 — P9-07 미진행 | UI-R7-01 |
-| 입력 · 포커스 · 글자 칸 (`ui/input`) | 자체 | InputDispatcher · TextInput | 보류 (P9-07) | UI-R7 |
+| 그리기 (`ui/render/UiDraw` → `IUiRenderer` → `GameUiCommandRenderer`) | GraphicsUI 명령 (PushClip · FillRect · DrawText) → 창 frame (GuiWindowHost) → GPU 층 → 게임 렌더러가 월드 위에 (ImGui 그리기 `GameUiImGui` 는 지웠다) | DisplayList | **✅ 어댑터 (ADR-0288)** — 게임 화면 위 · Studio 작업 공간 아래. 머티리얼 이미지는 이름 색 ([계획] 텍스처 — 예전과 같다) | UI-R7-01 ✅ |
+| 입력 · 포커스 · 글자 칸 (`ui/input`) | 자체 (호스트 UI 캡처 뒤 — ADR-0288) | InputDispatcher · TextInput | 보류 (P9-07) | UI-R7 |
+| 스크립트 글자 (`ctx.label` · `drawText` · `ctx.print`) | GraphicsUI 명령 (`scriptOverlayCommands` — 글자 16 UI 단위 · "스크립트" 카드) | DisplayList | **✅ (ADR-0288)** — ImGui 창 · 배경 목록은 지웠다 | UI-R7-01 ✅ |
+| Player 화면 (홈 · 오류 · 알림) | GraphicsUI 화면 `PlayerScreen` (uihost — Button · TextInput, 디자인 토큰) | Core 컨트롤 | **✅ (ADR-0288)** — 같은 데이터 · 같은 행동 (PlayerAction), ImGui 화면 · "알림" 창은 지웠다 | UI-R7-01 ✅ |
 | 바인딩 (`ui/binding` — var · session · component) | 자체 | StateStore (계산 값 · 구독) | 보류 (P9-07) | UI-R7 |
 | 문자열 표 · 로케일 (`ui/strings`) | 자체 | 없음 (호스트 몫) | Genesyra 유지 — GraphicsUI 로 옮기지 않는다 | — |
 | 권한 · 자원 한도 (사용자 UI) | 문서 크기 한도 · 바인딩 범위 (U1 ~ U8) | 없음 | 보류 — UI-R7-02 설계 | UI-R7-02 |
@@ -70,7 +72,7 @@
 
 | 기능 | Genesyra 지금 | GraphicsUI | 분류 | 상태 · 작업 |
 |---|---|---|---|---|
-| 응용 호스트 (트리 · 상태 · 입력 소유, 프레임) | ImGuiLayer (즉시 모드) | ComponentTree · StateStore · InputDispatcher (호스트 없음 — 예제에만 Win32 · GTK · AppKit) | 어댑터 | ✅ `uihost/UiHost` (UI-R1-02) |
+| 응용 호스트 (트리 · 상태 · 입력 소유, 프레임) | GuiWindowHost (게임 창 · IDE · Hub — ADR-0285 · 0288), ImGuiLayer 는 IDE · Hub 의 대체 길만 | ComponentTree · StateStore · InputDispatcher (호스트 없음 — 예제에만 Win32 · GTK · AppKit) | 어댑터 | ✅ `uihost/UiHost` (UI-R1-02) |
 | 포인터 · 키 · 포커스 | ImGuiLayer.feed | InputDispatcher (논리 입력) | 어댑터 | ✅ `uihost/InputRouting` (UI-R1-03) |
 | 글자 입력 · IME · 클립보드 | ImGuiLayer (TextInput · setTextInputActive · 창 클립보드) | TextInput 편집 엔진 · 조합 미리보기 (호스트가 OS 조합을 넘긴다) | 어댑터 | ✅ `UiHost::setTextTarget` · `setClipboard` · 창 글자 입력 · IME 자리 (UI-R1-08). 칸 안 조합 미리보기는 S-04 |
 | 작업자 → UI 스레드 | 각 서비스의 poll (BuildService 등) | StateSender · drain | 즉시 | ✅ (UI-R1-07) |

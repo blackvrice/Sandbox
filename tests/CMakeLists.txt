@@ -204,6 +204,7 @@ if(SBX_BUILD_CLIENT)
         unit/client/test_player_mode.cpp
         unit/client/test_network_session.cpp
         unit/client/test_imgui_layer.cpp
+        unit/client/test_game_app_ui.cpp
         unit/client/test_editor_session.cpp
         unit/client/test_roles_content.cpp
         unit/client/test_client_script_session.cpp
@@ -1049,7 +1050,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 31
+            --expect 32
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)

@@ -15,7 +15,7 @@
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "core/asset/AssetDatabase.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
@@ -152,13 +152,13 @@ TEST_SUITE("client") {
             REQUIRE_MESSAGE(session.has_value(), session.error().describe());
             auto ns = std::move(*session);
             HeadlessWindow window;
-            ImGuiLayer imgui(window);
+            appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
             NullAudioBackend audio;
             audio.init({});
             AppConfig cfg;
             cfg.world = ns.get();
             cfg.fixedDt = kDt;
-            cfg.ui = &imgui;
+            cfg.ui = &gui;
             cfg.projectDir = dir;
             auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
             REQUIRE(map.has_value());

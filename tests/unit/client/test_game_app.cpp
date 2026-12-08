@@ -44,7 +44,7 @@ public:
 struct CountingRenderer final : IFrameRenderer {
     int renders = 0, withWorld = 0;
     void resize(u32, u32) override {}
-    void render(f64, const render::RenderWorld* world, ImDrawData*) override {
+    void render(f64, const render::RenderWorld* world, const appshell::GpuLayerFrame*) override {
         ++renders;
         withWorld += world != nullptr ? 1 : 0;
     }

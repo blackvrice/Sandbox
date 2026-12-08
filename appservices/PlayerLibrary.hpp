@@ -22,6 +22,8 @@ struct RecentGame {
     std::string version;
     std::string playedAt; // UTC "2026-11-10T09:12:03Z"
     bool missing = false;
+
+    bool operator==(const RecentGame&) const = default; // Player 화면의 모델 비교 (ADR-0288)
 };
 
 class PlayerLibrary {
@@ -52,6 +54,8 @@ struct PlayError {
     std::string title;  // "이 게임 파일은 손상됐다"
     std::string advice; // "받은 곳에서 다시 받는다"
     std::string detail; // 원래 오류 (보고 묶음 · 자세히)
+
+    bool operator==(const PlayError&) const = default;
 };
 [[nodiscard]] PlayError describePlayError(const Error& error);
 

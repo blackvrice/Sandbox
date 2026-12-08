@@ -62,6 +62,8 @@ public:
     [[nodiscard]] gui::LayoutSize measure(std::string_view utf8, double emSize) const override;
     // 글자 하나의 너비 (크기 1 — 곱하면 그 크기)
     [[nodiscard]] double advance(char32_t cp) const;
+    // 사슬의 어느 글꼴에 그 글자가 있는가 (게임 UI 의 글자 덮기 — GlyphCoverage, ADR-0288). 글꼴이 없으면 ASCII 만
+    [[nodiscard]] bool hasGlyph(char32_t cp) const;
 
 private:
     [[nodiscard]] std::optional<double> find(char32_t cp) const;

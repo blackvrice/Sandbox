@@ -1,6 +1,6 @@
 # 안전 모드 · 사용자 설정 · 새 버전 알림 (v0.5 M1-T3 — docs/20-CREATOR-ALPHA.md 7.5 · 7.6). SBX_CONFIG_DIR 아래에서
 # GenesyraClient --headless 를 몇 프레임 돌린다 —
-#   uiScale 2           ImGui 배율 줄 "× 2.00" (설정이 적용된다)
+#   uiScale 2           UI 배율 줄 "× 2.00" (GraphicsUI 창 frame 의 로그 — 설정이 적용된다)
 #   --safe-mode         같은 설정 · 깨진 input.json 이어도 "안전 모드" 알림 · 배율 1 · 파일은 그대로 (옮기지 않는다)
 #   깨진 client.json    종료 코드 0 · "깨져 client.json.broken-" 알림 · 파일이 옆으로 · 다음 시작은 조용
 #   피드 (파일)          --update-feed · client.json updateFeed → "새 버전 99.0.0", updateCheck false 면 설정의 피드는 읽지 않는다

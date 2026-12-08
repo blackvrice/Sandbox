@@ -17,11 +17,11 @@
 | UI-R4 Viewport | 6 | 2 | 2 | 1 | R4-03 장면 칸 편집 도구 · R4-04 입력 나누기 ✅, R4-01 과도기 (통과 장면), R4-06 월드 패널 (테스트 플레이 · 멈춤) |
 | UI-R5 Script IDE | 5 | 4 | 1 (QA) | 0 | R5-01 코드 편집 컨트롤 ✅ (ADR-0202 · 0203 · 0210) · R5-02 언어 서비스 ✅ (ADR-0204 ~ 0208, 포맷 — Shift+Alt+F) · R5-03 디버거 ✅ (ADR-0211 · 0212) · R5-04 찾기 ✅ (ADR-0209 · 0213), R5-05 IME · 대용량 QA (실기 Q-06) |
 | UI-R6 Game UI Designer | 4 | 3 | 1 | 0 | R6-01 형식 결정 ✅ (ADR-0196 — Genesyra 형식 유지) · R6-02 왕복 시험 ✅ · R6-03 디자이너 패널 일부 (ADR-0197) · R6-04 이벤트 · 바인딩 · 화면 비율 · 스타일 ✅ (ADR-0198 · 0199) |
-| UI-R7 게임 런타임 UI | 5 | 0 | 0 | 5 | GraphicsUI P9-07 미진행 |
+| UI-R7 게임 런타임 UI | 5 | 1 | 0 | 4 | R7-01 게임 UI 그리기 ✅ (ADR-0288 — GameApp 이 ImGui 없이), 남음: 권한 · 자원 한도 · 게임패드 Action · 월드 공간 UI · 멀티플레이 상태 (GraphicsUI P9-07 미진행) |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 1 | 0 | 0 | R9-03 대량 목록 · 바인딩 ✅ (ADR-0188 · 0192 · 0200) |
 | UI-R10 기존 UI 제거 | 5 | 1 | 0 | 4 | R10-01 ImGui Studio UI 제거 ✅ (ADR-0287), 남음: 브리지 · ImGui 렌더러 · sbx_imgui · 설정 옮기기 · 전체 회귀 |
-| **합계** | **81** | **50 (62 %)** | 8 | 14 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
+| **합계** | **81** | **51 (63 %)** | 8 | 13 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -92,7 +92,7 @@
 | UI-R6-02 | 마이그레이션 경로 (변환기 · 왕복 시험) | Done | R6-01 | tests · editor/services | 형식을 바꾸지 않아 변환기 없음 (ADR-0196) — 왕복 시험 `unit_editor` "ui designer (UI-R6-02)": samples · content 의 presentation/ui 문서 전부 — 편집 없는 저장 = 바이트 그대로, 디자이너가 다시 쓰고 · 옮겼다 되돌린 글 = 같은 JSON 값 · 같은 모델 (id · layer · 노드 수) · 같은 검사 결과 · 같은 배치, 되돌리기 끝 = 원래 글 |
 | UI-R6-03 | Designer 캔버스 · 계층 · 속성 · 소스 동기화 | Partial | R6-01 · R2-05 | editor/gui · editor/services | `GameUiDesignerPanel` (작업 공간 "UI 디자이너" — 콘텐츠 뒤 탭, ADR-0197): 문서 ‹ › · 해상도 · 배율 · 저장, 계층 (↑↓) · 위로 · 아래로 · 지우기 · 요소 더하기, 미리보기 = 게임과 같은 그리기 (drawPreview → `UiPaintRenderer`) + 테두리 · 누르면 고르기 · 끌면 오프셋, 속성 키 하나씩 (적용 · 키 지우기), 검사. ImGui 창과 같은 UiDesignService. 에셋 끌어 놓기 ✅ (탐색기 · 에셋 패널 → 고른 image 의 material — ADR-0272 · 0283). 남음: 미리보기 image 의 텍스처 (그림 저장소 · DrawImage 는 ADR-0283 에 있다 — 미리보기 그리기 `UiPaintRenderer` 에 잇기) |
 | UI-R6-04 | 화면 비율별 Preview · 스타일 편집 · 이벤트 · 바인딩 | Done | R6-03 | editor/gui · editor/services | 디자이너 패널의 [속성 · 이벤트 · 바인딩] 탭 (ADR-0198): 이벤트 = ‹ 종류 › · ‹ op › · 대상 · 값 · 후보 › (이 문서의 노드 · styles.json 의 테마) → `setEvent`, 바인딩 = 값 칸 목록 · ‹ 출처 › · 식 → `setBinding` (checkBinding) · `removeBinding`. 해상도 6 (4:3 · 21:9) · "모두" (칸마다 미리보기). 스타일 탭 (ADR-0199): 문서 옆 styles.json 을 같은 DocumentService — 목록 (● 노드의 것) · 노드에 쓰기 · 빼기 · ‹ 칸 › · 값 → `setStyleField` (parseUiStyles 로 검사) · 칸 빼기 · `addStyle` (표가 없으면 만든다), 저장은 둘 다 |
-| UI-R7-01 | 게임 UI 렌더러 어댑터 (ui/ IUiRenderer → GraphicsUI 렌더) | Blocked | P9-07 · R1-10 | apps/client | |
+| UI-R7-01 | 게임 UI 렌더러 어댑터 (ui/ IUiRenderer → GraphicsUI 렌더) | Done | R1-10 (P9-07 은 필요 없다 — 형식 · 배치는 Genesyra 것, ADR-0196) | apps/client | ADR-0288 (사용자 결정 2026-12-08) — `GameUiCommandRenderer` (IUiRenderer → PushClip · FillRect · DrawText — clip 묶기 · 안쪽 테두리 · 대체 글자) · `scriptOverlayCommands`, 게임 창의 UI frame = GuiWindowHost (`GameLayer` — 글꼴 파일 재기 · DPI × uiScale), ClientRenderer 가 GPU 층을 월드 위에 (ImGui 렌더러 없음), Player 화면 · 알림 = GraphicsUI (`PlayerScreen`). `unit_client` game app ui · font fallback · player mode, 프로젝트 `player_mode` ("UI 화면:"). 실제 창 덮기 · Vulkan · Metal 은 QA |
 | UI-R7-02 | 권한 · 자원 한도 (노드 · 텍스처 · 이벤트 · 바인딩 평가량) | Blocked | P9-07 | ui/ · uihost | 사용자 UI 는 Native · 파일 · 네트워크 · C++ 없음 |
 | UI-R7-03 | 게임패드 · 게임 Action 연결 | Blocked | P9-07 | apps/client | |
 | UI-R7-04 | 월드 공간 UI · 해상도 · 배율 | Blocked | P9-07 · R4-01 | render | |
@@ -108,7 +108,7 @@
 | UI-R9-03 | 배치 · 바인딩 · 대량 목록 비용 | Done | R3-02 | bench · editor/gui | 벤치 `gui.workspace_hierarchy` (작업 공간 한 frame · 목록 패널 개체 0 / 1k / 10k / 100k, 창 · GPU 없이) + 목록 패널 고침 (글은 보이는 줄만 · 줄 찾기는 목록 번호 — ADR-0188): 10 만 개체 29.6 → 4.7 ms (RelWithDebInfo). 다른 목록 — 벤치 `gui.workspace_list` (콘텐츠 · 월드 · 프로파일 × 1k · 10k · 100k, 모델 비용 따로) · 목록 검색어 (`query`), 콘텐츠 줄은 보기를 빌리고 차례 키는 줄 수가 바뀔 때만 (ADR-0192): 콘텐츠 패널 쪽 10 만 18.7 → 3.6 ms. 콘텐츠 판 번호 (`IEditorHost::contentRevision`) · 보기 열쇠 — 앱은 열쇠가 바뀔 때만 보기를 만든다 (ADR-0200): 10 만 항목 frame 15.1 → 0.09 ms (`cached`). GXML 바인딩 벤치 `gui.gxml_binding` — 필드 하나는 측정 잡음 안 (0.02 ms) |
 | UI-R9-04 | 유휴 CPU · GPU (화면이 바뀌지 않을 때 그리지 않기) | Planned | R1-10 | apps/client | |
 | UI-R10-01 | 기존 ImGui Studio UI 제거 | Done | R2 ~ R9 동등성 | editor/ui · apps/client | ADR-0287 (사용자 결정 2026-12-08) — editor/ui · 진단 · 접속자 · 월드 · 게임 · 스크립트 프로파일 창 · ImGui 셸 · 홈 · `--ui imgui` 삭제. UI 없는 규칙은 editor/ContentEdit · StudioPanelState · StudioShell. 잃는 것: 트리거 캔버스 (GUI-UP-06) · 레이아웃 다른 이름 저장 · "windows" 설정. ImGuiLayer 는 아직 프레임 운반 (R7-01 · R10-02) |
-| UI-R10-02 | 과도기 브리지 · ImGui 렌더러 제거 | Blocked | R1-10 · R10-01 | render/imgui · apps/client | IDE · Hub 는 기본 길에서 ImGui 없음 (ADR-0285 — 층이 없는 곳의 대체 길로만 남음) |
+| UI-R10-02 | 과도기 브리지 · ImGui 렌더러 제거 | Blocked | R1-10 · R10-01 | render/imgui · apps/client | IDE · Hub 는 기본 길에서 ImGui 없음 (ADR-0285 — 층이 없는 곳의 대체 길로만 남음), 게임 창 (Client · Studio) 은 ImGui 없음 (ADR-0288) |
 | UI-R10-03 | 의존 · CMake 정리 (sbx_imgui) | Blocked | R10-02 | external | |
 | UI-R10-04 | 레거시 설정 마이그레이션 (imgui ini · studio.json) | Blocked | R2-07 | editor/services | |
 | UI-R10-05 | 전체 회귀 · 사용자 시나리오 · 배포 빌드 | Blocked | R10-01 ~ 04 | — | QA_CHECKLIST 전부 |

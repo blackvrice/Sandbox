@@ -1,5 +1,5 @@
-// Phase 8C 클라이언트 UI: ImGuiLayer(이벤트 → ImGuiIO · 수정자 · 커서 · 클립보드 · IME 켜기 · 헤드리스 텍스처) ·
-// 입력 가로채기(I1) · 패널 · F1. docs/06-RENDERING.md 10장, docs/07-PLATFORM.md, ADR-0023.
+// Phase 8C ImGuiLayer (이벤트 → ImGuiIO · 수정자 · 커서 · 클립보드 · IME 켜기 · 헤드리스 텍스처) — GenesyraIDE · Hub 의 대체 길만 쓴다
+// (UI-R10-02 에 지운다). 게임 앱의 UI (입력 가로채기 I1 · F1) 는 test_game_app_ui (ADR-0288). docs/06-RENDERING.md 10장, ADR-0023.
 #include <doctest/doctest.h>
 
 #include <set>
@@ -7,24 +7,14 @@
 
 #include <imgui.h>
 
-#include "apps/client/Application.hpp"
-#include "apps/client/DefaultInput.hpp"
-#include "apps/client/ui/StudioPanelState.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
-#include "platform/audio/NullAudioBackend.hpp"
+#include "apps/shell/ImGuiLayer.hpp"
 #include "platform/common/HeadlessWindow.hpp"
 
 using namespace sbx;
-using namespace sbx::client;
+using namespace sbx::appshell;
 using namespace sbx::platform;
 
 namespace {
-
-ActionMap defaults() {
-    auto m = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
-    REQUIRE(m.has_value());
-    return std::move(*m);
-}
 
 // 한 프레임: 이벤트 → NewFrame → ui() → Render (렌더러 없음)
 template <class F>
@@ -37,27 +27,6 @@ void uiFrame(ImGuiLayer& layer, HeadlessWindow& window, F&& ui) {
     (void)layer.endFrame(CursorShape::Arrow);
     layer.acknowledgeTextures();
 }
-
-struct WorldStub final : IWorldSession {
-    int picks = 0, pauses = 0;
-    void update(f64) override {}
-    void extract(render::RenderWorld&) override {}
-    [[nodiscard]] render::WorldRect bounds() const override { return {{0, 0}, {64, 64}}; }
-    void togglePause() override { ++pauses; }
-    void stepOnce() override {}
-    void changeSpeed(int) override {}
-    [[nodiscard]] std::string status() const override { return "stub"; }
-    void selectAt(Vec2, bool) override { ++picks; }
-    [[nodiscard]] WorldInfo info() const override {
-        WorldInfo i;
-        i.name = "stub";
-        i.tick = 42;
-        i.entities = 7;
-        i.ticksPerSecond = 30;
-        i.targetTicksPerSecond = 30;
-        return i;
-    }
-};
 
 } // namespace
 
@@ -203,61 +172,5 @@ TEST_SUITE("client") {
         });
         uiFrame(layer, window, [] { ImGui::Begin("Later"); ImGui::End(); });
         CHECK(layer.shownWindows() == std::set<std::string>{"Hidden title", "Later", "통계"}); // 처음부터 모은다
-    }
-
-    TEST_CASE("app with ui: workspace drawn, clicks over it do not reach the world (I1), F1 hides it") {
-        // 예전 ImGui 개발자 창 대신 GraphicsUI 작업 공간 (UI-R10-01, ADR-0287) — 왼쪽 위 (메뉴 · 툴바) 는 작업 공간이 가져간다
-        HeadlessWindow window;
-        NullAudioBackend audio;
-        audio.init({});
-        ImGuiLayer layer(window);
-        WorldStub world;
-        AppConfig cfg;
-        cfg.world = &world;
-        cfg.ui = &layer;
-        cfg.fixedDt = 1.0 / 60.0;
-        Application app(window, defaults(), audio, cfg);
-        for (int i = 0; i < 4; ++i) {
-            REQUIRE(app.frame()); // Boot → … → InWorld
-        }
-        REQUIRE(app.state() == AppState::InWorld);
-        CHECK(app.panels().visible);
-        CHECK(app.panels().count >= 1);
-
-        window.inject(MouseMove{{40, 12}, {0, 0}});
-        REQUIRE(app.frame());
-        window.inject(MouseButtonDown{MouseButton::Left, {40, 12}});
-        REQUIRE(app.frame());
-        window.inject(MouseButtonUp{MouseButton::Left, {40, 12}});
-        REQUIRE(app.frame());
-        CHECK(world.picks == 0);
-
-        // F1: 작업 공간 숨기기 → 같은 자리 클릭이 월드로 간다. 누른 뒤 키는 작업 공간이 가진다 (ADR-0187) — Esc 로 장면에 돌려준다
-        window.inject(KeyDown{Key::Escape, 0, {}, false});
-        window.inject(KeyUp{Key::Escape, 0, {}});
-        REQUIRE(app.frame());
-        window.inject(KeyDown{Key::F1, 0, {}, false});
-        window.inject(KeyUp{Key::F1, 0, {}});
-        REQUIRE(app.frame());
-        CHECK_FALSE(app.panels().visible);
-        window.inject(MouseMove{{40, 12}, {0, 0}});
-        REQUIRE(app.frame());
-        REQUIRE(app.frame());
-        window.inject(MouseButtonDown{MouseButton::Left, {40, 12}});
-        REQUIRE(app.frame());
-        window.inject(MouseButtonUp{MouseButton::Left, {40, 12}});
-        REQUIRE(app.frame());
-        CHECK(world.picks == 1);
-    }
-
-    TEST_CASE("panels: frame-time ring keeps the last kHistory frames") {
-        PanelState st;
-        st.pushFrame(16.6);
-        st.pushFrame(17.2);
-        CHECK(st.count == 2);
-        for (int i = 0; i < 200; ++i) {
-            st.pushFrame(10);
-        }
-        CHECK(st.count == PanelState::kHistory);
     }
 }

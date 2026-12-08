@@ -51,11 +51,8 @@ GameLaunch::~GameLaunch() {
     // 끝까지 돌지 않고 (start 실패 · 일찍 끝냄) 사라질 때도 endRun 과 같은 차례로 닫는다
     m_pacer.reset();
     m_world.reset();
-    if (m_renderer && m_ui) {
-        m_renderer->detachImGui(m_ui->platformIo());
-    }
+    m_ui.reset(); // 렌더러의 GPU 층을 빌린다 — 먼저
     m_renderer.reset();
-    m_ui.reset();
     if (m_audio && !m_audioShut) {
         m_audio->shutdown();
     }
@@ -291,16 +288,17 @@ std::optional<int> GameLaunch::start() {
         }
     }
 
-    // UI (Phase 8C): ImGui 레이어 — 렌더러가 있으면 UIPass 를 붙인다. 헤드리스도 돈다 (텍스처 요청은 레이어가 받는다)
+    // UI (ADR-0288): GraphicsUI 창 frame — 렌더러가 있으면 그 GPU 층에 그리고 렌더러가 월드 위에 덮는다. 헤드리스도 돈다 (합치기만)
     if (!opts.noUi) {
-        appshell::ImGuiLayerDesc ud;
+        appshell::GuiWindowHostDesc ud;
         ud.font = opts.font;
         ud.uiScale = m_user.settings.uiScale;                // 안전 모드면 기본값 1
         for (const std::string& f : m_user.settings.fonts) { // 대체 폰트 (v0.7 M4-T2 — 안전 모드면 없음)
             ud.fallbackFonts.emplace_back(f);
         }
-        m_ui = std::make_unique<appshell::ImGuiLayer>(*m_window, ud);
-        m_uiRendered = m_renderer != nullptr && m_renderer->attachImGui(m_ui->io(), m_ui->platformIo());
+        ud.logTag = "client";
+        m_ui = std::make_unique<appshell::GuiWindowHost>(
+            *m_window, appshell::GameLayer{m_renderer != nullptr ? m_renderer->graphicsUi() : nullptr}, ud);
     }
     // 페이싱: 렌더러가 있으면 VSync (또는 무제한) 가 정한다. 없으면 60 Hz. --fps 가 둘 다 이긴다
     m_fps = opts.fps.value_or(opts.headless || m_renderer ? 0.0 : 60.0);
@@ -389,7 +387,6 @@ void GameLaunch::fill(GameConfig& g) {
     g.world = m_world.get();
     g.fixedDt = opts.headless ? 1.0 / 60.0 : 0.0; // 헤드리스는 프레임마다 1/60 초 — 같은 명령이면 같은 틱 수
     g.ui = m_ui.get();
-    g.uiRendered = m_uiRendered;
     g.notices = std::move(m_notices);
     m_notices.clear();
     g.lateFeed = m_lateFeed;
@@ -517,18 +514,15 @@ int GameLaunch::endRun(int code, const FrameTimings& t, u64 frames, AppState sta
     if (beforeShutdown) {
         beforeShutdown(); // 앱의 끝 보고 (Studio — GraphicsUI 평균)
     }
-    if (m_ui) { // 그린 ImGui 창 (APP-C-05 — 시험이 일반 Client 에 개발 창이 없는지 본다)
+    if (m_ui) { // 그린 UI 화면 (APP-C-05 — 시험이 일반 Client 에 개발 창이 없는지 본다)
         std::string names;
-        for (const std::string& n : m_ui->shownWindows()) {
+        for (const std::string& n : m_ui->shown()) {
             names += names.empty() ? n : " · " + n;
         }
-        printText(std::format("ImGui 창: {}\n", names.empty() ? std::string("없음") : names));
+        printText(std::format("UI 화면: {}\n", names.empty() ? std::string("없음") : names));
     }
-    if (m_renderer && m_ui) {
-        m_renderer->detachImGui(m_ui->platformIo()); // ImGui 컨텍스트보다 먼저 UI 텍스처를 놓는다
-    }
+    m_ui.reset();       // 렌더러의 GPU 층을 빌린다 — 먼저
     m_renderer.reset(); // 창보다 먼저 (스왑체인이 HWND 를 쓴다)
-    m_ui.reset();
     m_audio->shutdown();
     m_audioShut = true;
     printText(std::format("{} 끝: frames {} state {}\n", m_app.name, frames, appStateName(state)));

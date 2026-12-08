@@ -165,7 +165,7 @@ graph LR
 |---|---|
 | 개요 | 게임이 띄우는 HUD · 메뉴 — 선언 문서 (JSON) → 검사 → 배치 → 그리기 목록, 바인딩 · 버튼 → 서버가 판정하는 신호, 입력 컨트롤, 문자열 표 · 폰트 대체 · 배율 |
 | 현재 상태 | ✅ 완료 (0.7.0). 화면 확인은 🟡 (MANUAL-QA v0.7 줄 7 / 19) |
-| 구성 | `ui/` (GenesyraGameUI — 문서 · 배치 · 바인딩) · `apps/client/ui/GameUiImGui` (그리기 백엔드) |
+| 구성 | `ui/` (GenesyraGameUI — 문서 · 배치 · 바인딩) · `apps/client/ui/GameUiGraphics` (그리기 백엔드 — GraphicsUI 명령, ADR-0288) |
 | 제약 | `ui/` 는 Foundation 만 안다 (core · render · ImGui 를 모른다 — ADR-0079 · 0101). UI 는 표시뿐 — 서버가 UI 문서를 읽지 않는다 |
 | 향후 | Game UI Designer (ST-06-4, v0.10) |
 | 관련 문서 | [20-CREATOR-ALPHA](../20-CREATOR-ALPHA.md) 2 · 6장 · ADR-0101 ~ 0107 · 시험 `unit_ui` |

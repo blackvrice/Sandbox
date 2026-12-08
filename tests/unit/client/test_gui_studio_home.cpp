@@ -1,6 +1,6 @@
 // UI-R1-04 · 05 · 08, UI-R2-09 (ADR-0174): GraphicsUI Studio 홈 — 검색 글자 칸 · 가상 목록 (휠 · 키 · 클릭) · 새 프로젝트 폼 (제안 ·
 // 템플릿 · Enter · 만들기) · 폴더 열기 · 클립보드 · IME 자리, DisplayList → ImDrawList 브리지, Application 의 같은 명령 길.
-// 창 · GPU 없이 (HeadlessWindow + ImGuiLayer — 렌더러 없음).
+// 창 · GPU 없이 (HeadlessWindow + 헤드리스 창 frame GuiWindowHost — 렌더러 없음, ADR-0288).
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -17,10 +17,11 @@
 #include "apps/client/DefaultInput.hpp"
 #include "editor/gui/StudioHomeScreen.hpp"
 #include "apps/client/studio/StudioHome.hpp"
-#include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
+#include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/services/StudioTokens.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
+#include "apps/shell/ImGuiLayer.hpp" // 과도기 브리지 시험 (UI-R10-02 에 지운다)
 #include "uihost/GuiImageStore.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
@@ -433,12 +434,12 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
         cfg.engineVersion = "0.8.0";
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -530,12 +531,12 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1600, .height = 1000}, 1.5f);
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -544,7 +545,7 @@ TEST_SUITE("client") {
         REQUIRE(app.frame());
         REQUIRE(app.graphicsUiHost() != nullptr);
         const uihost::UiHost& host = *app.graphicsUiHost();
-        CHECK(host.scale() == doctest::Approx(ImGui::GetStyle().FontScaleDpi));
+        CHECK(host.scale() == doctest::Approx(gui.frame().scale)); // 창 frame 의 배율 (ADR-0288)
         CHECK(host.scale() == doctest::Approx(1.5f));
         CHECK(host.viewport().width == doctest::Approx(1600.0 / 1.5));
         // 종료 단추의 가운데 (UI 단위) × 배율 = 창 좌표
@@ -624,12 +625,12 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());

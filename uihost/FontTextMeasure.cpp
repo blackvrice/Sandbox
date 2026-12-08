@@ -241,6 +241,10 @@ std::optional<double> FontTextMeasure::find(char32_t cp) const {
     return std::nullopt;
 }
 
+bool FontTextMeasure::hasGlyph(char32_t cp) const {
+    return m_fonts.empty() ? cp < 0x80 : find(cp).has_value();
+}
+
 double FontTextMeasure::advance(char32_t cp) const {
     if (cp == U'\t') {
         return m_tab;

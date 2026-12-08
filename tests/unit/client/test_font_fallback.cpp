@@ -1,6 +1,6 @@
-// 폰트 대체 (v0.7 M4-T2 (2) — apps/client/ui/FontFallback · ImGuiLayer): 사슬 고르기 (--font → client.json fonts → OS
+// 폰트 대체 (v0.7 M4-T2 (2) — apps/client/ui/FontFallback · 창 frame 의 글꼴 사슬): 사슬 고르기 (--font → client.json fonts → OS
 // 묶음의 처음 있는 파일, 없는 파일 경고 · 같은 파일 한 번), 글자 덮기 (없는 글자 → □ · '?', 처음 보는 것만 경고 · 캐시
-// · 제어 글자 그대로), 실제 ImGui 사슬 (OS 폰트가 있으면 합친 이름 · 기본 라틴 · 한글)
+// · 제어 글자 그대로), 실제 사슬 (OS 폰트가 있으면 합친 이름 · 기본 라틴 · 한글 — 글꼴 파일의 cmap, ADR-0288), 창 frame (GuiWindowHost)
 #include <doctest/doctest.h>
 
 #include <array>
@@ -17,8 +17,8 @@
 #include "apps/client/ui/FontFallback.hpp"
 #include "apps/shell/GraphicsUiImGuiBridge.hpp"
 #include "apps/shell/GuiWindowHost.hpp"
-#include "apps/client/ui/GameUiImGui.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/client/ui/GameUiGraphics.hpp"
+#include "apps/shell/ImGuiLayer.hpp" // ImGui 와 같은 값 시험 (UI-R10-02 에 지운다)
 #include "platform/common/HeadlessWindow.hpp"
 
 using namespace sbx;
@@ -77,7 +77,7 @@ TEST_SUITE("client") {
         CHECK(ascii.replacement() == U'?');
     }
 
-    TEST_CASE("font fallback: 실제 ImGui 사슬 — OS 폰트가 있으면 합친다 (이름 'a + b'), 라틴 · 한글 · □ 가 사슬에") {
+    TEST_CASE("font fallback: 실제 사슬 — OS 폰트가 있으면 합친다 (이름 'a + b'), 라틴 · 한글 · □ 가 사슬에 (글꼴 파일 — ADR-0288)") {
         std::vector<FontGroup> groups = defaultFontGroups();
         std::vector<fs::path> found;
         for (const FontGroup& g : groups) {
@@ -90,28 +90,45 @@ TEST_SUITE("client") {
             }
         }
         HeadlessWindow window;
-        ImGuiLayer layer(window);
-        PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-        ImFont* font = ImGui::GetFont();
-        REQUIRE(font != nullptr);
-        CHECK(font->IsGlyphInFont(static_cast<ImWchar>('A')));
+        appshell::GuiWindowHost host(window, appshell::GameLayer{});
+        const uihost::FontTextMeasure& text = host.textMeasure();
+        CHECK(text.hasGlyph(U'A'));
         if (found.size() >= 2) { // 이 기계에 OS 폰트가 둘 이상 — 합쳤다
-            CHECK(layer.fontName().find(" + ") != std::string::npos);
-            CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0xAC00))); // 가
-            MESSAGE("폰트 사슬: ", layer.fontName());
+            CHECK(host.fontName().find(" + ") != std::string::npos);
+            CHECK(text.hasGlyph(0xAC00)); // 가
+            MESSAGE("폰트 사슬: ", host.fontName());
         }
         // 그리기 · 재기가 같은 덮은 글자를 쓴다 — U+E000 (사용자 영역) 은 어느 OS 폰트에도 보통 없다
-        GlyphCoverage g([font](char32_t c) { return c <= 0xFFFF && font->IsGlyphInFont(static_cast<ImWchar>(c)); },
-                        font->IsGlyphInFont(static_cast<ImWchar>(kMissingGlyph)) ? kMissingGlyph : U'?');
-        const ImGuiTextMeasure plain;
-        const ImGuiTextMeasure covered(&g);
+        GlyphCoverage g([&text](char32_t c) { return text.hasGlyph(c); }, text.hasGlyph(kMissingGlyph) ? kMissingGlyph : U'?');
+        const GameUiTextMeasure plain(text, nullptr);
+        const GameUiTextMeasure covered(text, &g);
         CHECK(covered.measure("AB", 16)[0] == plain.measure("AB", 16)[0]);
         CHECK(covered.measure("\xEE\x80\x80", 16)[0] > 0.0f); // 대체 글자의 너비
-        (void)layer.endFrame(CursorShape::Arrow);
-        layer.acknowledgeTextures();
+    }
+
+    TEST_CASE("gui window host: 게임 창 (헤드리스 층) — 사용자 배율 · 층 없음 · 그린 화면 이름 (ADR-0288)") {
+        WindowDesc wd;
+        wd.width = 640;
+        wd.height = 360;
+        HeadlessWindow window(wd, 1.5f);
+        appshell::GuiWindowHostDesc d;
+        d.uiScale = 2.f;
+        appshell::GuiWindowHost host(window, appshell::GameLayer{}, d);
+        CHECK_FALSE(host.imgui());
+        CHECK(host.path().find("헤드리스") != std::string::npos);
+        const appshell::GuiWindowFrame f = host.beginFrame({}, 1.0 / 60.0);
+        CHECK(f.scale == doctest::Approx(3.f)); // DPI 1.5 × 사용자 2
+        CHECK(host.frame().logical.width == doctest::Approx(640.0));
+        const std::array<graphics_ui::core::RenderCommand, 1> cmds{graphics_ui::core::FillRect{{0, 0, 10, 10}, {255, 0, 0, 255}}};
+        host.add(cmds);
+        const appshell::GuiWindowStats s = host.endFrame(CursorShape::Arrow);
+        CHECK(s.draws == 1);
+        CHECK_FALSE(s.drawn);
+        CHECK(host.layerFrame() == nullptr); // 층 없음 — 게임 렌더러에 줄 것이 없다
+        host.markShown("Genesyra Player");
+        host.markShown("게임 UI");
+        host.markShown("Genesyra Player");
+        CHECK(host.shown() == std::vector<std::string>{"Genesyra Player", "게임 UI"});
     }
 
     TEST_CASE("gui window host: 헤드리스 — ImGui 없이 글꼴 재기 · 창의 논리 크기 · DPI 배율 · 합치기만 · 커서 (ADR-0285)") {

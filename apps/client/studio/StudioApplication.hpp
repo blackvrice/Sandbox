@@ -52,9 +52,6 @@
 #include "apps/client/ui/FontFallback.hpp"
 #include "apps/client/ui/GameUiFrame.hpp"
 #include "apps/client/ui/GuiContentModel.hpp"
-#include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp" // 앱 셸 (apps/shell — ADR-0217) 의 이름
-#include "apps/shell/GraphicsUiPresenter.hpp"
 #include "uihost/GuiImageStore.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
 #include "editor/Editor.hpp"
@@ -222,8 +219,11 @@ private:
     // GraphicsUI Studio 홈 (UI-R1 — ADR-0174): 처음 부를 때 호스트를 만들고, 최근 목록이 바뀌면 다시 마운트한다.
     // 고른 일은 StudioHomeAction 으로 돌려준다. 실패하면 기록하고 그리지 않는다
     std::optional<StudioHomeAction> guiHomeFrame();
-    // GraphicsUI 화면 한 frame 을 창에 (layers 가 묶음을 add) — GPU 층 또는 과도기 브리지 (UI-R1-10, ADR-0282)
-    GuiPresentStats guiPresent(f32 scale, const std::function<void(GraphicsUiPresenter&)>& layers);
+    // GraphicsUI 화면 한 frame 을 창 frame 에 (layers 가 묶음을 add — 게임 UI 위, GPU 층 — ADR-0282 · 0288)
+    void guiPresent(const std::function<void(appshell::GuiWindowHost&)>& layers);
+    // 창 frame 의 UI 배율 · 논리 크기 (GuiWindowHost — contentScale × 사용자 uiScale)
+    [[nodiscard]] f32 guiScale() const;
+    [[nodiscard]] graphics_ui::core::LayoutSize guiLogical() const;
     // GraphicsUI 설정 화면 (GXML — UI-R2-02): 홈 대신 그린다. 테마 · 개발자 창은 기존 명령, 간격은 홈과 같은 Density 행동
     std::optional<StudioHomeAction> guiSettingsFrame(f32 scale);
     // GraphicsUI Dock 작업 공간 (UI-R2-05): 홈 대신 그린다. 패널의 의도 — 홈으로 · 배치 초기화 · 명령 실행 (기존 명령 표)
@@ -315,12 +315,10 @@ private:
     std::vector<std::string> m_layoutNames; // 레이아웃 이름 (v0.8 M6-T6 — 상태 표시줄 · 고르기)
     TestPanelState m_testPanel; // v0.8 ST-06-9 (main 의 계획 값으로 처음을 채운다)
     ShellState m_shell;         // v0.8 UI-1 — 테마 · 간격 · 개발자 창
-    // GraphicsUI 홈 (UI-R1): 측정 → 호스트 → 화면 차례로 만들고, 역순으로 지운다 (선언 역순 = 화면이 먼저 — 호스트의 핸들러가
-    // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언)
-    std::unique_ptr<GuiImGuiTextMeasure> m_guiText;
-    // GraphicsUI 화면 (홈 · 설정 · 작업 공간) 의 그리기 → GPU 층 (창 렌더러의 SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
-    uihost::GuiImageStore m_guiImages; // GraphicsUI 패널의 그림 (에셋 썸네일 — ADR-0283). presenter 보다 먼저 (오래 산다)
-    appshell::GraphicsUiPresenter m_guiPresenter;
+    // GraphicsUI 홈 (UI-R1): 호스트 → 화면 차례로 만들고, 역순으로 지운다 (선언 역순 = 화면이 먼저 — 호스트의 핸들러가
+    // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언). 글자 재기 = 창 frame 의 글꼴
+    // (GuiWindowHost::textMeasure — 앱보다 오래 산다, ADR-0288)
+    uihost::GuiImageStore m_guiImages; // GraphicsUI 패널의 그림 (에셋 썸네일 — ADR-0283). 창 frame 이 보는 저장소 (오래 산다)
     std::unique_ptr<StudioHomeScreen> m_guiHome;
     std::unique_ptr<uihost::UiHost> m_guiHost;
     std::unique_ptr<StudioSettingsScreen> m_guiSettings; // 처음 열 때 만든다 (GXML 이 없는 빌드면 만들지 못한다)

@@ -1,6 +1,6 @@
 # ADR-0287. 예전 ImGui Studio UI 를 지운다 — 셸 · 창 · `--ui imgui` (UI-R10-01)
 
-- 상태: **Accepted** · 날짜: 2026-12-08
+- 상태: **Accepted** · 날짜: 2026-12-08 · 결정 7 (ImGuiLayer 를 프레임 운반으로 남김) 은 [ADR-0288](0288-game-runtime-ui-graphicsui-window-frame.md) 로 **Superseded**
 - 관련: [ADR-0284](0284-studio-default-ui-graphicsui.md) (기본 UI = GraphicsUI — `--ui imgui` 를 UI-R10 까지 남긴다 → 이 ADR 이 대체),
   [ADR-0179](0179-workspace-in-world-passthrough-scene.md) (프로젝트 안의 작업 공간), [ADR-0178](0178-studio-dock-layout-persistence.md)
   (작업 공간 배치 `.guidock`), [ADR-0118](0118-studio-shell-dockspace-design-system.md) (ImGui 셸), 문서 [UI-R10](../graphics-ui-refactor/phases/UI-R10.md) ·

@@ -7,6 +7,40 @@
 
 ---
 
+## 2026-12-08 — apps · tests · tools · docs: 게임 런타임 UI · 게임 창을 GraphicsUI 로 (UI-R7-01, ADR-0288)
+
+**무엇을**
+- 게임 창의 UI frame = `appshell::GuiWindowHost` (게임 창 모드 `GameLayer` — 렌더러의 GPU 층, 글꼴 파일 재기, 배율 = DPI × client.json
+  uiScale). `GameConfig::ui` 가 `GuiWindowHost*` 가 되고 GameApp 의 프레임에서 ImGuiLayer 가 빠졌다: 호스트 캡처 → 게임 UI 길 → 게임 UI ·
+  스크립트 글자 → 호스트 화면 (Studio · Player) → endFrame → `IFrameRenderer::render(time, world, GpuLayerFrame*)`.
+- `ClientRenderer`: ImGui 렌더러 없음 — GPU 층을 ImGui 없이 만들고 월드 패스 뒤 `TextureOverlayPass` 로 덮는다. `attachImGui` · `detachImGui`
+  삭제, 통계 줄 "UI: GraphicsUI 층 W×H · Draw N".
+- 게임 UI 그리기 `GameUiCommandRenderer` (IUiRenderer → PushClip · FillRect · DrawText) · 스크립트 글자 `scriptOverlayCommands`
+  (`apps/client/ui/GameUiGraphics`), 대체 글자는 글꼴 파일 cmap (`FontTextMeasure::hasGlyph` — 새).
+- Player 화면 · 알림 카드 = GraphicsUI 화면 `PlayerScreen` (`PlayerApplication::apply(PlayerAction)` — 같은 행동).
+- 지움: `GameUiImGui` · `ScriptOverlay` · `NoticesPanel` · `PlayerScreens.cpp` (ImGui 그리기) · `drawKeysPanel` · `drawActionPanel` ·
+  옮긴 이름 헤더 `apps/client/ui/ImGuiLayer.hpp` · `GraphicsUiImGuiBridge.hpp`. GenesyraClientGame · GenesyraStudioApp 은 sbx_imgui ·
+  GenesyraImGuiTheme 을 링크하지 않는다. check_includes: 게임 앱 층 ImGui 헤더 금지 · uihost/ 허용.
+- 끝 보고 "ImGui 창:" → "UI 화면:" (`GuiWindowHost::markShown`).
+- 시험: 새 `test_game_app_ui` (작업 공간 위 클릭 · F1 · 프레임 고리 · 화면 이름 · 게임 UI 명령), `test_player_mode` 를 GraphicsUI 단추로,
+  `test_font_fallback` (글꼴 파일 사슬 · 게임 창 배율), `test_client_script_session` (스크립트 글자 명령), 앱 시험들은 헤드리스 창 frame
+  (`GuiWindowHost(window, GameLayer{})`), 프로젝트 `player_mode` 는 "UI 화면:".
+- 문서: ADR-0288 (새) · ADR-0287 결정 7 Superseded · adr/README · 17-SOURCE-MAP · MODULES · graphics-ui-refactor (TASK_REGISTRY UI-R7-01 Done ·
+  FEATURE_MATRIX 3장 · CURRENT_STATUS · QA_CHECKLIST Q-09 · phases/UI-R7).
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 대체의 남은 단계를 끝까지. 게임 앱이 ImGui 를 프레임 운반으로 쓰는 한 ImGui 라이브러리를
+지울 수 없다 (UI-R10-02 · 03 의 앞 단계). Vulkan · macOS 도 같은 길로 잇되 검증은 하지 않는다 (사용자 결정 — 업스트림 검증 뒤).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes (0) · check_docs,
+헤드리스 실행: `GenesyraClient --headless --frames 30` → "UI 화면: Genesyra Player", `--world ecosystem_small` → "UI 화면: 없음",
+`GenesyraStudio --headless` → GraphicsUI 홈 로그 · "UI 화면: Studio 홈".
+
+**남은 일** — 실제 창 (D3D12) 의 GPU 층 덮기 · Player 화면 · IME 는 사람 QA (Q-09, 사용자 화면에 창을 띄우지 않았다). Vulkan · Metal 미검증.
+다음: ImGui 라이브러리 삭제 (UI-R10-02 · 03 — ImGuiLayer · presenter · 브리지 · render/imgui · theme/imgui · external/imgui), 설정 옮기기
+(UI-R10-04).
+
+---
+
 ## 2026-12-08 — editor · apps · tests · docs: 예전 ImGui Studio UI 삭제 (UI-R10-01, ADR-0287)
 
 **무엇을**

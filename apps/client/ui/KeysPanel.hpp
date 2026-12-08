@@ -6,7 +6,8 @@
 //                      팩 기본으로, resetAll = 기본값 그대로. overrides = 기본과 다른 것만 (저장 — <설정
 //                      폴더>/input.json)
 //   "키" 패널          엔진 키 · 게임 키 (팩 play.* — 지금 쓰는 값) 목록, 바꾸기 (다음에 누른 키 — Esc 취소) · 기본 ·
-//                      모두 기본 · 저장, 겹침 (엔진 · 게임 키를 함께 — 노랑). ImGui:: 호출만 (값은 KeysView 로)
+//                      모두 기본 · 저장, 겹침 (엔진 · 게임 키를 함께). 보기 = KeysView, 요청 = KeysPanelRequest — 그리기는 Studio 의
+//                      GraphicsUI 키 패널 (ADR-0194 — 예전 ImGui 창은 지웠다, ADR-0288)
 
 #include <filesystem>
 #include <optional>
@@ -65,8 +66,6 @@ struct KeysPanelRequest {
     Kind kind = Kind::Capture;
     std::string action;
 };
-
-[[nodiscard]] std::optional<KeysPanelRequest> drawKeysPanel(const KeysView& view, const KeysPanelState& state);
 
 class KeyRebinder {
 public:

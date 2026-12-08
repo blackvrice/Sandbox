@@ -1,4 +1,4 @@
-// v0.2 M3-T1 클라이언트 (docs/10-EDITOR.md 9장, ADR-0047): "행동" 패널 — 쥐기 · 놓기 · 그리기, 싱글플레이(로컬 서버) 프로젝트에서
+// v0.2 M3-T1 클라이언트 (docs/10-EDITOR.md 9장, ADR-0047): "행동" — 쥐기 · 놓기 (예전 ImGui 창 그리기는 지웠다 — ADR-0288), 싱글플레이(로컬 서버) 프로젝트에서
 // 행동을 쥐고 월드를 클릭하면 PlayerAction 이 가고 (에디터 툴은 클릭을 받지 않는다) 결과 줄이 바뀐다, Esc 로 놓는다.
 #include <doctest/doctest.h>
 
@@ -8,13 +8,10 @@
 #include <memory>
 #include <random>
 
-#include <imgui.h>
-
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/ui/ActionPanel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/project/GameProject.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -65,7 +62,7 @@ fs::path makeActionProject(const fs::path& root) {
 
 TEST_SUITE("client") {
 
-    TEST_CASE("action panel: 쥐기 · 놓기 · 목록에 없으면 놓는다 · 그리기") {
+    TEST_CASE("action panel: 쥐기 · 놓기 · 목록에 없으면 놓는다") {
         ActionsInfo info;
         info.actions = {{"eco.feed", "먹이 주기", 3, 2}, {"eco.smite", "eco.smite", 1, 1}};
         info.canAct = true;
@@ -80,22 +77,6 @@ TEST_SUITE("client") {
         info.canAct = false; // 역할이 내려가면 놓는다
         syncArmedAction(info, st);
         CHECK(st.armed.empty());
-
-        HeadlessWindow window;
-        ImGuiLayer layer(window);
-        for (int i = 0; i < 3; ++i) {
-            info.canAct = i != 1;
-            info.message = i == 2 ? "PlayerAction 거절: 'x' 의 대상이 없다" : "";
-            st.armed = i == 2 ? "eco.smite" : "";
-            PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            drawActionPanel(info, st);
-            (void)layer.endFrame(CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        }
-        CHECK(st.armed == "eco.smite");
     }
 
     TEST_CASE("app (local server): 행동을 쥐고 클릭하면 PlayerAction — 에디터는 클릭을 받지 않는다, Esc 로 놓는다") {

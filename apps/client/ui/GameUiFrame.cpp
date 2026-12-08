@@ -5,9 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include <imgui.h>
-
-#include "apps/client/ui/GameUiImGui.hpp"
+#include "apps/client/ui/GameUiGraphics.hpp"
 #include "foundation/log/Log.hpp"
 
 namespace sbx::client {
@@ -86,10 +84,11 @@ void GameUiFrame::routeGamepads(const InputState& raw, std::vector<ui::UiAction>
     }
 }
 
-// 게임 UI (v0.7 M3-T3, ADR-0079): 원문이 바뀌면 다시 읽고, 창 크기 (논리 단위 — ImGui 와 같다) 로 배치, 포인터를 modal
+// 게임 UI (v0.7 M3-T3, ADR-0079): 원문이 바뀌면 다시 읽고, 창 크기 (논리 단위) 로 배치, 포인터를 modal
 // → menu → 도구 패널 → hud 차례로. 버튼 이벤트: signal = PlayerSignal 명령, action = PlayerAction (자리 = 선택한 개체 →
 // 내 개체 → 화면 가운데 — v0.7 M3-T5), ui = 층 안에서 보이기 · 숨기기
-bool GameUiFrame::route(IWorldSession& world, const InputState& raw, const GameUiFrameInput& in) {
+bool GameUiFrame::route(IWorldSession& world, const InputState& raw, const GameUiFrameInput& in,
+                        const uihost::FontTextMeasure& text) {
     m_layer.setSources(world.gameUi());
     m_layer.setData(world.uiData());
     world.setUiStrings(&m_layer.strings());           // client.uiText · uiFormat (v0.7 M4-T1)
@@ -104,13 +103,12 @@ bool GameUiFrame::route(IWorldSession& world, const InputState& raw, const GameU
     }
     const platform::Extent2D logical = in.logical;
     if (!m_glyphs) {
-        // 폰트 사슬의 글자 표 (v0.7 M4-T2 (2)) — ImGui 글꼴이 준비된 뒤 한 번. ImWchar 는 16 비트 (U+FFFF 너머는 없음)
-        ImFont* font = ImGui::GetFont();
-        const auto inFont = [font](char32_t c) { return c <= 0xFFFF && font->IsGlyphInFont(static_cast<ImWchar>(c)); };
+        // 폰트 사슬의 글자 표 (v0.7 M4-T2 (2)) — 창의 글꼴 사슬 (글꼴 파일의 cmap — ADR-0288) 에서 한 번
+        const auto inFont = [&text](char32_t c) { return text.hasGlyph(c); };
         m_glyphs.emplace(inFont, inFont(kMissingGlyph) ? kMissingGlyph : U'?');
     }
     m_layer.layout(static_cast<i32>(logical.width), static_cast<i32>(logical.height), in.scale,
-                    ImGuiTextMeasure{&*m_glyphs});
+                   GameUiTextMeasure{text, &*m_glyphs});
     for (const char32_t cp : m_glyphs->takeMissing()) {
         log::warn("client", "게임 UI 글자 {} 가 어느 폰트에도 없다 — {} 로 그린다 (client.json fonts 에 폰트를 더한다)",
                   describeCodepoint(cp), describeCodepoint(m_glyphs->replacement()));
@@ -172,12 +170,12 @@ bool GameUiFrame::route(IWorldSession& world, const InputState& raw, const GameU
     return route.captured || wheelUsed;
 }
 
-void GameUiFrame::draw() {
+void GameUiFrame::draw(std::vector<graphics_ui::core::RenderCommand>& out, double toUi, const uihost::FontTextMeasure& text) {
     if (m_layer.documentCount() == 0) {
         return;
     }
-    ImGuiUiRenderer renderer(ImGui::GetBackgroundDrawList(), m_glyphs ? &*m_glyphs : nullptr);
-    const ImGuiTextMeasure measure(m_glyphs ? &*m_glyphs : nullptr); // 글자 칸 캐럿 (v0.7 NG-06 (2))
+    const GameUiTextMeasure measure(text, m_glyphs ? &*m_glyphs : nullptr); // 글자 칸 캐럿 (v0.7 NG-06 (2))
+    GameUiCommandRenderer renderer(out, toUi, measure, m_glyphs ? &*m_glyphs : nullptr);
     m_layer.draw(renderer, &measure);
 }
 
