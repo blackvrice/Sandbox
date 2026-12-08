@@ -10,6 +10,7 @@
 #include <graphics-ui/core/render.hpp>
 
 #include "uihost/DisplayListComposer.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 using namespace sbx;
 using sbx::uihost::DisplayListComposer;
@@ -192,5 +193,104 @@ TEST_SUITE("uihost") {
             CHECK(t->bounds == gui::LayoutRect{15, 15, 100, 20}); // 자리 · 상자는 그대로
             CHECK(std::get_if<gui::FillRect>(&seen[0].command) != nullptr);
         }
+    }
+
+    TEST_CASE("display list composer: image map swaps DrawImage handles and drops images it does not know (ADR-0283)") {
+        const gui::ImageHandle known{7, 1, 1};
+        const gui::ImageHandle unknown{7, 1, 2};
+        const gui::ImageHandle mapped{99, 3, 41};
+        const std::array cmds{gui::RenderCommand{gui::DrawImage{{10, 10, 32, 32}, known, {0, 0, 1, 1}, kWhite}},
+                              gui::RenderCommand{gui::DrawImage{{50, 10, 32, 32}, unknown, {0, 0, 1, 1}, kWhite}},
+                              gui::RenderCommand{gui::FillRect{{0, 0, 5, 5}, kRed}}};
+        DisplayListComposer composer;
+        // 지도 없음 — 논리 핸들 그대로 (브리지가 그릴 때 바꾼다)
+        composer.begin({200, 100});
+        composer.add(cmds);
+        auto plain = composer.finish();
+        REQUIRE(plain);
+        CHECK(composer.stats().droppedImages == 0);
+        auto seen = replay(plain->commands());
+        REQUIRE(seen.size() == 3);
+        CHECK(std::get<gui::DrawImage>(seen[1].command).image == unknown);
+
+        composer.setImageMap([&](const gui::ImageHandle& h) -> std::optional<gui::ImageHandle> {
+            if (h == known) {
+                return mapped;
+            }
+            return std::nullopt;
+        });
+        composer.begin({200, 100});
+        composer.add(cmds, {0, 20});
+        auto list = composer.finish();
+        REQUIRE(list);
+        CHECK(composer.stats().droppedImages == 1);
+        CHECK(composer.stats().draws == 2);
+        seen = replay(list->commands());
+        REQUIRE(seen.size() == 2);
+        const auto* img = std::get_if<gui::DrawImage>(&seen[0].command);
+        REQUIRE(img != nullptr);
+        CHECK(img->image == mapped);
+        CHECK(img->bounds == gui::LayoutRect{10, 30, 32, 32});
+    }
+
+    TEST_CASE("gui image store: handles follow key + version, thumbnails load once and shrink, failures are remembered") {
+        using uihost::GuiImageStore;
+        using uihost::GuiPixels;
+        CHECK(uihost::fitImageSize(100, 50, 48) == std::array<u32, 2>{48, 24});
+        CHECK(uihost::fitImageSize(10, 400, 48) == std::array<u32, 2>{1, 48});
+        CHECK(uihost::fitImageSize(16, 16, 48) == std::array<u32, 2>{16, 16});
+
+        const auto solid = [](u32 w, u32 h, u8 r) {
+            GuiPixels p{w, h, std::vector<u8>(static_cast<usize>(w) * h * 4, 255)};
+            for (usize i = 0; i < p.rgba.size(); i += 4) {
+                p.rgba[i] = r;
+            }
+            return p;
+        };
+        GuiImageStore store;
+        GuiImageStore other;
+        CHECK(store.owner() != other.owner());
+        const u64 r0 = store.revision();
+        const gui::ImageHandle a = store.put("assets/a.png", "v1", solid(4, 4, 10));
+        CHECK(static_cast<bool>(a));
+        CHECK(store.revision() > r0);
+        const u64 r1 = store.revision();
+        CHECK(store.put("assets/a.png", "v1", solid(4, 4, 99)) == a); // 같은 판 — 그대로 (다시 올리지 않는다)
+        CHECK(store.revision() == r1);
+        const gui::ImageHandle a2 = store.put("assets/a.png", "v2", solid(2, 2, 20));
+        CHECK(a2 != a);
+        CHECK(store.find(a) == nullptr); // 옛 핸들은 무효
+        REQUIRE(store.find(a2) != nullptr);
+        CHECK(store.find(a2)->pixels.width == 2);
+        CHECK(other.find(a2) == nullptr); // 다른 저장소의 핸들
+        CHECK_FALSE(static_cast<bool>(store.put("bad", "v", GuiPixels{3, 3, {}}))); // 바이트 수가 맞지 않다
+
+        // 썸네일 — loader 가 없으면 빈 핸들, 있으면 한 번 읽어 긴 변 48 로
+        CHECK_FALSE(static_cast<bool>(store.thumbnail("x.png", "x", "s1", 48)));
+        store.setLoader([&](const std::filesystem::path& file) -> Expected<GuiPixels> {
+            if (file.filename() == "broken.png") {
+                return makeError(ErrorCode::InvalidArgument, "깨진 PNG");
+            }
+            return solid(200, 100, 50);
+        });
+        const gui::ImageHandle t = store.thumbnail("x.png", "x", "s1", 48);
+        REQUIRE(static_cast<bool>(t));
+        CHECK(store.find(t)->pixels.width == 48);
+        CHECK(store.find(t)->pixels.height == 24);
+        CHECK(store.find(t)->pixels.rgba[0] == 50);
+        CHECK(store.thumbnail("x.png", "x", "s1", 48) == t);
+        CHECK(store.loads() == 1);
+        CHECK_FALSE(static_cast<bool>(store.thumbnail("broken.png", "broken", "s1", 48)));
+        CHECK_FALSE(static_cast<bool>(store.thumbnail("broken.png", "broken", "s1", 48)));
+        CHECK(store.loads() == 2); // 실패도 기억한다 — frame 마다 다시 읽지 않는다
+        CHECK(static_cast<bool>(store.thumbnail("x.png", "x", "s2", 48))); // 내용이 바뀌면 다시
+        CHECK(store.loads() == 3);
+
+        const u64 r2 = store.revision();
+        store.remove("x");
+        CHECK(store.find("x") == nullptr);
+        CHECK(store.revision() > r2);
+        store.clear();
+        CHECK(store.size() == 0);
     }
 }

@@ -15,7 +15,9 @@
 // 스레드: UI 스레드 하나 (트리를 frame 마다 다시 커밋한다). GPU · ImGui 를 모른다.
 
 #include <cmath>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -33,7 +35,11 @@ struct ComposeStats {
     usize segments = 0;
     usize draws = 0;
     usize unbalancedClips = 0; // 묶음 끝까지 닫히지 않은 PushClip (닫아 준다) · 짝 없는 PopClip (버린다)
+    usize droppedImages = 0;   // 이미지 지도가 모르는 핸들의 DrawImage (버린다 — 아직 올리지 못했거나 없어진 그림)
 };
+
+// 패널의 논리 이미지 핸들 (GuiImageStore) → 그리는 렌더러의 핸들. nullopt = 그리지 않는다
+using ImageMap = std::function<std::optional<gui::ImageHandle>(const gui::ImageHandle&)>;
 
 class DisplayListComposer {
 public:
@@ -48,6 +54,8 @@ public:
     // em = 크기) 의 크기 기준이 다를 때 그리는 쪽에 맞춘다 (appshell::pixelHeightToEm). 0 이하 · 무한이면 1
     void setTextEmScale(double scale) noexcept;
     [[nodiscard]] double textEmScale() const noexcept { return m_textEmScale; }
+    // DrawImage 의 핸들을 바꾼다 (ADR-0283 — GPU 층의 SdkRenderer 등록 핸들). 비우면 그대로 둔다 (브리지가 논리 핸들로 그린다)
+    void setImageMap(ImageMap map) { m_imageMap = std::move(map); }
     // 묶음 하나를 origin (UI 단위) 만큼 옮겨 뒤에 잇는다. 명령은 finish 까지 복사해 둔다 (원본 수명과 무관)
     void add(std::span<const gui::RenderCommand> commands, gui::LayoutPoint origin = {});
     void add(const gui::DisplayList& list, gui::LayoutPoint origin = {}) { add(list.commands(), origin); }
@@ -69,6 +77,7 @@ private:
     bool m_open = false;                  // 마지막 조각에 아직 이을 수 있나 (자르기가 바뀌면 새 조각)
     gui::LayoutSize m_viewport{};
     double m_textEmScale = 1.0;
+    ImageMap m_imageMap;
     ComposeStats m_stats;
     struct Tree;
     std::unique_ptr<Tree> m_tree; // ComponentTree — frame 마다 다시 커밋

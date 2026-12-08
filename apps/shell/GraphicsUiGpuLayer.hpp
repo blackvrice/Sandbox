@@ -17,6 +17,7 @@
 // 스레드: UI 스레드 (만든 스레드 — SdkRenderer 계약).
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <graphics-ui/core/render.hpp>
@@ -29,6 +30,9 @@ class IRenderDevice;
 }
 namespace sbx::render {
 class ImGuiRenderer;
+}
+namespace sbx::uihost {
+class GuiImageStore;
 }
 
 namespace sbx::appshell {
@@ -51,6 +55,13 @@ public:
     // list (UI 단위) 를 width × height 픽셀 텍스처에 그린다 (투명으로 지우고). scale = 픽셀 / UI 단위. 크기가 바뀌면 텍스처를 다시
     // 만든다 (앞 것은 GPU 가 끝난 뒤 해제)
     [[nodiscard]] Expected<GpuLayerFrame> render(const graphics_ui::core::DisplayList& list, u32 width, u32 height, f32 scale);
+
+    // 그림 (ADR-0283) — 저장소의 그림을 이 층의 렌더러에 맞춘다: 새 것은 올려 걸고 없어진 것은 내린다 (저장소 · revision 이 같으면 아무 일도
+    // 하지 않는다). 못 올린 그림은 경고 한 번 뒤 그리지 않는다
+    void syncImages(const uihost::GuiImageStore& store);
+    // 저장소의 논리 핸들 → 이 층 렌더러의 핸들 (DisplayListComposer::setImageMap). 올리지 않은 그림은 nullopt
+    [[nodiscard]] std::optional<graphics_ui::core::ImageHandle> mapImage(const graphics_ui::core::ImageHandle& logical) const;
+    [[nodiscard]] usize images() const noexcept;
 
     // DrawText em_size 에 곱할 값 (ImGui 크기 → em) — DisplayListComposer::setTextEmScale
     [[nodiscard]] double textEmScale() const noexcept;

@@ -2,9 +2,13 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cstring>
 #include <type_traits>
 
 #include <imgui.h>
+#include <imgui_internal.h> // RegisterUserTexture (ImGui 1.92 — 사용자 텍스처, 실험)
+
+#include "uihost/GuiImageStore.hpp"
 
 namespace sbx::appshell {
 
@@ -18,12 +22,12 @@ ImU32 col(gui::RenderColor c, f32 alphaScale = 1.f) {
 } // namespace
 
 GuiBridgeStats drawDisplayList(const gui::DisplayList& list, ImDrawList& dl, ImFont* font, f32 originX, f32 originY,
-                               f32 scale) {
-    return drawCommands(list.commands(), dl, font, originX, originY, scale);
+                               f32 scale, const GuiBridgeImageFn& images) {
+    return drawCommands(list.commands(), dl, font, originX, originY, scale, images);
 }
 
 GuiBridgeStats drawCommands(std::span<const gui::RenderCommand> commands, ImDrawList& dl, ImFont* font, f32 originX,
-                            f32 originY, f32 scale) {
+                            f32 originY, f32 scale, const GuiBridgeImageFn& images) {
     GuiBridgeStats st;
     ImFont* f = font != nullptr ? font : ImGui::GetFont();
     const f32 s = scale > 0.f ? scale : 1.f;
@@ -82,8 +86,16 @@ GuiBridgeStats drawCommands(std::span<const gui::RenderCommand> commands, ImDraw
                                c.utf8.data(), c.utf8.data() + c.utf8.size(), 0.f, &clip);
                     ++st.texts;
                 } else if constexpr (std::is_same_v<T, gui::DrawImage>) {
-                    // GraphicsUI 1e071e6 의 논리 이미지 (ImageHandle — resolver 가 자원을 가진다). 과도기 ImDrawList 경로에는 resolver 가
-                    // 없어 그리지 않는다 — Genesyra 화면은 아직 이미지를 내지 않는다 (썸네일은 R1-10 의 렌더러 뒤 · R3-04)
+                    // 논리 그림 (ImageHandle — 저장소의 것) → ImGui 텍스처 (GuiBridgeImages). resolver 가 모르면 그리지 않는다 (ADR-0283)
+                    ImTextureData* tex = images ? images(c.image) : nullptr;
+                    if (tex != nullptr) {
+                        dl.AddImage(tex->GetTexRef(), p(c.bounds.x, c.bounds.y),
+                                    p(c.bounds.x + c.bounds.width, c.bounds.y + c.bounds.height),
+                                    ImVec2(static_cast<f32>(c.uv.x), static_cast<f32>(c.uv.y)),
+                                    ImVec2(static_cast<f32>(c.uv.x + c.uv.width), static_cast<f32>(c.uv.y + c.uv.height)),
+                                    col(c.tint));
+                        ++st.images;
+                    }
                 }
             },
             cmd);
@@ -92,6 +104,77 @@ GuiBridgeStats drawCommands(std::span<const gui::RenderCommand> commands, ImDraw
         dl.PopClipRect();
     }
     return st;
+}
+
+GuiBridgeImages::GuiBridgeImages() = default;
+
+GuiBridgeImages::~GuiBridgeImages() {
+    if (ImGui::GetCurrentContext() == nullptr) {
+        return; // ImGui 가 먼저 없어졌다 — 등록부도 없다
+    }
+    for (auto& [value, t] : m_live) {
+        ImGui::UnregisterUserTexture(t.get());
+    }
+    for (auto& t : m_dying) {
+        ImGui::UnregisterUserTexture(t.get());
+    }
+}
+
+void GuiBridgeImages::retire(std::unique_ptr<ImTextureData> texture) {
+    texture->WantDestroyNextFrame = true;
+    m_dying.push_back(std::move(texture));
+}
+
+void GuiBridgeImages::collect() {
+    std::erase_if(m_dying, [](const std::unique_ptr<ImTextureData>& t) {
+        if (t->Status == ImTextureStatus_Destroyed || t->TexID == ImTextureID_Invalid) {
+            ImGui::UnregisterUserTexture(t.get());
+            return true;
+        }
+        return false;
+    });
+}
+
+void GuiBridgeImages::sync(const uihost::GuiImageStore& store) {
+    collect();
+    if (store.owner() == m_owner && store.revision() == m_revision) {
+        return;
+    }
+    if (store.owner() != m_owner) {
+        for (auto& [value, t] : m_live) {
+            retire(std::move(t));
+        }
+        m_live.clear();
+        m_owner = store.owner();
+    }
+    m_revision = store.revision();
+    for (auto it = m_live.begin(); it != m_live.end();) {
+        if (store.find(gui::ImageHandle{store.owner(), 1, it->first}) == nullptr) {
+            retire(std::move(it->second));
+            it = m_live.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    store.forEach([&](const uihost::GuiImage& image) {
+        if (m_live.contains(image.handle.value)) {
+            return;
+        }
+        auto tex = std::make_unique<ImTextureData>();
+        tex->Create(ImTextureFormat_RGBA32, static_cast<int>(image.pixels.width), static_cast<int>(image.pixels.height));
+        std::memcpy(tex->GetPixels(), image.pixels.rgba.data(), image.pixels.rgba.size());
+        tex->UseColors = true;
+        ImGui::RegisterUserTexture(tex.get());
+        m_live.emplace(image.handle.value, std::move(tex));
+    });
+}
+
+ImTextureData* GuiBridgeImages::find(const gui::ImageHandle& logical) const {
+    if (logical.owner != m_owner) {
+        return nullptr;
+    }
+    const auto it = m_live.find(logical.value);
+    return it != m_live.end() ? it->second.get() : nullptr;
 }
 
 gui::LayoutSize GuiImGuiTextMeasure::measure(std::string_view utf8, double emSize) const {

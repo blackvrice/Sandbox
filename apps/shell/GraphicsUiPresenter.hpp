@@ -16,6 +16,10 @@
 #include "foundation/types/Types.hpp"
 #include "uihost/DisplayListComposer.hpp"
 
+namespace sbx::uihost {
+class GuiImageStore;
+}
+
 struct ImDrawList;
 
 namespace sbx::appshell {
@@ -27,6 +31,7 @@ struct GuiPresentStats {
     usize segments = 0;
     usize draws = 0;
     u32 drawCalls = 0;     // GPU 층 — SdkRenderer 의 그리기 호출
+    usize droppedImages = 0; // 이번 frame — 아직 올리지 못한 그림의 DrawImage (GPU 층)
     GuiBridgeStats bridge; // 브리지 — 명령 수
 };
 
@@ -35,6 +40,9 @@ public:
     // 창 렌더러의 GPU 층 (없으면 nullptr — 브리지). 렌더러가 층을 지우기 전에 nullptr 로 (또는 presenter 를 먼저 지운다)
     void setGpu(GraphicsUiGpuLayer* gpu) noexcept;
     [[nodiscard]] bool gpu() const noexcept { return m_gpu != nullptr && !m_gpuFailed; }
+
+    // 화면의 그림 저장소 (ADR-0283 — 패널의 DrawImage 핸들). 없으면 DrawImage 를 그리지 않는다. 저장소는 presenter 보다 오래 산다
+    void setImages(const uihost::GuiImageStore* images) noexcept { m_images = images; }
 
     void begin(graphics_ui::core::LayoutSize logical, f32 scale);
     void add(std::span<const graphics_ui::core::RenderCommand> commands, graphics_ui::core::LayoutPoint origin = {});
@@ -47,6 +55,8 @@ public:
 
 private:
     uihost::DisplayListComposer m_composer;
+    GuiBridgeImages m_bridgeImages;
+    const uihost::GuiImageStore* m_images = nullptr;
     GraphicsUiGpuLayer* m_gpu = nullptr;
     bool m_gpuFailed = false;
     graphics_ui::core::LayoutSize m_logical{};

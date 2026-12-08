@@ -76,6 +76,11 @@ clip_to_bounds), 창 렌더러의 GPU 층이 있으면 그것으로, 없으면 �
 | GPU 자원 · 펜스 · 스왑체인 | 텍스처 하나 (창 크기, 크기가 바뀌면 다시 — 지연 해제). 펜스 · 스왑체인은 Genesyra 렌더러 것, SdkRenderer 는 같은 큐에 제출 | 새로 만들지 않는다 — ImGui 렌더러 것 |
 | 장치 손실 | UI-R1-11 | ImGui 렌더러의 복구 (ADR-0173) |
 | 남은 것 | ImGui 없이 창 패스에 텍스처를 놓기 (UI-R10 — 남은 ImGui 창이 GraphicsUI 로 간 뒤) | UI-R10 에서 지운다 |
+| 그림 (`DrawImage` — ADR-0283) | 저장소의 그림을 GraphicsSDK 로 직접 올려 (같은 큐 · RHI 업로드 링 밖) `registerExternalImage` — 합성기가 논리 → 렌더러 핸들로 바꾼다, 못 올린 그림은 버린다 | 그림마다 ImGui 사용자 텍스처 (`GuiBridgeImages`) — resolver 가 `AddImage` |
+
+**그림 (ADR-0283)**: 패널은 GPU 를 모르니 `uihost::GuiImageStore` (CPU RGBA8 + 논리 `ImageHandle`, `PanelContext::images`) 의 핸들만 낸다. 앱
+(Studio) 이 저장소 하나를 갖고 loader (`render::loadPng`) 를 건 뒤 작업 공간 · presenter 에 같은 것을 준다. presenter 의 `begin` 이 GPU 층이면
+`syncImages` (revision 이 바뀔 때만 — 새 것 올리기 · 없어진 것 내리기) + 합성기 `setImageMap`, 브리지면 `GuiBridgeImages::sync`.
 
 ## 4. 소유권 · 수명
 

@@ -55,6 +55,7 @@
 #include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp" // 앱 셸 (apps/shell — ADR-0217) 의 이름
 #include "apps/shell/GraphicsUiPresenter.hpp"
+#include "uihost/GuiImageStore.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
 #include "apps/client/ui/WorldPanel.hpp"
 #include "editor/Editor.hpp"
@@ -335,6 +336,7 @@ private:
     // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언)
     std::unique_ptr<GuiImGuiTextMeasure> m_guiText;
     // GraphicsUI 화면 (홈 · 설정 · 작업 공간) 의 그리기 → GPU 층 (창 렌더러의 SdkRenderer) 또는 과도기 브리지 (UI-R1-10, ADR-0282)
+    uihost::GuiImageStore m_guiImages; // GraphicsUI 패널의 그림 (에셋 썸네일 — ADR-0283). presenter 보다 먼저 (오래 산다)
     appshell::GraphicsUiPresenter m_guiPresenter;
     std::unique_ptr<StudioHomeScreen> m_guiHome;
     std::unique_ptr<uihost::UiHost> m_guiHost;

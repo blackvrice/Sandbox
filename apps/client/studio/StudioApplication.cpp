@@ -1,5 +1,7 @@
 #include "apps/client/studio/StudioApplication.hpp"
 
+#include "render/asset/Image.hpp"
+
 #include "apps/client/ui/GuiContentModel.hpp"
 #include "apps/client/ui/GuiInspectorModel.hpp"
 #include "apps/client/ui/GuiToolModel.hpp"
@@ -1275,6 +1277,8 @@ void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& 
         a.assetId = intent.asset;
         applyProjectExplorerAction(a);
         m_projectExplorer.stale = true;
+        explorer.rescan(); // 탐색기 · 에셋 패널 — 어느 쪽이 바꿨든 둘 다 다시 훑는다
+        ws.assets().rescan();
         return;
     }
     const std::string& rel = intent.command;
@@ -1580,6 +1584,17 @@ std::string StudioApplication::studioTitle() const {
 // GraphicsUI 화면 한 frame → 창. 창 렌더러의 GPU 층 (SdkRenderer — UI-R1-10, ADR-0282) 이 있으면 그것으로, 없으면 과도기 브리지
 GuiPresentStats StudioApplication::guiPresent(f32 scale, const std::function<void(GraphicsUiPresenter&)>& layers) {
     m_guiPresenter.setGpu(m_config.renderer != nullptr ? m_config.renderer->graphicsUi() : nullptr);
+    if (!m_guiImages.canLoad()) {
+        // 패널의 그림 (ADR-0283) — PNG 는 렌더의 디코더 (에셋 매니저 · ImGui 에셋 창과 같은 loadPng). uihost 는 render 를 모른다
+        m_guiImages.setLoader([](const std::filesystem::path& file) -> Expected<uihost::GuiPixels> {
+            auto img = render::loadPng(file);
+            if (!img) {
+                return std::unexpected(img.error());
+            }
+            return uihost::GuiPixels{img->width, img->height, std::move(img->rgba)};
+        });
+        m_guiPresenter.setImages(&m_guiImages);
+    }
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     m_guiPresenter.begin({static_cast<double>(size.x), static_cast<double>(size.y)}, scale);
     layers(m_guiPresenter);
@@ -1826,6 +1841,7 @@ bool StudioApplication::ensureGuiWorkspace() {
         m_guiWorkspace->content().setDebugger(&m_scriptDebug);
         m_guiWorkspace->dock().setClipboard({[this] { return m_window.clipboardText(); },
                                              [this](std::string_view t) { m_window.setClipboardText(t); }});
+        m_guiWorkspace->setImages(&m_guiImages); // 에셋 썸네일 (ADR-0283) — presenter 와 같은 저장소
     }
     if (!m_guiWorkspaceLayout ||
         (m_config.layouts != nullptr && *m_guiWorkspaceLayout != m_config.layouts->active())) {
@@ -1952,6 +1968,7 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
     }
     // 프로젝트 탐색기 (UI-R3-01) — 같은 폴더면 아무 일도 하지 않는다 (훑기는 보일 때 패널이 — 바뀐 뒤 · 2 초쯤마다)
     ws.explorer().setProject(inWorld ? m_projectDir : std::filesystem::path());
+    ws.assets().setProject(inWorld ? m_projectDir : std::filesystem::path()); // 에셋 (UI-R3-04) — 같은 규칙
     if (shown(StudioWorkspace::kHierarchy)) {
         // 목록 (Hierarchy — UI-R3-02) — ImGui "목록" 창과 같은 원천 (listEntities · Editor 의 그룹 · 선택). 개체가 많으면 가장 비싼 모델
         editor::gui::HierarchyView hv;
@@ -2237,11 +2254,19 @@ std::optional<StudioHomeAction> StudioApplication::guiWorkspaceFrame(f32 scale) 
         }
         const f32 toPixels = m_window.contentScale() > 0.f ? m_window.contentScale() : 1.f;
         const Vec2 at = game().camera().screenToWorld(Vec2{static_cast<f32>(intent->at.x), static_cast<f32>(intent->at.y)} * toPixels);
+        // 결과 줄 = 끈 패널 (탐색기 · 에셋 — value, ADR-0283)
+        const auto report = [&](std::string text, bool error) {
+            if (intent->value == static_cast<int>(StudioWorkspace::kAssets)) {
+                ws.assets().setStatus(std::move(text), error);
+            } else {
+                ws.explorer().setStatus(std::move(text), error);
+            }
+        };
         if (const std::string why = dropSpriteOnWorld(intent->command, at); !why.empty()) {
-            ws.explorer().setStatus(why, true);
+            report(why, true);
             log::warn("studio", "{}", why);
         } else {
-            ws.explorer().setStatus(std::format("{} — 장면에 개체를 만들었다", intent->text), false);
+            report(std::format("{} — 장면에 개체를 만들었다", intent->text), false);
         }
         return std::nullopt;
     }

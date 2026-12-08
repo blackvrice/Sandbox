@@ -13,15 +13,15 @@
 #include <vector>
 
 #include "core/asset/AssetRefs.hpp"
+#include "editor/services/AssetBrowse.hpp"
 
 namespace sbx::editor {
 
 inline constexpr const char* kAssetPayload = "SBX_ASSET"; // ImGui 끌어다 놓기 — 값 = 에셋 id (32 글자 + '\0')
 
-// 걸러 보기 — 경로 · id 에 filter 가 들어 있는 것 (대소문자 무시 — ASCII), 경로 순
-[[nodiscard]] std::vector<const asset::AssetEntry*> filterAssets(const asset::AssetScan& scan, std::string_view filter);
-// 그 경로를 부르는 참조 수
-[[nodiscard]] usize countReferences(const std::vector<asset::AssetRef>& refs, std::string_view path);
+// 걸러 보기 · 참조 수 — GraphicsUI 에셋 패널과 같은 함수 (Editor Services 로 옮김 — ADR-0283)
+using services::countReferences;
+using services::filterAssets;
 // 썸네일 크기 — 긴 변이 max (작으면 그대로), 비율 유지, 0 이 아니다
 [[nodiscard]] std::array<u32, 2> thumbnailSize(u32 width, u32 height, u32 max);
 

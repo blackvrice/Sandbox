@@ -105,6 +105,14 @@ void DisplayListComposer::add(std::span<const gui::RenderCommand> commands, gui:
         if (!draw) {
             continue;
         }
+        if (auto* image = std::get_if<gui::DrawImage>(&*draw); image != nullptr && m_imageMap) {
+            const std::optional<gui::ImageHandle> mapped = m_imageMap(image->image);
+            if (!mapped || !*mapped) {
+                ++m_stats.droppedImages;
+                continue;
+            }
+            image->image = *mapped;
+        }
         if (!m_open) {
             m_segments.push_back({clip, {}});
             m_open = true;

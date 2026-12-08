@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-08 — uihost · editor · apps · docs: GraphicsUI 그림 (DrawImage) · 에셋 패널 썸네일 (UI-R3-04, ADR-0283)
+
+**무엇을**
+- `uihost/GuiImageStore` (새) — GraphicsUI 화면의 그림 저장소: CPU RGBA8 + 논리 `ImageHandle` (판이 바뀌면 새 핸들), 앱이 건 loader 로 썸네일
+  (긴 변 줄이기 · 실패 기억), revision. 패널은 `PanelContext::images` 로 논리 핸들만 낸다.
+- 그리는 쪽: `GraphicsUiSdkRenderer::uploadImage` · `releaseImage` (GraphicsSDK 로 직접 — 텍스처 · 스테이징 · 영역 복사 (행 256 정렬) · ShaderRead →
+  같은 큐 제출 → `registerExternalImage`, 기록 · 스테이징은 펜스까지 쥔다 — RHI 큐로 내면 업로드 링의 프레임 구간이 일찍 닫힌다),
+  `GraphicsUiGpuLayer::syncImages` · `mapImage`, `DisplayListComposer::setImageMap` (모르는 그림 버림 — `droppedImages`), 브리지
+  `GuiBridgeImages` (ImGui 사용자 텍스처) + `drawDisplayList` 의 그림 resolver (`AddImage`). `GraphicsUiPresenter::setImages` 가 고른다.
+- `editor/gui/AssetBrowserPanel` (새, 작업 공간 "에셋" — 패널 id 22): 썸네일 48 · 경로 · 크기 · 참조 수, 거르기 · 가져오기 (n) · 다시 훑기 · 고른
+  에셋 (id · 쓰는 곳) · 옮기기 · 다시 읽기 · 지우기 (쓰는 곳이 있으면 묻는 메뉴) · ↑↓ · Delete · 줄 끌기 → 장면 · UI 디자이너. 거르기 · 참조 수는
+  Editor Services `AssetBrowse` 로 옮겨 ImGui 창과 같이 쓴다. Studio 가 저장소 하나 (loader = `render::loadPng`) 를 작업 공간 · presenter 에 건다.
+- 시험: `unit_uihost` 저장소 · 합성기 그림 지도, `unit_client` 브리지 DrawImage, `render_tests_warp` 층 그림 (2 × 1 초록 | 자홍 → 읽기 · 내리기),
+  `unit_client_dock` 에셋 패널 (가짜 loader 로 전 흐름) + app (실제 PNG 썸네일 · 깨진 PNG 는 없음), 탭 수 22.
+- 문서: ADR-0283 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · CURRENT_STATUS · TASK_REGISTRY (UI-R3-04 Done) · FEATURE_MATRIX ·
+  phases/UI-R3 · 17-SOURCE-MAP.
+
+**왜** — ImGui 대체 4 단계 (Studio 남은 화면): UI-R3-04 가 "텍스처 핸들 → UI 이미지" 로 막혀 있었다. GPU 층 (ADR-0282) 이 생겨 그림을 그릴 길이
+열렸다. 같은 저장소를 UI 디자이너 미리보기 (R6-03) · 게임 UI (R7) 가 쓴다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), `sbx_render_tests --rhi dx12 --warp --debug` (층 그림
+픽셀 · Debug Layer), check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08).
+
+**남은 일** — 기본 UI 를 GraphicsUI 로 (4 단계 나머지), UI 디자이너 미리보기 image 텍스처 (R6-03), 장면 · 게임 뷰포트 합성 (R4-01 · 02), 사람 QA Q-08.
+
+---
+
 ## 2026-12-08 — uihost · apps · render · docs: GraphicsUI 화면을 GraphicsUI 의 GPU 렌더러로 창에 (UI-R1-10, ADR-0282)
 
 **무엇을**

@@ -17,6 +17,8 @@ add_library(GenesyraEditorServices STATIC
     services/ProjectService.cpp
     services/ProjectFiles.hpp
     services/ProjectFiles.cpp
+    services/AssetBrowse.hpp
+    services/AssetBrowse.cpp
     services/BuildService.hpp
     services/BuildService.cpp
     services/AutosaveService.hpp
@@ -103,6 +105,8 @@ add_library(GenesyraStudioGui STATIC
     gui/HierarchyPanel.cpp
     gui/ProjectExplorerPanel.hpp
     gui/ProjectExplorerPanel.cpp
+    gui/AssetBrowserPanel.hpp
+    gui/AssetBrowserPanel.cpp
     gui/InspectorPanel.hpp
     gui/InspectorPanel.cpp
     gui/ContentPanel.hpp

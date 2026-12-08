@@ -35,7 +35,7 @@
 | 14 | 스크립트 편집기 (`ScriptEditor`) | TextInput = 단일행 · 32 단계 실행 취소 | GUI 개선 (GUI-UP-04 코드 편집기) — **대신 Genesyra Custom Control `CodeEditor` (ADR-0202 — 컨트롤 ✅, 구문 색 · 콘텐츠 패널 연결 ✅ — ADR-0203, 실시간 진단 ✅ — ADR-0204, 완성 ✅ — ADR-0205, hover · 서명 ✅ — ADR-0206, 정의 · 참조 · 빠른 수정 ✅ — ADR-0207, drafts · F2 ✅ — ADR-0208, 찾기 · 바꾸기 ✅ — ADR-0209, 접기 ✅ — ADR-0210, 여러 파일 찾기 ✅ — ADR-0213)** | UI-R5-01 |
 | 15 | 스크립트 디버거 (`ScriptDebugPanel`) | TreeView · TableView · Button | 어댑터 (편집기 줄 번호 칸은 R5-01) — **일부 (작업 공간 "디버거" — 같은 서비스 · 기록 · 단계 · 스택 · 지역 · 감시 · 중단점 · 결과, 콘텐츠 편집기 줄 번호 칸의 중단점 — ADR-0211, 손 중단점 · logpoint — ADR-0212 → ImGui 창과 같은 일)** | UI-R5-03 |
 | 16 | 프로젝트 창 (`ProjectExplorerPanel`) | TreeView | GUI 개선 (맥락 메뉴 GUI-UP-03 · 끌어다 놓기 GUI-UP-05) — **완료 (작업 공간의 "프로젝트" — 트리 · 메뉴 · 패널 안 끌기, ADR-0271 · 패널 사이 끌기 ADR-0272 · 바깥 (OS) 파일 놓기 ADR-0275)** | UI-R3-01 · 10 |
-| 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | 이미지 그리기 명령 없음 (DisplayList = 사각형 · 글자 · 그라데이션 · 그림자) | GUI 개선 (GUI-UP-02 이미지 · 외부 텍스처) | UI-R3-04 |
+| 17 | 에셋 창 (`AssetBrowserPanel` — 썸네일) | ✅ 작업 공간 에셋 패널 (ADR-0283) — Core `DrawImage` + 그림 저장소 · GPU 층 업로드 / 브리지 ImGui 텍스처 | — | UI-R3-04 |
 | 18 | UI 디자이너 (`UiDesignerPanel`) | GXML Designer 는 VS Code 확장 (Core 아님) | **일부 — 작업 공간 "UI 디자이너" 패널** (`GameUiDesignerPanel` — 같은 UiDesignService, 미리보기 = 게임과 같은 그리기 · 고르기 · 끌기, 속성 키 하나씩, 검사 · 저장 — ADR-0197; 이벤트 · 바인딩 탭 · 화면 비율 "모두" — ADR-0198; 스타일 탭 — ADR-0199; 에셋 끌어 놓기 — 탐색기 → image 의 material, ADR-0272). 남음: 이미지 텍스처 (R1-10) | UI-R6-03 · 04 |
 | 19 | 콘솔 (`ConsolePanel`) | ListView (가상) · TextInput (거르기) | 즉시 — **완료 (작업 공간의 콘솔 패널 — 글자 · 수준 거르기 · 지우기 · 복사 · 따라가기, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-06 |
 | 20 | 빌드 (`BuildPanel`) | ComboBox · Button · ListView | 즉시 — **일부 (패널 · 같은 명령 · 보고 완료, 프로젝트 안 표시는 R4-01 뒤)** | UI-R3-07 |

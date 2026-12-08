@@ -11,6 +11,8 @@ add_library(GenesyraUiHost STATIC
     DocumentView.cpp
     DisplayListComposer.hpp
     DisplayListComposer.cpp
+    GuiImageStore.hpp
+    GuiImageStore.cpp
 )
 add_library(Genesyra::UiHost ALIAS GenesyraUiHost)
 

@@ -6,12 +6,15 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 #include "apps/shell/FontFallback.hpp"
 #include "apps/shell/GraphicsUiSdkRenderer.hpp"
 #include "render/imgui/ImGuiRenderer.hpp"
+#include "foundation/log/Log.hpp"
 #include "render/rhi/RenderDevice.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 namespace sbx::appshell {
 
@@ -44,6 +47,11 @@ struct GraphicsUiGpuLayer::Impl {
     u64 texture = 0; // ImTextureID
     u32 width = 0;
     u32 height = 0;
+    // 그림 — 저장소의 논리 핸들 value → 렌더러 핸들 (ADR-0283)
+    std::unordered_map<u64, gui::ImageHandle> images;
+    u64 storeOwner = 0;
+    u64 storeRevision = 0;
+    bool imageWarned = false;
 };
 
 Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IRenderDevice& device, render::ImGuiRenderer& imgui) {
@@ -79,7 +87,7 @@ Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IR
         }
         break;
     }
-    auto impl = std::make_unique<Impl>(Impl{device, imgui, std::move(*sdk), std::move(font->family), em, {}, 0, 0, 0});
+    auto impl = std::make_unique<Impl>(Impl{device, imgui, std::move(*sdk), std::move(font->family), em, {}, 0, 0, 0, {}, 0, 0, false});
     return std::unique_ptr<GraphicsUiGpuLayer>(new GraphicsUiGpuLayer(std::move(impl)));
 }
 
@@ -138,6 +146,55 @@ Expected<GpuLayerFrame> GraphicsUiGpuLayer::render(const gui::DisplayList& list,
     out.height = frame->height;
     out.drawCalls = frame->drawCalls;
     return out;
+}
+
+void GraphicsUiGpuLayer::syncImages(const uihost::GuiImageStore& store) {
+    Impl& m = *m_impl;
+    if (store.owner() == m.storeOwner && store.revision() == m.storeRevision) {
+        return;
+    }
+    if (store.owner() != m.storeOwner) { // 다른 저장소 — 앞 것의 그림은 모두 내린다
+        for (const auto& [value, handle] : m.images) {
+            m.sdk->releaseImage(handle);
+        }
+        m.images.clear();
+        m.storeOwner = store.owner();
+    }
+    m.storeRevision = store.revision();
+    std::erase_if(m.images, [&](const auto& entry) {
+        if (store.find(gui::ImageHandle{store.owner(), 1, entry.first}) != nullptr) {
+            return false;
+        }
+        m.sdk->releaseImage(entry.second);
+        return true;
+    });
+    store.forEach([&](const uihost::GuiImage& image) {
+        if (m.images.contains(image.handle.value)) {
+            return;
+        }
+        auto made = m.sdk->uploadImage(image.pixels.width, image.pixels.height, image.pixels.rgba);
+        if (!made) {
+            if (!m.imageWarned) {
+                m.imageWarned = true;
+                log::warn("ui", "GraphicsUI GPU 층: 그림을 올리지 못했다 ({}) — 그 그림은 그리지 않는다: {}", image.key,
+                          made.error().describe());
+            }
+            return;
+        }
+        m.images.emplace(image.handle.value, *made);
+    });
+}
+
+std::optional<gui::ImageHandle> GraphicsUiGpuLayer::mapImage(const gui::ImageHandle& logical) const {
+    if (logical.owner != m_impl->storeOwner) {
+        return std::nullopt;
+    }
+    const auto it = m_impl->images.find(logical.value);
+    return it != m_impl->images.end() ? std::optional(it->second) : std::nullopt;
+}
+
+usize GraphicsUiGpuLayer::images() const noexcept {
+    return m_impl->images.size();
 }
 
 double GraphicsUiGpuLayer::textEmScale() const noexcept {

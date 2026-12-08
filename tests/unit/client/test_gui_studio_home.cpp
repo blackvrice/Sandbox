@@ -22,6 +22,7 @@
 #include "editor/services/StudioTokens.hpp"
 #include "editor/ui/StudioTheme.hpp"
 #include "apps/client/ui/ImGuiLayer.hpp"
+#include "uihost/GuiImageStore.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -391,6 +392,42 @@ TEST_SUITE("client") {
         (void)layer.endFrame(CursorShape::Arrow);
         layer.acknowledgeTextures();
         REQUIRE((*host)->setScreen(nullptr)); // 화면을 먼저 놓는다 (호스트보다 화면이 먼저 사라지지 않게)
+    }
+
+    TEST_CASE("gui bridge: DrawImage draws the store's picture as an ImGui user texture (ADR-0283)") {
+        HeadlessWindow window(WindowDesc{.width = 640, .height = 480});
+        ImGuiLayer layer(window);
+        PlatformEventQueue q;
+        window.pollEvents(q);
+        layer.feed(q);
+        layer.beginFrame(1.0 / 60.0);
+        {
+            uihost::GuiImageStore store;
+            const gui::ImageHandle logical = store.put("thumb", "v1", uihost::GuiPixels{2, 2, std::vector<u8>(16, 200)});
+            REQUIRE(static_cast<bool>(logical));
+            appshell::GuiBridgeImages images;
+            images.sync(store);
+            CHECK(images.size() == 1);
+            REQUIRE(images.find(logical) != nullptr);
+            CHECK(images.find(gui::ImageHandle{logical.owner + 1000, 1, logical.value}) == nullptr);
+
+            const std::array<gui::RenderCommand, 2> cmds{
+                gui::DrawImage{{10, 10, 48, 48}, logical, {0, 0, 1, 1}, {255, 255, 255, 255}},
+                gui::DrawImage{{70, 10, 48, 48}, gui::ImageHandle{logical.owner, 1, logical.value + 7}, {0, 0, 1, 1}, {255, 255, 255, 255}}};
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            const int before = dl->VtxBuffer.Size;
+            const auto st = appshell::drawCommands(cmds, *dl, nullptr, 0.f, 0.f, 1.f,
+                                                   [&](const gui::ImageHandle& h) { return images.find(h); });
+            CHECK(st.images == 1); // 모르는 그림은 그리지 않는다
+            CHECK(dl->VtxBuffer.Size == before + 4);
+            CHECK(appshell::drawCommands(cmds, *dl).images == 0); // resolver 없음
+
+            store.remove("thumb"); // 없어진 그림 — 지우기를 요청한다
+            images.sync(store);
+            CHECK(images.size() == 0);
+        }
+        (void)layer.endFrame(CursorShape::Arrow);
+        layer.acknowledgeTextures();
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): GraphicsUI 홈에서 새 프로젝트 — 같은 명령 · 결과 줄 · IME 켜고 끄기") {

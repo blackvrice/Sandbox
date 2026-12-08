@@ -46,7 +46,9 @@
 #include "foundation/log/Log.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
 #include "platform/common/HeadlessWindow.hpp"
+#include "render/asset/Image.hpp"
 #include "render/asset/MaterialLibrary.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 using namespace sbx;
 using namespace sbx::client;
@@ -247,7 +249,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, onInfoTab});
         CHECK_FALSE(d.dragging());
         CHECK(d.lastFrame()->groups.size() == 4); // 목록 · 장면 · 도구 + 콘솔 · 빌드 + 테스트
-        CHECK(d.lastFrame()->tabs.size() == 21); // 프로젝트 (ADR-0271) 까지
+        CHECK(d.lastFrame()->tabs.size() == 22); // 에셋 (ADR-0283) 까지
         CHECK(sameGroup(d, kBuild, kTest));
         CHECK(d.focusedPane() == kConsole);
         CHECK(sameGroup(d, kConsole, kInfo));
@@ -1205,6 +1207,183 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, scene});
         CHECK_FALSE(f.ws->takeIntent());
         CHECK(fs::exists(root / "assets" / "hero.png"));
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
+    TEST_CASE("asset panel (UI-R3-04, ADR-0283): 썸네일 (그림 저장소 · DrawImage) · 거르기 · 가져오기 · 옮기기 · 다시 읽기 · 지우기 (쓰는 곳이면 "
+              "묻기) · 장면에 끌어 놓기") {
+        namespace fs = std::filesystem;
+        using editor::gui::AssetBrowserPanel;
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_assets_{}", std::random_device{}());
+        fs::create_directories(root / "assets" / "art");
+        std::ofstream(root / "assets" / "art" / "hero.png", std::ios::binary) << "H";
+        std::ofstream(root / "assets" / "art" / "tree.png", std::ios::binary) << "T";
+        u32 n = 0;
+        REQUIRE(asset::importAssets(root, [&] { return std::format("{:032x}", ++n); }).has_value());
+        std::ofstream(root / "assets" / "art" / "rock.png", std::ios::binary) << "R"; // id 없음 (.meta 없음)
+        fs::create_directories(root / "content" / "game" / "presentation");
+        std::ofstream(root / "content" / "game" / "pack.json") << R"({"id": "game", "version": "0.1.0"})";
+        std::ofstream(root / "content" / "game" / "presentation" / "materials.json")
+            << R"({"materials": {"game/hero": {"sprite": "assets/art/hero.png"}}})";
+
+        // 그림 저장소 — 시험의 디코더 (파일 첫 글자로 색, 64 × 32 — 긴 변 48 로 줄어든다)
+        uihost::GuiImageStore store;
+        store.setLoader([](const fs::path& file) -> Expected<uihost::GuiPixels> {
+            std::ifstream in(file, std::ios::binary);
+            const char c = static_cast<char>(in.get());
+            uihost::GuiPixels px{64, 32, std::vector<u8>(64 * 32 * 4, 255)};
+            for (usize i = 0; i < px.rgba.size(); i += 4) {
+                px.rgba[i] = static_cast<u8>(c);
+            }
+            return px;
+        });
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        f.ws->setImages(&store);
+        AssetBrowserPanel& a = f.ws->assets();
+        CHECK(sameGroup(d, StudioWorkspace::kAssets, kExplorerPane)); // 프로젝트 뒤 탭
+        f.show(StudioWorkspace::kAssets);
+        a.setProject(root);
+        f.frame();
+        REQUIRE(a.scan().assets.size() == 2);
+        CHECK(a.scan().unidentified.size() == 1);
+        REQUIRE(a.shown().size() == 2);
+        CHECK(a.shown()[0]->path == "assets/art/hero.png"); // 경로 순 (services::filterAssets — ImGui 창과 같은 함수)
+        CHECK(a.referencesOf("assets/art/hero.png") == 1);
+        // 보이는 줄의 썸네일 — 저장소에 한 번씩 (긴 변 48)
+        const graphics_ui::core::ImageHandle hero = a.thumbnailOf("assets/art/hero.png");
+        REQUIRE(static_cast<bool>(hero));
+        REQUIRE(store.find(hero) != nullptr);
+        CHECK(store.find(hero)->pixels.width == 48);
+        CHECK(store.find(hero)->pixels.height == 24);
+        CHECK(store.find(hero)->pixels.rgba[0] == 'H');
+        const usize loads = store.loads();
+        CHECK(loads == 2);
+        // 패널의 그리기에 DrawImage (그 핸들) 가 있다
+        const auto& drawn = f.frame();
+        usize images = 0;
+        for (const auto& pane : drawn.panes) {
+            if (pane.id == StudioWorkspace::kAssets && pane.list != nullptr) {
+                for (const graphics_ui::core::RenderCommand& c : pane.list->commands()) {
+                    if (const auto* img = std::get_if<graphics_ui::core::DrawImage>(&c)) {
+                        images += img->image == hero || img->image == a.thumbnailOf("assets/art/tree.png") ? 1 : 0;
+                    }
+                }
+            }
+        }
+        CHECK(images == 2);
+        CHECK(store.loads() == loads); // frame 마다 다시 읽지 않는다
+
+        // 거르기
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.filterHandle())));
+        f.feed(typed(U"TREE"));
+        REQUIRE(a.shown().size() == 1);
+        CHECK(a.shown()[0]->path == "assets/art/tree.png");
+        for (int i = 0; i < 4; ++i) {
+            f.feed(key(Key::Backspace));
+        }
+        CHECK(a.shown().size() == 2);
+
+        // 가져오기 (id 없음 1) — 단추
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.importHandle())));
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        f.frame();
+        CHECK(a.scan().assets.size() == 3);
+        CHECK(a.scan().unidentified.empty());
+        CHECK(a.status() == "1 개에 id 를 붙였다 (.meta)");
+
+        const auto rowAt = [&](std::string_view path) {
+            usize line = a.shown().size();
+            for (usize i = 0; i < a.shown().size(); ++i) {
+                if (a.shown()[i]->path == path) {
+                    line = i;
+                }
+            }
+            REQUIRE(line < a.shown().size());
+            const gui::DockGroupBox g = groupOf(d, StudioWorkspace::kAssets);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(StudioWorkspace::kAssets)->lastLayout()->boxes()) {
+                if (b.component == a.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = a.rowBounds(line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height}, d.scale());
+        };
+        // 누르기 = 고르기 (새 경로 칸에 그 경로), ↓ = 다음
+        f.feed(click(rowAt("assets/art/hero.png")));
+        CHECK(a.selected() == "assets/art/hero.png");
+        f.frame();
+        f.feed(key(Key::Down));
+        CHECK(a.selected() == "assets/art/rock.png");
+        f.feed(key(Key::Up));
+        CHECK(a.selected() == "assets/art/hero.png");
+        f.frame();
+
+        // 다시 읽기 — 앱이 스프라이트를 다시 올리는 의도 (경로 · id)
+        const std::string heroId = std::format("{:032x}", 1);
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.reloadHandle())));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command == "assets/art/hero.png");
+        CHECK(intent->asset == heroId);
+
+        // 옮기기 — 경로 참조를 고쳐 쓴다 (asset::moveAsset), 의도 = 새 경로 · 옛 경로 · id
+        a.moveSelected("assets/hero_moved.png");
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->command == "assets/hero_moved.png");
+        CHECK(intent->text == "assets/art/hero.png");
+        CHECK(intent->asset == heroId);
+        CHECK(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK(a.status() == "옮겼다 — 경로 참조 1 개를 고쳤다");
+        f.frame();
+        CHECK(a.selected() == "assets/hero_moved.png");
+        CHECK(a.referencesOf("assets/hero_moved.png") == 1);
+
+        // 지우기 — 쓰는 곳이 있으면 한 번 더 묻는 메뉴, 그 항목 = 휴지통으로 (force)
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.deleteHandle())));
+        CHECK(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK_FALSE(f.ws->takeIntent()); // 작업 공간이 패널 메뉴를 연다
+        REQUIRE(d.menuLayers().size() == 1);
+        (void)f.feed(key(Key::Escape));
+        a.deleteSelected(true);
+        CHECK_FALSE(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK(a.status().starts_with("휴지통으로 옮겼다"));
+        CHECK(a.selected().empty());
+        CHECK_FALSE(store.find("asset:assets/hero_moved.png"));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        f.frame();
+        REQUIRE(a.scan().assets.size() == 2);
+
+        // 장면에 끌어 놓기 — 탐색기와 같은 DropAssetOnScene (value = 끈 패널 — 결과 줄이 이 패널로)
+        f.show(StudioWorkspace::kAssets);
+        f.frame();
+        const Vec2 from = rowAt("assets/art/tree.png");
+        (void)d.layout().select(kScene);
+        f.frame();
+        (void)d.layout().select(StudioWorkspace::kAssets);
+        f.frame();
+        const Vec2 scene = center(groupOf(d, kScene).content, d.scale());
+        f.feed(std::vector<PlatformEvent>{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+        f.feed(MouseMove{Vec2{from.x, from.y + 8}, {}});
+        f.feed(MouseMove{scene, {}});
+        CHECK(a.dragging());
+        f.feed(MouseButtonUp{MouseButton::Left, scene});
+        CHECK_FALSE(a.dragging());
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::DropAssetOnScene);
+        CHECK(intent->command == std::format("{:032x}", 2));
+        CHECK(intent->text == "assets/art/tree.png");
+        CHECK(intent->value == static_cast<int>(StudioWorkspace::kAssets));
         std::error_code ec;
         fs::remove_all(root, ec);
     }
@@ -5674,6 +5853,19 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK_FALSE(x.statusError());
         REQUIRE(app.frame());
         CHECK(x.lineOf("content/mine/readme.txt").has_value()); // 다시 훑었다
+
+        // 에셋 패널 (UI-R3-04, ADR-0283) — 앱이 같은 프로젝트를 주고 그림 저장소에 PNG 디코더 (render::loadPng) 를 건다
+        REQUIRE(render::savePng(project / "assets" / "real.png", render::Image::filled(80, 40, 255, 0, 0)));
+        REQUIRE(asset::importAssets(project).has_value());
+        inject(click(center(tabOf(ws->dock(), StudioWorkspace::kAssets).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), StudioWorkspace::kAssets).active == StudioWorkspace::kAssets);
+        editor::gui::AssetBrowserPanel& assets = ws->assets();
+        assets.rescan();
+        inject({});
+        CHECK(assets.shown().size() >= 3); // hero · pic · real
+        const graphics_ui::core::ImageHandle real = assets.thumbnailOf("assets/real.png");
+        REQUIRE(static_cast<bool>(real));
+        CHECK_FALSE(static_cast<bool>(assets.thumbnailOf("assets/hero.png"))); // PNG 가 아니다 ("A") — 그림 대신 "—"
         std::error_code ec;
         fs::remove_all(project, ec);
         fs::remove_all(outside, ec);

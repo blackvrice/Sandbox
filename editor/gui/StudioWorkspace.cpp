@@ -57,6 +57,9 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     ws->m_debugger = debugger.get();
     auto explorer = std::make_unique<ProjectExplorerPanel>(*ws->m_ctx);
     ws->m_explorer = explorer.get();
+    auto assets = std::make_unique<AssetBrowserPanel>(*ws->m_ctx);
+    ws->m_assets = assets.get();
+    static_assert(AssetBrowserPanel::kDragSource == static_cast<int>(kAssets)); // 에셋 패널의 끌기 = 그 패널에서
     // [편집기에서 보기] — 콘텐츠 패널을 그 스크립트 · 줄로, 콘텐츠 탭을 앞으로 (ImGui 셸의 showScriptLine 과 같은 일)
     debugger->setShowInEditor([raw = ws.get()](const services::DebugLocation& at) {
         if (const std::optional<std::string> id = content::scriptOverlayId(at.pack, at.file)) {
@@ -91,6 +94,7 @@ Expected<std::unique_ptr<StudioWorkspace>> StudioWorkspace::create(const uihost:
     panes.push_back({kUiDesigner, "UI 디자이너", std::move(uiDesigner)}); // ImGui 창 이름과 같다
     panes.push_back({kDebugger, "디버거", std::move(debugger)});
     panes.push_back({kExplorer, "프로젝트", std::move(explorer)}); // ImGui 창 이름과 같다
+    panes.push_back({kAssets, "에셋", std::move(assets)});          // ImGui 창 이름과 같다
     auto dock = DockWorkspace::create(text, std::move(panes));
     if (!dock) {
         return std::unexpected(dock.error());
@@ -136,7 +140,8 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
                  {kHierarchy, kScene, gui::DockSide::left},     {kInspector, kConsole, gui::DockSide::tab_before},
                  {kTools, kInspector, gui::DockSide::tab_after},  {kContent, kScene, gui::DockSide::tab_after},
                  {kKeys, kShortcuts, gui::DockSide::tab_after},   {kUiDesigner, kContent, gui::DockSide::tab_after},
-                 {kDebugger, kNotices, gui::DockSide::tab_after}, {kExplorer, kHierarchy, gui::DockSide::tab_after}};
+                 {kDebugger, kNotices, gui::DockSide::tab_after}, {kExplorer, kHierarchy, gui::DockSide::tab_after},
+                 {kAssets, kExplorer, gui::DockSide::tab_after}};
     } else {
         // scene (기본 · default · 모르는 이름) = 도구가 오른쪽, scripting = 도구가 왼쪽 (명령 표를 쓰며 찾기)
         const gui::DockSide tools = preset == "scripting" ? gui::DockSide::left : gui::DockSide::right;
@@ -159,6 +164,7 @@ Expected<void> StudioWorkspace::applyPreset(std::string_view preset) {
         moves.push_back({kUiDesigner, kContent, gui::DockSide::tab_after}); // 콘텐츠 뒤 = UI 디자이너 (ADR-0196)
         moves.push_back({kDebugger, kNotices, gui::DockSide::tab_after});   // 출력 그룹 끝 = 디버거 (ADR-0211)
         moves.push_back({kExplorer, kHierarchy, gui::DockSide::tab_after}); // 목록 뒤 = 프로젝트 (ADR-0271)
+        moves.push_back({kAssets, kExplorer, gui::DockSide::tab_after});    // 그 뒤 = 에셋 (썸네일 — ADR-0283)
     }
     for (const Move& m : moves) {
         if (auto r = layout.dock(m.pane, m.target, m.side); !r) {
@@ -277,10 +283,18 @@ std::optional<WorkspaceIntent> StudioWorkspace::dropProjectFile(const WorkspaceI
     if (frame == nullptr) {
         return std::nullopt;
     }
-    // 탐색기 패널의 UI 단위 → 작업 공간 UI 단위 (그 그룹의 내용 원점) → 놓은 그룹의 앞 탭
+    // 끈 패널 (탐색기 · 에셋 — value) 의 UI 단위 → 작업 공간 UI 단위 (그 그룹의 내용 원점) → 놓은 그룹의 앞 탭
+    const gui::DockPaneId source = drop.value == static_cast<int>(kAssets) ? kAssets : kExplorer;
+    const auto status = [&](std::string text, bool error) {
+        if (source == kAssets) {
+            m_assets->setStatus(std::move(text), error);
+        } else {
+            m_explorer->setStatus(std::move(text), error);
+        }
+    };
     std::optional<gui::LayoutPoint> at;
     for (const gui::DockGroupBox& g : frame->groups) {
-        if (g.active == kExplorer) {
+        if (g.active == source) {
             at = gui::LayoutPoint{g.content.x + drop.at.x, g.content.y + drop.at.y};
         }
     }
@@ -294,25 +308,26 @@ std::optional<WorkspaceIntent> StudioWorkspace::dropProjectFile(const WorkspaceI
             target = g.active;
         }
     }
-    if (target == kExplorer) {
+    if (target == source) {
         return std::nullopt; // 목록 아래 빈 곳 · 위 칸 — 패널 안 (옮기기는 목록 줄에서)
     }
     if (target != kScene && target != kUiDesigner) {
-        m_explorer->setStatus("여기에는 놓을 수 없다 — 장면 (그림의 개체) · UI 디자이너 (image) 에 놓는다", true);
+        status("여기에는 놓을 수 없다 — 장면 (그림의 개체) · UI 디자이너 (image) 에 놓는다", true);
         return std::nullopt;
     }
     if (drop.asset.empty()) {
-        m_explorer->setStatus(std::format("{} — id 가 있는 에셋 (assets/ 의 그림) 만 놓는다", drop.command), true);
+        status(std::format("{} — id 가 있는 에셋 (assets/ 의 그림) 만 놓는다", drop.command), true);
         return std::nullopt;
     }
     if (target == kUiDesigner) {
         m_uiDesigner->dropAsset(drop.asset);
-        m_explorer->setStatus(std::format("UI 디자이너 — {}", m_uiDesigner->status()), false);
+        status(std::format("UI 디자이너 — {}", m_uiDesigner->status()), false);
         return std::nullopt;
     }
     // 장면 — 앱이 카메라로 월드 자리 (ImGui 셸의 "월드에 끌어 놓기" 와 같은 dropSpriteOnWorld). 자리는 창 논리 좌표 (UI 단위 × 배율)
     WorkspaceIntent scene = WorkspaceIntent::of(WorkspaceIntent::Kind::DropAssetOnScene, drop.asset);
     scene.text = drop.command;
+    scene.value = static_cast<int>(source); // 결과 줄을 끈 패널에 (앱)
     scene.at = {at->x * static_cast<double>(m_dock->scale()), at->y * static_cast<double>(m_dock->scale())};
     return scene;
 }
@@ -498,7 +513,7 @@ void StudioWorkspace::refreshMenu() {
     gui::MenuItem panes;
     panes.label = "패널";
     panes.kind = gui::MenuItemKind::submenu;
-    for (const gui::DockPaneId id : {kScene, kHierarchy, kExplorer, kInspector, kTools, kContent, kUiDesigner, kWorld, kGame, kConsole, kBuild, kTest,
+    for (const gui::DockPaneId id : {kScene, kHierarchy, kExplorer, kAssets, kInspector, kTools, kContent, kUiDesigner, kWorld, kGame, kConsole, kBuild, kTest,
                                      kProfile, kDebugger, kNotices, kStats, kSimulation, kPlayers, kShortcuts, kKeys, kInfo}) {
         pane(panes.submenu, id);
     }

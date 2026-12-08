@@ -12,6 +12,7 @@
 // 스레드: 만든 스레드에서만 (업스트림 계약 — UI 스레드).
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -45,6 +46,14 @@ public:
     // 내용 전체를 clear 로 지우고 그린다. 성공하면 target 은 ShaderRead
     Expected<SdkUiFrame> render(const graphics_ui::core::DisplayList& list, rhi::RhiTexture target,
                                 graphics_ui::core::RenderColor clear, f32 scale);
+
+    // DrawImage 가 쓸 그림 (ADR-0283) — 곱하지 않은 RGBA8 (줄 = width × 4) 을 이 장치의 텍스처로 올려 건다 (업스트림
+    // registerExternalImage). GraphicsSDK 로 직접 올린다 (SdkRenderer 의 프레임처럼 RHI 밖 — RHI 의 프레임 · 업로드 링 bookkeeping 을
+    // 건드리지 않는다), 같은 그래픽 큐라 뒤의 그리기가 업로드 뒤. 반환 핸들은 이 렌더러에서만 뜻이 있다
+    [[nodiscard]] Expected<graphics_ui::core::ImageHandle> uploadImage(u32 width, u32 height, std::span<const u8> rgba);
+    // 등록을 풀고 텍스처를 놓는다 (GPU 가 쓰는 동안은 큐가 참조를 쥔다 — 업스트림 레코딩 계약)
+    void releaseImage(const graphics_ui::core::ImageHandle& image);
+    [[nodiscard]] usize images() const noexcept;
 
     [[nodiscard]] std::string status() const; // "GraphicsUI SdkRenderer · D3D12 · <어댑터>"
 

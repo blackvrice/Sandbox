@@ -5,6 +5,7 @@
 
 #include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include "foundation/log/Log.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 namespace sbx::appshell {
 
@@ -21,6 +22,18 @@ void GraphicsUiPresenter::begin(gui::LayoutSize logical, f32 scale) {
     m_logical = logical;
     m_scale = scale > 0.f ? scale : 1.f;
     m_composer.setTextEmScale(gpu() ? m_gpu->textEmScale() : 1.0);
+    // 그림: GPU 층이면 그 렌더러에 올리고 합칠 때 핸들을 바꾼다. 브리지면 논리 핸들 그대로 합치고 그릴 때 ImGui 텍스처로 (ADR-0283)
+    if (gpu()) {
+        if (m_images != nullptr) {
+            m_gpu->syncImages(*m_images);
+        }
+        m_composer.setImageMap([gpu = m_gpu](const gui::ImageHandle& h) { return gpu->mapImage(h); });
+    } else {
+        m_composer.setImageMap({});
+        if (m_images != nullptr) {
+            m_bridgeImages.sync(*m_images);
+        }
+    }
     m_composer.begin({logical.width / m_scale, logical.height / m_scale});
 }
 
@@ -42,6 +55,7 @@ GuiPresentStats GraphicsUiPresenter::present(ImDrawList& bg) {
     }
     stats.segments = m_composer.stats().segments;
     stats.draws = m_composer.stats().draws;
+    stats.droppedImages = m_composer.stats().droppedImages;
     if (gpu()) {
         const ImGuiIO& io = ImGui::GetIO();
         const f32 fx = io.DisplayFramebufferScale.x > 0.f ? io.DisplayFramebufferScale.x : 1.f;
@@ -71,7 +85,8 @@ GuiPresentStats GraphicsUiPresenter::present(ImDrawList& bg) {
             return stats;
         }
     }
-    stats.bridge = drawDisplayList(*list, bg, nullptr, 0.f, 0.f, m_scale);
+    stats.bridge = drawDisplayList(*list, bg, nullptr, 0.f, 0.f, m_scale,
+                                   [this](const gui::ImageHandle& h) { return m_bridgeImages.find(h); });
     if (!m_path.starts_with("ImGui")) {
         m_path = "ImGui 브리지 (GraphicsUiImGuiBridge — 과도기)";
     }

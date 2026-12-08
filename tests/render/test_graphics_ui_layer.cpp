@@ -13,6 +13,7 @@
 #include "render/imgui/ImGuiRenderer.hpp"
 #include "tests/render/RenderTestEnv.hpp"
 #include "uihost/DisplayListComposer.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 using namespace sbx;
 using sbx::rendertest::device;
@@ -132,6 +133,34 @@ TEST_SUITE("render.gpu") {
             CHECK(half->width == kW / 2);
             img = composite(half->texture);
             CHECK(near(img.pixel(20, 20), kOpaque.red, kOpaque.green, kOpaque.blue)); // 이미지를 창 전체로 늘려 그린다
+
+            // 그림 (ADR-0283) — 저장소의 2 × 1 그림 (초록 | 자홍) 을 층의 렌더러에 올려 DrawImage 로 (가장 가까운 픽셀)
+            uihost::GuiImageStore store;
+            const gui::ImageHandle logical =
+                store.put("thumb", "v1", uihost::GuiPixels{2, 1, {0, 200, 0, 255, 220, 0, 220, 255}});
+            REQUIRE(static_cast<bool>(logical));
+            layer.syncImages(store);
+            CHECK(layer.images() == 1);
+            const auto mapped = layer.mapImage(logical);
+            REQUIRE(mapped.has_value());
+            CHECK_FALSE(layer.mapImage(gui::ImageHandle{logical.owner, 1, logical.value + 1}).has_value());
+            composer.setImageMap([&](const gui::ImageHandle& h) { return layer.mapImage(h); });
+            composer.begin({kW, kH});
+            const std::array<gui::RenderCommand, 1> pic{gui::DrawImage{{20, 100, 80, 40}, logical, {0, 0, 1, 1}, {255, 255, 255, 255}}};
+            composer.add(pic);
+            auto withImage = composer.finish();
+            REQUIRE(withImage);
+            CHECK(composer.stats().droppedImages == 0);
+            auto pictured = layer.render(*withImage, kW, kH, 1.f);
+            REQUIRE_MESSAGE(pictured, (pictured ? std::string() : pictured.error().describe()));
+            img = composite(pictured->texture);
+            CHECK(near(img.pixel(40, 120), 0, 200, 0));   // 왼쪽 반 — 초록
+            CHECK(near(img.pixel(80, 120), 220, 0, 220)); // 오른쪽 반 — 자홍
+            CHECK(near(img.pixel(10, 10), 0, 0, 255));    // 그림 밖은 투명
+            store.remove("thumb");
+            layer.syncImages(store);
+            CHECK(layer.images() == 0);
+            CHECK_FALSE(layer.mapImage(logical).has_value());
             dev.destroy(target);
         }
         made = std::unexpected(Error{ErrorCode::Unsupported, ""}); // 층 먼저 (ImGui 렌더러에 건 텍스처를 놓는다)
