@@ -37,7 +37,7 @@ S6 "Core 에 꼭 들어가야 하나?" — 시뮬레이션 · 저장 · 복제�
 | 실행 파일 | GenesyraClient (창 · 렌더 · 클라이언트 · 에디터 · LocalServerHost) · GenesyraServer · sbx (CLI) | apps/client/CMakeLists.txt:43 (GenesyraEditor 링크), tools/sbx |
 | 에디터 라이브러리 | GenesyraEditor — 툴 5 (Select · Move · Place · TerrainBrush · Erase), EditPreview, Undo (받아들여진 명령만), IEditorHost · ICommandSink | editor/Editor.hpp, editor/Undo.hpp, ADR-0028 · 0029 |
 | 패널 (ImGui) | 편집 · Inspector (리플렉션 자동) · 목록 (Hierarchy) · 콘텐츠 창 (Prefab · Rule · Behavior · 트리거 폼 · 스크립트 여러 줄 편집 + 오류 줄) · 게임 · 행동 · 접속자 · 월드 (세이브 · 리플레이) · 스크립트 프로파일 · 알림 | editor/ui/*, apps/client/ui/* |
-| 도킹 | ImGui 도킹 켬, 레이아웃 저장 ✅ v0.8 M6-T6 (studio/layouts/<이름>.ini — ADR-0114) | apps/client/ui/ImGuiLayer.cpp (applyLayout · layoutText), editor/services/LayoutService |
+| 도킹 | (그때) ImGui 도킹 켬, 레이아웃 저장 ✅ v0.8 M6-T6 (studio/layouts/<이름>.ini — ADR-0114). 지금은 GraphicsUI 작업 공간 .guidock (ADR-0178 · 0290) | editor/gui/StudioWorkspace, editor/services/LayoutService |
 | 프로젝트 · 빌드 로직 | createProject · buildPackage · diagnose 는 core 에 있고 CLI 만 부른다 | core/project/GameProject.hpp:149, core/package/GamePackage.hpp:83, core/project/Diagnostics |
 | 테스트 플레이 | 편집 월드를 맡기고 복사본으로 플레이 → 멈추면 원본 (ADR-0053) | 08 프로토콜 12, 시험 unit_network · unit_client |
 | 사용자 설정 | client.json · input.json (사용자 설정 폴더), 안전 모드 | apps/client/UserSettings, v0.5 M1-T3 |
@@ -71,7 +71,7 @@ GenesyraClient (실행 파일 하나 — 플레이어 모드 · Studio 모드)  
 │    TestService        로컬 서버 · 클라이언트 실행 (GenesyraProcess 재사용) · 지연 모의 설정 ✅ 서버 + 1 ~ 4 · --net-sim (v0.8 ST-06-9, ADR-0115)
 │                       클라이언트는 프로젝트 content/ 를 읽는다 · 자동 시험의 서버는 멈춤 파일로 끝 (APP-G-01, ADR-0267)
 │    AutosaveService    편집 상태 주기 저장 · 복구 (7장) ✅ (v0.8 M6-T7, ADR-0113)
-│    LayoutService      창 배치 studio/layouts/<이름>.ini · StudioSettings (studio.json 키마다) (4장) ✅ (v0.8 M6-T6, ADR-0114)
+│    LayoutService      작업 공간 배치 studio/layouts/<이름>.guidock · StudioSettings (studio.json 키마다) (4장) ✅ (v0.8 M6-T6, ADR-0114 · 0178 · 0290)
 │    PluginService      [계획 v0.8+] (9장)
 └─ Engine (바꾸지 않는다)  Foundation · Core/ECS · Simulation · Script VM · Network · Render · Platform
 ```
@@ -116,16 +116,16 @@ BuildService
 ## 4. Shell · Workspace · 레이아웃 · 설정
 
 ```text
-레이아웃   ✅ v0.8 M6-T6 (ADR-0114) ImGui 도킹 상태를 사용자 설정 폴더 studio/layouts/<이름>.ini 에 (IniFilename 은 끈 채 — 앱이 텍스트를
-          꺼내 LayoutService 가 저장). 이름 붙인 레이아웃 · 고르기 · 기본 배치로 · "레이아웃" 창 · --layout. 깨진 ini = <이름>.ini.broken +
-          기본으로 + 알림 (M1-T3 의 옮기기 규칙). 기본 레이아웃 셋: 장면 편집 · 스크립트 · 테스트 (Godot Editor Layouts 와 같은 사용 모양 —
+레이아웃   ✅ v0.8 M6-T6 (ADR-0114) 이름 붙인 레이아웃 · 고르기 · 기본 배치로 · --layout, 사용자 설정 폴더 studio/layouts/. 그때는 ImGui
+          도킹 상태 (<이름>.ini) — ImGui 를 지운 뒤 (ADR-0289) 시작 때 한 번 <이름>.ini.old 로 옮긴다 (UI-R10-04, ADR-0290). 기본 레이아웃 셋: 장면 편집 · 스크립트 · 테스트 (Godot Editor Layouts 와 같은 사용 모양 —
           벤치마크 A2) ✅ v0.8 UI-1 (DockBuilder 프리셋 scene · scripting · play — ADR-0118)
-          GraphicsUI 작업 공간 (--ui graphicsui) 은 같은 이름의 studio/layouts/<이름>.guidock (DockLayout 바이트 — ini 와 변환 없음, 없으면
-          그 이름의 프리셋) ✅ UI-R2-07 (ADR-0178)
+          GraphicsUI 작업 공간은 studio/layouts/<이름>.guidock (DockLayout 바이트 — ini 와 변환 없음, 없으면 그 이름의 프리셋, 깨지면
+          <이름>.guidock.broken + 프리셋 + 알림 — M1-T3 의 옮기기 규칙) ✅ UI-R2-07 (ADR-0178)
 다중 모니터 ImGui 뷰포트 (떼어 낸 창) · Scene/Game 뷰 분리 — [계획 v0.12 ST-06-11] (게임 카메라 정의 · 플랫폼 다중 창 뒤 — ADR-0123)
 DPI · 배율  uiScale (현행) · 글꼴 배율, 테마 = 색 표 (어두움 · 밝음 · 고대비) ✅ v0.8 ST-06-2 (ADR-0122 — 29 3장)
 설정       studio.json (사용자 폴더 — 최근 프로젝트 · 레이아웃 · 자동 저장 주기 ✅ v0.8 M6-T6 — 서비스마다 자기 키, 테마 ✅ ST-06-2,
-          켜진 창 "windows" ✅ v0.13 ST-08-2, 편집기 글꼴 [계획]) ↔ 프로젝트 sandbox.project.json (게임)
+          편집기 글꼴 [계획]) ↔ 프로젝트 sandbox.project.json (게임)
+          예전 키 "windows" (ImGui 셸의 켜진 창) 는 읽지 않고 시작 때 지운다 (UI-R10-04 — ADR-0290)
 명령 팔레트 Ctrl+Shift+P — CommandService 의 표를 이름 · id 로 찾기, 단축키 표 · 충돌 ✅ v0.8 ST-06-2 (ADR-0122). 별칭 · 최근 쓴 차례 ·
           사용자 키 다시 매기기 [계획]
 ```

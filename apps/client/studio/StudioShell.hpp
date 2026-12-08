@@ -23,7 +23,8 @@ namespace sbx::client {
 enum class WorkspaceMode : u8 { Edit, TestPlay, Replay, Recording };
 
 // 보기 메뉴의 창 켜기 (Creator 창). 기본값 = scene 배치의 적은 창 (v0.13 ST-08-2 — ADR-0167): 목록 · 인스펙터 · 편집 ·
-// 콘솔 · 프로젝트. 나머지는 보기 메뉴 · 배치로 켜고, 창의 X 가 끈다 (studio.json "windows" 에 남는다)
+// 콘솔 · 프로젝트. 나머지는 보기 메뉴 · 배치로 켜고, 창의 X 가 끈다 (예전 ImGui 셸의 studio.json "windows" 는 없다 — 켜진 창은
+// 작업 공간 배치 .guidock 이 든다, UI-R10-04 · ADR-0290)
 struct ShellView {
     bool hierarchy = true;   // 목록
     bool inspector = true;   // 인스펙터
@@ -48,8 +49,6 @@ struct ShellState {
     editor::theme::Density density = editor::theme::Density::Comfortable;
     editor::theme::Theme theme = editor::theme::Theme::Dark; // v0.8 ST-06-2
     std::optional<std::string> pendingPreset; // 다음 프레임에 쓸 배치 프리셋 (scene · scripting · play — 보기를 바꾼다)
-    // 프리셋이 보기 (켜진 창) 도 바꾸나 (v0.13 ST-08-2). 시작 때 저장된 "windows" 가 있으면 첫 프리셋은 도킹만 — 한 번 쓰면 true
-    bool presetSetsView = true;
 };
 
 struct ShellInputs {
@@ -114,10 +113,6 @@ struct ShellActions {
 // 배치 프리셋이 켜는 창 (v0.13 ST-08-2): scene = 기본값, scripting = 프로젝트 · 인스펙터 · 편집 · 콘텐츠 · 콘솔 · 디버거,
 // play = 게임 · 월드 · 콘솔 · 테스트. 프리셋을 적용하면 (pendingPreset) 보기도 이것으로
 [[nodiscard]] ShellView presetView(std::string_view preset) noexcept;
-// studio.json "windows" — 켜진 창의 이름 ("hierarchy" · "inspector" …, 정해진 차례). 적용은 모르는 이름을 무시하고 목록에
-// 없는 창은 끈다
-[[nodiscard]] std::vector<std::string> openWindowNames(const ShellView& view);
-void applyWindowNames(ShellView& view, const std::vector<std::string>& names);
 
 // 빌드 창 (v0.8 M6-T3) — 고른 export 프로필 · 마지막 보고
 struct BuildPanelState {

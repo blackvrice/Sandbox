@@ -49,17 +49,6 @@ TEST_SUITE("client") {
         CHECK(presetView("play").game);
         CHECK_FALSE(presetView("play").hierarchy);
         CHECK(presetView("mine") == scene);
-        // studio.json "windows" 왕복 — 모르는 이름은 무시, 목록에 없는 창은 끈다
-        CHECK(openWindowNames(scene) == std::vector<std::string>{"hierarchy", "inspector", "tools", "console", "project"});
-        ShellView v = presetView("play");
-        applyWindowNames(v, openWindowNames(scene));
-        CHECK(v == scene);
-        applyWindowNames(v, {"build", "nope"});
-        CHECK(v.build);
-        CHECK_FALSE(v.hierarchy);
-        CHECK(openWindowNames(v) == std::vector<std::string>{"build"});
-        applyWindowNames(v, {});
-        CHECK(openWindowNames(v).empty());
         CHECK(workspaceModeName(WorkspaceMode::Edit).find("Scene") != std::string_view::npos);
         CHECK(workspaceModeName(WorkspaceMode::TestPlay).find("Game") != std::string_view::npos);
         // 토큰: 상태 색은 서로 다르다 (색만으로 뜻을 전하지 않지만 구분은 된다)

@@ -1044,7 +1044,7 @@ void StudioApplication::applyGuiProjectFile(const editor::gui::WorkspaceIntent& 
 void StudioApplication::selectLayout(const std::string& name) {
     editor::services::LayoutService& l = *m_config.layouts;
     (void)saveLayout(false); // 떠나는 레이아웃의 마지막 배치
-    if (Expected<std::string> r = l.select(name); !r) {
+    if (Expected<void> r = l.select(name); !r) {
         log::warn("studio", "레이아웃 고르기: {}", r.error().describe());
         return;
     }
@@ -2008,9 +2008,6 @@ void StudioApplication::loadGuiWorkspaceLayout() {
                 // 패널 목록이 바뀐 판 · 다른 GraphicsUI 판의 바이트 — 옆에 옮기고 프리셋으로 (지우지 않는다)
                 l->quarantineDock(r.error().message);
             }
-        } else if (l->enabled() && std::filesystem::exists(l->fileFor(name))) {
-            log::info("studio", "레이아웃 '{}' — 예전 ImGui 배치 (.ini) 는 쓰지 않는다 (형식이 다르다), 프리셋 {} 으로",
-                      name, preset);
         }
         for (const std::string& w : l->takeWarnings()) {
             log::warn("studio", "{}", w);

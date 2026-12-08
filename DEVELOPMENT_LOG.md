@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-09 — editor · apps · tests · docs: 예전 ImGui 설정 옮기기 (UI-R10-04, ADR-0290)
+
+**무엇을**
+- Studio 가 시작할 때 (안전 모드 · 더 새 studio.json 이 아니면) 한 번: `LayoutService::retireLegacyLayouts()` — studio/layouts/*.ini (ImGui 창
+  배치) → *.ini.old (지우지 않는다 · 그 이름은 프리셋에서 시작), `removeStudioSetting(studio.json, "windows")` — ImGui 셸의 켜진 창 키만
+  지운다 (다른 키 그대로 · 없으면 쓰지 않음 · 더 새 판이면 Unsupported). 둘 다 로그 한 줄.
+- LayoutService 는 .guidock 만 — ImGui 텍스트 API (`isLayoutText` · `fileFor` · `loadActive` · `save` · `saveAs` · `kMaxBytes`) 삭제,
+  `select` → `Expected<void>`, `names()` 는 .guidock 이 있는 이름만. 레이아웃을 열 때의 "예전 .ini 는 쓰지 않는다" 알림 삭제.
+- StudioSettings: `windows` 대신 `legacyWindows` (있다는 것만 — 값 검사 · 경고 없음). StudioShell: `openWindowNames` · `applyWindowNames` ·
+  `presetSetsView` 삭제 (쓰는 곳 없음). `--layout` 도움말은 .guidock.
+- 시험: test_layout_service (이름 · 고르기 · 기억 · 목록 · 안전 모드, .ini → .ini.old 한 번 · .old 바꾸기 · .guidock 그대로, removeStudioSetting),
+  test_studio_shell 의 "windows" 왕복 삭제, CTest studio_layout 5 단계 (헤드리스 Studio — .ini.old · "windows" 지움 · 다른 키 그대로 · 다음
+  실행은 옮기지 않음).
+- 문서: ADR-0290 (새) · ADR-0114 일부 Superseded · adr/README · 25-STUDIO-ARCHITECTURE 4장 · 15-BUILD · 13-TESTING · 17-SOURCE-MAP · 29-STUDIO-UI ·
+  overview/FEATURE_MATRIX F-133 · MANUAL-QA · graphics-ui-refactor (TASK_REGISTRY R10-04 Done — 54 / 81 · CURRENT_STATUS · FEATURE_MATRIX ·
+  MIGRATION_GUIDE · phases/UI-R10).
+
+**왜** — ImGui 를 지운 뒤 (ADR-0289) 읽는 코드가 없는 ImGui 설정이 사용자 폴더에 조용히 남고, LayoutService · StudioSettings 에 그 형식의 API ·
+검사가 남아 있었다. GUIDOCK 으로 바꾸기는 하지 않는다 (창 이름 · 픽셀 → 패널 ID · 비율 — 프리셋보다 낫다는 보장 없음).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — unit_editor · unit_client · studio_layout), 서버 전용 빌드,
+check_includes · check_docs.
+
+**남은 일** — 전체 회귀 · 사용자 시나리오 · 배포 빌드 (UI-R10-05). 실제 창은 QA Q-08 · Q-09, Vulkan · Metal 미검증.
+
+---
+
 ## 2026-12-08 — apps · render · theme · external · tools · tests · docs: ImGui 라이브러리 삭제 (UI-R10-02 · 03, ADR-0289)
 
 **무엇을**

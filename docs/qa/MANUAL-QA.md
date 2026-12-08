@@ -660,7 +660,7 @@ GenesyraClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 
 [ ] (v0.8 NG-03) 창으로 GenesyraClient --play <패키지> — Studio 창 없이 게임 · 제목 "… — Genesyra Player", --player 의 최근 게임 카드 · 빼기,
     망가진 파일의 오류 화면 (제목 · 할 일 · 자세히) · [보고 묶음 만들기] 경로 · [다른 게임 열기]
 [ ] (v0.13 ST-08-2) 창으로 프로젝트를 처음 열면 (studio.json 없음) 목록 · 인스펙터 · 편집 · 콘솔 · 에셋만 — 빌드 · 테스트 · 월드 · 게임 창이 없다,
-    모든 도킹 창의 탭에 X → 누르면 닫히고 보기 메뉴에서 다시 켜진다, 끝내고 다시 열면 닫은 창은 닫힌 채 (studio.json "windows"), 보기 › 배치
+    모든 도킹 창의 탭에 X → 누르면 닫히고 보기 메뉴에서 다시 켜진다, 끝내고 다시 열면 닫은 창은 닫힌 채 (작업 공간 배치 .guidock — ADR-0290), 보기 › 배치
     play 는 게임 · 월드 · 콘솔 · 테스트 · scene 은 다시 기본 창 (증거를 QA-EVIDENCE 에)
 [ ] (v0.13 ST-08-3) 창으로 프로젝트를 열면 왼쪽 아래 "프로젝트" 창 — 폴더 트리 (assets · content · worlds …, .sandbox · build 없음), 찾기 칸,
     폴더 오른쪽 클릭 › 새 폴더 · 이름 바꾸기 (F2) · 복제 · 휴지통으로 (Delete — 확인 창, .sandbox/trash 에 남음), PNG 를 다른 폴더로 끌어 놓기 뒤

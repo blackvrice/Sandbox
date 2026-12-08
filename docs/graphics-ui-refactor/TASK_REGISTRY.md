@@ -20,8 +20,8 @@
 | UI-R7 게임 런타임 UI | 5 | 1 | 0 | 4 | R7-01 게임 UI 그리기 ✅ (ADR-0288 — GameApp 이 ImGui 없이), 남음: 권한 · 자원 한도 · 게임패드 Action · 월드 공간 UI · 멀티플레이 상태 (GraphicsUI P9-07 미진행) |
 | UI-R8 플랫폼 · 안정성 | 6 | 1 | 0 | 0 | R8-06 비정상 종료 복구 ✅ (ADR-0195) |
 | UI-R9 성능 | 4 | 1 | 0 | 0 | R9-03 대량 목록 · 바인딩 ✅ (ADR-0188 · 0192 · 0200) |
-| UI-R10 기존 UI 제거 | 5 | 3 | 0 | 2 | R10-01 ImGui Studio UI 제거 ✅ (ADR-0287), R10-02 · 03 ImGui 라이브러리 삭제 ✅ (ADR-0289), 남음: 설정 옮기기 · 전체 회귀 |
-| **합계** | **81** | **53 (65 %)** | 8 | 11 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
+| UI-R10 기존 UI 제거 | 5 | 4 | 0 | 1 | R10-01 ImGui Studio UI 제거 ✅ (ADR-0287), R10-02 · 03 ImGui 라이브러리 삭제 ✅ (ADR-0289), R10-04 예전 설정 옮기기 ✅ (ADR-0290), 남음: 전체 회귀 |
+| **합계** | **81** | **54 (67 %)** | 8 | 10 | Planned 10 (GraphicsUI 1e071e6 로 R3-01 · R3-10 · R3-11 이 풀렸다 — ADR-0214, R3-11 ✅ ADR-0270) |
 
 **작업 수 비율은 기능 완료가 아니다.** 화면 기준으로는 Studio 화면 26 개 중 1 개 (홈 — ImGui 홈의 행동 전부: 검색 · 가상 최근 목록 ·
 열기 · 목록에서 빼기 · 복구 표시 · 새 프로젝트 · 폴더 열기 · 예제 복사 · 간격 · 종료) 를 GraphicsUI 로 옮겼다 (약 4 %,
@@ -110,5 +110,5 @@
 | UI-R10-01 | 기존 ImGui Studio UI 제거 | Done | R2 ~ R9 동등성 | editor/ui · apps/client | ADR-0287 (사용자 결정 2026-12-08) — editor/ui · 진단 · 접속자 · 월드 · 게임 · 스크립트 프로파일 창 · ImGui 셸 · 홈 · `--ui imgui` 삭제. UI 없는 규칙은 editor/ContentEdit · StudioPanelState · StudioShell. 잃는 것: 트리거 캔버스 (GUI-UP-06) · 레이아웃 다른 이름 저장 · "windows" 설정. ImGuiLayer 는 아직 프레임 운반 (R7-01 · R10-02) |
 | UI-R10-02 | 과도기 브리지 · ImGui 렌더러 제거 | Done | R1-10 · R10-01 | render/imgui · apps/shell | ADR-0289 (사용자 결정 2026-12-08) — ImGuiLayer · GraphicsUiImGuiBridge · GraphicsUiPresenter · render/imgui (ImGuiRenderer · imgui 셰이더 · SPIR-V) · GuiWindowHost 의 대체 길 · `GENESYRA_GUI_BRIDGE` 를 지웠다 (층이 없으면 UI 없음). UiRenderer::render(layer) · GraphicsUiGpuLayer::create(device). GPU 시험은 TextureOverlayPass 로 (`render_tests_warp`) |
 | UI-R10-03 | 의존 · CMake 정리 (sbx_imgui) | Done | R10-02 | external · theme · CMake | ADR-0289 — external/imgui · sbx_imgui · GenesyraImGuiTheme (theme/imgui) 를 지우고 링크 규칙에서 뺐다. check_includes: ImGui 헤더는 어디서도 안 된다 (위반 `imgui` — 자체 검사 35) |
-| UI-R10-04 | 레거시 설정 마이그레이션 (imgui ini · studio.json) | Blocked | R2-07 | editor/services | |
-| UI-R10-05 | 전체 회귀 · 사용자 시나리오 · 배포 빌드 | Blocked | R10-01 ~ 04 | — | QA_CHECKLIST 전부 |
+| UI-R10-04 | 레거시 설정 마이그레이션 (imgui ini · studio.json) | Done | R2-07 | editor/services | ADR-0290 — Studio 시작 때 한 번: studio/layouts/*.ini → *.ini.old (지우지 않는다 · 그 이름은 프리셋), studio.json "windows" 키 지움 (다른 키 그대로). LayoutService 는 .guidock 만 (ImGui 텍스트 API 삭제, select → Expected<void>), StudioShell 의 "windows" 왕복 삭제. 시험 test_layout_service · CTest studio_layout 5 단계 |
+| UI-R10-05 | 전체 회귀 · 사용자 시나리오 · 배포 빌드 | Planned | R10-01 ~ 04 | — | QA_CHECKLIST 전부 |

@@ -575,7 +575,7 @@ std::string clientUsage(std::string_view app) {
            "      --record <이름>    첫 틱부터 세이브 폴더의 <이름> 에 기록 (--world — 끝내면 replay.sbxr, v0.8)\n"
            "      --report-on-exit   끝낼 때 보고 묶음 (로그 · --record 의 리플레이) 을 만든다 (sbx report 로 본다 — "
            "v0.8)\n"
-           "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.ini — v0.8)\n"
+           "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.guidock — v0.8 · UI-R10-04)\n"
            "      --recover          앞 실행이 비정상으로 끝나 남은 복구본을 바로 연다 (worlds/recovered-<n> — v0.8)\n"
 #if SBX_TEST_HOOKS
            "      --abort-after-autosaves <n>  (시험 훅) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "

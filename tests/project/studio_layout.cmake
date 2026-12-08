@@ -1,9 +1,10 @@
-# Studio 레이아웃 · 설정 (v0.8 M6-T6 — docs/25-STUDIO-ARCHITECTURE.md 4장, ADR-0114 · UI-R2-07 · UI-R10-01 ADR-0287):
+# Studio 레이아웃 · 설정 (v0.8 M6-T6 — docs/25-STUDIO-ARCHITECTURE.md 4장, ADR-0114 · UI-R2-07 · UI-R10-01 ADR-0287 ·
+#   UI-R10-04 ADR-0290):
 #   헤드리스 GenesyraStudio --world <프로젝트> --layout qa --run-command studio.save-layout → studio/layouts/qa.guidock (GraphicsUI
 #   작업 공간의 배치 — "GUIDOCK" 바이트) · studio.json layout = qa (최근 목록 · autosaveSeconds 는 그대로) → --layout 없이 다시
 #   열면 qa (기억 · 그 배치를 되살린다) → studio.reset-layout 은 그 이름의 프리셋을 저장 → 깨진 qa.guidock 은 qa.guidock.broken 으로
-#   옮기고 프리셋 (종료 코드 0) → 예전 ImGui 배치 (.ini) 만 있는 이름은 쓰지 않고 프리셋 → 틀린 이름은 종료 코드 2 → 안전 모드는
-#   아무 파일도 쓰지 않는다.
+#   옮기고 프리셋 (종료 코드 0) → 예전 ImGui 설정 옮기기 (.ini → .ini.old, studio.json "windows" 지움 — 그 이름은 프리셋,
+#   다음 실행은 옮기지 않는다) → 틀린 이름은 종료 코드 2 → 안전 모드는 아무 파일도 쓰지 않는다.
 #   cmake -DCLIENT=<GenesyraStudio> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_layout.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
@@ -78,13 +79,31 @@ if(NOT last MATCHES "깨졌다" OR NOT EXISTS "${layouts}/qa.guidock.broken")
 endif()
 expect_dock("${layouts}/qa.guidock" "깨진 배치 뒤 저장")
 
-# 5. 예전 ImGui 배치 (.ini) 만 있는 이름 — 쓰지 않고 그 이름의 프리셋 (ADR-0287)
+# 5. 예전 ImGui 설정 (UI-R10-04, ADR-0290) — layouts/<이름>.ini 는 .ini.old 로 옮기고 (지우지 않는다) 그 이름은 프리셋,
+#    studio.json 의 "windows" 키는 지운다 (다른 키는 그대로). 한 번만 — 다음 실행은 아무 것도 옮기지 않는다
 file(WRITE "${layouts}/old.ini" "[Window][편집]\nPos=123,45\nSize=390,330\nCollapsed=0\n\n")
-run(0 "예전 .ini" --layout old --quit-after-commands --run-command studio.save-layout)
-if(NOT last MATCHES "예전 ImGui 배치 \\(\\.ini\\) 는 쓰지 않는다")
-    message(FATAL_ERROR "예전 ImGui 배치를 쓰지 않는다는 로그가 없다")
+file(READ "${OUT}/config/studio.json" studio)
+string(JSON studio SET "${studio}" windows [=[["hierarchy", "console"]]=])
+file(WRITE "${OUT}/config/studio.json" "${studio}")
+run(0 "예전 ImGui 설정 옮기기" --layout old --quit-after-commands --run-command studio.save-layout)
+if(NOT last MATCHES "예전 ImGui 배치를 [^\n]*old\\.ini\\.old 로 옮겼다" OR NOT last MATCHES "예전 키 \"windows\"[^\n]*지웠다")
+    message(FATAL_ERROR "예전 ImGui 배치 · studio.json \"windows\" 를 옮기고 지웠다는 로그가 없다")
+endif()
+if(EXISTS "${layouts}/old.ini" OR NOT EXISTS "${layouts}/old.ini.old")
+    message(FATAL_ERROR "old.ini 를 old.ini.old 로 옮기지 않았다")
 endif()
 expect_dock("${layouts}/old.guidock" "예전 .ini 의 이름에 저장")
+file(READ "${OUT}/config/studio.json" studio)
+string(JSON gone ERROR_VARIABLE gone_err GET "${studio}" windows)
+string(JSON recent GET "${studio}" recentProjects 0 name)
+string(JSON active GET "${studio}" layout)
+if(NOT gone_err OR NOT recent STREQUAL "else" OR NOT active STREQUAL "old")
+    message(FATAL_ERROR "studio.json 의 \"windows\" 만 지워야 한다 (다른 키 그대로):\n${studio}")
+endif()
+run(0 "옮긴 뒤 다시 열기" --quit-after-commands --run-command studio.save-layout)
+if(last MATCHES "예전 ImGui 배치를" OR last MATCHES "예전 키 \"windows\"")
+    message(FATAL_ERROR "옮긴 뒤에도 다시 옮겼다 (한 번만이어야 한다)")
+endif()
 
 # 6. 틀린 이름 — 인자 오류
 run(2 "틀린 레이아웃 이름" --layout "../Bad" --quit-after-commands --run-command studio.save-layout)

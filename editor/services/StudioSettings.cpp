@@ -1,9 +1,9 @@
 #include "editor/services/StudioSettings.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <format>
 #include <system_error>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -98,14 +98,7 @@ StudioSettingsLoad loadStudioSettings(const fs::path& file) {
             out.warnings.push_back("Studio 설정 theme 은 \"dark\" · \"light\" · \"high-contrast\" — 어두움");
         }
     }
-    if (const auto w = j->find("windows"); w != j->end()) {
-        const bool ok = w->is_array() && std::ranges::all_of(*w, [](const auto& e) { return e.is_string(); });
-        if (ok) {
-            out.settings.windows = w->get<std::vector<std::string>>();
-        } else {
-            out.warnings.push_back("Studio 설정 windows 는 창 이름 (문자열) 의 배열이어야 한다 — 기본 창");
-        }
-    }
+    out.settings.legacyWindows = j->contains("windows"); // 예전 ImGui 셸의 키 — 값은 보지 않는다 (UI-R10-04)
     if (const auto a = j->find("autosaveSeconds"); a != j->end()) {
         const double v = a->is_number() ? a->get<double>() : -1.0;
         if (std::isfinite(v) && v >= 0.0 && v <= kMaxAutosaveSeconds) {
@@ -139,6 +132,30 @@ Expected<void> writeStudioSetting(const fs::path& file, std::string_view key, st
     (*j)[std::string(key)] = std::move(value);
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
+    return io::writeFileAtomic(file, j->dump(2) + "\n");
+}
+
+Expected<void> removeStudioSetting(const fs::path& file, std::string_view key) {
+    if (file.empty()) {
+        return {};
+    }
+    bool exists = false;
+    std::optional<nlohmann::json> j = readObject(file, exists);
+    if (!exists) {
+        return {};
+    }
+    if (!j) {
+        (void)moveStudioFileAside(file); // 지울 키도 같이 옮겨졌다
+        return {};
+    }
+    const auto it = j->find(std::string(key));
+    if (it == j->end()) {
+        return {};
+    }
+    if (newer(*j)) {
+        return makeError(ErrorCode::Unsupported, "Studio 설정이 더 새 판이라 바꾸지 않는다", io::displayPath(file));
+    }
+    j->erase(it);
     return io::writeFileAtomic(file, j->dump(2) + "\n");
 }
 

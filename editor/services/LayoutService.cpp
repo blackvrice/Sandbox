@@ -6,7 +6,6 @@
 
 #include "editor/services/StudioSettings.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "foundation/text/Utf8.hpp"
 
 namespace sbx::editor::services {
 
@@ -29,41 +28,6 @@ bool LayoutService::isName(std::string_view name) noexcept {
     }
     return std::ranges::all_of(
         name, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
-}
-
-bool LayoutService::isLayoutText(std::string_view text) noexcept {
-    if (text.size() > kMaxBytes || text.find('\0') != std::string_view::npos) {
-        return false;
-    }
-    // UTF-8 (창 이름은 한국어) — 디코더가 대체 문자를 돌려줬는데 그 자리 바이트가 진짜 U+FFFD 가 아니면 틀린 바이트
-    for (usize pos = 0; pos < text.size();) {
-        const usize at = pos;
-        if (utf8::decodeNext(text, pos) == utf8::kReplacement && text.substr(at, 3) != "\xEF\xBF\xBD") {
-            return false;
-        }
-    }
-    usize begin = 0;
-    while (begin < text.size()) {
-        usize end = text.find('\n', begin);
-        if (end == std::string_view::npos) {
-            end = text.size();
-        }
-        std::string_view line = text.substr(begin, end - begin);
-        if (!line.empty() && line.back() == '\r') {
-            line.remove_suffix(1);
-        }
-        const bool header =
-            line.size() >= 4 && line.front() == '[' && line.back() == ']' && line.find("][") != std::string_view::npos;
-        if (!line.empty() && line.front() != ';' && !header && line.find('=') == std::string_view::npos) {
-            return false;
-        }
-        begin = end + 1;
-    }
-    return true;
-}
-
-fs::path LayoutService::fileFor(std::string_view name) const {
-    return m_folder / (std::string(name) + ".ini");
 }
 
 fs::path LayoutService::dockFileFor(std::string_view name) const {
@@ -89,37 +53,43 @@ std::vector<std::string> LayoutService::names() const {
         for (fs::directory_iterator it(m_folder, ec), end; !ec && it != end; it.increment(ec)) {
             const fs::path& p = it->path();
             const std::string stem = p.stem().string();
-            if ((p.extension() == ".ini" || p.extension() == ".guidock") && isName(stem) && stem != kDefault) {
+            if (p.extension() == ".guidock" && isName(stem) && stem != kDefault) {
                 out.push_back(stem);
             }
         }
     }
     std::ranges::sort(out);
-    out.erase(std::unique(out.begin(), out.end()), out.end()); // 두 형식이 다 있는 이름
     out.insert(out.begin(), std::string(kDefault));
     return out;
 }
 
-Expected<std::string> LayoutService::readLayout(std::string_view name) {
+std::vector<fs::path> LayoutService::retireLegacyLayouts() {
+    std::vector<fs::path> moved;
     if (!enabled()) {
-        return std::string();
+        return moved;
     }
-    const fs::path file = fileFor(name);
+    std::vector<fs::path> found;
     std::error_code ec;
-    if (!fs::exists(file, ec)) {
-        return std::string();
+    for (fs::directory_iterator it(m_folder, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code fileEc; // 한 파일의 실패가 목록 돌기를 끝내지 않게
+        if (it->path().extension() == ".ini" && it->is_regular_file(fileEc)) {
+            found.push_back(it->path());
+        }
     }
-    const auto size = fs::file_size(file, ec);
-    Expected<std::string> text =
-        !ec && size <= kMaxBytes ? io::readFile(file) : Expected<std::string>(std::string(1, '\0')); // 너무 크면 깨짐
-    if (!text) {
-        return std::unexpected(text.error());
+    std::ranges::sort(found); // 디렉터리 차례는 OS 마다 다르다 — 알림 차례를 고정
+    for (const fs::path& file : found) {
+        fs::path old = file;
+        old += ".old";
+        fs::remove(old, ec);
+        fs::rename(file, old, ec);
+        if (ec) {
+            m_warnings.push_back(std::format("예전 ImGui 배치 {} 를 옮기지 못했다 ({}) — 읽지 않는다",
+                                             io::displayPath(file), ec.message()));
+        } else {
+            moved.push_back(old);
+        }
     }
-    if (isLayoutText(*text)) {
-        return text;
-    }
-    moveAside(file, "깨졌다");
-    return std::string();
+    return moved;
 }
 
 void LayoutService::moveAside(const fs::path& file, std::string_view why) {
@@ -193,62 +163,12 @@ void LayoutService::quarantineDock(std::string_view why) {
     }
 }
 
-std::string LayoutService::loadActive() {
-    Expected<std::string> text = readLayout(m_active);
-    if (!text) {
-        m_warnings.push_back(
-            std::format("레이아웃 '{}' 을 읽지 못했다 — {} — 기본 배치로", m_active, text.error().describe()));
-        text = std::string();
-    }
-    m_lastSaved = *text;
-    return *text;
-}
-
-Expected<std::string> LayoutService::select(std::string_view name) {
+Expected<void> LayoutService::select(std::string_view name) {
     if (!isName(name)) {
         return makeError(ErrorCode::InvalidArgument,
                          std::format("레이아웃 이름 '{}' — [a-z0-9_-] 1 ~ {} 자", name, kMaxName));
     }
-    Expected<std::string> text = readLayout(name);
-    if (!text) {
-        return text;
-    }
     m_active = std::string(name);
-    m_lastSaved = *text;
-    remember();
-    return text;
-}
-
-Expected<void> LayoutService::save(std::string_view text) {
-    if (!enabled() || text == m_lastSaved) {
-        return {};
-    }
-    if (!isLayoutText(text)) {
-        return makeError(ErrorCode::InvalidArgument,
-                         std::format("레이아웃 '{}' 의 텍스트가 ini 모양이 아니다", m_active));
-    }
-    std::error_code ec;
-    fs::create_directories(m_folder, ec);
-    if (Expected<void> w = io::writeFileAtomic(fileFor(m_active), text); !w) {
-        return w;
-    }
-    m_lastSaved = std::string(text);
-    return {};
-}
-
-Expected<void> LayoutService::saveAs(std::string_view name, std::string_view text) {
-    if (!isName(name)) {
-        return makeError(ErrorCode::InvalidArgument,
-                         std::format("레이아웃 이름 '{}' — [a-z0-9_-] 1 ~ {} 자", name, kMaxName));
-    }
-    const std::string previous = m_active;
-    m_active = std::string(name);
-    m_lastSaved.clear();
-    m_lastSaved.push_back('\0'); // 어떤 텍스트와도 다르다 — 새 이름의 파일을 꼭 쓴다
-    if (Expected<void> w = save(text); !w) {
-        m_active = previous;
-        return w;
-    }
     remember();
     return {};
 }

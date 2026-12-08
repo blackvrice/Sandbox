@@ -1,4 +1,4 @@
-# UI-R10 — 기존 UI 제거 · 최종 전환 [진행 — R10-01 · 02 · 03 ✅]
+# UI-R10 — 기존 UI 제거 · 최종 전환 [진행 — R10-01 ~ 04 ✅]
 
 > 작업: [TASK_REGISTRY](../TASK_REGISTRY.md) UI-R10-01 ~ 05. **모든 필수 기능의 동등성 · 안정성이 확인된 뒤에만.**
 
@@ -14,4 +14,6 @@ studio.json) → R10-05 전체 회귀 · 사용자 시나리오 · 배포 빌드
   [ADR-0288](../../adr/0288-game-runtime-ui-graphicsui-window-frame.md)).
 - R10-02 · 03 ✅ ImGui 라이브러리 삭제 ([ADR-0289](../../adr/0289-remove-imgui-libraries.md)) — ImGuiLayer · 브리지 · presenter · ImGuiRenderer ·
   imgui 셰이더 · theme/imgui · external/imgui · sbx_imgui. 대체 길은 없다 (GPU 층이 없으면 UI 없음).
-- R10-04 설정 옮기기 · R10-05 전체 회귀 — 남음.
+- R10-04 ✅ 예전 ImGui 설정 옮기기 ([ADR-0290](../../adr/0290-migrate-legacy-imgui-settings.md)) — Studio 시작 때 한 번 studio/layouts/*.ini →
+  *.ini.old (지우지 않는다), studio.json "windows" 지움. LayoutService 는 .guidock 만.
+- R10-05 전체 회귀 · 사용자 시나리오 · 배포 빌드 — 남음 (실제 창 QA Q-08 · Q-09 · Vulkan · Metal 은 업스트림 검증 뒤).

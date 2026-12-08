@@ -1,6 +1,6 @@
 # ADR-0114. Studio 레이아웃 · 설정 — 사용자 폴더 studio/layouts/<이름>.ini (ImGui 텍스트를 앱이 꺼내 서비스가 저장), studio.json 은 서비스마다 자기 키
 
-- 상태: **Accepted** · 날짜: 2026-11-10
+- 상태: **Accepted** (.ini 배치 — 결정의 ImGui 텍스트 저장 · 깨진 ini 옮기기 — 는 [ADR-0290](0290-migrate-legacy-imgui-settings.md) 으로 Superseded: 배치는 .guidock 만, 예전 .ini 는 .ini.old 로) · 날짜: 2026-11-10
 - 관련: [ADR-0089](0089-studio-editor-services-layer-imgui-first.md) 6 (Studio 설정 · 사용자 폴더), [ADR-0083](0083-i18n-accessibility-foundation.md)
   (사용자 설정 파일은 프로젝트 밖) · 20 7.5 (M1-T3 — 깨진 파일 옮기기 · 안전 모드), [ADR-0111](0111-studio-home-project-service-recent.md) (studio.json 최근 목록),
   [ADR-0113](0113-studio-autosave-recovery-local-save-hook.md) (자동 저장 주기), [25-STUDIO-ARCHITECTURE](../25-STUDIO-ARCHITECTURE.md) 4장 S4,
