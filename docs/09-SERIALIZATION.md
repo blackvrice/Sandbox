@@ -127,7 +127,7 @@ layers  material u16[1024], flags u8[1024], moveCost u8[1024], height i16[1024] 
 파일     core/persist/WorldSave.{hpp,cpp}  saveWorld(world, dir) / loadWorld(catalog, content, dir, options)
          core/persist/ChunkFile.{hpp,cpp}  청크 파일 인코딩·디코딩 (3.3 그대로, compression 0)
          core/persist/Migration.{hpp,cpp}  MigrationRegistry (6장)
-         foundation/io/FileIo.{hpp,cpp}    readFile · writeFileAtomic · replaceDirectory
+         foundation/io/FileIo.hpp          readFile · writeFileAtomic · replaceDirectory
 샘플     tests/data/saves/v1_sample  (worldVersion 1 · schemaVersion 1 · simVersion 2) — 고치지 않고, 포맷이 바뀌면 새 샘플을 추가한다
 
 초안과 달라진 점 · 구현에서 정한 것

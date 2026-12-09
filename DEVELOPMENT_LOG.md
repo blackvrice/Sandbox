@@ -7,6 +7,36 @@
 
 ---
 
+## 2026-12-09 — foundation · cmake · docs: Axiontela 를 유일한 구현으로 — 옛 foundation 구현 삭제 (ADR-0292)
+
+**무엇을**
+- `SBX_USE_AXIONTELA` 옵션 · 헤더 17 개의 `#else` 옛 구현 · 그 .cpp 10 개 (types/Error · assert/Assert · log/Log · hash/Sha256 · version/SemVer ·
+  text/TextPosition · io/FileIo · io/Console · io/AppPaths · job/JobSystem) 를 지웠다. 헤더는 `sbx::` 이름으로 전달만 (머리 설명은 남김).
+  `core/simulation/System.hpp` 는 JobSystem 을 늘 include (using 선언은 전방 선언할 수 없다).
+- 언제나 `axiontela_dependency` (기본 PACKAGE — `axiontela.lock.json` v0.1.0 · SHA-256, SYSTEM · SOURCE 는 `SBX_AXIONTELA_MODE`).
+  패키지에 Debug · Release 만 있어 RelWithDebInfo · MinSizeRel → Release (`MAP_IMPORTED_CONFIG_*` — 없으면 Debug /MDd 가 골라진다).
+- GenesyraFoundation 에 남은 구현: audio/WavDecoder · diag/Scrub · diag/Report. Threads · shell32 는 Axiontela 타깃이 가져온다.
+- 문서: ADR-0292 (+ README 표), 15-BUILD 3장 옵션 · 5장 표 · 5.2 (갱신 절차), 01-ARCHITECTURE 2장 표, 17-SOURCE-MAP (전달 헤더 · 연결 도구 줄),
+  09-SERIALIZATION (FileIo 경로), CI 주석.
+
+**왜** — PR #4 가 master 에 들어왔고 (c888949 — 기본 OFF, ON · OFF 결과 같음) Axiontela v0.1.0 릴리스가 공개됐다. 두 구현을 같이 두면 고칠
+곳이 둘이고 구성마다 도는 쪽이 다르다. 사용자 요청: 기본으로 Axiontela 바이너리 패키지 · 기존 구현 제거.
+
+**검증** (Windows MSVC 19.44)
+- 빈 캐시에서 구성 — https 로 Axiontela-0.1.0-windows-x64-msvc.zip 을 받아 SHA-256 확인 · `find_package(Axiontela 0.1.0 EXACT)`.
+- ci-werror (/WX) Debug CTest 142/142 · RelWithDebInfo 145/145 (project_doctor 제외 — 이 PC 환경 문제, 전과 같음). 결정론 골든 · 리플레이
+  (`det_*_golden` · `det_replay_*` · replay_record · client_replay) 통과 — 골든 WorldHash 같음.
+- 서버 전용 구성 (새 폴더) 빌드 · `--version` · random_walk_1k 60 틱 · `sbx check` 통과. check_includes 0 · check_docs 0.
+- sbx_bench (Release, 같은 PC, 옛 구현 d0de84d ↔ 이 변경, 번갈아 2 회씩 — 측정값): 지표 189 개의 변화 중앙값 -0.9 %, 실행 간 편차 안.
+  sim.ecosystem ecosystem_50k avg 20.94 · 20.80 ms → 20.80 · 20.80 ms, ecosystem_10k 3.31 · 3.29 → 3.30 (옛 첫 실행 3.87 은 예열 편차),
+  ecs.iterate 50k×1 2.49 · 2.24 → 2.23 · 3.98 ns (둘째 실행만 튐 — ECS 는 foundation 을 거치지 않는다).
+
+**남은 일**
+- core/random/CounterRng · ByteWriter/Reader · platform/process 의 전달 [계획].
+- Linux · macOS 패키지 검증 (ADR-0279 — 장치가 생기면).
+
+---
+
 ## 2026-12-09 — uihost · apps · tests · docs: Player 홈 · 오류 화면 스크롤 (PR #5 리뷰, ADR-0288 의 빠진 점)
 
 **무엇을**

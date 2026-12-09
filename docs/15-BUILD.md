@@ -102,6 +102,9 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_GRAPHICS_PACKAGE_DIR` | (빈 값)   | 풀린 GraphicsUI + GraphicsSDK 설치 prefix 를 그대로 쓴다 (업스트림을 고치며 시험 · Windows 밖). 비우면 고정 Graphics 패키지를 받는다 (5.1) | 구현 (ADR-0291) |
 | `SBX_GRAPHICS_PACKAGE_ZIP` | (빈 값)   | 받지 않고 풀 고정 패키지 ZIP (오프라인 · 릴리스 전 시험 — SHA-256 이 같아야 한다) | 구현 (ADR-0291) |
 | `SBX_GRAPHICS_CACHE`     | `.cache/graphics` | 받은 패키지를 푸는 곳 (프리셋끼리 같이 쓴다, .gitignore)               | 구현 (ADR-0291) |
+| `SBX_AXIONTELA_MODE`     | PACKAGE     | Axiontela (범용 기반) 를 잇는 방식 — PACKAGE = `axiontela.lock.json` 의 판 · SHA-256 으로 받는다, SYSTEM = 설치된 SDK (`Axiontela_DIR`), SOURCE = 체크아웃을 함께 빌드 (SDK 를 고치며 시험할 때만) (5.2) | 구현 (ADR-0292) |
+| `SBX_AXIONTELA_SOURCE_DIR` | `../Axiontela` | SOURCE 모드의 Axiontela 체크아웃                                             | 구현 (ADR-0292) |
+| `AXIONTELA_CACHE_DIR`    | %LOCALAPPDATA%/axiontela/cache | 받은 Axiontela 패키지 (캐시 변수 또는 환경 변수 — 프로젝트 · 빌드 폴더끼리 같이 쓴다) | 구현 (ADR-0292) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -222,6 +225,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
 | D3D12 Memory Allocator                 | D3D12 메모리         | Render/dx12                 | vendored                                                                         |
 | Graphics 패키지 (`GraphicsSDK::Core` · `GraphicsUI::Core` · `GraphicsUI::SdkRenderer` · GXML 컴파일러) | 그래픽 백엔드 (D3D12 · Vulkan) · UI 코어 · GPU UI 렌더러 | Render/graphics_sdk · uihost · 앱 셸 | 바이너리 — 고정 ZIP (이름 · URL · SHA-256 은 `cmake/SbxGraphicsPackage.cmake`, 5.1, ADR-0291). Vulkan-Headers 는 SDK 안에 컴파일됐다 (volk 는 더 쓰지 않는다 — ADR-0168) |
+| Axiontela (`Axiontela::Base` · Diagnostics · Utility · Text · Math · Collections · IO · Platform · Task) | 범용 기반 — 타입 · Error · assert · 로그 · 해시 · 핸들 · 컨테이너 · Vec2 · 파일 IO · 콘솔 · 앱 경로 · Job · UTF-8 · SemVer (foundation/ 의 헤더가 sbx:: 로 전달) | Foundation (PUBLIC — 모든 타깃) | 바이너리 — 정적 lib, **v0.1.0** (`axiontela.lock.json` 의 URL · SHA-256, 5.2, ADR-0292) |
 | DXC                                    | 셰이더 컴파일러      | 빌드 타임                   | NuGet Microsoft.Direct3D.DXC **1.9.2609.5** (SHA256 고정, 구성 때 `.cache/dxc/`) |
 | SPIRV-Cross                            | MSL 변환 (Metal)     | 빌드 타임 (sbx_msl)         | vendored — **1.4.304.1** (`external/spirv-cross/`, 14A, ADR-0035)                |
 | WinPixEventRuntime                     | PIX 마커             | Render/dx12                 | NuGet 패키지 버전 고정                                                           |
@@ -252,6 +256,28 @@ GraphicsSDK · GraphicsUI 는 소스 사본 없이 업스트림이 만든 **Wind
 4. cmake/SbxGraphicsPackage.cmake 의 이름 · URL · SHA-256 (판이 바뀌면 버전 두 줄도) — 공개 API 차이는
    graphics-ui-refactor/DEPENDENCY_CONTRACT.md 2장과 대조
 5. 새 빌드 폴더로 전체 빌드 (ci-werror 포함) · ctest — 단독 커밋 "cmake: Graphics 패키지 <UI 12자> · <SDK 12자>"
+```
+
+### 5.2 Axiontela 패키지 (ADR-0292)
+
+범용 기반 코드 (예전 foundation/ 의 types · assert · log · hash · handle · version · container · math · text · io · job) 의 구현은
+[Axiontela](https://github.com/blackvrice/Axiontela) 바이너리 패키지다. `foundation/` 의 그 헤더는 `sbx::` 이름으로 전달만 하고 (Genesyra
+고유 값 — `sbx::kLastErrorCode = RateLimited` · `ContentId` · `io::userConfigDir()` 의 "sandbox" 폴더 — 만 여기서 정한다),
+GenesyraFoundation 에 남은 구현은 `audio/WavDecoder` · `diag/Scrub` · `diag/Report` 뿐이다. 모든 구성 (서버 전용 포함) 이 처음 한 번 받는다
+(Windows 패키지 약 7.5 MB — GitHub Release 의 크기).
+
+```text
+잠금         axiontela.lock.json — 판 (EXACT) · 플랫폼마다 URL · SHA-256. 최신을 자동으로 받지 않는다
+캐시         AXIONTELA_CACHE_DIR (기본 %LOCALAPPDATA%/axiontela/cache/Axiontela/<판>/<플랫폼>/) — 확인한 아카이브는 다시 받지 않는다
+안에 든 것   lib/Axiontela<모듈>{,d}.lib (Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release 로 맞춘다), include/axiontela,
+             lib/cmake/Axiontela. 배포 묶음에는 들어가지 않는다 (정적 링크 · AXIONTELA_INSTALL OFF)
+연결 도구    cmake/AxiontelaDependency.cmake — Axiontela 저장소의 같은 파일을 복사한 것 (고치려면 그쪽에서)
+SDK 시험     -D SBX_AXIONTELA_MODE=SOURCE -D SBX_AXIONTELA_SOURCE_DIR=<체크아웃>   (결과에 그 커밋을 적는다)
+
+갱신
+1. Axiontela 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. axiontela.lock.json 의 version · url · sha256 — ErrorCode 를 끝에 더했으면 sbx::kLastErrorCode 는 그대로 (와이어 · 세이브 검사)
+3. 새 빌드 폴더로 전체 빌드 (ci-werror 포함) · ctest · 골든 WorldHash 같음 — 단독 커밋 "foundation: Axiontela <판>"
 ```
 
 ```text
