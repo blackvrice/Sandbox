@@ -54,6 +54,9 @@ public:
     // em = 크기) 의 크기 기준이 다를 때 그리는 쪽에 맞춘다 (appshell::pixelHeightToEm). 0 이하 · 무한이면 1
     void setTextEmScale(double scale) noexcept;
     [[nodiscard]] double textEmScale() const noexcept { return m_textEmScale; }
+    // DrawText 의 글꼴 1 (화면들의 글꼴) 을 이것으로 (기본 1, frame 을 넘어 유지) — 그리는 쪽이 설정 폰트를 다른 FontId 로 등록했을 때
+    // (appshell::GraphicsUiGpuLayer::useFont)
+    void setTextFont(gui::FontId font) noexcept { m_textFont = font; }
     // DrawImage 의 핸들을 바꾼다 (ADR-0283 — GPU 층의 SdkRenderer 등록 핸들). 비우면 그대로 둔다 (브리지가 논리 핸들로 그린다)
     void setImageMap(ImageMap map) { m_imageMap = std::move(map); }
     // 묶음 하나를 origin (UI 단위) 만큼 옮겨 뒤에 잇는다. 명령은 finish 까지 복사해 둔다 (원본 수명과 무관)
@@ -77,6 +80,7 @@ private:
     bool m_open = false;                  // 마지막 조각에 아직 이을 수 있나 (자르기가 바뀌면 새 조각)
     gui::LayoutSize m_viewport{};
     double m_textEmScale = 1.0;
+    gui::FontId m_textFont = 1;
     ImageMap m_imageMap;
     ComposeStats m_stats;
     struct Tree;

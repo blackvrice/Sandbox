@@ -64,7 +64,8 @@ public:
 
     // key 의 그림을 pixels 로. version 이 지금 것과 같으면 그대로 (같은 핸들), 다르면 새 핸들. 잘못된 그림 · 상한이면 빈 핸들
     gui::ImageHandle put(std::string_view key, std::string_view version, GuiPixels pixels);
-    // 파일 → 긴 변 maxSide 로 줄인 그림. loader 가 없거나 읽지 못하면 빈 핸들 — 실패도 (key, version) 으로 기억해 다시 읽지 않는다
+    // 파일 → 긴 변 maxSide 로 줄인 그림. loader 가 없거나 읽지 못하면 빈 핸들 — 실패도 (key, version) 으로 기억해 다시 읽지 않는다.
+    // 가득 찼고 (kMaxImages) 새 열쇠면 읽지 않고 빈 핸들
     gui::ImageHandle thumbnail(const std::filesystem::path& file, std::string_view key, std::string_view version, u32 maxSide);
     void remove(std::string_view key);
     void clear();

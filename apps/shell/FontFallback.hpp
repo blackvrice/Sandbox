@@ -83,6 +83,10 @@ struct FontVerticalMetrics {
 };
 [[nodiscard]] std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::byte> file);
 [[nodiscard]] std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem::path& file);
+// 글꼴 파일의 가족 이름 (name 표 — 첫 글꼴): 이름 16 (typographic family) 이 있으면 그것, 아니면 1 (family). Windows 표 (플랫폼 3 —
+// UTF-16BE, 영어 0x0409 먼저) → Mac Roman (플랫폼 1 — ASCII 만). GPU 층이 설정 폰트를 시스템 가족으로 등록할 때 (SdkRenderer 는 이름만 받는다)
+[[nodiscard]] std::optional<std::string> readFontFamilyName(std::span<const std::byte> file);
+[[nodiscard]] std::optional<std::string> readFontFamilyName(const std::filesystem::path& file);
 // 줄 높이 크기 1 의 em (Genesyra 의 글자 크기 = ascender − descender — FontTextMeasure) — 표가 이상하면 (단위 0 · 높이 0 이하) 1
 [[nodiscard]] double pixelHeightToEm(const FontVerticalMetrics& m) noexcept;
 
@@ -90,6 +94,7 @@ struct FontVerticalMetrics {
 // 읽지 못한 파일은 건너뛴다 (warnings), 하나도 없으면 measure 는 어림 (ApproxTextMeasure) — name 이 그렇다고 말한다
 struct UiTextFonts {
     uihost::FontTextMeasure measure;
+    std::vector<std::filesystem::path> files; // 읽은 파일 (사슬 차례 — 첫째 = 바탕)
     std::string name; // "malgun.ttf + segoeui.ttf + seguisym.ttf"
     std::vector<std::string> warnings;
 };

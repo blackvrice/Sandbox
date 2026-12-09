@@ -1,7 +1,9 @@
 # Studio GUI smoke (v0.8 NG-07 층 3 — docs/28-CREATOR-UX-GATES.md 3.1, ADR-0120): 실제 창 · 렌더러 (Windows D3D12 WARP — GPU 없이도) 로
 #   1. 홈 (--world 없이) N 프레임, 2. 워크스페이스 (프로젝트 · 개발자 창까지 모든 창) N 프레임 — 종료 코드 0 · "[error]" 줄 없음 · 렌더러가 실제로
-#   그렸다 ("렌더러 스프라이트 …") · 끝날 때 배치가 저장됐다 (도킹 창). 창 · 렌더러를 만들 수 없으면 (디스플레이 · 디바이스 없음) "건너뜀" 을
-#   찍는다 — CTest SKIP_REGULAR_EXPRESSION (통과로 적지 않는다).
+#   그렸다 ("렌더러 스프라이트 …") · GraphicsUI 작업 공간이 패널을 배치했다 (Dock — 그룹 · 패널 수 로그). 창 · 렌더러를 만들 수 없으면
+#   (디스플레이 · 디바이스 없음) "건너뜀" 을 찍는다 — CTest SKIP_REGULAR_EXPRESSION (통과로 적지 않는다).
+#   배치 파일은 보지 않는다 — ImGui 의 layouts/*.ini 는 없고 (ADR-0289 · 0290), .guidock 은 사용자가 배치를 바꿨을 때만 쓴다 (열기만
+#   해서는 만들지 않는다 — 저장 · 복원은 test_layout_service · CTest studio_layout).
 #   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_gui_smoke.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
@@ -61,15 +63,7 @@ gui("워크스페이스 (모든 창)" --world "${game}" --frames 180)
 if(NOT last MATCHES "frames 180")
     message(FATAL_ERROR "워크스페이스: 180 프레임을 돌지 않았다")
 endif()
-file(GLOB layouts "${OUT}/config/studio/layouts/*.ini")
-if(NOT layouts)
-    message(FATAL_ERROR "끝날 때 배치를 저장하지 않았다")
+if(NOT last MATCHES "GraphicsUI 작업 공간 [(][^)]*그룹 [1-9][0-9]* · 패널 [1-9][0-9]*[)]")
+    message(FATAL_ERROR "워크스페이스: GraphicsUI 작업 공간이 패널을 배치하지 않았다")
 endif()
-list(GET layouts 0 ini)
-file(READ "${ini}" text)
-foreach(w "목록" "인스펙터" "콘솔" "통계")
-    if(NOT text MATCHES "\\[Window\\]\\[${w}\\]")
-        message(FATAL_ERROR "배치에 '${w}' 창이 없다 — 그리지 않았다")
-    endif()
-endforeach()
 message("studio_gui_smoke: 통과")

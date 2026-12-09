@@ -119,8 +119,13 @@ void DisplayListComposer::add(std::span<const gui::RenderCommand> commands, gui:
         }
         // 묶음 원점만큼 옮기고, 조각의 그림 원점 (clip 의 왼쪽 위) 을 뺀다 — buildDisplayList 가 다시 더한다
         shift(*draw, origin.x - clip.x, origin.y - clip.y);
-        if (auto* text = std::get_if<gui::DrawText>(&*draw); text != nullptr && m_textEmScale != 1.0) {
-            text->em_size *= m_textEmScale;
+        if (auto* text = std::get_if<gui::DrawText>(&*draw); text != nullptr) {
+            if (m_textEmScale != 1.0) {
+                text->em_size *= m_textEmScale;
+            }
+            if (text->font == gui::FontId{1}) {
+                text->font = m_textFont;
+            }
         }
         m_segments.back().draws.push_back(std::move(*draw));
         ++m_stats.draws;

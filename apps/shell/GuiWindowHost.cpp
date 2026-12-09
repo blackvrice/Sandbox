@@ -18,10 +18,23 @@ namespace gui = graphics_ui::core;
 struct GuiWindowHost::Impl {
     Impl(platform::IWindow& w, UiRenderer* r, GuiWindowHostDesc d) : window(w), renderer(r), desc(std::move(d)) {}
 
+    // 재기 사슬 (--font → 설정 폰트 → OS 묶음) 을 읽고, GPU 층이 있으면 그 바탕으로 그리게 한다. 층이 그 파일을 그리지 못하면 (설치된
+    // 가족만 — GraphicsUiGpuLayer::useFont) 층이 실제로 그리는 글꼴의 파일로 다시 잰다 — 재는 글꼴 = 그리는 글꼴 (캐럿 · 선택 · 맞힘이
+    // 글자와 어긋나지 않게)
     void loadFonts() {
         fonts = loadUiTextFonts(desc.font, desc.fallbackFonts);
         for (const std::string& w : fonts.warnings) {
             log::warn(desc.logTag, "{}", w);
+        }
+        if (gpu != nullptr) {
+            const std::filesystem::path base = fonts.files.empty() ? std::filesystem::path{} : fonts.files.front();
+            const GpuLayerFont drawn = gpu->useFont(base);
+            if (!drawn.requested && !drawn.file.empty() && drawn.file != base) {
+                fonts = loadUiTextFonts(drawn.file, {});
+                for (const std::string& w : fonts.warnings) {
+                    log::warn(desc.logTag, "{}", w);
+                }
+            }
         }
         const f32 dpi = window.contentScale() > 0.f ? window.contentScale() : 1.f;
         log::info(desc.logTag, "GraphicsUI 창 · 글꼴 {} · 배율 × {:.2f}", fonts.name, dpi * uiScale());
@@ -49,12 +62,12 @@ struct GuiWindowHost::Impl {
 GuiWindowHost::GuiWindowHost(platform::IWindow& window, UiRenderer* renderer, GuiWindowHostDesc desc)
     : m_impl(std::make_unique<Impl>(window, renderer, std::move(desc))) {
     Impl& m = *m_impl;
-    m.loadFonts();
+    m.gpu = renderer != nullptr ? renderer->graphicsUi() : nullptr;
+    m.loadFonts(); // 층을 안 뒤 — 층이 그리는 글꼴로 잰다
     if (renderer == nullptr) {
         m.path = "헤드리스 — 합치기만 (그리지 않는다)";
         return;
     }
-    m.gpu = renderer->graphicsUi();
     if (m.gpu == nullptr) {
         m.path = "GPU 층 없음 — UI 없이 바탕만 (위 로그)"; // 대체 길이 없다 (ADR-0289)
     }
@@ -116,6 +129,7 @@ GuiWindowFrame GuiWindowHost::beginFrame(std::span<const platform::PlatformEvent
     const f32 dpi = m.window.contentScale() > 0.f ? m.window.contentScale() : 1.f;
     m.frame = {{static_cast<double>(logical.width), static_cast<double>(logical.height)}, dpi * m.uiScale()};
     m.composer.setTextEmScale(m.gpu != nullptr ? m.gpu->textEmScale() : 1.0);
+    m.composer.setTextFont(m.gpu != nullptr ? m.gpu->font().id : gui::FontId{1});
     if (m.gpu != nullptr) {
         if (m.images != nullptr) {
             m.gpu->syncImages(*m.images);

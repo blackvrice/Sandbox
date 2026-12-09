@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <format>
 #include <variant>
 #include <vector>
 
@@ -195,6 +196,31 @@ TEST_SUITE("uihost") {
         }
     }
 
+    TEST_CASE("display list composer (PR #6 리뷰): text font swaps font 1 only and persists across frames") {
+        DisplayListComposer composer;
+        composer.setTextFont(3); // GPU 층이 설정 폰트를 3 으로 등록했다
+        for (int frame = 0; frame < 2; ++frame) {
+            composer.begin({200, 100});
+            gui::DrawText other = text({0, 30, 100, 20}, "b");
+            other.font = 2; // 화면이 일부러 고른 다른 글꼴 — 그대로
+            const std::array cmds{gui::RenderCommand{text({0, 0, 100, 20}, "a")}, gui::RenderCommand{other}};
+            composer.add(cmds);
+            auto list = composer.finish();
+            REQUIRE(list);
+            const auto seen = replay(list->commands());
+            REQUIRE(seen.size() == 2);
+            CHECK(std::get<gui::DrawText>(seen[0].command).font == gui::FontId{3});
+            CHECK(std::get<gui::DrawText>(seen[1].command).font == gui::FontId{2});
+        }
+        composer.setTextFont(1);
+        composer.begin({200, 100});
+        const std::array one{gui::RenderCommand{text({0, 0, 100, 20}, "a")}};
+        composer.add(one);
+        auto list = composer.finish();
+        REQUIRE(list);
+        CHECK(std::get<gui::DrawText>(replay(list->commands()).at(0).command).font == gui::FontId{1});
+    }
+
     TEST_CASE("display list composer: image map swaps DrawImage handles and drops images it does not know (ADR-0283)") {
         const gui::ImageHandle known{7, 1, 1};
         const gui::ImageHandle unknown{7, 1, 2};
@@ -292,5 +318,24 @@ TEST_SUITE("uihost") {
         CHECK(store.revision() > r2);
         store.clear();
         CHECK(store.size() == 0);
+
+        // 가득 찼다 (PR #6 리뷰) — 새 열쇠의 썸네일은 읽지 않는다 (frame 마다 PNG 를 풀지 않게), 실패로 기억하지 않는다 (자리가 나면 읽는다),
+        // 이미 있는 열쇠는 그대로 · 판이 바뀌면 다시 읽는다
+        for (usize i = 0; i < GuiImageStore::kMaxImages; ++i) {
+            REQUIRE(static_cast<bool>(store.put(std::format("k{}", i), "v", solid(1, 1, 1))));
+        }
+        CHECK(store.size() == GuiImageStore::kMaxImages);
+        const usize before = store.loads();
+        for (int frame = 0; frame < 3; ++frame) {
+            CHECK_FALSE(static_cast<bool>(store.thumbnail("new.png", "new", "s1", 48)));
+        }
+        CHECK(store.loads() == before);
+        CHECK(static_cast<bool>(store.thumbnail("k0.png", "k0", "v", 48))); // 있는 것 — 읽지 않고 그 핸들
+        CHECK(store.loads() == before);
+        CHECK(static_cast<bool>(store.thumbnail("k1.png", "k1", "v2", 48))); // 같은 열쇠의 새 판 — 자리를 바꿔 쓴다
+        CHECK(store.loads() == before + 1);
+        store.remove("k2");
+        CHECK(static_cast<bool>(store.thumbnail("new.png", "new", "s1", 48))); // 자리가 났다 — 이제 읽는다
+        CHECK(store.loads() == before + 2);
     }
 }
