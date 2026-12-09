@@ -405,7 +405,8 @@ Expected<const gui::DisplayList*> UiHost::frame(gui::LayoutSize logical) {
     if (!measured) {
         return std::unexpected(toError(measured.error(), "LayoutCache::measure"));
     }
-    auto arranged = gui::arrangeLayout(*measured);
+    const std::vector<gui::LayoutScroll> scrolls = m_screen->scrolls();
+    auto arranged = scrolls.empty() ? gui::arrangeLayout(*measured) : gui::arrangeLayout(*measured, {}, scrolls);
     if (!arranged) {
         return std::unexpected(toError(arranged.error(), "arrangeLayout"));
     }

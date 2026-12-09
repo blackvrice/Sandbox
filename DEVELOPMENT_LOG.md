@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-09 — uihost · apps · tests · docs: Player 홈 · 오류 화면 스크롤 (PR #5 리뷰, ADR-0288 의 빠진 점)
+
+**무엇을**
+- `uihost::IUiScreen::scrolls()` (기본 없음) — UiHost 가 배치 때 `gui::arrangeLayout(…, scrolls)` 로 스크롤 영역의 내용을 옮긴다 (GraphicsUI
+  LayoutScroll — 맞힘 상자는 조상에 잘린다).
+- `PlayerScreen` (홈 · 오류): 본문 열 (Column) 이 스크롤 영역 — 범위 = 열 안 내용의 아래 끝 - 열 상자의 아래 끝, 휠 (뿌리 — 한 칸 48),
+  포커스가 열 안의 다른 부분으로 옮겨 가면 그 상자가 보이게 (바뀐 때만 — 휠로 옮긴 자리를 되돌리지 않는다), 스크롤 중 열에 잘라
+  그리기 (알림 카드 위로 비치지 않게). 화면 모드가 바뀌면 맨 위부터.
+- 시험 `test_player_mode` "PR #5 리뷰" — 900×480 창 · 최근 게임 10 줄: 마지막 [빼기] 가 창 밖 → 휠로 끝까지 → 창 안 · 그 자리를 맞히면
+  그 줄, 맨 위로 되돌린 뒤 포커스를 옮기면 따라간다.
+
+**왜** — 리뷰 (PR #5): 예전 ImGui PlayerScreens 는 BeginChild 로 스크롤했는데 GraphicsUI 화면 (ADR-0288) 은 아니었다 — 작은 창 · 큰 UI 배율 ·
+긴 오류 자세히에서 줄 · 단추가 창 밖에 남아 누를 수 없었다. 첫 시도 (뿌리를 스크롤) 는 뿌리 열이 본문 열 상자를 창 높이로 줄여 옮긴 줄의
+맞힘 상자가 0 이 됐다 — 본문 열을 스크롤 영역으로.
+
+**검증** — ci-werror Debug 빌드, 스위트 client 176/176, Debug CTest 142/142 (project_doctor 제외).
+
+**남은 일** — 스크롤 막대 (보이는 표시) 없음 · PageUp/PageDown 없음. 실제 창 QA.
+
+---
+
 ## 2026-12-09 — cmake: Graphics 패키지를 푼 시각으로 (CI "still dirty after 100 tries")
 
 **무엇을** — `cmake/SbxGraphicsPackage.cmake` 가 ZIP 을 `file(ARCHIVE_EXTRACT … TOUCH)` 로 푼다.

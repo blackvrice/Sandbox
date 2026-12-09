@@ -15,6 +15,7 @@ constexpr double kRowHeight = 64.0;
 constexpr double kForgetWidth = 84.0;
 constexpr double kNoticesWidth = 420.0;
 constexpr double kLine = 1.3; // 줄 높이 = em × 이것
+constexpr double kWheelStep = 48.0; // 휠 한 칸 (uihost DocumentView 와 같다)
 
 gui::RenderColor rc(theme::Rgba8 c) {
     return {c.r, c.g, c.b, c.a};
@@ -60,6 +61,10 @@ bool PlayerScreen::setModel(PlayerScreenModel model) {
     const bool reshape = model.mode != m_model.mode || model.recent.size() != m_model.recent.size() ||
                          model.notices.size() != m_model.notices.size() || noticesShown != noticesNow ||
                          model.error.has_value() != m_model.error.has_value() || m_nodes.empty();
+    if (model.mode != m_model.mode) {
+        m_scroll = 0.0; // 다른 화면 — 맨 위부터
+        m_revealed.reset();
+    }
     m_model = std::move(model);
     return reshape;
 }
@@ -443,6 +448,14 @@ Expected<void> PlayerScreen::mount(uihost::UiHost& host) {
             break;
         }
     }
+    // 홈 · 오류: 뿌리가 휠을 받는다 (안쪽에 다른 스크롤 영역이 없다). 게임 안의 휠은 게임 것
+    if (m_model.mode != PlayerScreenMode::World && !m_nodes.empty()) {
+        if (auto r = host.setWheelHandler(m_nodes.front().handle,
+                                          [this](f32, f32 dy) { return scrollBy(-static_cast<double>(dy) * kWheelStep); });
+            !r) {
+            return r;
+        }
+    }
     // 첫 포커스 = 경로 칸 (홈) · 첫 단추 (오류). 게임 안 (알림만) 은 포커스를 가져가지 않는다 — 키는 게임 것
     if (first && m_model.mode != PlayerScreenMode::World) {
         if (auto r = check(host.input().setFocus(first), "setFocus"); !r) {
@@ -561,11 +574,99 @@ Expected<void> PlayerScreen::layout(uihost::UiHost& host, const gui::ComponentSn
     return {};
 }
 
+bool PlayerScreen::insideColumn(Role role) noexcept {
+    switch (role) {
+    case Role::Root:
+    case Role::Column:
+    case Role::Notices:
+    case Role::NoticesHead:
+    case Role::NoticesTitle:
+    case Role::CloseNotices:
+    case Role::Notice:
+        return false;
+    default:
+        return true;
+    }
+}
+
+std::optional<gui::ComponentHandle> PlayerScreen::columnHandle() const noexcept {
+    for (const Node& n : m_nodes) {
+        if (n.role == Role::Column) {
+            return n.handle;
+        }
+    }
+    return std::nullopt;
+}
+
+// 스크롤 영역 = 본문 열 (Column) — 뿌리 열이 창 높이로 줄인 상자는 그대로 두고 안의 줄이 움직인다 (맞힘 상자는 열에 잘린다)
+std::vector<gui::LayoutScroll> PlayerScreen::scrolls() const {
+    const auto column = columnHandle();
+    if (!column || m_scroll <= 0.0) {
+        return {};
+    }
+    return {gui::LayoutScroll{*column, {0.0, m_scroll}}};
+}
+
+bool PlayerScreen::scrollBy(double delta) {
+    const double next = std::clamp(m_scroll + delta, 0.0, m_scrollRange);
+    if (next == m_scroll) {
+        return false;
+    }
+    m_scroll = next;
+    return true;
+}
+
+// 배치가 끝난 뒤 (paint 앞): 열 안 내용의 아래 끝으로 범위를 다시 재고, 포커스가 열 안의 다른 부분으로 옮겨 갔으면 그 상자가 열 안에
+// 보이게 오프셋을 고친다 — 고친 값은 다음 frame 의 배치부터 (이 frame 은 이미 배치됐다). 열 안 상자는 스크롤로 옮겨진 자리라
+// m_scroll 을 더하면 내용 좌표
+void PlayerScreen::updateScroll(const gui::LayoutFrame& frame, std::optional<gui::ComponentHandle> focus) {
+    const auto column = columnHandle();
+    if (!column) {
+        m_scroll = 0.0;
+        m_scrollRange = 0.0;
+        return;
+    }
+    std::optional<gui::LayoutRect> area;
+    std::optional<gui::LayoutRect> focused;
+    double bottom = 0.0;
+    for (const gui::LayoutBox& box : frame.boxes()) {
+        if (box.component == *column) {
+            area = box.bounds;
+            continue;
+        }
+        const auto it = std::find_if(m_nodes.begin(), m_nodes.end(), [&](const Node& n) { return n.handle == box.component; });
+        if (it == m_nodes.end() || !insideColumn(it->role)) {
+            continue;
+        }
+        bottom = std::max(bottom, box.bounds.y + box.bounds.height + m_scroll);
+        if (focus && box.component == *focus) {
+            focused = box.bounds;
+        }
+    }
+    if (!area) {
+        return;
+    }
+    const double areaBottom = area->y + area->height;
+    m_scrollRange = std::max(0.0, bottom - areaBottom);
+    if (focus != m_revealed) {
+        m_revealed = focus;
+        if (focused) {
+            if (focused->y < area->y) {
+                m_scroll -= area->y - focused->y;
+            } else if (focused->y + focused->height > areaBottom) {
+                m_scroll += focused->y + focused->height - areaBottom;
+            }
+        }
+    }
+    m_scroll = std::clamp(m_scroll, 0.0, m_scrollRange);
+}
+
 Expected<void> PlayerScreen::paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) {
     const theme::StudioColors& c = colors();
     const auto hit = host.pointerHit();
     const auto focusR = host.input().focus();
     const std::optional<gui::ComponentHandle> focus = focusR ? *focusR : std::nullopt;
+    updateScroll(frame, focus);
     const double noticesW = std::min(kNoticesWidth, fit(m_viewport.width - 32.0));
     for (const gui::LayoutBox& box : frame.boxes()) {
         const auto it = std::find_if(m_nodes.begin(), m_nodes.end(), [&](const Node& n) { return n.handle == box.component; });
@@ -593,6 +694,9 @@ Expected<void> PlayerScreen::paint(uihost::UiHost& host, const gui::LayoutFrame&
             if (m_model.mode != PlayerScreenMode::World) {
                 d.push_back(gui::FillRect{{0, 0, w, h}, rc(c.background)});
             }
+            break;
+        case Role::Column:
+            clip = m_scrollRange > 0.0; // 스크롤 중 — 열 밖 (알림 카드 · 창 가장자리) 으로 줄이 비치지 않게
             break;
         case Role::Notices: {
             // 카드는 오른쪽 위 — 상자 안의 왼쪽 여백 뒤 (layout 의 padding 과 같은 자리)
@@ -703,7 +807,7 @@ Expected<void> PlayerScreen::paint(uihost::UiHost& host, const gui::LayoutFrame&
         default:
             break;
         }
-        if (!d.empty()) {
+        if (!d.empty() || clip) {
             out.add(n.handle, std::move(d), clip);
         }
     }

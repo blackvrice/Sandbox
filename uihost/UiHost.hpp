@@ -97,6 +97,9 @@ public:
                                   std::vector<gui::LayoutNode>& out) = 0;
     // 배치가 끝난 뒤 — 보이는 컴포넌트의 그리기 (컴포넌트 기준 논리 좌표)
     virtual Expected<void> paint(UiHost& host, const gui::LayoutFrame& frame, PaintList& out) = 0;
+    // 배치 (arrange) 때 — 스크롤 영역의 내용 오프셋 (그 컴포넌트는 자리 그대로, 자손이 -offset 만큼 움직인다 — GraphicsUI LayoutScroll).
+    // 기본 없음. 맞힘 상자는 조상에 잘린다
+    [[nodiscard]] virtual std::vector<gui::LayoutScroll> scrolls() const { return {}; }
 };
 
 struct UiFrameStats {

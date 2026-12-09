@@ -194,6 +194,77 @@ TEST_SUITE("client") {
         fs::remove_all(root, ec);
     }
 
+    TEST_CASE("app (ADR-0288, PR #5 리뷰): Player 홈이 창보다 길면 스크롤 — 휠 · 포커스가 옮겨 간 줄이 보인다") {
+        const fs::path root = tempDir("scroll");
+        PlayerLibrary lib(root / "player.json");
+        for (usize i = 0; i < PlayerLibrary::kMaxRecent; ++i) { // 10 줄 × 64 + 머리 > 480
+            const fs::path game = root / std::format("g{}.sbpkg", i);
+            std::ofstream(game) << "x";
+            lib.remember({game, std::format("me.g{}", i), std::format("G{}", i), "1.0.0", "", false});
+        }
+        WindowDesc desc;
+        desc.width = 900;
+        desc.height = 480;
+        desc.highDpi = false;
+        HeadlessWindow window(desc);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{});
+        NullAudioBackend audio;
+        audio.init({});
+        PlayerConfig cfg;
+        cfg.fixedDt = 1.0 / 30.0;
+        cfg.ui = &gui;
+        cfg.library = &lib;
+        auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
+        REQUIRE(map.has_value());
+        PlayerApplication app(window, std::move(*map), audio, cfg);
+        for (int i = 0; i < 4; ++i) {
+            REQUIRE(app.frame());
+        }
+        REQUIRE(screenMode(app) == PlayerScreenMode::Home);
+        REQUIRE(app.screen()->model().recent.size() == PlayerLibrary::kMaxRecent);
+        const double height = app.uiHost()->viewport().height;
+        const auto last = app.screen()->forgetRow(PlayerLibrary::kMaxRecent - 1);
+        REQUIRE(last.has_value());
+        const auto boxOf = [&](gui::ComponentHandle h) -> gui::LayoutRect {
+            for (const gui::LayoutBox& b : app.uiHost()->lastLayout()->boxes()) {
+                if (b.component == h) {
+                    return b.bounds;
+                }
+            }
+            FAIL("상자가 없다");
+            return {};
+        };
+        CHECK(app.screen()->scrollRange() > 0.0);
+        CHECK(app.screen()->scrollOffset() == 0.0);
+        CHECK(boxOf(*last).y > height); // 창 밖 — 스크롤 없이는 누를 수 없다
+
+        // 휠 (아래로) — 끝까지, 마지막 줄이 창 안에 들어오고 그 자리를 누르면 그 줄이다
+        window.inject(MouseMove{{450.f, 240.f}, {0, 0}});
+        window.inject(MouseWheel{{0.f, -40.f}});
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(app.frame());
+        }
+        CHECK(app.screen()->scrollOffset() == doctest::Approx(app.screen()->scrollRange()));
+        const gui::LayoutRect seen = boxOf(*last);
+        CHECK(seen.y >= 0.0);
+        CHECK(seen.y + seen.height <= height);
+        CHECK(app.uiHost()->lastLayout()->hitTest({seen.x + seen.width / 2, seen.y + seen.height / 2}) == *last);
+
+        // 위로 되돌린 뒤 포커스를 마지막 줄로 — 그 줄이 보이게 따라간다
+        window.inject(MouseWheel{{0.f, 40.f}});
+        REQUIRE(app.frame());
+        CHECK(app.screen()->scrollOffset() == 0.0);
+        REQUIRE(app.uiHost()->input().setFocus(*last));
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(app.frame());
+        }
+        CHECK(app.screen()->scrollOffset() > 0.0);
+        const gui::LayoutRect focused = boxOf(*last);
+        CHECK(focused.y + focused.height <= height);
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("player app (APP-C-02, ADR-0262): 게임 열기 — 성공이면 InWorld · 제목 = 게임 이름 · 최근 게임, 실패면 오류 화면 · "
               "보고 묶음, 늦은 피드 = 알림") {
         struct FakeGame final : IWorldSession {

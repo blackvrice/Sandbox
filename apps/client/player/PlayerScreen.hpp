@@ -10,6 +10,7 @@
 //   Error   제목 · 할 일 | 자세히 (줄 바꿈) | [보고 묶음 만들기] [다른 게임 열기] [끝내기] | 보고 묶음 경로
 //   World   (게임 화면 위) 알림 카드만 — 바탕을 칠하지 않는다 (월드가 비친다)
 // 알림이 있고 열려 있으면 세 모드 모두 오른쪽 위에 카드 ([닫기]).
+// 홈 · 오류는 창보다 길면 세로로 스크롤한다 (휠 · 포커스가 옮겨 가면 그 부분이 보이게 — 예전 ImGui 화면의 BeginChild 와 같다).
 
 #include <filesystem>
 #include <memory>
@@ -59,6 +60,9 @@ public:
     [[nodiscard]] bool takeCloseNotices();
     // 화면 위에 그린 상자 (월드 모드 — 이 자리의 포인터는 게임에 주지 않는다)
     [[nodiscard]] bool covers(double x, double y) const noexcept;
+    // 홈 · 오류의 세로 스크롤 (UI 단위) — 내용이 창보다 길 때만 범위가 있다 (지난 frame 의 배치로)
+    [[nodiscard]] double scrollOffset() const noexcept { return m_scroll; }
+    [[nodiscard]] double scrollRange() const noexcept { return m_scrollRange; }
 
     // 시험 · 자동화: 부분의 컴포넌트 (최근 게임 줄 · 빼기는 index)
     [[nodiscard]] std::optional<gui::ComponentHandle> handleOf(Part part) const;
@@ -68,6 +72,7 @@ public:
     Expected<void> mount(uihost::UiHost& host) override;
     Expected<void> layout(uihost::UiHost& host, const gui::ComponentSnapshot& tree, std::vector<gui::LayoutNode>& out) override;
     Expected<void> paint(uihost::UiHost& host, const gui::LayoutFrame& frame, uihost::PaintList& out) override;
+    [[nodiscard]] std::vector<gui::LayoutScroll> scrolls() const override;
 
 private:
     enum class Role : u8 {
@@ -89,6 +94,10 @@ private:
     gui::EventReply pathEvent(const gui::RoutedEvent& ev);
     void editPath(std::string_view text);
     [[nodiscard]] std::vector<std::string> wrapped(const std::string& text, double em, double width) const;
+    [[nodiscard]] std::optional<gui::ComponentHandle> columnHandle() const noexcept;
+    [[nodiscard]] static bool insideColumn(Role role) noexcept;
+    bool scrollBy(double delta);
+    void updateScroll(const gui::LayoutFrame& frame, std::optional<gui::ComponentHandle> focus);
 
     PlayerScreenModel m_model;
     std::vector<Node> m_nodes;
@@ -98,6 +107,9 @@ private:
     std::optional<PlayerAction> m_action;
     bool m_closeNotices = false;
     gui::LayoutSize m_viewport{};
+    double m_scroll = 0.0;      // 본문 열의 내용 오프셋 (홈 · 오류)
+    double m_scrollRange = 0.0; // 열 안 내용의 아래 끝 - 열 상자의 아래 끝 (0 이상)
+    std::optional<gui::ComponentHandle> m_revealed; // 마지막으로 보이게 한 포커스 — 바뀔 때만 따라간다 (휠로 옮긴 자리를 되돌리지 않게)
 };
 
 } // namespace sbx::client
