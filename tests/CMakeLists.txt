@@ -995,6 +995,13 @@ if(TARGET sbx)
                         "-DCLIENT_MATCH=클라이언트 스크립트 omok.hud: 호출 [0-9]+ · 트랩 0"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sample_playthrough.cmake")
             set_tests_properties(sample_omok PROPERTIES LABELS "content" TIMEOUT 600)
+            # 노코드 HUD 데모 (v0.13 M7-T2) — 스크립트 0 (sbx check), rabbit_guard 규칙 + 데이터 HUD, 서버 = 로컬 = 패키지
+            add_test(NAME sample_hud_guard
+                COMMAND "${CMAKE_COMMAND}" -DSERVER=$<TARGET_FILE:GenesyraServer> -DCLIENT=$<TARGET_FILE:GenesyraClient>
+                        -DSBX=$<TARGET_FILE:sbx> "-DSAMPLE=${PROJECT_SOURCE_DIR}/samples/hud_guard"
+                        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sample_hud_guard" "-DRESULT_MATCH=게임 Finished · win" -DNO_SCRIPTS=ON
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/project/sample_playthrough.cmake")
+            set_tests_properties(sample_hud_guard PROPERTIES LABELS "content" TIMEOUT 600)
             # 패키지 데모 (v0.4 M6-T1) — 다른 폴더 · 빈 캐시에서 sbx install → sbx test → 서버 = 로컬 플레이 (프로젝트 · 패키지)
             add_test(NAME sample_stash
                 COMMAND "${CMAKE_COMMAND}" -DSERVER=$<TARGET_FILE:GenesyraServer> -DCLIENT=$<TARGET_FILE:GenesyraClient>

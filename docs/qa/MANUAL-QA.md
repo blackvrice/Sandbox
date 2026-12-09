@@ -674,6 +674,9 @@ GenesyraClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 
 [ ] (v0.13 ST-08-6) 창으로 개체를 고르고 인스펙터의 값 (예: 속도) 을 바꾼 뒤 › Prefab 으로 만들기 — 제안 id (… _variant), 틀린 id 는 [만들기] 가 꺼지고
     이유, 만들면 제목이 새 Prefab · "Prefab 과 다름" 표시가 사라짐, 편집 창 Prefab 목록에 새 것 → 배치하면 같은 값 · 같은 그림, Ctrl+Z 한 번에
     잇기 · Prefab 이 함께 돌아감, 콘텐츠 창 [저장 (팩 파일)] 로 팩에 남기기
+[ ] (v0.13 M7-T2) 창으로 GenesyraClient --world samples/hud_guard — 위 막대 (게임 상태 · 점수 · 먹이 · 덫 · 밤 · 낮 · ?) 와 왼쪽 아래 상자가 겹치거나
+    잘리지 않음, 시작 뒤 "게임 Running", 토끼를 고르면 기운 막대 · "기운 n / 최대" 가 움직임, 먹이 버튼 (또는 Q) 뒤 "마지막 행동" 글, 밤 · 낮
+    버튼으로 색만 바뀜, ? 로 도움말 접기, --locale en 으로 영어, 끝나면 "게임 Finished" (증거를 QA-EVIDENCE 에)
 [ ] (NG-06 (4)) 실제 Xbox 패드 — 연결 · 끊김 로그, 십자 · 스틱 · A · B · LB · RB 로 HUD · 메뉴 조작, 스틱 죽은 영역, 두 패드, 다른 창에
     포커스가 있을 때 무시 (Windows — 패드가 없어 시험은 가짜 소스)
 ```

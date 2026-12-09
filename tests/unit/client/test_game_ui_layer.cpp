@@ -3,10 +3,12 @@
 // 에서 HUD 버튼을 누르면 PlayerAction 이 가고 그 클릭은 게임 (에디터 · 선택) 에 가지 않는다
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <random>
 
 #include "apps/client/Application.hpp"
@@ -552,6 +554,99 @@ export default defineSystem({
         const std::vector<std::string> broken = layer.takeWarnings();
         CHECK(std::any_of(broken.begin(), broken.end(),
                           [](const std::string& w) { return w.find("strings/ko.json") != std::string::npos; }));
+    }
+    TEST_CASE("samples/hud_guard (v0.13 M7-T2): 노코드 HUD — 게임 중에는 모든 바인딩이 찬다 (상태 · 점수 · 고른 개체의 "
+              "기운 · 마지막 행동), 문서 둘 · 경고 0") {
+        TempDir root("hud_guard");
+        const fs::path dir = root.path / "hud_guard";
+        fs::copy(fs::path(SBX_SAMPLES_DIR) / "hud_guard", dir, fs::copy_options::recursive);
+        REQUIRE_FALSE(fs::exists(dir / "content" / "ecosystem" / "scripts")); // 스크립트 0
+        render::MaterialLibrary mats;
+        NetworkSessionDesc nd;
+        nd.world = dir.string();
+        nd.contentRoot = SBX_CONTENT_DIR;
+        nd.inlineServer = true;
+        auto session = NetworkSession::create(nd, mats);
+        REQUIRE_MESSAGE(session.has_value(), session.error().describe());
+        auto ns = std::move(*session);
+        const auto frames = [&](int n) {
+            for (int i = 0; i < n; ++i) {
+                ns->update(kDt);
+                render::RenderWorld w;
+                ns->extract(w);
+            }
+        };
+        for (int i = 0; i < 200 && !ns->ready(); ++i) {
+            frames(1);
+        }
+        REQUIRE(ns->ready());
+        const ui::IUiDataSource* data = ns->uiData();
+        REQUIRE(data != nullptr);
+
+        // 시작 → 카운트다운 3 초 뒤 Running
+        ns->gameCommand(GameCommand::Start);
+        for (int i = 0; i < 300 && ui::evaluate("session:state", *data).text != "Running"; ++i) {
+            frames(1);
+        }
+        REQUIRE(ui::evaluate("session:state", *data).text == "Running");
+
+        // 기운이 있는 개체 하나를 고른다 (같은 자리의 풀이 먼저 집히면 다음 개체)
+        const net::ClientWorld& w = *ns->clientWorld();
+        std::vector<Vec2> spots;
+        w.registry().forEachEntityByIndex([&](ecs::EntityId e) {
+            const auto* energy = w.registry().tryRead<comp::Energy>(e);
+            const auto* tr = w.registry().tryRead<comp::Transform>(e);
+            if (energy != nullptr && tr != nullptr) {
+                spots.push_back(tr->position);
+            }
+        });
+        REQUIRE_FALSE(spots.empty());
+        Vec2 chosen{};
+        for (const Vec2 p : spots) {
+            ns->selectAt(p, false);
+            if (!ns->selection().empty() &&
+                w.registry().tryRead<comp::Energy>(w.find(ns->selection().front())) != nullptr) {
+                chosen = p;
+                break;
+            }
+        }
+        REQUIRE_FALSE(ns->selection().empty());
+        const auto* energy = w.registry().tryRead<comp::Energy>(w.find(ns->selection().front()));
+        REQUIRE(energy != nullptr);
+        CHECK(ui::evaluate("component:life.energy.value@selected", *data).number == static_cast<f64>(energy->value));
+        CHECK(ui::evaluate("component:life.energy.max@selected", *data).number == static_cast<f64>(energy->max));
+
+        // 행동 하나 → 마지막 행동 결과 (받든 거절하든 글이 온다)
+        ns->playerAction("eco.feed", chosen);
+        for (int i = 0; i < 120 && !ui::evaluate("session:message", *data).known(); ++i) {
+            frames(1);
+        }
+        REQUIRE(ui::evaluate("session:message", *data).known());
+
+        // 층 — 프로젝트의 문서 둘 (eco.hud · eco.status) 을 ko 로 배치 · 그리기, 바인딩 자리에 "-" 가 없다
+        const std::optional<GameUiInfo> info = ns->gameUi();
+        REQUIRE(info.has_value());
+        CHECK(info->documents.size() == 2);
+        GameUiLayer layer;
+        layer.setSources(*info);
+        layer.setData(data);
+        layer.setLocale("ko");
+        layer.layout(1280, 720, 1.0f, ui::FixedTextMeasure{});
+        TextRenderer r;
+        layer.draw(r);
+        CHECK(layer.takeWarnings().empty());
+        const auto has = [&](const std::string& t) { return std::ranges::find(r.texts, t) != r.texts.end(); };
+        CHECK(has("게임 Running"));
+        CHECK(has(std::format("점수 {}", ui::evaluate("session:score[0]", *data).display())));
+        CHECK(has(std::format("기운 {} / {}", ui::evaluate("component:life.energy.value@selected", *data).display(),
+                              ui::evaluate("component:life.energy.max@selected", *data).display())));
+        CHECK(has(std::format("마지막 행동: {}", ui::evaluate("session:message", *data).display())));
+        CHECK(has("고른 토끼"));
+        for (const std::string& t : r.texts) {
+            CAPTURE(t);
+            CHECK_FALSE(t.ends_with(" -"));
+            CHECK(t.find(" - ") == std::string::npos);
+        }
     }
     TEST_CASE(
         "game ui layer (v0.7 M4-T1 (2)): 표시 이름 — \"@<키>\" 는 표의 글 (로케일), \"@@\" 는 '@', 그 밖은 그대로") {

@@ -1,0 +1,17 @@
+{
+  "id": "eco.status",
+  "layer": "hud",
+  "root": {
+    "kind": "panel", "id": "selected",
+    "anchor": { "min": [0, 1], "max": [0, 1] }, "offset": [8, -112, 328, -8],
+    "style": "eco.bar", "stack": "column", "gap": 6, "padding": 6,
+    "children": [
+      { "kind": "text", "id": "title", "text": "@eco.status.title" },
+      { "kind": "progress", "id": "energy", "value": { "bind": "component:life.energy.value@selected" },
+        "max": { "bind": "component:life.energy.max@selected" }, "size": [300, 16], "style": "eco.meter" },
+      { "kind": "text", "id": "energy-text", "text": "@eco.status.energy",
+        "args": [{ "bind": "component:life.energy.value@selected" }, { "bind": "component:life.energy.max@selected" }] },
+      { "kind": "text", "id": "message", "text": "@eco.status.message", "args": [{ "bind": "session:message" }], "overflow": "wrap" }
+    ]
+  }
+}
