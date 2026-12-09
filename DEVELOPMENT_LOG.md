@@ -7,6 +7,20 @@
 
 ---
 
+## 2026-12-09 — cmake: Graphics 패키지를 푼 시각으로 (CI "still dirty after 100 tries")
+
+**무엇을** — `cmake/SbxGraphicsPackage.cmake` 가 ZIP 을 `file(ARCHIVE_EXTRACT … TOUCH)` 로 푼다.
+
+**왜** — PR #5 의 windows-msvc 잡이 `ninja: error: manifest 'build-Debug.ninja' still dirty after 100 tries` 로 멈췄다. ZIP 의 시각은 시간대 없는
+지역 시각이라 KST 에서 만든 패키지를 UTC 러너에서 풀면 설정 파일 (GraphicsUIConfig.cmake 등 — 구성 의존 파일) 이 9 시간 미래가 되어,
+ninja 가 build.ninja 를 다시 만들어도 늘 더 오래돼 보인다. 로컬 (같은 시간대) 에서는 드러나지 않았다.
+
+**검증** — 빈 캐시 구성으로 푼 파일 시각 = 푼 시각, CI 재실행.
+
+**남은 일** — 없음 (업스트림 패키지 도구는 그대로 — 소비자가 시각을 믿지 않는다).
+
+---
+
 ## 2026-12-09 — cmake · external · tools · tests · docs: GraphicsSDK · GraphicsUI 를 바이너리 패키지로 (ADR-0291)
 
 **무엇을**

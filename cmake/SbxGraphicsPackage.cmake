@@ -73,7 +73,9 @@ function(_sbx_graphics_fetch out_prefix)
     endif()
     string(RANDOM LENGTH 8 tag)
     set(staging "${SBX_GRAPHICS_CACHE}/.extract-${tag}")
-    file(ARCHIVE_EXTRACT INPUT "${zip}" DESTINATION "${staging}")
+    # TOUCH: ZIP 의 시각은 시간대 없는 지역 시각 — 만든 곳 (KST) 보다 서쪽 (CI 의 UTC) 에서 풀면 설정 파일이 미래가 되어 ninja 가
+    # build.ninja 를 끝없이 다시 만든다 ("still dirty after 100 tries"). 푼 시각으로 맞춘다
+    file(ARCHIVE_EXTRACT INPUT "${zip}" DESTINATION "${staging}" TOUCH)
     if(NOT EXISTS "${staging}/${SBX_GRAPHICS_PACKAGE_NAME}/share/GraphicsUI/package.json")
         file(REMOVE_RECURSE "${staging}")
         message(FATAL_ERROR "${zip} 에 ${SBX_GRAPHICS_PACKAGE_NAME}/share/GraphicsUI/package.json 이 없다")
