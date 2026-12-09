@@ -1,8 +1,8 @@
 # Studio 자동 저장 · 크래시 복구 (v0.8 M6-T7 — docs/28-CREATOR-UX-GATES.md 3장 "복구", 24 D3, ADR-0113):
-#   sbx new → 헤드리스 SandboxClient --world <프로젝트> --autosave-seconds 1 → 강제 종료 (시간 초과로 죽인다) → 설정 폴더 recovery/<해시>/recovery.json
+#   sbx new → 헤드리스 GenesyraClient --world <프로젝트> --autosave-seconds 1 → 강제 종료 (시간 초과로 죽인다) → 설정 폴더 recovery/<해시>/recovery.json
 #   (clean false · tick T) → --recover 로 다시 시작 → "복구한다: worlds/recovered-1 (tick T" · 서버 "불러오기 'recovered-1' … tick T" (불러오기는
 #   세이브의 WorldHash 를 확인한다 — 같은 해시) → 프로젝트의 시작 월드는 그대로 · 복구본 폴더는 지웠다 → 깨끗이 끝난 실행 뒤에는 제안하지 않는다.
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_recovery.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_recovery.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

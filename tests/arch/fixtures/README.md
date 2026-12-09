@@ -13,8 +13,8 @@
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
-| `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — SandboxScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
-| `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — SandboxGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
+| `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — GenesyraScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
+| `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — GenesyraGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
 | `editor/services/BadService.hpp` | banned-header(imgui) + subpath-direction(editor/Editor.hpp · render) = 3 — Studio 서비스는 UI · render 를 모른다 (v0.8 ST-06-1) |
 | `editor/services/ServiceOk.hpp` | 0 — foundation · script · core · editor/services |
 | `editor/ToolOk.cpp` | 0 — editor/ (툴 · 패널) 는 ImGui · render · services 를 쓴다 |
@@ -27,7 +27,8 @@
 | `apps/client/presentation/RuntimeOk.cpp` | 0 — 게임 런타임은 엔진 모듈 · 런타임 파일 |
 | `theme/BadTokens.hpp` | banned-header(imgui) + module-direction(core) + subpath-direction(theme/imgui) = 3 — 디자인 토큰은 Foundation 만 (APP-B-02, ADR-0249) |
 | `theme/imgui/ThemeOk.cpp` | 0 — ImGui 테마 · 위젯은 ImGui · 토큰 · Foundation |
-| `apps/client/player/BadPlayer.cpp` | subpath-direction(editor/ui · apps/client/Application) = 2 — 게임 앱 층은 ImGui · 테마는 되고 제작 코드 · Studio 쪽 파일은 모른다 (APP-B-02, ADR-0250) |
+| `apps/client/player/BadPlayer.cpp` | subpath-direction(editor/gui · apps/client/Application) = 2 — 게임 앱 층은 ImGui · 테마는 되고 제작 코드 · Studio 쪽 파일은 모른다 (APP-B-02, ADR-0250) |
 | `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
 | `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
-| **합계** | **30** |
+| `apps/ide/BadIdeMain.cpp` | banned-header(imgui) = 1 — GenesyraIDE · GenesyraHub 의 main 은 ImGui 를 모른다 (GuiWindowHost, ADR-0285) |
+| **합계** | **31** |

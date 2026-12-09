@@ -1,4 +1,4 @@
-// SandboxStudio 진입점 (APP-C-02 조각 2, ADR-0263 — 제작 도구, ADR-0241). 준비 · 끝 보고는 게임 층 GameLaunch (SandboxClient 와 같은 차례),
+// GenesyraStudio 진입점 (APP-C-02 조각 2, ADR-0263 — 제작 도구, ADR-0241). 준비 · 끝 보고는 게임 층 GameLaunch (GenesyraClient 와 같은 차례),
 // 그 위에 Studio 서비스 (studio.json · 프로젝트 · 자동 저장 · 레이아웃 · 테스트 세션 · 빌드) 와 StudioApplication.
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console. WinMain 대신 main (07 6.1).
 #include <cstdio>
@@ -20,6 +20,7 @@
 #include "editor/services/TestService.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/AppPaths.hpp"
+#include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
 
 namespace {
@@ -33,7 +34,7 @@ std::filesystem::path utf8Path(const std::string& s) {
 int main(int argc, char** argv) {
     using namespace sbx;
     using namespace sbx::client;
-    GameLaunch launch({"SandboxStudio", "SandboxStudio", true});
+    GameLaunch launch({"GenesyraStudio", "GenesyraStudio", true});
     if (const auto code = launch.parse(argc, argv)) {
         return *code;
     }
@@ -72,6 +73,20 @@ int main(int argc, char** argv) {
     editor::services::LayoutService layouts(opts.safeMode ? std::filesystem::path() : configRoot / "studio" / "layouts",
                                             studio.newerVersion ? std::filesystem::path() : studioFile,
                                             studio.settings.layout);
+    // 예전 ImGui 설정 옮기기 (UI-R10-04, ADR-0290) — 한 번: layouts/<이름>.ini → <이름>.ini.old (지우지 않는다 — GraphicsUI 배치
+    // .guidock 으로 바꿀 수 없다, 그 이름은 프리셋에서 시작), studio.json 의 "windows" (ImGui 셸의 켜진 창) 키를 지운다.
+    // 안전 모드 · 더 새 studio.json 이면 아무 것도 바꾸지 않는다
+    for (const std::filesystem::path& old : layouts.retireLegacyLayouts()) {
+        log::info("studio", "예전 ImGui 배치를 {} 로 옮겼다 — 읽지 않는다 (GraphicsUI 배치는 .guidock, 그 이름은 프리셋에서 시작)",
+                  io::displayPath(old));
+    }
+    if (studio.settings.legacyWindows && !studio.newerVersion) {
+        if (const auto r = editor::services::removeStudioSetting(studioFile, "windows"); r) {
+            log::info("studio", "studio.json 의 예전 키 \"windows\" (ImGui 셸의 켜진 창) 를 지웠다 — 켜진 창은 작업 공간 배치가 든다");
+        } else {
+            log::warn("studio", "studio.json 의 예전 키 \"windows\" 를 지우지 못했다 — {}", r.error().describe());
+        }
+    }
     // 테스트 세션 (v0.8 ST-06-9) — 런처가 서비스보다 오래 산다 (서비스가 없어지며 남은 자식을 끝낸다)
     ProcessLauncher testLauncher;
     editor::services::TestService tests(testLauncher);
@@ -92,7 +107,6 @@ int main(int argc, char** argv) {
     cfg.developerPanels = studio.settings.developerPanels;
     cfg.compactDensity = studio.settings.compactDensity;
     cfg.theme = studio.settings.theme;     // v0.8 ST-06-2
-    cfg.windows = studio.settings.windows; // v0.13 ST-08-2
     cfg.studioSettingsFile = studio.newerVersion ? std::filesystem::path() : studioFile;
     cfg.tests = &tests;
     cfg.savesRoot = launch.saveDefaults().savesRoot; // 스크립트 디버거의 기록 (v0.9 ST-06-7)
@@ -100,10 +114,10 @@ int main(int argc, char** argv) {
     cfg.studioTitle = !opts.console; // --console (진단) 이면 진단 줄 제목 그대로
     {
         editor::services::TestPlan& tp = cfg.testPlan;
-        // 테스트 세션의 클라이언트 — 옆의 SandboxClient (ADR-0241)
+        // 테스트 세션의 클라이언트 — 옆의 GenesyraClient (ADR-0241)
         const std::filesystem::path self = io::executablePath();
-        tp.clientExe = self.parent_path() / ("SandboxClient" + self.extension().string());
-        tp.serverExe = self.parent_path() / ("SandboxServer" + self.extension().string());
+        tp.clientExe = self.parent_path() / ("GenesyraClient" + self.extension().string());
+        tp.serverExe = self.parent_path() / ("GenesyraServer" + self.extension().string());
         std::error_code ec;
         tp.logDir = std::filesystem::temp_directory_path(ec) / std::format("sbx-test-{}", opts.testPort);
         tp.clients = opts.testClients;
@@ -129,7 +143,6 @@ int main(int argc, char** argv) {
                                                                  opts.newTemplate};
         }
     }
-    cfg.graphicsUiHome = opts.graphicsUi; // UI-R1 (ADR-0174)
     if (opts.world) {
         cfg.saveName = launch.saveDefaults().saveName; // 게임 프로젝트면 시작 월드 — Ctrl+S 가 편집한 맵을 게임에 (M1-T5)
     }

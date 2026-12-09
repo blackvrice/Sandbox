@@ -1,6 +1,6 @@
-# Sandbox RHI ↔ Graphics SDK API 호환성 매트릭스
+# Genesyra RHI ↔ Graphics SDK API 호환성 매트릭스
 
-본 문서는 Sandbox RHI(`render/rhi/`)의 모든 공개 인터페이스, 열거형, 리소스 기술자 및 렌더러 사용 API를 Graphics SDK(`GraphicsSDK::Core`, `include/graphics/*.hpp`, commit `9345c181`)의 공개 API와 1:1 대조한 호환성 매트릭스입니다.
+본 문서는 Genesyra RHI(`render/rhi/`)의 모든 공개 인터페이스, 열거형, 리소스 기술자 및 렌더러 사용 API를 Graphics SDK(`GraphicsSDK::Core`, `include/graphics/*.hpp`, commit `9345c181`)의 공개 API와 1:1 대조한 호환성 매트릭스입니다.
 
 ---
 
@@ -10,7 +10,7 @@
 |---|---|
 | **직접 호환** | Graphics SDK 공개 API와 의미·시그니처가 1:1로 직접 대응됨 |
 | **어댑터로 호환** | `render/graphics_sdk/` 어댑터 계층의 변환·래핑으로 호출자 수정 없이 100% 동작함 |
-| **호출 방식 변경 필요** | 기존 Sandbox의 호출 순서(예: 기록 후 CPU 쓰기)를 어댑터의 지연 재생 또는 호출부 정렬로 변환해야 함 |
+| **호출 방식 변경 필요** | 기존 Genesyra의 호출 순서(예: 기록 후 CPU 쓰기)를 어댑터의 지연 재생 또는 호출부 정렬로 변환해야 함 |
 | **Graphics SDK 기능 확장 필요** | Graphics SDK 공개 API 또는 백엔드 구현에 기능 추가가 필요함 ([SDK_REQUIREMENTS.md](SDK_REQUIREMENTS.md) 참조) |
 | **플랫폼별 미지원** | 특정 OS/윈도우 시스템 백엔드에서만 아직 지원되지 않음 |
 | **통합 검증 필요** | API는 존재하나 상위 렌더 패스 전체와 결합한 실기 검증이 남아 있음 |
@@ -19,7 +19,7 @@
 
 ## 2. 핵심 인터페이스 호환성 매트릭스
 
-| Sandbox 기능 / API | SDK 대응 API | 호환 상태 | 추가 작업 / 어댑터 처리 | 테스트 상태 |
+| Genesyra 기능 / API | SDK 대응 API | 호환 상태 | 추가 작업 / 어댑터 처리 | 테스트 상태 |
 |---|---|---|---|---|
 | `createRenderDevice(DeviceDesc)` | `gfx::enumerateAdapters`, `gfx::createDevice(gfx::DeviceDesc)` | **어댑터로 호환** | `BackendType::Auto` 해석, `warp` → `softwareAdapter`, Validation 레이어 미설치 시 경고 후 폴백 | ✅ 완료 (`sbx_render_tests`) |
 | `IRenderDevice::caps()` | `gfx::Device::caps()`, `gfx::AdapterInfo` | **어댑터로 호환** | `adapterName`, `softwareAdapter`, `dedicatedVideoMemory`, `timestampQueries`, 정렬 상수 매핑 | ✅ 완료 (`test_rhi_basic`) |
@@ -49,7 +49,7 @@
 | `ICommandList::beginDebugEvent` / `endDebugEvent` | `gfx::CommandList::debugMarker` | **어댑터로 호환** | 디버그 마커 기록 (`VK_EXT_debug_utils` 미지원 시 안전하게 무시) | ✅ 완료 |
 | `ICommandList::writeTimestamp` / `resolveTimestamps` | `gfx::CommandList::beginTimestampScope` / `endTimestampScope` / `resolveTimestampScopes` / `timestampScopes()` | **어댑터로 호환** | 인덱스 타임스탬프를 구간 스코프로 변환하고, 슬롯 재사용(`beginFrame`) 시 ns 단위 누적 틱(`TimestampReadback`)으로 복원; 렌더 패스 내부 `resolveTimestamps` 호출 및 범위 초과 인덱스 검증 포함 | ✅ 완료 (`test_rhi_basic` timestamps 8B) |
 | `ICommandQueue::submit` / `wait` / `waitIdle` / `completedValue` | `gfx::CommandQueue::submit` / `wait` / `waitIdle` / `completedValue` | **어댑터로 호환** | 빈 제출 시에도 단조 증가 타임라인 펜스 보장, 5000ms 유한 타임아웃 분할 대기 및 Readback 버퍼 자동 동기화 | ✅ 완료 (`test_rhi_basic`) |
-| `ISwapChain::acquireNextTexture` / `present` / `resize` / `setVsync` | `gfx::Device::createSwapChain`, `gfx::SwapChain::acquireNextImage`, `currentBackbuffer`, `present`, `resize` | **어댑터로 호환** | `gfx::SwapChain::currentBackbuffer()`를 외부(`external = true`) `RhiTexture` 핸들로 등록하고 `present()`/`resize()` 전에 즉시 회수 | ✅ 완료 (`SandboxTests`, `SandboxClient`) |
+| `ISwapChain::acquireNextTexture` / `present` / `resize` / `setVsync` | `gfx::Device::createSwapChain`, `gfx::SwapChain::acquireNextImage`, `currentBackbuffer`, `present`, `resize` | **어댑터로 호환** | `gfx::SwapChain::currentBackbuffer()`를 외부(`external = true`) `RhiTexture` 핸들로 등록하고 `present()`/`resize()` 전에 즉시 회수 | ✅ 완료 (`GenesyraTests`, `GenesyraClient`) |
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### 3.1 `sbx::rhi::Format` ↔ `gfx::Format` / `gfx::VertexFormat`
 
-| Sandbox `Format` | 텍스처 (`gfx::Format`) | 정점 속성 (`gfx::VertexFormat`) | 호환 상태 | 비고 |
+| Genesyra `Format` | 텍스처 (`gfx::Format`) | 정점 속성 (`gfx::VertexFormat`) | 호환 상태 | 비고 |
 |---|---|---|---|---|
 | `Format::Unknown` | 미지원 (`InvalidArgument`) | 미지원 (`InvalidArgument`) | **직접 호환** | 유효성 검사용 |
 | `Format::RGBA8Unorm` | `gfx::Format::RGBA8UNorm` | `gfx::VertexFormat::UByte4Normalized` | **직접 호환** | 기본 렌더 타깃·텍스처·ImGui 색상 정점 |
@@ -76,10 +76,10 @@
 
 ### 3.2 `sbx::platform::NativeWindowHandle` ↔ `gfx::NativeSurfaceDesc`
 
-| 플랫폼 / 윈도우 백엔드 | Sandbox `NativeWindowHandle::Backend` | SDK `gfx::SurfaceKind` | 호환 상태 | 비고 |
+| 플랫폼 / 윈도우 백엔드 | Genesyra `NativeWindowHandle::Backend` | SDK `gfx::SurfaceKind` | 호환 상태 | 비고 |
 |---|---|---|---|---|
 | Windows Win32 | `Backend::Win32` (`hwnd`, `hinstance`) | `gfx::SurfaceKind::Win32` (`hwnd`, `hinstance`) | **직접 호환** | Windows D3D12 / Vulkan 완벽 동작 |
 | macOS Cocoa / Metal | `Backend::Cocoa` (`metalLayer`) | `gfx::SurfaceKind::MetalLayer` (`layer`) | **직접 호환** | `CAMetalLayer*` 전달 |
-| Linux X11 (Xlib) | `Backend::Xlib` (`xDisplay`, `xWindow`) | `gfx::SurfaceKind::Xcb` (`connection`, `window`) | **플랫폼별 미지원** | Sandbox Linux 창은 Xlib(`Display*`) 또는 Wayland를 사용하나 SDK는 XCB만 지원 (`SDK-REQ-008`) |
+| Linux X11 (Xlib) | `Backend::Xlib` (`xDisplay`, `xWindow`) | `gfx::SurfaceKind::Xcb` (`connection`, `window`) | **플랫폼별 미지원** | Genesyra Linux 창은 Xlib(`Display*`) 또는 Wayland를 사용하나 SDK는 XCB만 지원 (`SDK-REQ-008`) |
 | Linux Wayland | `Backend::Wayland` (`wlDisplay`, `wlSurface`) | 미지원 | **플랫폼별 미지원** | `SDK-REQ-008` |
 | Headless | `Backend::Headless` | 스왑체인 불필요 (오프스크린 RHI) | **직접 호환** | `sbx_render_tests` 및 헤드리스 검증에서 사용 |

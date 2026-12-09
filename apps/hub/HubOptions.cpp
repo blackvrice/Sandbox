@@ -159,7 +159,7 @@ std::optional<usize> sectionIndex(std::string_view name) {
 }
 
 std::string hubUsage() {
-    return "사용법: SandboxHub [옵션]\n"
+    return "사용법: GenesyraHub [옵션]\n"
            "  -h, --help              이 도움말\n"
            "      --version           버전과 빌드 정보\n"
            "      --version-json      버전 · 형식 판을 JSON 한 줄로\n"
@@ -177,7 +177,7 @@ std::string hubUsage() {
            "      --launch-append \"<인자 …>\"  (--headless) 행동이 프로그램을 실제로 따로 띄운다 — 명령 끝에 이 인자들을 더해서\n"
            "                          (시험 — 띄운 프로그램도 --headless 로)\n"
            "\n"
-           "SandboxHub 는 런처다. 프로그램 · 프로젝트 · 게임을 따로 띄우고 (Hub 를 닫아도 돈다), 다른 프로그램의 설정은 읽기만 한다.\n"
+           "GenesyraHub 는 런처다. 프로그램 · 프로젝트 · 게임을 따로 띄우고 (Hub 를 닫아도 돈다), 다른 프로그램의 설정은 읽기만 한다.\n"
            "계정 · 스토어 · 업데이트는 플랫폼 서비스가 없다 (ADR-0246).\n";
 }
 

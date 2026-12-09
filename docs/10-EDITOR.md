@@ -1,6 +1,6 @@
 # 10. 에디터
 
-> **규범 문서.** 샌드박스 에디터의 구조와 편집 흐름을 정합니다 (Phase 12 에 구현 — 그 전에는 설계 문서였다). 상태: **Phase 12A 구현** — SandboxEditor(`editor/`), IEditorHost ·
+> **규범 문서.** 샌드박스 에디터의 구조와 편집 흐름을 정합니다 (Phase 12 에 구현 — 그 전에는 설계 문서였다). 상태: **Phase 12A 구현** — GenesyraEditor(`editor/`), IEditorHost ·
 > ICommandSink, 툴 다섯(Select · Move · Place · TerrainBrush · Erase), EditPreview, "편집" 패널(Palette · Terrain 의 첫 모양) —
 > 2 · 3 · 6.1 · 9장의 "Phase 12A 구현" 단락. **Phase 12B 구현** — Inspector(리플렉션 필드 → ChangeComponent, 서버 전용 값은
 > 선택 상세로) · Hierarchy("목록") · Undo/Redo — 2 · 4 · 6.2 · 9 · 10장의 "Phase 12B 구현" 단락. **Phase 12C 구현** — 역할
@@ -27,7 +27,7 @@ E4. Inspector 는 리플렉션으로 자동 생성한다. 컴포넌트마다 UI 
 ## 2. 구조
 
 ```text
-SandboxEditor
+GenesyraEditor
  ├─ EditorContext     ClientWorld&, ContentDatabase&, Selection, ActiveTool, Camera2D&, ICommandSink&, Role
  ├─ panels/
  │    Hierarchy       관련 엔티티 목록 (필터: 태그, Prefab, 이름) — v0.12 ST-06-6 ✅ 검색 낱말 · 편집기 그룹 (ADR-0162, 아래 11장)
@@ -208,7 +208,7 @@ netId 잇기   다시 만든 개체는 새 netId — IdRemap(옛 → 새, 사슬
 Phase 12C 구현 (ADR-0030):
 
 ```text
-Owner        싱글플레이 = 언제나. 전용 서버 = SandboxServer --owner-key <k> 를 띄우고 SandboxClient --owner-key <k> 로 들어온 사람
+Owner        싱글플레이 = 언제나. 전용 서버 = GenesyraServer --owner-key <k> 를 띄우고 GenesyraClient --owner-key <k> 로 들어온 사람
              (틀린 열쇠 · 열쇠 없는 서버에 열쇠 = 접속 거절). 열쇠는 평문 — LAN · 신뢰하는 환경 전용 (Phase 9 와 같다)
 역할 바꾸기  "접속자" 패널의 콤보 → SetRole → 서버 Net 절반이 위 표의 "역할 부여" 열대로 (net::roleCanAssign — 패널도 같은 함수로
              콤보를 채운다): Owner = 누구든 무엇이든, Admin = Admin 아래인 사람을 Editor 이하로, 자기 자신은 못 바꾼다. 결과는 패널

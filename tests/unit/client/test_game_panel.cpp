@@ -1,4 +1,4 @@
-// v0.2 M2-T3 클라이언트 (docs/10-EDITOR.md 9장, ADR-0045): "게임" 패널 — 상태 한 줄 · 그리기, 싱글플레이(로컬 서버)
+// v0.2 M2-T3 클라이언트 (docs/10-EDITOR.md 9장, ADR-0045): "게임" 패널 — 상태 한 줄, 싱글플레이(로컬 서버)
 // 게임 프로젝트에서 Lobby → 시작 → 끝 → 자동 재시작 → 다시 Lobby, 재시작 단추.
 #include <doctest/doctest.h>
 
@@ -8,14 +8,10 @@
 #include <memory>
 #include <random>
 
-#include <imgui.h>
-
 #include "apps/client/NetworkSession.hpp"
-#include "apps/client/ui/GamePanel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/project/GameProject.hpp"
-#include "platform/common/HeadlessWindow.hpp"
 
 using namespace sbx;
 using namespace sbx::client;
@@ -67,7 +63,7 @@ fs::path makeGameProject(const fs::path& root) {
 
 TEST_SUITE("client") {
 
-    TEST_CASE("game panel: 상태 한 줄 · 모든 상태를 그린다 · 단추") {
+    TEST_CASE("game panel: 상태 한 줄 (작업 공간의 게임 패널이 쓰는 글)") {
         GameInfo info;
         info.modeId = "eco.quick";
         info.modeName = "빠른 판";
@@ -90,27 +86,6 @@ TEST_SUITE("client") {
         CHECK(gameStateLine(info) == "Finished — 중단");
         info.result = 3;
         CHECK(gameStateLine(info) == "Finished — 무승부");
-
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        std::optional<GameCommand> req;
-        const auto uiFrame = [&](const GameInfo& gi) {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            req = drawGamePanel(gi);
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        };
-        for (u8 s = 0; s < 4; ++s) {
-            info.state = s;
-            info.canControl = s % 2 == 0;
-            info.autoRestart = s == 3;
-            info.message = s == 2 ? "GameControl 거절: 참가자가 모자랍니다" : "";
-            uiFrame(info);
-            CHECK_FALSE(req); // 누르지 않았다
-        }
     }
 
     TEST_CASE("game (local server): 게임 프로젝트는 Lobby 로 열린다 → 시작 → 끝 → 자동 재시작 → Lobby, 재시작 단추") {

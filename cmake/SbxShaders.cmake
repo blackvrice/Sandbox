@@ -32,7 +32,7 @@ elseif(SBX_ENABLE_VULKAN OR APPLE)
 else()
     set(_sbx_shaders_default OFF)
 endif()
-option(SBX_BUILD_SHADERS "HLSL 셰이더를 빌드해 SandboxRender 에 내장 (DXC · Python 3 필요)" ${_sbx_shaders_default})
+option(SBX_BUILD_SHADERS "HLSL 셰이더를 빌드해 GenesyraRender 에 내장 (DXC · Python 3 필요)" ${_sbx_shaders_default})
 set(SBX_DXC "" CACHE FILEPATH "dxc 실행 파일 (비면: Windows 는 고정 버전을 내려받는다)")
 
 # MSL (Phase 14, ADR-0035): SPIR-V 를 SPIRV-Cross(external/spirv-cross)로 MSL 로 바꿔 함께 내장한다. macOS 는 기본 ON,

@@ -39,8 +39,6 @@ constexpr BuiltinHlslEntry kBuiltinHlsl[] = {
     {"grid.ps", kGridHlsl, "PSMain", gfx::ShaderStage::Fragment},
     {"lines.vs", kLinesHlsl, "VSMain", gfx::ShaderStage::Vertex},
     {"lines.ps", kLinesHlsl, "PSMain", gfx::ShaderStage::Fragment},
-    {"imgui.vs", kImguiHlsl, "VSMain", gfx::ShaderStage::Vertex},
-    {"imgui.ps", kImguiHlsl, "PSMain", gfx::ShaderStage::Fragment},
 };
 
 template <std::size_t N>
@@ -116,12 +114,6 @@ Expected<gfx::ShaderBinary> resolveVulkanShader(const GraphicsSdkShader& shader)
     if (shader.name == "lines.ps") {
         return makeSpirvBinary(gfx::ShaderStage::Fragment, kLinesPs);
     }
-    if (shader.name == "imgui.vs") {
-        return makeSpirvBinary(gfx::ShaderStage::Vertex, kImguiVs);
-    }
-    if (shader.name == "imgui.ps") {
-        return makeSpirvBinary(gfx::ShaderStage::Fragment, kImguiPs);
-    }
 
     const gfx::ShaderStage stage =
         shader.stage == ShaderStage::Vertex ? gfx::ShaderStage::Vertex : gfx::ShaderStage::Fragment;
@@ -164,7 +156,6 @@ Expected<void> verifyVulkanShaderSources() {
         {"terrain", kTerrainHlslSha256, kTerrainSourceSha256},
         {"grid", kGridHlslSha256, kGridSourceSha256},
         {"lines", kLinesHlslSha256, kLinesSourceSha256},
-        {"imgui", kImguiHlslSha256, kImguiSourceSha256},
     };
     std::string stale;
     for (const Pair& p : pairs) {

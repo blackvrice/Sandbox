@@ -55,7 +55,7 @@ file(REMOVE_RECURSE "${OUT}/a")
 
 # 기계 B: 배포 묶음의 엔진
 set(platform "test-x")
-set(name "sandbox-${VERSION}-${platform}")
+set(name "genesyra-${VERSION}-${platform}")
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${SOURCE}" "-DOUT=${OUT}/dist" "-DVERSION=${VERSION}"
                         "-DPLATFORM=${platform}" -DCONFIG=test -DCOMMIT=test -DTOOLCHAIN=test
                         "-DSERVER=${SERVER}" "-DSBX=${SBX}" "-DCLIENT=${CLIENT}"

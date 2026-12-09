@@ -1,17 +1,7 @@
 #pragma once
-// Studio 홈 (v0.8 M6-T1 → UI-2 — docs/29-STUDIO-UI.md 4장, ADR-0111 · ADR-0118). --world 없이 열면 (MainMenu) 창 전체:
-//
-//   위 막대   Sandbox Studio · 파일 (새 프로젝트 · 프로젝트 열기 · 끝내기) · 보기 (간격) · 도움말 (엔진 판) · 엔진 판
-//   사이드바  프로젝트 · 새 프로젝트 · 예제 (samples/ 가 있을 때)
-//   프로젝트  검색 · [프로젝트 열기] [새 프로젝트] · 복구 알림 (깨끗이 끝나지 않은 프로젝트) · 카드 (이니셜 ·
-//             이름 · gameId · 판 · 경로 · 최근 연 때 · 복구 가능 · 폴더 없음 · ⋯ 메뉴 — 열기 · 목록에서 빼기).
-//             카드 바탕 클릭 = 열기
-//   새 프로젝트 단계 1 템플릿 → 2 이름 · gameId (바로 검사) → 3 위치 → 만들기 (ProjectService::create —
-//             명령 studio.new-project)
-//   예제      samples/ 의 게임 프로젝트 — [복사해서 시작] (위치를 묻고 복사 · 열기 — 예제 폴더는 고치지 않는다)
-//
-// 화면은 그리기와 고른 일만 — 일은 Application 이 명령 표 · ProjectService · AutosaveService 로 한다 (25 S2). 폴더
-// 고르기 창 (OS 대화 상자) 은 [계획] — 지금은 경로 글자 (복사 · 붙여 넣기).
+// Studio 홈의 상태 (v0.8 M6-T1 → UI-2 — docs/29-STUDIO-UI.md 4장, ADR-0111 · ADR-0118): 새 프로젝트 · 열기 폼의 값, 홈이 고른 일
+// (StudioHomeAction), 홈이 보는 것 (StudioHomeView). 그리기는 GraphicsUI 홈 (editor/gui/StudioHomeScreen — UI-R1) — 예전 ImGui
+// 홈 · 복구 창은 지웠다 (UI-R10-01, ADR-0287). 일은 Studio 앱이 명령 표 · ProjectService · AutosaveService 로 한다 (25 S2).
 
 #include <array>
 #include <filesystem>
@@ -73,11 +63,5 @@ using editor::services::displayTime;
 using editor::services::filterRecent;
 using editor::services::suggestGameId;
 using editor::services::suggestProjectDir;
-
-// 복구 제안 창 (v0.8 M6-T7) — true = 복구, false = 버리기, nullopt = 아직 고르지 않음
-std::optional<bool> drawRecoveryPrompt(const editor::services::RecoveryInfo& info);
-
-// 그린다 (ImGui 프레임 안에서 — 창 전체). 고른 일 하나 (없으면 nullopt)
-std::optional<StudioHomeAction> drawStudioHome(StudioHomeState& state, const StudioHomeView& view);
 
 } // namespace sbx::client

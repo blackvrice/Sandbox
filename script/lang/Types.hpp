@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 타입. docs/19-SANDBOXSCRIPT.md 5장, ADR-0056 3.
+// GenesyraScript 타입. docs/19-SANDBOXSCRIPT.md 5장, ADR-0056 3.
 //
 // 타입은 TypeTable 에 한 번씩 만든다 (같은 모양 = 같은 TypeId — 배열 · 널 가능은 원소로 찾고, 구조체 · enum · 불투명은
 // 선언마다 하나). Error 는 이미 보고한 오류의 자리 — 무엇과도 맞는다고 보고 같은 오류가 이어서 나지 않게 한다.

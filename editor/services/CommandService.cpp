@@ -145,6 +145,36 @@ Expected<std::string> normalizeShortcut(std::string_view text) {
     return out + *key;
 }
 
+std::string shortcutFromKey(std::string_view key, u8 mods) {
+    // 플랫폼 이름 → 단축키 이름 (숫자 · 구두점). 나머지 (글자 · F1 ~ F24 · Enter · Escape · Home …) 는 이름 그대로 맞춘다
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 11> kPunct{{
+        {"Minus", "-"}, {"Equal", "="}, {"LeftBracket", "["}, {"RightBracket", "]"}, {"Backslash", "\\"},
+        {"Semicolon", ";"}, {"Apostrophe", "'"}, {"Grave", "`"}, {"Comma", ","}, {"Period", "."}, {"Slash", "/"},
+    }};
+    std::string name(key);
+    if (key.size() == 6 && key.starts_with("Digit")) {
+        name = std::string(1, key[5]);
+    }
+    for (const auto& [from, to] : kPunct) {
+        if (key == from) {
+            name = std::string(to);
+        }
+    }
+    const std::optional<std::string> k = keyName(name);
+    if (!k) {
+        return {}; // 수정자 키 · 키패드 · 마우스 …
+    }
+    std::string out;
+    // 적는 차례 Ctrl · Shift · Alt · Super (normalizeShortcut 과 같다). 비트는 플랫폼 값
+    for (const auto& [bit, label] : {std::pair<u8, std::string_view>{2, "Ctrl"}, {1, "Shift"}, {4, "Alt"}, {8, "Super"}}) {
+        if ((mods & bit) != 0) {
+            out += label;
+            out += '+';
+        }
+    }
+    return out + *k;
+}
+
 bool isCommandId(std::string_view id) noexcept {
     if (id.empty() || id.size() > 64 || id.front() == '.' || id.back() == '.' ||
         id.find('.') == std::string_view::npos || id.find("..") != std::string_view::npos) {

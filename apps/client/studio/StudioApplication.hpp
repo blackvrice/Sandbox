@@ -1,5 +1,5 @@
 #pragma once
-// Studio 앱 (APP-B-02 조각 8 — SandboxStudioApp, ADR-0260): 게임 앱 GameApp 위의 Studio (셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 ·
+// Studio 앱 (APP-B-02 조각 8 — GenesyraStudioApp, ADR-0260): 게임 앱 GameApp 위의 Studio (셸 · 패널 · 명령 · 홈 · 빌드 · 테스트 세션 ·
 // 자동 저장 · GraphicsUI 작업 공간). 옛 이름 Application · apps/client/Application.hpp 는 별칭. docs/01-ARCHITECTURE.md 3장, docs/07-PLATFORM.md.
 //
 //   Boot → MainMenu → Connecting → InWorld(Play|Edit) → Shutdown
@@ -22,7 +22,7 @@
 // (GameUiFrame — 게임 층) 은 꺼냈다. 조각 4 (ADR-0252): 월드 입력 — 카메라 · 박스 선택 · 게임 키 (WorldControls — 런타임). 조각 5
 // (ADR-0257): 월드 진행 · 세션 흐름 (WorldStep). 조각 6 (ADR-0258): 그 상태 · 게임 엔진 키 · 월드 입력 차례를 GameWorldFrame (런타임) 한 곳에 —
 // Application 은 Studio 키 (에디터 툴 · 되돌리기 · 초점 · 빠른 저장 · 패널) 와 에디터 훅만. 조각 8 (ADR-0260): 이 클래스가 StudioApplication
-// (Studio 앱 라이브러리 SandboxStudioApp) — 게임 층 · 런타임은 이것을 링크하지 않는다.
+// (Studio 앱 라이브러리 GenesyraStudioApp) — 게임 층 · 런타임은 이것을 링크하지 않는다.
 
 #include <array>
 #include <chrono>
@@ -48,14 +48,12 @@
 #include "apps/client/studio/StudioHome.hpp"
 #include "apps/client/studio/StudioShell.hpp"
 #include "apps/client/ui/ActionPanel.hpp"
-#include "apps/client/ui/DebugPanels.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "apps/client/ui/FontFallback.hpp"
 #include "apps/client/ui/GameUiFrame.hpp"
 #include "apps/client/ui/GuiContentModel.hpp"
-#include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp" // 앱 셸 (apps/shell — ADR-0217) 의 이름
+#include "uihost/GuiImageStore.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
-#include "apps/client/ui/WorldPanel.hpp"
 #include "editor/Editor.hpp"
 #include "editor/services/AutosaveService.hpp"
 #include "editor/services/BuildService.hpp"
@@ -65,18 +63,7 @@
 #include "editor/services/ProjectService.hpp"
 #include "editor/services/ScriptDebugService.hpp"
 #include "editor/services/TestService.hpp"
-#include "editor/ui/AssetBrowserPanel.hpp"
-#include "editor/ui/ProjectExplorerPanel.hpp"
-#include "editor/ui/BuildPanel.hpp"
-#include "editor/ui/CommandPalette.hpp"
-#include "editor/ui/ConsolePanel.hpp"
-#include "editor/ui/ContentPanel.hpp"
-#include "editor/ui/EditorPanel.hpp"
-#include "editor/ui/InspectorPanel.hpp"
-#include "editor/ui/LayoutPanel.hpp"
-#include "editor/ui/ScriptDebugPanel.hpp"
-#include "editor/ui/TestPanel.hpp"
-#include "editor/ui/UiDesignerPanel.hpp"
+#include "editor/services/UiDesignService.hpp"
 #include "foundation/types/Error.hpp"
 #include "platform/common/ActionMap.hpp"
 #include "platform/common/Audio.hpp"
@@ -94,11 +81,8 @@ using editor::gui::StudioSettingsScreen;
 using editor::gui::StudioWorkspace;
 
 // 게임 프레임의 칸 (maxFrames · renderer · world · ui · fixedDt · 키 · 게임 UI · 패드 · 알림 · 리플레이 …) 은 GameConfig (GameApp.hpp —
-// ADR-0259 · 0262). Player (SandboxClient) 는 PlayerApplication (게임 층) — Studio 에 Player 모드는 없다 (ADR-0262)
+// ADR-0259 · 0262). Player (GenesyraClient) 는 PlayerApplication (게임 층) — Studio 에 Player 모드는 없다 (ADR-0262)
 struct AppConfig : GameConfig {
-    // Studio 홈을 GraphicsUI 로 (UI-R1 — --ui graphicsui, ADR-0174). 프로젝트 안 (셸 · 패널) · Player 는 그대로 ImGui.
-    // 그리기는 과도기 경로 (GraphicsUiImGuiBridge — ImGui 렌더러) 라 ui 가 있어야 한다
-    bool graphicsUiHome = false;
     std::string saveName; // "월드" 창 · Ctrl+S 의 처음 이름 (비면 quicksave — 게임 프로젝트는 시작 월드, M1-T5)
     // Studio 홈 (v0.8 M6-T1 — ADR-0111): 프로젝트 서비스 (Application 보다 오래 산다 — 없으면 홈 없음), 프로젝트 폴더 →
     // 세션, 시작하자마자 할 새 프로젝트 (--new-project — 명령 studio.new-project 로)
@@ -116,18 +100,16 @@ struct AppConfig : GameConfig {
     editor::services::AutosaveService* autosave = nullptr;
     bool recoverOnStart = false;
     u32 abortAfterAutosaves = 0; // 시험 훅 (SBX_TEST_HOOKS, ADR-0216): n 번째 자동 저장 뒤 std::_Exit(3) — 충돌 흉내
-    // 레이아웃 (v0.8 M6-T6 — ADR-0114): 서비스 (Application 보다 오래 산다 — 없으면 배치를 저장하지 않는다). 시작에
-    // 지금 레이아웃을 적용하고, ImGui 가 바뀌었다고 하면 · 끝낼 때 저장한다
+    // 레이아웃 (v0.8 M6-T6 — ADR-0114): 서비스 (Application 보다 오래 산다 — 없으면 배치를 저장하지 않는다). 작업 공간의
+    // 배치 (도크 바이트 — UI-R2-07) 를 지금 이름에서 읽고, 바뀌면 (놓은 뒤) · 끝낼 때 저장한다
     editor::services::LayoutService* layouts = nullptr;
     // Studio 셸 (v0.8 UI-1 — ADR-0118): 개발자 창 · 촘촘한 간격의 처음 값 (studio.json), 바뀌면 쓸 파일 (비면 쓰지
     // 않는다 — 안전 모드), 엔진 판 (메뉴 · 도움말)
     bool developerPanels = false;
     bool compactDensity = false;
     std::string theme; // "dark" · "light" · "high-contrast" (v0.8 ST-06-2 — studio.json)
-    // 켜진 창 (v0.13 ST-08-2 — studio.json "windows"). 없으면 ShellView 기본값 (scene 배치의 적은 창)
-    std::optional<std::vector<std::string>> windows;
     std::filesystem::path studioSettingsFile;
-    // 창 제목 (v0.8 UI-3): true = "<프로젝트> — Sandbox Studio" (개발자 창이면 진단 줄 그대로), false = 진단 줄 (시험 ·
+    // 창 제목 (v0.8 UI-3): true = "<프로젝트> — Genesyra Studio" (개발자 창이면 진단 줄 그대로), false = 진단 줄 (시험 ·
     // --console)
     bool studioTitle = false;
     // 테스트 세션 (v0.8 ST-06-9 — ADR-0115): 서비스 (Application 보다 오래 산다 — 없으면 끔), 계획의 기본 (실행 파일 ·
@@ -165,7 +147,7 @@ public:
     [[nodiscard]] const uihost::UiFrameStats* graphicsUiStats() const noexcept {
         return m_guiHost ? &m_guiHost->stats() : nullptr;
     }
-    // 시험 · 진단: GraphicsUI 홈 화면 · 호스트 (처음 그리기 전 · 기존 UI 로 바꾼 뒤에도 남는다 — active 로 구분)
+    // 시험 · 진단: GraphicsUI 홈 화면 · 호스트 (처음 그리기 전엔 nullptr, 만들지 못했으면 active 가 false)
     [[nodiscard]] const StudioHomeScreen* graphicsUiHome() const noexcept { return m_guiHome.get(); }
     [[nodiscard]] const uihost::UiHost* graphicsUiHost() const noexcept { return m_guiHost.get(); }
     [[nodiscard]] bool graphicsUiHomeActive() const noexcept { return m_guiHomeActive; }
@@ -174,7 +156,7 @@ public:
     [[nodiscard]] StudioWorkspace* graphicsUiWorkspace() noexcept {
         return m_guiWorkspaceOpen || guiWorldActive() ? m_guiWorkspace.get() : nullptr;
     }
-    // 프로젝트 안에서 GraphicsUI 작업 공간을 ImGui 셸 대신 그리나 (ADR-0179 — --ui graphicsui 의 기본, "기존 UI 로" · 명령으로 끈다)
+    // 프로젝트 안에서 작업 공간을 그리나 (ADR-0179 — UI 가 있고 F1 로 숨기지 않았고 작업 공간을 만들 수 있었다)
     [[nodiscard]] bool guiWorldActive() const noexcept;
     // 시험: 작업 공간 콘텐츠 패널에 보기를 만들어 준 수 (열쇠가 바뀔 때만 오른다 — ADR-0200)
     [[nodiscard]] u64 guiContentViewsBuilt() const noexcept { return m_guiContentViews; }
@@ -196,11 +178,9 @@ public:
     [[nodiscard]] const editor::services::CommandService& commands() const noexcept { return m_commands; }
     [[nodiscard]] StudioHomeState& studioHomeState() noexcept { return m_home; }
     [[nodiscard]] const std::filesystem::path& projectDir() const noexcept { return m_projectDir; }
-    [[nodiscard]] const editor::BuildPanelState& buildPanel() const noexcept { return m_buildPanel; }
-    // Studio 셸 (v0.8 UI-1) — 보기 · 개발자 창 · 다음 프리셋 (시험이 바꾼다)
+    [[nodiscard]] const BuildPanelState& buildPanel() const noexcept { return m_buildPanel; }
+    // Studio 셸 (v0.8 UI-1) — 테마 · 간격 · 개발자 창 (시험이 바꾼다)
     [[nodiscard]] ShellState& shell() noexcept { return m_shell; }
-    [[nodiscard]] const editor::PaletteState& palette() const noexcept { return m_palette; } // v0.8 ST-06-2
-    [[nodiscard]] bool shortcutsOpen() const noexcept { return m_shortcutsOpen; }
     [[nodiscard]] IWorldSession* world() const noexcept { return m_config.world; } // 지금 세션 (홈에서 들어간 것 포함)
     // "행동" 패널 상태 (시험 · 도구 — 패널에서 고른 것처럼 행동을 쥔다)
     [[nodiscard]] ActionPanelState& actionPanel() noexcept { return m_app.actionPanel(); }
@@ -211,7 +191,6 @@ public:
 
 private:
     // IGameAppHost — 게임 프레임 (GameApp) 에 Studio 가 끼어드는 자리 (ADR-0259)
-    void beforeUiFrame() override;
     Capture uiCapture(const platform::InputState& raw) override;
     bool rebindPointerBlocked(const platform::InputState& raw) override;
     void keysChanged(const platform::ActionMap& map) override;
@@ -238,8 +217,13 @@ private:
     void studioOpen(const std::filesystem::path& dir);
     void studioCopyExample(const std::filesystem::path& example, const std::filesystem::path& dest); // v0.8 UI-2
     // GraphicsUI Studio 홈 (UI-R1 — ADR-0174): 처음 부를 때 호스트를 만들고, 최근 목록이 바뀌면 다시 마운트한다.
-    // 고른 일은 ImGui 홈과 같은 StudioHomeAction 으로 돌려준다 (같은 처리). 실패하면 기록하고 ImGui 홈으로 돌아간다
+    // 고른 일은 StudioHomeAction 으로 돌려준다. 실패하면 기록하고 그리지 않는다
     std::optional<StudioHomeAction> guiHomeFrame();
+    // GraphicsUI 화면 한 frame 을 창 frame 에 (layers 가 묶음을 add — 게임 UI 위, GPU 층 — ADR-0282 · 0288)
+    void guiPresent(const std::function<void(appshell::GuiWindowHost&)>& layers);
+    // 창 frame 의 UI 배율 · 논리 크기 (GuiWindowHost — contentScale × 사용자 uiScale)
+    [[nodiscard]] f32 guiScale() const;
+    [[nodiscard]] graphics_ui::core::LayoutSize guiLogical() const;
     // GraphicsUI 설정 화면 (GXML — UI-R2-02): 홈 대신 그린다. 테마 · 개발자 창은 기존 명령, 간격은 홈과 같은 Density 행동
     std::optional<StudioHomeAction> guiSettingsFrame(f32 scale);
     // GraphicsUI Dock 작업 공간 (UI-R2-05): 홈 대신 그린다. 패널의 의도 — 홈으로 · 배치 초기화 · 명령 실행 (기존 명령 표)
@@ -261,13 +245,22 @@ private:
     void studioBuildFrame(); // 빌드 보고 받기 · --run-command · 끝내기
     void autosaveFrame();    // 자동 저장 · 복구 제안 (v0.8 M6-T7)
     void restoreRecovery();
-    // 레이아웃 (v0.8 M6-T6): 바뀌었으면 저장 · 고른 일 처리 · 지금 배치 저장 (announce = 로그에 알린다)
-    void layoutFrame();
-    void applyLayoutAction(const editor::LayoutPanelAction& a);
+    // 레이아웃 (v0.8 M6-T6): 이름 고르기 (떠나는 배치를 저장하고 그 이름의 배치 · 프리셋) · 기본 배치로 (지금 이름의 프리셋)
+    void selectLayout(const std::string& name);
+    void resetLayout();
+    // 명령의 "보기" (콘솔 · 디버거 · 단축키) — 작업 공간에서 그 패널 탭을 앞으로
+    void showWorkspacePanel(graphics_ui::core::DockPaneId pane);
+    // 에셋의 바뀜 (v0.10 ST-06-3 — Hot Reload): id · 지금 경로 · 옛 경로
+    struct AssetChange {
+        std::string id;
+        std::string path;
+        std::string oldPath;
+    };
     // 에셋 창의 바뀜 (v0.10 ST-06-3 — Hot Reload): 그 에셋을 부르는 스프라이트 키 (asset:<id> · 경로 · 옛 경로) 를 다시
     // 올린다
-    void reloadAssetSprites(const editor::AssetChange& change);
-    void applyProjectExplorerAction(const editor::ProjectExplorerAction& action); // v0.13 ST-08-3
+    void reloadAssetSprites(const AssetChange& change);
+    // 프로젝트 파일이 바뀌었다 (탐색기 · 에셋 패널 · 바깥 파일 놓기 — v0.13 ST-08-3): UI 문서 목록 · 옮긴 에셋의 스프라이트
+    void projectFilesChanged(const std::string& assetId, const std::string& rel, const std::string& oldRel);
     // GraphicsUI 프로젝트 탐색기의 의도 (UI-R3-01, ADR-0271) — 위와 같은 처리 · 스크립트는 GraphicsUI 콘텐츠 패널에
     void applyGuiProjectFile(const editor::gui::WorkspaceIntent& intent, editor::gui::StudioWorkspace& ws);
     // 바깥 (OS) 파일 놓기 (UI-R3-10, ADR-0275) — services::importExternalFiles → 탐색기 상태 줄 · FilesChanged, 장면이면 첫 그림의 개체
@@ -282,16 +275,15 @@ public:
 private:
     bool saveLayout(bool announce);
     void testStart(); // 테스트 세션 (v0.8 ST-06-9) — 지금 프로젝트 · 창의 값으로
-    // "IDE 에서 열기" (IDE-P10-01, ADR-0235) — 고른 스크립트 (GraphicsUI 콘텐츠 패널 → ImGui 콘텐츠 창) 의 캐럿 자리를 이 프로젝트를 연
-    // SandboxIDE 로 (살아 있으면 요청, 없으면 띄운다 — 스크립트가 없으면 프로젝트만)
+    // "IDE 에서 열기" (IDE-P10-01, ADR-0235) — 고른 스크립트 (작업 공간의 콘텐츠 패널) 의 캐럿 자리를 이 프로젝트를 연
+    // GenesyraIDE 로 (살아 있으면 요청, 없으면 띄운다 — 스크립트가 없으면 프로젝트만)
     void openInIde();
-    // Studio 셸 (v0.8 UI-1): 입력 모으기 · 고른 일 적용 · 테마 (밀도)
+    // Studio 셸 (v0.8 UI-1): 입력 모으기 · 고른 일 적용 (테마 · 간격 · 개발자 창은 studio.json 에)
     [[nodiscard]] ShellInputs shellInputs(bool inWorld) const;
     void applyShellActions(const ShellActions& a, PanelActions& panel);
-    void applyTheme();
-    void saveOpenWindows(); // 켜진 창이 바뀌었으면 studio.json "windows" (v0.13 ST-08-2)
-    void dispatchShortcuts();                      // 명령 표의 단축키 (v0.8 ST-06-2 — 글자 칸에 쓰는 중이 아닐 때)
-    [[nodiscard]] std::string studioTitle() const; // "<프로젝트> — Sandbox Studio"
+    // 명령 표의 단축키 (v0.8 ST-06-2) — 이번 frame 의 키 누름 (플랫폼 이벤트 — UI-R10-01), GraphicsUI 글자 칸에 쓰는 중이 아닐 때
+    void dispatchShortcuts();
+    [[nodiscard]] std::string studioTitle() const; // "<프로젝트> — Genesyra Studio"
     [[nodiscard]] f64 appSeconds() const;
     void logBuildReport(const editor::services::BuildReport& r);
     void handleEditor(editor::IEditorHost& host, const render::Camera2D& cam, Vec2 mousePx, f64 dt);
@@ -316,28 +308,24 @@ private:
     // 빌드 (v0.8 M6-T3)
     std::filesystem::path m_projectDir;  // 지금 프로젝트 (비면 프로젝트가 아니다 — 시나리오 · 원격)
     std::vector<std::string> m_profiles; // <프로젝트>/export/*.json 이름
-    editor::BuildPanelState m_buildPanel;
+    BuildPanelState m_buildPanel;
     bool m_commandsRun = false;
     bool m_commandFailed = false;
     bool m_recoveryAsked = false; // 복구 제안을 알렸다 (v0.8 M6-T7)
-    // 레이아웃 (v0.8 M6-T6): 다음 프레임 앞 (ImGui 프레임 밖) 에 적용할 배치 텍스트 ("" = 기본 배치), 고르기 목록
-    std::optional<std::string> m_pendingLayout;
-    std::vector<std::string> m_layoutNames;
-    editor::LayoutPanelState m_layoutPanel;
-    editor::TestPanelState m_testPanel; // v0.8 ST-06-9 (main 의 계획 값으로 처음을 채운다)
-    std::vector<std::string> m_savedWindows; // studio.json "windows" 에 마지막으로 쓴 것 (v0.13 ST-08-2)
-    ShellState m_shell;                 // v0.8 UI-1 — 메뉴 · 툴바 · 도크 · 보기
-    editor::ConsoleState m_console;     // v0.8 UI-3 "콘솔"
-    // GraphicsUI 홈 (UI-R1): 측정 → 호스트 → 화면 차례로 만들고, 역순으로 지운다 (선언 역순 = 화면이 먼저 — 호스트의 핸들러가
-    // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언)
-    std::unique_ptr<GuiImGuiTextMeasure> m_guiText;
+    std::vector<std::string> m_layoutNames; // 레이아웃 이름 (v0.8 M6-T6 — 상태 표시줄 · 고르기)
+    TestPanelState m_testPanel; // v0.8 ST-06-9 (main 의 계획 값으로 처음을 채운다)
+    ShellState m_shell;         // v0.8 UI-1 — 테마 · 간격 · 개발자 창
+    // GraphicsUI 홈 (UI-R1): 호스트 → 화면 차례로 만들고, 역순으로 지운다 (선언 역순 = 화면이 먼저 — 호스트의 핸들러가
+    // 화면을 가리키므로 호스트 소멸자가 트리를 닫을 때 화면이 아직 살아 있게 화면을 호스트 앞에 선언). 글자 재기 = 창 frame 의 글꼴
+    // (GuiWindowHost::textMeasure — 앱보다 오래 산다, ADR-0288)
+    uihost::GuiImageStore m_guiImages; // GraphicsUI 패널의 그림 (에셋 썸네일 — ADR-0283). 창 frame 이 보는 저장소 (오래 산다)
     std::unique_ptr<StudioHomeScreen> m_guiHome;
     std::unique_ptr<uihost::UiHost> m_guiHost;
     std::unique_ptr<StudioSettingsScreen> m_guiSettings; // 처음 열 때 만든다 (GXML 이 없는 빌드면 만들지 못한다)
     bool m_guiSettingsOpen = false;
     std::unique_ptr<StudioWorkspace> m_guiWorkspace; // 처음 열 때 만든다 (명령 표 m_commands 를 빌린다 — 그 뒤에 선언)
     bool m_guiWorkspaceOpen = false;
-    bool m_guiWorldWorkspace = false; // 프로젝트 안에서 작업 공간 (--ui graphicsui 면 처음 켬 — ADR-0179)
+    bool m_guiWorldWorkspace = false; // 프로젝트 안에서 작업 공간 (UI 가 있으면 켬, 만들지 못하면 끔 — ADR-0179)
     bool m_guiWorldLogged = false;    // 프로젝트 안 작업 공간의 첫 그리기를 남겼다
     std::optional<std::string> m_guiWorkspaceLayout; // 작업 공간에 읽어 둔 레이아웃 이름 (지금 이름과 다르면 열 때 다시 읽는다)
     // 마지막으로 저장한 (또는 읽은 뒤 처음 배치한) DockLayout 개정 — nullopt = 읽은 뒤 아직 배치 전 (그 개정을 기준으로 — 열기만
@@ -348,15 +336,13 @@ private:
     std::optional<editor::gui::SimAction> m_guiSimAction; // 실행 패널이 고른 일 — 그 frame 의 PanelActions 에 합친다
     editor::gui::SimulationModel m_guiSimulation; // 실행 패널 (ADR-0183 — 같은 입력, 작업 공간이 열린 동안만)
     editor::gui::StatsModel m_guiStats; // 이번 프레임의 통계 (진단 창과 같은 입력 — 작업 공간이 열린 동안만 만든다)
-    bool m_guiHomeActive = false;      // --ui graphicsui 이고 아직 기존 UI 로 바꾸지 않았다
+    bool m_guiHomeActive = false;      // UI 가 있고 GraphicsUI 홈을 그릴 수 있다 (만들지 못하면 false)
     bool m_guiHomeLogged = false;      // 첫 프레임 요약을 남겼다
     bool m_guiHomeDrawn = false;       // 이번 프레임에 GraphicsUI 홈을 그렸다 (아니면 우리가 켠 글자 입력을 끈다)
     bool m_guiWorkspaceDrawn = false;  // 이번 프레임에 GraphicsUI 작업 공간을 그렸다 — 창의 바깥 파일 놓기를 켠다 (ADR-0275)
     bool m_guiTextInput = false;       // GraphicsUI 글자 칸 때문에 창의 글자 입력 (IME) 을 우리가 켰다
     std::vector<std::filesystem::path> m_guiRecent; // 마운트한 최근 목록 (바뀌면 다시 마운트)
-    // 명령 팔레트 · 단축키 표 (v0.8 ST-06-2), 명령이 고른 셸 일 (다음 셸 단계에서 적용 — 툴바 · 메뉴와 같은 길)
-    editor::PaletteState m_palette;
-    bool m_shortcutsOpen = false;
+    // 명령이 고른 셸 일 (v0.8 ST-06-2 — 다음 셸 단계에서 적용, 툴바 · 메뉴와 같은 길)
     ShellActions m_commandShell;
 
     // Studio 키 (게임 키 — 종료 · Esc · 카메라 · 선택 · 시뮬레이션 · 격자 · 자세히 — 는 m_game.keys())
@@ -378,22 +364,15 @@ private:
     // Game UI Designer (v0.10 ST-06-4 — ADR-0145): 같은 문서 서비스 위의 모델 · 창 상태 · 프로젝트의 UI 문서 목록 (가끔
     // 다시)
     editor::services::UiDesignService m_uiDesign{m_documents};
-    editor::UiDesignerPanelState m_uiDesigner;
     std::vector<std::filesystem::path> m_uiDocs;
     GuiContentKey m_guiContentKey; // 콘텐츠 패널에 준 보기의 열쇠 (UI-R9-03, ADR-0200)
     u64 m_guiContentViews = 0;     // 만든 콘텐츠 보기 수 (시험)
     std::filesystem::path m_uiDocsProject;
     u32 m_uiDocsAge = 0;
-    editor::AssetBrowserState m_assetBrowser; // v0.10 ST-06-3 "에셋"
-    editor::ProjectExplorerState m_projectExplorer; // v0.13 ST-08-3 "프로젝트"
     // 스크립트 디버거 (v0.9 ST-06-7) — 기록의 디버그 재생 (자기 월드 · 콘텐츠 — 라이브 월드와 따로)
     editor::services::ScriptDebugService m_scriptDebug;
-    editor::ScriptDebugPanelState m_debugPanel;
     editor::Editor m_editor;
-    editor::EditorPanelState m_editorPanel;
-    editor::InspectorState m_inspector;       // 12B "인스펙터" · "목록"
-    editor::ContentPanelState m_contentPanel; // 12C "콘텐츠"
-    WorldPanelState m_worldPanel;             // 12D "월드" (Ctrl+S 도 이 이름으로 저장)
+    WorldPanelState m_worldPanel; // 12D "월드" (Ctrl+S 도 이 이름으로 저장)
     f64 m_editorClock = 0;                      // 월드 진행 시간 합 (preview 시간 초과 — fixedDt 시험에서도 결정적)
     // 게임 프레임 (ADR-0259) — 창 이벤트 · 입력 · 키 · 상태 기계 · 월드 · 게임 UI · 렌더 · 제목. 위 Studio 상태보다 늦게 만들고 먼저
     // 부순다 (게임 UI 층이 세션을 쥐는 m_ownedWorld 보다 먼저 사라진다)

@@ -12,7 +12,7 @@
                             layout  컴포넌트마다 LayoutNode 하나 (컨테이너 = row/column/grid/flex, 글자 = intrinsic → host.text())
                             paint   보이는 상자마다 DrawCommand (컴포넌트 기준 좌표, 크기는 0 이상 — fit)
 3. 행동을 꺼낸다             핸들러가 "의도" 를 저장 → 앱이 frame 뒤 takeIntent 로 읽어 기존 처리로 (콜백에서 앱 상태를 바꾸지 않는다)
-4. 선택 실행에 묶는다        --ui graphicsui 일 때 ImGui 화면 대신 (같은 프레임에 둘을 그리지 않는다 — 입력 중복)
+4. 선택 실행에 묶는다        GraphicsUI (기본 — ADR-0284) 일 때 ImGui 화면 대신, --ui imgui 면 ImGui 화면 (같은 프레임에 둘을 그리지 않는다 — 입력 중복)
 5. 시험                     헤드리스 UiHost + 입력 주입 (tests/unit/client/test_gui_studio_home.cpp 처럼) + ImGui 판과 같은 서비스 시험
 ```
 
@@ -21,16 +21,17 @@
 ```text
 1. editor/gui/gxml/<이름>.gxml · .gcss · .model.json (필드 · 명령 — DocumentSession 이 등록과 대조한다)
    쓸 수 있는 노드: Window · Panel · StackPanel · Grid · FlexPanel · TextBlock · TextBox · Button (+ Component · Template · Use)
-2. editor/CMakeLists.txt: sbx_gxml_core(SandboxStudioGui NAME <이름> MARKUP … STYLE … MODEL …) — 빌드 때
+2. editor/CMakeLists.txt: sbx_gxml_core(GenesyraStudioGui NAME <이름> MARKUP … STYLE … MODEL …) — 빌드 때
    <빌드>/generated/gxml/sandbox/gxml/<이름>.hpp (graphics_ui::generated::document_<루트 id>())
 3. 화면 클래스: #if defined(SBX_HAS_GXML) 로 그 헤더 → uihost::DocumentView::create(document, setup)
    setup = 모델과 같은 필드 (StateStore::define) · 명령 (Invoke = 단추, Edit = 글자 칸 — **처리기가 값을 transact 로 게시한다**)
 4. 의도만 돌려주고 Application 이 기존 명령으로 처리 (editor/gui/StudioSettingsScreen 이 예)
-5. 시험: tests/data/gxml 의 문서를 SandboxTests 에 sbx_gxml_core 로 — DocumentView 에 입력 주입 (tests/unit/uihost/test_document_view.cpp)
+5. 시험: tests/data/gxml 의 문서를 GenesyraTests 에 sbx_gxml_core 로 — DocumentView 에 입력 주입 (tests/unit/uihost/test_document_view.cpp)
 ```
 
-GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립보드 (창의 것 — `DocumentView::setClipboard`) · IME 캐럿 자리는 된다. 휠은 스크롤 오프셋만
-움직이고 1.0.0 의 render 가 그리기에 반영하지 않는다 (GUI-UP-15) — 목록 · 표 · 트리 · 스크롤이 필요한 화면은 아직 C++ 로.
+GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립보드 (창의 것 — `DocumentView::setClipboard`) · IME 캐럿 자리는 된다. 휠 스크롤은
+다음 frame 의 배치 · 그리기 · hit-test 에 반영된다 (GUI-UP-15 — GraphicsUI 4906ae6, ADR-0281) — 긴 설정 · 대화상자는 GXML 로 된다. 큰 목록 · 표 · 트리
+(가상화) 는 여전히 C++ 로.
 
 ## 1c. Dock 작업 공간의 패널 (UI-R2-05, ADR-0177)
 
@@ -93,6 +94,8 @@ GXML 화면 (ADR-0255 — DocumentSession 1.0.0): Tab 포커스 이동 · 클립
 - 쓰는 때: 놓은 뒤 (DockLayout 개정이 바뀌고 끄는 중이 아닐 때) · 끝낼 때. 열기만 해서는 쓰지 않는다. 복원이 거절한 바이트 (패널 목록이
   바뀐 판) 는 `.guidock.broken` 으로 옮기고 프리셋 — **패널 id 를 바꾸거나 패널을 더하면 사용자의 옛 배치는 프리셋으로 돌아간다.**
 - 창 열림 목록 (studio.json "windows" — ST-08-2) 은 패널 ID 표로 대응한다.
+- 결과 (UI-R10-04, ADR-0290): 변환하지 않았다 — Studio 가 시작할 때 한 번 <이름>.ini 를 <이름>.ini.old 로 옮기고 (그 이름은 프리셋에서
+  시작) studio.json "windows" 키를 지운다.
 
 ## 4. 과도기 경로의 알려진 차이
 

@@ -1,6 +1,6 @@
 # ADR-0249. 디자인 토큰 · ImGui 테마 · 공통 위젯은 프로그램들이 같이 쓰는 theme/ 모듈 — Studio 쪽에서 꺼낸다
 
-- 상태: **Accepted** · 날짜: 2026-12-03
+- 상태: **Accepted** · 날짜: 2026-12-03 · ImGui 테마 · 위젯 (GenesyraImGuiTheme) 부분은 [ADR-0289](0289-remove-imgui-libraries.md) 로 **Superseded** (토큰은 그대로)
 - 관련: [ADR-0176](0176-studio-design-tokens-single-source.md) (토큰 정본 — 값 · 생성기는 그대로), [ADR-0118](0118-studio-shell-dockspace-design-system.md) (Studio 디자인 시스템),
   [ADR-0248](0248-client-runtime-library.md) (게임 런타임 — Player 화면을 B-02 로 넘김), [ADR-0243](0243-platform-program-separation-plan.md) (APP-B-02)
 

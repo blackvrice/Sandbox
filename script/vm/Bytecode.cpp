@@ -381,7 +381,7 @@ Expected<Module> deserialize(std::span<const u8> bytes) {
     for (const u8 b : kMagic) {
         u8 v = 0;
         if (!r.u8v(v) || v != b) {
-            return makeError(ErrorCode::ParseError, "SandboxScript 바이트코드가 아니다 (머리 SBXC 가 없다)", "sbc:0");
+            return makeError(ErrorCode::ParseError, "GenesyraScript 바이트코드가 아니다 (머리 SBXC 가 없다)", "sbc:0");
         }
     }
     if (!r.u32v(m.format) || !r.u32v(m.hostApiVersion) || !r.u64v(m.hostApiFingerprint)) {

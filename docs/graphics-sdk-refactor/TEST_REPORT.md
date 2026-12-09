@@ -3,7 +3,7 @@
 **실행 일시**: 2026-11-23  
 **실행 환경**: Windows 11 x64, NVIDIA GeForce GTX 1660 SUPER + Microsoft Basic Render Driver (WARP), MSVC 19.44.35228.0 (`RelWithDebInfo`)  
 **Graphics SDK 커밋**: `9345c1816b06391d91d8010cf2938164eec56b01 (리팩터링 당시 — 지금 고정 커밋은 external/graphics-sdk/VENDORED_COMMIT, ADR-0169)`  
-**Sandbox 리팩토링 브랜치**: `refactor/graphics-sdk` (`D:/Game/Sandbox-GraphicsSDK`)
+**Genesyra 리팩토링 브랜치**: `refactor/graphics-sdk` (`D:/Game/Sandbox-GraphicsSDK`)
 
 ---
 
@@ -26,11 +26,11 @@
 
 | 번호 | 테스트 스위트 / 대상 | 빌드 구성 | 실행 명령 | 결과 | 상세 요약 |
 |---|---|---|---|---|---|
-| 1 | `SandboxTests` (`render` 스위트) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\SandboxTests.exe --test-suite=render` | ✅ 통과 | **33/33 test cases (340,535 assertions) PASS** (`verifyAdapterTypeMappings` 포함) |
+| 1 | `GenesyraTests` (`render` 스위트) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\GenesyraTests.exe --test-suite=render` | ✅ 통과 | **33/33 test cases (340,535 assertions) PASS** (`verifyAdapterTypeMappings` 포함) |
 | 2 | `sbx_render_tests` (D3D12 WARP + Debug Layer) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\sbx_render_tests.exe --rhi dx12 --warp --debug` | ✅ 통과 | **35/35 test cases (591 assertions) PASS** (`Queues G+Copy+Compute`, SwapChain, GraphicsUI+ImGui 공존, 누수 0, 경고 0, 예상 오류 8/8) |
 | 3 | `sbx_render_tests` (D3D12 GTX 1660 SUPER + Debug Layer) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\sbx_render_tests.exe --rhi dx12 --debug` | ✅ 통과 | **35/35 test cases (591 assertions) PASS** (`Queues G+Copy+Compute`, SwapChain, GraphicsUI+ImGui 공존, 누수 0, 경고 0, 예상 오류 8/8) |
 | 4 | `sbx_render_tests` (Vulkan GTX 1660 SUPER + VVL 1.3.290) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\sbx_render_tests.exe --rhi vulkan --debug` | ✅ 통과 | **35/35 test cases (591 assertions) PASS** (`Queues G+Copy+Compute`, SwapChain, GraphicsUI+ImGui 공존, 누수 0, VVL 경고 0, 예상 오류 8/8) |
-| 5 | `SandboxClient` 실기 검증 (D3D12 + `--rhi-debug`) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\Debug\SandboxClient.exe --world ecosystem_small --frames 300 --vsync off --rhi dx12 --rhi-debug --safe-mode --no-audio` | ✅ 통과 | 300프레임 완주, Debug Layer 경고 0 · 오류 0, 정상 종료 |
+| 5 | `GenesyraClient` 실기 검증 (D3D12 + `--rhi-debug`) | `SBX_USE_GRAPHICS_SDK=ON` | `.\build\windows-msvc-gfxsdk\bin\Debug\GenesyraClient.exe --world ecosystem_small --frames 300 --vsync off --rhi dx12 --rhi-debug --safe-mode --no-audio` | ✅ 통과 | 300프레임 완주, Debug Layer 경고 0 · 오류 0, 정상 종료 |
 | 6 | 전체 `ctest` (100개 테스트, `render_tests_warp` 전체 31/31 포함) | `SBX_USE_GRAPHICS_SDK=ON` | `ctest --test-dir build/windows-msvc-gfxsdk -C RelWithDebInfo -j 4` | ✅ 통과 | **99/99 실행 테스트 100% PASS** (`studio_gui_smoke` 1건 기본 Skipped) |
 | 7 | 정적 경계 및 문서 검사 | `SBX_USE_GRAPHICS_SDK=ON` | `check_includes.py`, `check_docs.py`, `gen_roadmap.py --check` | ✅ 통과 | `check_includes` 801파일 0건, `check_docs` 302파일 0건, `gen_roadmap` 24문서 0건 |
 | 8 | 전체 `ctest` & `sbx_render_tests` (D3D12/Vulkan) | `SBX_USE_GRAPHICS_SDK=OFF` (Legacy) | `sbx_render_tests --rhi dx12/vulkan --debug` | ✅ 통과 | **31/31 test cases (527 assertions) PASS**, Legacy 백엔드 회귀 0건 |

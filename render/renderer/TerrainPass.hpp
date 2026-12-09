@@ -10,7 +10,7 @@
 // "청크 메시 캐시"(06 P5)의 역할(바뀐 청크만 다시 만든다)을 텍스처 영역 갱신이 한다 — 정점이 없어 청크 수와 무관하게
 // Draw 1개다.
 //
-// TerrainCache 는 GPU 없는 순수 로직 (어느 청크를 올릴지) — SandboxTests 가 본다.
+// TerrainCache 는 GPU 없는 순수 로직 (어느 청크를 올릴지) — GenesyraTests 가 본다.
 
 #include <limits>
 #include <vector>

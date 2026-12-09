@@ -4,8 +4,6 @@
 #include <format>
 #include <span>
 
-#include <imgui.h>
-
 #include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
 
@@ -69,81 +67,6 @@ KeysView buildKeysView(const KeyBindingEditor& editor, const platform::ActionMap
         v.conflicts.push_back(std::format("{} — {} · {}", platform::bindingName(c.binding), c.first, c.second));
     }
     return v;
-}
-
-std::optional<KeysPanelRequest> drawKeysPanel(const KeysView& view, const KeysPanelState& state) {
-    using Kind = KeysPanelRequest::Kind;
-    std::optional<KeysPanelRequest> req;
-    const f32 dpi = ImGui::GetStyle().FontScaleDpi;
-    ImGui::SetNextWindowPos({620.f * dpi, 420.f * dpi}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({360.f * dpi, 320.f * dpi}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    const char* title = view.dirty ? "키 (저장 안 함)###keys" : "키###keys";
-    if (!ImGui::Begin(title)) {
-        ImGui::End();
-        return req;
-    }
-    if (!state.capturing.empty()) {
-        ImGui::TextColored({0.6f, 0.9f, 1.f, 1.f}, "%s — 새 키를 누르세요 (Esc 취소)", state.capturing.c_str());
-        if (ImGui::SmallButton("취소##keys")) {
-            req = KeysPanelRequest{Kind::Cancel, {}};
-        }
-    }
-    ImGui::BeginDisabled(!view.canSave || !view.dirty);
-    if (ImGui::Button("저장##keys")) {
-        req = KeysPanelRequest{Kind::Save, {}};
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("모두 기본값##keys")) {
-        req = KeysPanelRequest{Kind::ResetAll, {}};
-    }
-    if (!view.canSave) {
-        ImGui::TextDisabled("안전 모드 — 저장하지 않는다 (이 실행에만)");
-    }
-    for (const std::string& c : view.conflicts) {
-        ImGui::TextColored({1.f, 0.85f, 0.3f, 1.f}, "겹침 %s", c.c_str());
-    }
-    ImGui::Separator();
-    if (ImGui::BeginTable("keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-        bool playHeader = false;
-        for (const KeyRow& r : view.rows) {
-            if (r.play && !playHeader) {
-                playHeader = true;
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextDisabled("게임 키 (팩)");
-            }
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            if (r.changed) {
-                ImGui::TextColored({0.6f, 0.9f, 1.f, 1.f}, "%s", r.action.c_str());
-            } else {
-                ImGui::TextUnformatted(r.action.c_str());
-            }
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(r.keys.empty() ? "-" : r.keys.c_str());
-            ImGui::TableNextColumn();
-            const bool capturing = state.capturing == r.action;
-            if (ImGui::SmallButton(std::format("{}##c{}", capturing ? "..." : "바꾸기", r.action).c_str()) &&
-                !capturing) {
-                req = KeysPanelRequest{Kind::Capture, r.action};
-            }
-            ImGui::SameLine();
-            ImGui::BeginDisabled(!r.changed);
-            if (ImGui::SmallButton(std::format("기본##r{}", r.action).c_str())) {
-                req = KeysPanelRequest{Kind::Reset, r.action};
-            }
-            ImGui::EndDisabled();
-        }
-        ImGui::EndTable();
-    }
-    if (!state.status.empty()) {
-        ImGui::Separator();
-        ImGui::TextWrapped("%s", state.status.c_str());
-    }
-    ImGui::End();
-    return req;
 }
 
 // 키 다시 묶기 (v0.7 M4-T3): 마우스 버튼은 포인터가 UI 위가 아닐 때만 (패널의 단추를 누른 것을 바인딩으로 잡지 않게)

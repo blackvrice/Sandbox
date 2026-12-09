@@ -1,7 +1,7 @@
 #pragma once
-// 창 UI 앱의 렌더러 (IDE-P2-04, ADR-0217 — APP-E-01 에 apps/ide 에서 앱 셸로 옮겼다: SandboxIDE · SandboxHub 가 같이, ADR-0246) — 바탕 지우기 + UI 한 패스. 월드 렌더러 (스프라이트 · 지형 · 에셋 아틀라스) 를 만들지 않는다.
-// UI 는 과도기 경로: GraphicsUI 그리기 → ImDrawList (apps/shell) → render::ImGuiRenderer (D3D12 · Vulkan · Metal). GraphicsUI 의 GPU 렌더러가
-// Sandbox 의 GraphicsSDK 를 쓰게 되면 (GUI-UP-01 · UI-R1-10) 이 클래스는 그 렌더러로 바뀐다 — 최종 IDE 는 ImGui 를 쓰지 않는다.
+// 창 UI 앱의 렌더러 (IDE-P2-04, ADR-0217 — APP-E-01 에 apps/ide 에서 앱 셸로 옮겼다: GenesyraIDE · GenesyraHub 가 같이, ADR-0246) — 바탕 지우기 + UI 한 패스. 월드 렌더러 (스프라이트 · 지형 · 에셋 아틀라스) 를 만들지 않는다.
+// UI: GraphicsUI 화면은 GPU 층 (graphicsUi — SdkRenderer 가 그린 텍스처) 을 render 의 layer 로 바탕 위에 직접 덮는다
+// (render::TextureOverlayPass — ADR-0285). ImGui 는 없다 (UI-R10-02, ADR-0289) — 층이 없으면 바탕만 그린다.
 
 #include <memory>
 #include <string>
@@ -9,20 +9,20 @@
 #include "foundation/types/Error.hpp"
 #include "platform/common/Window.hpp"
 
-struct ImDrawData;
-struct ImGuiIO;
-struct ImGuiPlatformIO;
-
 namespace sbx::appshell {
+
+class GraphicsUiGpuLayer;
+struct GpuLayerFrame;
 
 class UiRenderer {
 public:
     virtual ~UiRenderer() = default;
     virtual void resize(u32 width, u32 height) = 0;
-    virtual void render(ImDrawData* ui) = 0;
-    virtual bool attachImGui(ImGuiIO& io, ImGuiPlatformIO& platformIo) = 0;
-    virtual void detachImGui(ImGuiPlatformIO& platformIo) = 0;
+    // 바탕을 지우고 → layer (있으면 — GPU 층 텍스처, 곱하지 않은 알파로 덮는다) → present
+    virtual void render(const GpuLayerFrame* layer) = 0;
     [[nodiscard]] virtual std::string status() const = 0; // "D3D12 · NVIDIA …"
+    // GraphicsUI 화면을 그릴 GPU 층 (UI-R1-10, ADR-0282), 만들 수 없으면 nullptr (글리프 공급자가 없는 OS — UI 없이 바탕만). 처음 부를 때 만든다
+    [[nodiscard]] virtual GraphicsUiGpuLayer* graphicsUi() { return nullptr; }
 };
 
 // 이 빌드의 기본 렌더 백엔드로. 백엔드가 없으면 Unsupported

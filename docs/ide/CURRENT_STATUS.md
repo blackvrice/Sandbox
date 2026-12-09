@@ -1,4 +1,4 @@
-# SandboxIDE — 현황 (2026-12-02)
+# GenesyraIDE — 현황 (2026-12-02)
 
 ## 1. 요약
 
@@ -11,13 +11,13 @@
 | Todo | 2 |
 | 단계 | IDE-P0 ✅ · P1 ✅ 5/5 · P2 5/7 · P3 9/12 (+ Partial 2) · P4 ✅ 9/9 · P5 3/4 (+ Partial 1) · P6 ✅ 1/1 · P7 ✅ 3/3 · P8 1/2 (+ Partial 1) · P9 1/1 · P10 0/1 (+ Partial 1) · P11 ✅ 1/1 · P13 ✅ 1/1 · P14 ✅ 1/1 · P15 0/1 (+ Partial 1) · 그 밖 시작 전 |
 
-## 2. 지금 SandboxIDE 로 할 수 있는 것
+## 2. 지금 GenesyraIDE 로 할 수 있는 것
 
 ```text
-SandboxIDE.exe                                 시작 화면 (폴더 열기 · 새 프로젝트 · 최근 프로젝트)
-SandboxIDE.exe --project samples/mana_regen    프로젝트 (sandbox.project.json) 또는 아무 폴더
-SandboxIDE.exe --project <폴더> --open <경로>  그 파일도 연다
-SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용자 설정 폴더>/ide.json — 헤드리스는 --settings 를 줄 때만)
+GenesyraIDE.exe                                 시작 화면 (폴더 열기 · 새 프로젝트 · 최근 프로젝트)
+GenesyraIDE.exe --project samples/mana_regen    프로젝트 (sandbox.project.json) 또는 아무 폴더
+GenesyraIDE.exe --project <폴더> --open <경로>  그 파일도 연다
+GenesyraIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용자 설정 폴더>/ide.json — 헤드리스는 --settings 를 줄 때만)
 ```
 
 - 할 수 있는 것
@@ -37,16 +37,16 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
   - Studio 연결 (ADR-0235): Studio 명령 "IDE 에서 열기" — 고른 스크립트의 캐럿 자리를 그 프로젝트를 연 IDE 로 (없으면 IDE 를 띄워 그 줄).
     IDE 는 지금 프로젝트 안의 파일만 연다. IDE 창 앞으로 · IDE → Studio 는 [계획].
   - GXML · GCSS 구문 색 (ADR-0236): GraphicsUI 강조기를 어댑터로. GraphicsUI CodeEditorModel 과의 비교는 [CODE_EDITOR_COMPARISON](CODE_EDITOR_COMPARISON.md)
-    — Sandbox 편집 컨트롤을 둔다.
+    — Genesyra 편집 컨트롤을 둔다.
   - Git 상태 (ADR-0237): 변경 패널 (가지 · 바뀐 파일 — 누르면 그 파일) · 탐색기 줄의 글자 (M · ? · U …) · 상태 표시줄 (가지 ↑↓ · 변경 수).
     열 때 · 저장 뒤 · 창 포커스 때 다른 스레드에서 다시 읽는다. 읽기만 — stage · commit · diff · 터미널은 [계획].
   - 여러 커서 (ADR-0238): Alt+누르기 · Ctrl+Alt+↑↓ · Ctrl+D (다음 같은 글) · Ctrl+Shift+L (모든 같은 글) · Esc. 치기 · 지우기 · Enter · Tab · 옮기기는
     커서마다 (한 되돌리기 단계). 분할 편집은 [계획].
   - Git 쓰기 · 터미널 (ADR-0239): 변경 패널 맥락 메뉴 · Git 메뉴로 스테이지 · 스테이지 취소 · 커밋. 터미널 패널 (Ctrl+`) — 프로젝트 폴더에서 한 줄 명령
     (PowerShell / sh, 출력 · 끝 · 중지). 대화형 터미널은 [계획].
-  - 배포 묶음 (ADR-0240): sandbox-<버전>-<플랫폼>.zip 에 SandboxIDE 가 들어간다 (BUILD.txt 안내).
-  - SandboxStudio (ADR-0241): 제작 도구를 따로 띄운다 (같은 앱 코드 — SandboxClient 와 동작이 같다). 게임 열기는 SandboxClient.
-  - SandboxClient 는 게임 (ADR-0242): 늘 Player 모드, 제작 옵션은 "SandboxStudio 로" 안내. 세 실행 파일 — Client (게임) · Studio (제작) · IDE (스크립트 · 데이터).
+  - 배포 묶음 (ADR-0240): genesyra-<버전>-<플랫폼>.zip 에 GenesyraIDE 가 들어간다 (BUILD.txt 안내).
+  - GenesyraStudio (ADR-0241): 제작 도구를 따로 띄운다 (같은 앱 코드 — GenesyraClient 와 동작이 같다). 게임 열기는 GenesyraClient.
+  - GenesyraClient 는 게임 (ADR-0242): 늘 Player 모드, 제작 옵션은 "GenesyraStudio 로" 안내. 세 실행 파일 — Client (게임) · Studio (제작) · IDE (스크립트 · 데이터).
   - 툴바 (ADR-0229): 메뉴 바 아래 — 열기 · 저장 · 모두 저장 | 검사 · 빌드 · 실행 · 테스트 세션 · 중지 | 찾기 · 명령 · 설정. 메뉴와 같은 켜짐,
     마우스를 올리면 오른쪽 끝에 이름 · 단축키. 보기 › 툴바 · 설정으로 끈다.
   - 설정 화면 (ADR-0228): 파일 › 설정… · Ctrl+, — 테마 · 시작할 때 마지막 프로젝트 열기 · 작업 복구 켜기 · 테스트 세션 (클라이언트 수 · 지연 ·
@@ -60,7 +60,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
   - 탐색기 파일 조작 (ADR-0220): 오른쪽 누르기 · Shift+F10 맥락 메뉴 — 새 파일 · 새 폴더 · 이름 바꾸기 (F2) · 옮기기 · 복제 · 휴지통 (Delete).
     이름은 탐색기 위 글 칸에 묻는다. 열린 문서는 새 경로로 따라가고, 고친 문서가 걸리면 거절한다. 휴지통은 `.sandbox/trash` (되살릴 수 있다).
   - 여러 문서 탭: 고친 표시 ● · Ctrl+Tab.
-  - 코드 편집 컨트롤: SandboxScript · JSON 구문 색, 접기, 찾기 · 바꾸기, 되돌리기, 클립보드, IME.
+  - 코드 편집 컨트롤: GenesyraScript · JSON 구문 색, 접기, 찾기 · 바꾸기, 되돌리기, 클립보드, IME.
   - 저장 · 모두 저장 (Ctrl+S · Ctrl+Shift+S): 원자적이다. JSON 은 검사를 지나야 쓴다. 바깥에서 고친 파일은 덮어쓰지 않는다.
   - 닫기 (Ctrl+W — 고친 문서는 거절), 끝내기 (Ctrl+Q).
   - 실시간 진단 (팩 스크립트 — ADR-0218): 월드 없이, 입력이 멈추고 300 ms 뒤 Studio 와 같은 검사기. 의존 팩 · 설치 패키지 · 저장 안 한 글도
@@ -69,8 +69,8 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
     - Ctrl+Space · '.' 완성 (↑↓ · Enter · Tab · Esc), 마우스 hover 0.35 초 (진단 + 서명 · 설명), '(' 서명.
     - F12 정의로 (다른 파일 · 의존 팩이면 그 파일을 연다 — 설치 패키지는 읽기 전용), Shift+F12 참조 (찾기 결과 패널 — 누르면 그 자리).
     - F2 이름 바꾸기 (같은 팩의 다른 파일은 고친 채 열린다 — 저장은 사용자가), Ctrl+. 빠른 수정. 편집 · 이동 메뉴에도 있다.
-  - 검사 · 빌드 · 실행 (ADR-0222 — Sandbox 프로젝트): F7 검사 · Ctrl+Shift+B 빌드 (sbx check · sbx build 와 같다 — 문제 패널, 누르면 그 파일 · 스크립트
-    줄), F5 게임 실행 (SandboxClient --world) · Ctrl+F5 테스트 세션 (서버 + 클라이언트 n — 빌드 › 실행 구성… = 설정 화면의 테스트 세션 — ADR-0224 · 0228) · Shift+F5 중지 — 로그는 출력 패널에 "[게임] …".
+  - 검사 · 빌드 · 실행 (ADR-0222 — Genesyra 프로젝트): F7 검사 · Ctrl+Shift+B 빌드 (sbx check · sbx build 와 같다 — 문제 패널, 누르면 그 파일 · 스크립트
+    줄), F5 게임 실행 (GenesyraClient --world) · Ctrl+F5 테스트 세션 (서버 + 클라이언트 n — 빌드 › 실행 구성… = 설정 화면의 테스트 세션 — ADR-0224 · 0228) · Shift+F5 중지 — 로그는 출력 패널에 "[게임] …".
     디스크의 프로젝트로 (저장하지 않은 문서는 알린다).
   - 스크립트 디버거 (ADR-0223 — Studio 와 같은 패널 · 서비스): 프로젝트 worlds/ 의 기록을 디버그 재생 — F9 · 줄 번호 칸 왼쪽 끝 중단점, 시작 · 계속 ·
     단계 · 호출 스택 · 지역 · 감시 · logpoint, 멈춘 줄을 편집기에 칠하고 [편집기에서 보기].
@@ -86,7 +86,7 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 
 | 무엇 | 왜 | 풀리는 조건 |
 |------|-----|-------------|
-| ImGui 를 링크한다 (과도기 렌더) | GraphicsUI SDK 렌더러를 아직 가져오지 않았다 (SDK 고정은 같아졌다 — 681f0b33, ADR-0254) | GUI-UP-01 · UI-R1-10 |
+| ImGui 를 링크한다 (대체 길) | 기본 길은 ImGui 없음 (2026-12-08, ADR-0285 — 글꼴 파일 재기 · GPU 층을 창에 직접). GPU 층이 없는 곳 (Metal — 업스트림) 의 대체 길로 앱 셸이 ImGui 를 잇는다 | 업스트림 Metal · UI-R10 |
 | 독립 창 · 다중 모니터 | 다중 OS 창이 없다 | S-01 · GraphicsUI ApplicationHost 의 창 여럿 |
 | 실제 창 실행 확인 | 이 작업은 사용자 화면에 창을 띄우지 않았다 | [QA_CHECKLIST](QA_CHECKLIST.md) 1 |
 
@@ -101,14 +101,14 @@ SandboxIDE.exe --settings <파일> | --no-settings   IDE 설정 (기본 <사용�
 | 2026-11-30 | `unit_ide` 9 케이스 · 306 단언 (언어 기능 — ADR-0219 더함) | 통과 — F12 · Shift+F12 · hover · 완성 · 서명 · F2 · Ctrl+. · 설치 패키지 읽기 전용 |
 | 2026-11-30 | `unit_ide` 10 케이스 · 398 단언 (탐색기 — ADR-0220 더함), `unit_editor` createProjectFile | 통과 — 맥락 메뉴 · 이름 칸 · 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통 · 지킴 · 열린 문서 |
 | 2026-11-30 | `unit_ide` 12 케이스 · 503 단언 (설정 · 시작 화면 — ADR-0221 더함), CTest `ide_headless_settings` · `ide_headless_no_settings` · `ide_settings_conflict` | 통과 |
-| 2026-11-30 | `unit_ide` 14 케이스 · 569 단언 (검사 · 빌드 · 실행 — ADR-0222 더함), 수동 `SandboxClient --world samples/mana_regen --headless --frames 60` (IDE 가 띄울 인자) | 통과 — 끝 0 |
+| 2026-11-30 | `unit_ide` 14 케이스 · 569 단언 (검사 · 빌드 · 실행 — ADR-0222 더함), 수동 `GenesyraClient --world samples/mana_regen --headless --frames 60` (IDE 가 띄울 인자) | 통과 — 끝 0 |
 | 2026-12-01 | `unit_ide` 15 케이스 · 629 단언 (디버거 — ADR-0223 더함), `unit_client` debugger panel (옮긴 뒤) | 통과 |
 | 2026-12-01 | `unit_ide` 17 케이스 · 744 단언 (끌어다 놓기 · 실행 구성 — ADR-0224 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 19 케이스 · 841 단언 (끝내기 · 복구 — ADR-0225 더함) | 통과 |
 | 2026-12-01 | `unit_ide` 21 케이스 · 895 단언 (검색 · 바꾸기 — ADR-0226 더함) | 통과 |
-| 2026-12-02 | CTest client_* · studio_* (SandboxStudio 로 옮김) · player_mode · client_replay · release_bundle · ide_* 36 개 (SandboxClient 게임 전용 — ADR-0242 더함) | 통과 |
-| 2026-12-02 | CTest `studio_version` · `studio_rejects_player` · `studio_headless_smoke` · `release_bundle` (SandboxStudio — ADR-0241 더함) | 통과 |
-| 2026-12-02 | CTest `release_bundle` (푼 묶음의 SandboxIDE — 헤드리스 · 진단 오류 0) (배포 묶음 — ADR-0240 더함) | 통과 |
+| 2026-12-02 | CTest client_* · studio_* (GenesyraStudio 로 옮김) · player_mode · client_replay · release_bundle · ide_* 36 개 (GenesyraClient 게임 전용 — ADR-0242 더함) | 통과 |
+| 2026-12-02 | CTest `studio_version` · `studio_rejects_player` · `studio_headless_smoke` · `release_bundle` (GenesyraStudio — ADR-0241 더함) | 통과 |
+| 2026-12-02 | CTest `release_bundle` (푼 묶음의 GenesyraIDE — 헤드리스 · 진단 오류 0) (배포 묶음 — ADR-0240 더함) | 통과 |
 | 2026-12-02 | `unit_ide` "ide git write" · "ide terminal" 2 케이스 (진짜 PowerShell 포함) (Git 쓰기 · 터미널 — ADR-0239 더함) | 통과 |
 | 2026-12-02 | `unit_client` "code buffer multi-cursor" · "code editor multi-cursor" (여러 커서 — ADR-0238 더함) | 통과 |
 | 2026-12-02 | `unit_ide` "ide git" 3 케이스 (porcelain v2 · 변경 패널 · 진짜 git 임시 저장소) (Git 상태 — ADR-0237 더함) | 통과 |

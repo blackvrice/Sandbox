@@ -1,10 +1,10 @@
-# Phase 0 — 기존 Sandbox 그래픽 시스템 정밀 분석 보고서 (`PHASE0_ANALYSIS.md`)
+# Phase 0 — 기존 Genesyra 그래픽 시스템 정밀 분석 보고서 (`PHASE0_ANALYSIS.md`)
 
-본 문서는 리팩토링 착수 전 Sandbox의 자체 그래픽 시스템(`render/rhi/`, `render/dx12/`, `render/vulkan/`, `render/metal/`, `render/renderer/`, `render/imgui/`)을 전수 조사하고 `GraphicsSDK::Core`(commit `9345c181`)와의 구조적 차이를 분석한 보고서입니다.
+본 문서는 리팩토링 착수 전 Genesyra의 자체 그래픽 시스템(`render/rhi/`, `render/dx12/`, `render/vulkan/`, `render/metal/`, `render/renderer/`, `render/imgui/`)을 전수 조사하고 `GraphicsSDK::Core`(commit `9345c181`)와의 구조적 차이를 분석한 보고서입니다.
 
 ---
 
-## 1. 기존 Sandbox 그래픽 아키텍처 요약
+## 1. 기존 Genesyra 그래픽 아키텍처 요약
 
 1. **공개 RHI 인터페이스 (`render/rhi/`)**:
    - `IRenderDevice`, `ICommandList`, `ICommandQueue`, `ISwapChain` 4개 순수 가상 인터페이스와 `Handle<Tag>` 세대형 핸들(`RhiBuffer`, `RhiTexture`, `RhiSampler`, `RhiShader`, `RhiBindGroupLayout`, `RhiBindGroup`, `RhiPipeline`)로 구성됩니다.
@@ -38,7 +38,7 @@
 ## 3. Graphics SDK와의 핵심 계약 차이 및 해결 설계
 
 1. **CPU 버퍼 쓰기 시점 (`Stage-Before-Record`)**:
-   - Sandbox는 `allocateUpload()` / `map()`이 돌려준 포인터에 커맨드 기록 전후 언제든 메모리를 씁니다.
+   - Genesyra는 `allocateUpload()` / `map()`이 돌려준 포인터에 커맨드 기록 전후 언제든 메모리를 씁니다.
    - Graphics SDK는 커맨드 기록 시 버퍼의 `observedVersion`을 고정하므로, 어댑터에서 `RecordedOp` 지연 재생 + `flushPendingUploads()`로 제출 직전에 일괄 `gfx::Buffer::write()`를 수행하도록 설계했습니다.
 2. **멀티 프레임 UploadRing과 버퍼 단위 In-Flight 펜스**:
    - Graphics SDK Vulkan 백엔드는 버퍼 단위로 `lastUse` 펜스를 추적하므로, `FrameSlot`마다 별도의 `gfx::Buffer` 업로드 링 인스턴스를 배치하여 프레임 간 간섭을 제거했습니다.

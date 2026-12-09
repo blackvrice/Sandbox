@@ -1,4 +1,4 @@
-// SandboxServer 진입점. 창·GPU·오디오 없이 실행된다 (docs/01-ARCHITECTURE.md 4장).
+// GenesyraServer 진입점. 창·GPU·오디오 없이 실행된다 (docs/01-ARCHITECTURE.md 4장).
 //   --world    네트워크 서버 (Phase 9): ServerHost(Simulation 스레드 + Net IO 스레드) + ENet
 //   --scenario 헤드리스 시나리오 (Phase 3): 이 스레드에서 최대 속도 또는 30 Hz
 #include <algorithm>
@@ -256,7 +256,7 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
     std::printf("listening udp %s:%u world %s workers %u\n", opts.bind.empty() ? "*" : opts.bind.c_str(),
                 static_cast<unsigned>(host.boundPort()), desc.worldName.c_str(), static_cast<unsigned>(workers));
     std::fflush(stdout);
-    // 분리 실행 (sandbox server start — APP-E-03): 준비 파일 = 실제 포트 · 월드. 원자적으로 (읽는 쪽이 반쯤 쓴 파일을 보지 않게)
+    // 분리 실행 (genesyra server start — APP-E-03): 준비 파일 = 실제 포트 · 월드. 원자적으로 (읽는 쪽이 반쯤 쓴 파일을 보지 않게)
     const std::filesystem::path readyFile = opts.readyFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.readyFile);
     const std::filesystem::path stopFile = opts.stopFile.empty() ? std::filesystem::path() : pathOfUtf8(opts.stopFile);
     if (!readyFile.empty()) {
@@ -282,7 +282,7 @@ int runWorldServer(const sbx::server::ServerOptions& opts) {
         }
         std::error_code stopEc;
         if (!stopFile.empty() && std::filesystem::exists(stopFile, stopEc)) {
-            stopRequested = true; // sandbox server stop — 창 없는 프로세스엔 Ctrl+C 를 보낼 수 없다 (Windows)
+            stopRequested = true; // genesyra server stop — 창 없는 프로세스엔 Ctrl+C 를 보낼 수 없다 (Windows)
             break;
         }
         if (std::chrono::steady_clock::now() - lastReport > std::chrono::seconds(10)) {
@@ -346,7 +346,7 @@ int main(int argc, char** argv) {
 
     const auto opts = sbx::server::parseServerOptions(args);
     if (!opts) {
-        std::fprintf(stderr, "SandboxServer: %s\n\n%s", opts.error().describe().c_str(),
+        std::fprintf(stderr, "GenesyraServer: %s\n\n%s", opts.error().describe().c_str(),
                      sbx::server::serverUsage().c_str());
         return kExitBadArgs;
     }
@@ -356,7 +356,7 @@ int main(int argc, char** argv) {
     // 충돌 보고 (v0.5 M1-T1 — docs/20-CREATOR-ALPHA.md 7.1): 덤프 · 마지막 로그 · 빌드 정보, 소유자 열쇠 · 사용자
     // 폴더는 거른다
     sbx::crash::install({sbx::diag::defaultReportsRoot(),
-                         "SandboxServer",
+                         "GenesyraServer",
                          argStore,
                          opts->ownerKey.empty() ? std::vector<std::string>{} : std::vector<std::string>{opts->ownerKey},
                          {{"world", opts->world.value_or(opts->scenario.value_or(""))}}});
@@ -371,11 +371,11 @@ int main(int argc, char** argv) {
     }
     if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
         const sbx::version::FormatVersion protocol{"protocol", sbx::net::kProtocolVersion, sbx::net::kProtocolVersion};
-        std::printf("%s\n", sbx::version::programVersionJson("SandboxServer", std::span(&protocol, 1)).c_str());
+        std::printf("%s\n", sbx::version::programVersionJson("GenesyraServer", std::span(&protocol, 1)).c_str());
         return kExitOk;
     }
     if (opts->showVersion) {
-        std::printf("SandboxServer %.*s (commit %.*s, %.*s, %.*s)\n%s\nprotocol %u\n",
+        std::printf("GenesyraServer %.*s (commit %.*s, %.*s, %.*s)\n%s\nprotocol %u\n",
                     static_cast<int>(sbx::build::kVersionString.size()), sbx::build::kVersionString.data(),
                     static_cast<int>(sbx::build::kGitCommit.size()), sbx::build::kGitCommit.data(),
                     static_cast<int>(sbx::build::kSystemName.size()), sbx::build::kSystemName.data(),
@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
     if (opts->world) {
         return runWorldServer(*opts);
     }
-    std::fputs("SandboxServer: --world <시나리오|세이브 폴더> 또는 --scenario <이름> 이 필요합니다.\n\n", stderr);
+    std::fputs("GenesyraServer: --world <시나리오|세이브 폴더> 또는 --scenario <이름> 이 필요합니다.\n\n", stderr);
     std::fputs(sbx::server::serverUsage().c_str(), stderr);
     return kExitBadArgs;
 }

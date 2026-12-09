@@ -217,7 +217,7 @@ end      {k:"end", calls, endTick, finalHash}. end 가 없으면 잘린 파일�
 ### 4.1 서버의 저장 폴더 (Phase 12D, ADR-0031)
 
 ```text
-<saves>/                      SandboxServer --saves (기본 saves) · 싱글플레이 SandboxClient --saves (같은 기본)
+<saves>/                      GenesyraServer --saves (기본 saves) · 싱글플레이 GenesyraClient --saves (같은 기본)
   <이름>/                     세이브 = 3장 World 패키지 그대로 (이름 = [A-Za-z0-9_-]{1,48} — 경로가 아니다)
   <이름>/replay.sbxr          리플레이 폴더 = replay.sbxr + start/ (시작 세이브 — 머리의 startWorld "start")
   <이름>/start/               기록을 시작한 순간의 세이브 (오버레이 포함)

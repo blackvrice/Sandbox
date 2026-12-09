@@ -44,31 +44,32 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 
 ```text
 - foundation/ script/ core/ network/ 는 그래픽 API·OS 창·ImGui·오디오 헤더를 include 하지 않는다.
-- script/ (SandboxScript) 는 core/ 이상을 모른다 — Foundation 만. (ADR-0056)
-  그 제작 도구 script/tools/ (SandboxScriptTools — 언어 서비스 · 서식) 는 편집기 · IDE · CLI 만 — script/ 나머지 · core/ · network/ · ui/ ·
+- script/ (GenesyraScript) 는 core/ 이상을 모른다 — Foundation 만. (ADR-0056)
+  그 제작 도구 script/tools/ (GenesyraScriptTools — 언어 서비스 · 서식) 는 편집기 · IDE · CLI 만 — script/ 나머지 · core/ · network/ · ui/ ·
   appservices/ · 서버 · 게임 런타임은 include · 링크하지 않는다. (ADR-0268)
-- ui/ (SandboxGameUI — 게임 UI) 도 Foundation 만 — core · render · ImGui 를 모른다. (ADR-0079 · 0101)
-- editor/services/ (SandboxEditorServices — Studio 서비스) 는 Foundation · Script · ui (게임 UI 모델 — ADR-0145) · Core 만 — render · platform · ImGui ·
+- ui/ (GenesyraGameUI — 게임 UI) 도 Foundation 만 — core · render · ImGui 를 모른다. (ADR-0079 · 0101)
+- editor/services/ (GenesyraEditorServices — Studio 서비스) 는 Foundation · Script · ui (게임 UI 모델 — ADR-0145) · Core 만 — render · platform · ImGui ·
   나머지 editor/ 를 모른다. (ADR-0089 · 0108)
-- GraphicsUI (<graphics-ui/…> · SandboxUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만. uihost/ 는
+- GraphicsUI (<graphics-ui/…> · GenesyraUiHost · GraphicsUI::Core) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만. uihost/ 는
   Foundation · Platform (common) · GraphicsUI Core 만 — Render · ImGui · Core (ECS) 를 모른다. editor/gui/ (Studio 의 GraphicsUI 화면) 는
   Editor Services · uihost 만 — ImGui · Render · 나머지 editor/ 를 모른다. Server 는 링크하지 않는다. (ADR-0174 · 0175)
-- ide/services/ (SandboxIdeServices) 는 Foundation · Script · Core · Editor Services 만 — GraphicsUI · platform · render · ImGui 를 모른다.
-  ide/gui/ (SandboxIdeGui) 는 그 위 + 공용 컨트롤 (editor/gui — SandboxGuiKit) · uihost 만 — Studio 화면 · ImGui · Render 를 모른다.
-  SandboxIDE 는 SandboxNetwork · SandboxEditor · SandboxStudioGui 를 링크하지 않는다. (ADR-0217)
-- appservices/ (SandboxAppServices — 프로그램들이 같이 쓰는 UI 없는 서비스) 는 Foundation · Script · Core · platform/process 만.
-  hub/services/ (SandboxHubServices) 는 그 위 + Editor Services · IDE 서비스 (다른 프로그램의 설정 — 읽기만) 만 — GraphicsUI · 창 · render ·
-  ImGui 를 모른다. hub/gui/ (SandboxHubGui) 는 그 위 + 공용 컨트롤 (editor/gui) · uihost 만. SandboxHub 는 SandboxNetwork · SandboxEditor ·
-  SandboxStudioGui · SandboxIdeGui · SandboxStudioApp · SandboxClientGame 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다. (ADR-0246)
-- theme/ (디자인 토큰 SandboxDesignTokens — Foundation 만, ImGui 테마 · 위젯 SandboxImGuiTheme — 토큰 · ImGui 만) 는 엔진 · 제작 코드를 모른다.
-  프로그램들이 같이 쓴다 — editor/services/StudioTokens.hpp · editor/ui/StudioTheme · StudioWidgets 는 옛 이름 별칭. (ADR-0249)
-- 게임 런타임 SandboxClientRuntime (apps/client 의 세션 · presentation/ · 입력 · 설정 — check_includes 의 CLIENT_RUNTIME) 은 엔진 모듈만 —
+- ide/services/ (GenesyraIdeServices) 는 Foundation · Script · Core · Editor Services 만 — GraphicsUI · platform · render · ImGui 를 모른다.
+  ide/gui/ (GenesyraIdeGui) 는 그 위 + 공용 컨트롤 (editor/gui — GenesyraGuiKit) · uihost 만 — Studio 화면 · ImGui · Render 를 모른다.
+  GenesyraIDE 는 GenesyraNetwork · GenesyraEditor · GenesyraStudioGui 를 링크하지 않는다. (ADR-0217)
+- appservices/ (GenesyraAppServices — 프로그램들이 같이 쓰는 UI 없는 서비스) 는 Foundation · Script · Core · platform/process 만.
+  hub/services/ (GenesyraHubServices) 는 그 위 + Editor Services · IDE 서비스 (다른 프로그램의 설정 — 읽기만) 만 — GraphicsUI · 창 · render ·
+  ImGui 를 모른다. hub/gui/ (GenesyraHubGui) 는 그 위 + 공용 컨트롤 (editor/gui) · uihost 만. GenesyraHub 는 GenesyraNetwork · GenesyraEditor ·
+  GenesyraStudioGui · GenesyraIdeGui · GenesyraStudioApp · GenesyraClientGame 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다. (ADR-0246)
+- theme/ (디자인 토큰 GenesyraDesignTokens — Foundation 만) 는 엔진 · 제작 코드를 모른다. 프로그램들이 같이 쓴다 —
+  editor/services/StudioTokens.hpp 는 옛 이름 별칭. (ADR-0249)
+- ImGui 는 없다 — 라이브러리 · 렌더러 · 테마 · 앱 셸 층을 지웠다. 어디서도 ImGui 헤더를 include 하지 않는다. UI = GraphicsUI. (ADR-0289)
+- 게임 런타임 GenesyraClientRuntime (apps/client 의 세션 · presentation/ · 입력 · 설정 — check_includes 의 CLIENT_RUNTIME) 은 엔진 모듈만 —
   editor/ · Studio · IDE 화면 · 앱 패널 · ImGui 를 모르고 Editor · EditorServices · StudioGui · IdeGui · AppShell · ClientApp 을 링크하지 않는다. (ADR-0248)
-  그 위 게임 앱 층 SandboxClientGame (Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러 — CLIENT_GAME) 은 ImGui · 앱 셸 · theme 는 되고 제작 코드 ·
-  Studio 쪽 앱 파일은 모른다. (ADR-0250)
-  (d3d12.h dxgi.h vulkan.h Metal.h Cocoa.h windows.h X11/* imgui.h)  → tools/check_includes.py 가 검사
-- SandboxServer 는 SandboxPlatform / SandboxRender / SandboxEditor 를 링크하지 않는다.  → CMake 가 검사
-- SandboxRender 는 SandboxCore(ECS)를 모른다. ECS → RenderWorld 변환은 SandboxClient/presentation 에.
+  그 위 게임 앱 층 GenesyraClientGame (Player 화면 · 게임 UI 그리기 · 키 창 · 렌더러 — CLIENT_GAME) 은 앱 셸 · theme · uihost 는 되고 제작 코드 ·
+  Studio 쪽 앱 파일은 모른다. (ADR-0250 · 0288)
+  (d3d12.h dxgi.h vulkan.h Metal.h Cocoa.h windows.h X11/* — imgui* 는 어디서도)  → tools/check_includes.py 가 검사
+- GenesyraServer 는 GenesyraPlatform / GenesyraRender / GenesyraEditor 를 링크하지 않는다.  → CMake 가 검사
+- GenesyraRender 는 GenesyraCore(ECS)를 모른다. ECS → RenderWorld 변환은 GenesyraClient/presentation 에.
 - Component 에 GPU/OS native 핸들이나 포인터를 넣지 않는다. Handle 을 쓴다.
 - Simulation 은 입력 장치·벽시계·스레드 완료 순서를 보지 않는다.
 ```

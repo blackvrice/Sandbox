@@ -1,5 +1,5 @@
 #pragma once
-// SandboxServer 명령줄. 전체 목록은 docs/15-BUILD.md 7장.
+// GenesyraServer 명령줄. 전체 목록은 docs/15-BUILD.md 7장.
 // Phase 1: --help / --version / --log-level.  Phase 3: --scenario / --ticks / --seed / --realtime (헤드리스 실행).
 // Phase 9: --world / --port / --bind / --max-clients / --default-role / --threads / --ticks N --exit (네트워크 서버).
 // Phase 12C: --owner-key (그 열쇠로 접속한 사람이 Owner). Phase 12D: --saves (세이브 · 리플레이 폴더).
@@ -54,7 +54,7 @@ struct ServerOptions {
     // --record <이름>: 첫 틱부터 세이브 폴더 (--saves · 프로젝트 worlds/) 의 <이름> 에 기록 — 끝나면 replay.sbxr (v0.8
     // M5-T3 — 자동 플레이 --script 와 함께 쓰면 그 판의 리플레이)
     std::string record;
-    // 분리 실행 제어 (APP-E-03 — sandbox server start · stop, ADR-0245). --ready-file: 듣기 시작하면 {"port", "world"} 를 원자적으로 쓴다
+    // 분리 실행 제어 (APP-E-03 — genesyra server start · stop, ADR-0245). --ready-file: 듣기 시작하면 {"port", "world"} 를 원자적으로 쓴다
     // (--port 0 의 실제 포트도). --stop-file: 그 파일이 생기면 Ctrl+C 처럼 깨끗이 멈추고 지운다 (창 없는 프로세스엔 신호를 보낼 수 없다 — Windows)
     std::string readyFile;
     std::string stopFile;

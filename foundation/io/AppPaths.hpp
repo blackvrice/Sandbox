@@ -31,7 +31,7 @@ namespace sbx::io {
 
 [[nodiscard]] std::filesystem::path dataDir(std::string_view name, const std::filesystem::path& buildDefault);
 
-// 사용자 설정 폴더 (클라이언트 · Studio · SandboxIDE 가 같이 — ADR-0221 에서 클라이언트의 defaultConfigRoot 를 옮겼다, 규칙 그대로):
+// 사용자 설정 폴더 (클라이언트 · Studio · GenesyraIDE 가 같이 — ADR-0221 에서 클라이언트의 defaultConfigRoot 를 옮겼다, 규칙 그대로):
 // SBX_CONFIG_DIR 이 있으면 그것, Windows %APPDATA%/sandbox, macOS ~/Library/Application Support/sandbox,
 // 그 밖 $XDG_CONFIG_HOME/sandbox · ~/.config/sandbox, 모두 없으면 임시 폴더/sandbox-config. 폴더를 만들지는 않는다
 [[nodiscard]] std::filesystem::path userConfigDir();

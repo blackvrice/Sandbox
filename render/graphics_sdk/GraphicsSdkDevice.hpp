@@ -1,6 +1,6 @@
 #pragma once
 // Graphics SDK 기반 IRenderDevice 어댑터.
-// Sandbox RHI 계약(HandlePool, DeferredDestructionQueue, UploadRing, FrameContext, TimestampReadback)을
+// Genesyra RHI 계약(HandlePool, DeferredDestructionQueue, UploadRing, FrameContext, TimestampReadback)을
 // GraphicsSDK 공개 API(<graphics/Graphics.hpp>) 위에 구현한다.
 
 #include <graphics/Graphics.hpp>

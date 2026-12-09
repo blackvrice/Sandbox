@@ -10,8 +10,8 @@ add_executable(sbx_bench
     GuiBench.cpp
 )
 # render.* 는 백엔드와 무관한 순수 로직만 (SpriteBatcher) — GPU 없이 모든 OS 에서. net.* 는 ReplicationWriter (Phase 11)
-# gui.* 는 GraphicsUI Studio 작업 공간 (SandboxStudioGui — 창 · GPU 없이, UI-R9-03)
-target_link_libraries(sbx_bench PRIVATE SandboxCore SandboxNetwork SandboxRender SandboxStudioGui sbx_warnings)
+# gui.* 는 GraphicsUI Studio 작업 공간 (GenesyraStudioGui — 창 · GPU 없이, UI-R9-03)
+target_link_libraries(sbx_bench PRIVATE GenesyraCore GenesyraNetwork GenesyraRender GenesyraStudioGui sbx_warnings)
 # sim.ecosystem 이 eco 팩을 읽는다 (저장소의 content/)
 target_compile_definitions(sbx_bench PRIVATE SBX_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")
 

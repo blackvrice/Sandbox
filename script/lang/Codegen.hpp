@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 코드 생성 — 검사한 Program → 바이트코드 Module. ADR-0058, docs/19-SANDBOXSCRIPT.md 12장.
+// GenesyraScript 코드 생성 — 검사한 Program → 바이트코드 Module. ADR-0058, docs/19-SANDBOXSCRIPT.md 12장.
 //
 // "타입 있는 IR" 은 검사기의 Program 이다 (따로 된 IR 층 없음 — ADR-0058 6). 함수 번호 = Program::functions 의 자리,
 // 팩 하나 = 모듈 하나. 레지스터: 매개변수 · 지역 변수는 하나씩, 식의 임시는 문장마다 타입별로 돌려 쓴다.

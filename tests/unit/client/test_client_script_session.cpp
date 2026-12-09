@@ -5,20 +5,22 @@
 // 멈춤) onStop 뒤 새 세션의 onStart, client 시스템을 지우면 onStop.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
 #include <random>
 #include <string>
+#include <variant>
+#include <vector>
 
-#include <imgui.h>
 
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/studio/EditChannel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/ScriptOverlay.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
+#include "apps/client/ui/GameUiGraphics.hpp"
+#include "uihost/UiHost.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "core/script/ClientScriptHost.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "editor/Editor.hpp"
@@ -104,22 +106,22 @@ TEST_SUITE("client") {
         frame();
         CHECK(ns.clientScripts()->frames() == before + 2);
 
-        // 그리기 — 칸 · 글자 (헤드리스 ImGui)
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        platform::PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
+        // 그리기 — 칸 · 글자 (GraphicsUI 명령 — ADR-0288)
         ScriptOverlayInfo info = *ns.scriptOverlay();
         info.labels.push_back({Vec2{1, 1}, "글자"});
         render::Camera2D cam;
         cam.viewportWidth = 800;
         cam.viewportHeight = 600;
-        drawScriptOverlay(info, cam);
-        drawScriptOverlay(ScriptOverlayInfo{}, cam); // 줄이 없으면 칸도 없다
-        (void)layer.endFrame(platform::CursorShape::Arrow);
-        layer.acknowledgeTextures();
+        const uihost::ApproxTextMeasure text;
+        std::vector<graphics_ui::core::RenderCommand> cmds;
+        scriptOverlayCommands(info, cam, 1.0, 1.0, text, cmds);
+        const auto texts = std::count_if(cmds.begin(), cmds.end(), [](const graphics_ui::core::RenderCommand& c) {
+            return std::holds_alternative<graphics_ui::core::DrawText>(c);
+        });
+        CHECK(texts == 3); // 개체 위 글자 · "스크립트" · 줄 하나
+        cmds.clear();
+        scriptOverlayCommands(ScriptOverlayInfo{}, cam, 1.0, 1.0, text, cmds);
+        CHECK(cmds.empty()); // 줄이 없으면 칸도 없다
 
         ed.undo(*host);
         for (int i = 0; i < 30 && ns.scriptOverlay(); ++i) {
@@ -214,19 +216,7 @@ export default defineSystem({
         CHECK(sys->timed());
         CHECK(script::describeScriptSystems(*sys)[0].find(" · 시간 ") != std::string::npos);
 
-        // 패널 그리기 (헤드리스 ImGui) · 줄 계산
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        platform::PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-        drawScriptProfilePanel(p);
-        drawScriptProfilePanel(ScriptProfileInfo{
-            .server = {}, .serverOmitted = 3, .client = {}, .serverFunctions = {}, .clientFunctions = {}, .engine = {}});
-        (void)layer.endFrame(platform::CursorShape::Arrow);
-        layer.acknowledgeTextures();
-
+        // 줄 계산 (작업 공간의 스크립트 프로파일 패널이 쓰는 값 — makeGuiScriptProfileModel)
         const ScriptProfileRow r = scriptProfileRow("a.b", 10, 5000, 2'000'000, 2.0, 400'000, 900, 1, 2, 3, true);
         CHECK(r.callsPerSecond == 5);
         CHECK(r.fuelPerCall == 500);

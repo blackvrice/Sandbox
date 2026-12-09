@@ -4,7 +4,7 @@
 #   sbx_forbid_link(<target> <forbidden>...)   규칙 선언 (타깃이 아직 없어도 된다)
 #   sbx_check_link_boundaries()                  모든 타깃 정의 후 한 번 호출
 #
-# 검사는 **전이적**이다. SandboxServer → X → SandboxRender 도 위반이다.
+# 검사는 **전이적**이다. GenesyraServer → X → GenesyraRender 도 위반이다.
 # 위반이 하나라도 있으면 FATAL_ERROR 로 구성을 중단한다.
 
 #   같은 타깃에 여러 번 부르면 금지 목록이 더해진다 (덮어쓰지 않는다 — UI-R1 의 GraphicsUI 규칙이 기존 규칙 뒤에 붙는다)
@@ -89,5 +89,5 @@ function(sbx_check_link_boundaries)
         endforeach()
         message(FATAL_ERROR "타깃 경계 규칙 위반 (docs/01-ARCHITECTURE.md 2장). 위 목록을 확인하십시오.")
     endif()
-    message(STATUS "Sandbox: 링크 경계 검사 통과 (${checked}개 타깃)")
+    message(STATUS "Genesyra: 링크 경계 검사 통과 (${checked}개 타깃)")
 endfunction()

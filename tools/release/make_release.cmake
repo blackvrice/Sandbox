@@ -2,23 +2,23 @@
 # 모아 zip 둘 (실행 · 기호) 과 SHA256SUMS.txt 를 만든다. 실행 파일은 옆의 content/ · assets/ 를 먼저 찾는다 (io::dataDir).
 #
 # 묶음 종류 COMPONENT (APP-F-01, ADR-0264 — 기본 full):
-#   full     sandbox-<버전>-<플랫폼>.zip          있는 실행 파일 전부 (Hub · Client · Studio · IDE · Server · sbx · sandbox) + content assets samples sdk docs
-#   hub      sandbox-hub-<버전>-<플랫폼>.zip      SandboxHub                                  (데이터 없음 — 옆의 프로그램을 찾아 띄운다)
-#   client   sandbox-client-…                     SandboxClient                               content assets
-#   server   sandbox-server-…                     SandboxServer                               content
-#   studio   sandbox-studio-…                     SandboxStudio + SandboxClient · SandboxServer (테스트 세션 — ADR-0241)
+#   full     genesyra-<버전>-<플랫폼>.zip          있는 실행 파일 전부 (Hub · Client · Studio · IDE · Server · sbx · genesyra) + content assets samples sdk docs
+#   hub      genesyra-hub-<버전>-<플랫폼>.zip      GenesyraHub                                  (데이터 없음 — 옆의 프로그램을 찾아 띄운다)
+#   client   genesyra-client-…                     GenesyraClient                               content assets
+#   server   genesyra-server-…                     GenesyraServer                               content
+#   studio   genesyra-studio-…                     GenesyraStudio + GenesyraClient · GenesyraServer (테스트 세션 — ADR-0241)
 #                                                                                             content assets samples sdk docs
-#   ide      sandbox-ide-…                        SandboxIDE                                  content assets samples sdk docs
-#   sdk      sandbox-sdk-…                        sbx · sandbox (SDK + CLI)                    content assets samples sdk docs
+#   ide      genesyra-ide-…                        GenesyraIDE                                  content assets samples sdk docs
+#   sdk      genesyra-sdk-…                        sbx · genesyra (SDK + CLI)                    content assets samples sdk docs
 #
-#   zip 안의 폴더는 종류와 상관없이 sandbox-<버전>-<플랫폼>/ — 같은 곳에 여러 묶음을 풀면 한 설치로 합쳐진다 (겹치는 파일은 같은 바이트).
+#   zip 안의 폴더는 종류와 상관없이 genesyra-<버전>-<플랫폼>/ — 같은 곳에 여러 묶음을 풀면 한 설치로 합쳐진다 (겹치는 파일은 같은 바이트).
 #   안내 파일은 full 이 BUILD.txt, 나머지는 BUILD-<종류>.txt (합쳐도 덮어쓰지 않는다).
 #   components/<종류>.json — 기계가 읽는 구성 목록 (묶음 · 데이터 · 실행 파일마다 sha256 · 크기 · 그 파일의 --version-json — APP-F-02, ADR-0265)
-#   sandbox[-<종류>]-<버전>-<플랫폼>-symbols.zip   PDB (Windows — 충돌 보고 콜스택의 기호 · 덤프 열기, M1-T2)
+#   genesyra[-<종류>]-<버전>-<플랫폼>-symbols.zip   PDB (Windows — 충돌 보고 콜스택의 기호 · 덤프 열기, M1-T2)
 #   SHA256SUMS.txt                                 "<sha256>  <파일>" (sha256sum -c 형식) — 같은 OUT 의 다른 묶음 줄은 남긴다
 #
 #   cmake -DSOURCE=<저장소> -DOUT=<폴더> -DVERSION=<x.y.z> -DPLATFORM=<windows-x64 …> -DCONFIG=<구성> [-DCOMPONENT=<종류>]
-#         -DCOMMIT=<커밋> -DTOOLCHAIN=<…> [-DSERVER=<exe>] [-DSBX=<exe>] [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<sandbox>]
+#         -DCOMMIT=<커밋> -DTOOLCHAIN=<…> [-DSERVER=<exe>] [-DSBX=<exe>] [-DCLIENT=<exe>] [-DSTUDIO=<exe>] [-DIDE=<exe>] [-DCLI=<genesyra>]
 #         [-DHUB=<exe>] [-DSYMBOLS=OFF] -P make_release.cmake
 #   SYMBOLS=OFF 면 기호 zip 을 만들지 않는다 (시험 — Debug PDB 는 GB 단위)
 # 빌드에서는 타깃 sbx_release (full) · sbx_release_<종류> · sbx_release_components (tools/release/CMakeLists.txt) 가 부른다.
@@ -36,7 +36,7 @@ endif()
 set(_order HUB CLIENT STUDIO IDE SERVER SBX CLI)
 if(COMPONENT STREQUAL "full")
     set(_required SERVER SBX)
-    set(_optional HUB CLIENT STUDIO IDE CLI) # Hub · Studio · IDE · sandbox 는 있으면 — ADR-0246 · 0241 · 0240 · 0245
+    set(_optional HUB CLIENT STUDIO IDE CLI) # Hub · Studio · IDE · genesyra 는 있으면 — ADR-0246 · 0241 · 0240 · 0245
     set(_data content assets samples sdk docs)
 elseif(COMPONENT STREQUAL "hub")
     set(_required HUB)
@@ -48,7 +48,7 @@ elseif(COMPONENT STREQUAL "server")
     set(_required SERVER)
     set(_data content)
 elseif(COMPONENT STREQUAL "studio")
-    set(_required STUDIO CLIENT SERVER) # 테스트 세션은 옆의 SandboxClient · SandboxServer 를 띄운다 (ADR-0241)
+    set(_required STUDIO CLIENT SERVER) # 테스트 세션은 옆의 GenesyraClient · GenesyraServer 를 띄운다 (ADR-0241)
     set(_data content assets samples sdk docs)
 elseif(COMPONENT STREQUAL "ide")
     set(_required IDE)
@@ -71,12 +71,12 @@ foreach(v IN LISTS _order)
     endif()
 endforeach()
 
-set(name "sandbox-${VERSION}-${PLATFORM}") # zip 안의 폴더 — 모든 종류가 같다
+set(name "genesyra-${VERSION}-${PLATFORM}") # zip 안의 폴더 — 모든 종류가 같다
 if(COMPONENT STREQUAL "full")
     set(zipStem "${name}")
     set(buildFile "BUILD.txt")
 else()
-    set(zipStem "sandbox-${COMPONENT}-${VERSION}-${PLATFORM}")
+    set(zipStem "genesyra-${COMPONENT}-${VERSION}-${PLATFORM}")
     set(buildFile "BUILD-${COMPONENT}.txt")
 endif()
 set(work "${OUT}/.stage-${COMPONENT}") # 종류마다 따로 모은다 (같은 OUT 에 여러 묶음)
@@ -158,36 +158,36 @@ else()
 endif()
 list(JOIN programs " · " programsText)
 set(guide "")
-if("SandboxClient" IN_LIST programs AND "samples" IN_LIST _data)
-    string(APPEND guide "실행: SandboxClient --world samples/rabbit_guard\n")
-elseif("SandboxClient" IN_LIST programs)
-    string(APPEND guide "실행: SandboxClient <게임.sbpkg>  ·  SandboxClient --world ecosystem_small (내장 시나리오)\n")
+if("GenesyraClient" IN_LIST programs AND "samples" IN_LIST _data)
+    string(APPEND guide "실행: GenesyraClient --world samples/rabbit_guard\n")
+elseif("GenesyraClient" IN_LIST programs)
+    string(APPEND guide "실행: GenesyraClient <게임.sbpkg>  ·  GenesyraClient --world ecosystem_small (내장 시나리오)\n")
 endif()
-if("SandboxServer" IN_LIST programs AND "samples" IN_LIST _data)
-    string(APPEND guide "서버: SandboxServer --world samples/rabbit_guard --start-game\n")
-elseif("SandboxServer" IN_LIST programs)
-    string(APPEND guide "서버: SandboxServer --world <게임.sbpkg | 프로젝트> --start-game  ·  SandboxServer --world ecosystem_small (내장 시나리오)\n")
+if("GenesyraServer" IN_LIST programs AND "samples" IN_LIST _data)
+    string(APPEND guide "서버: GenesyraServer --world samples/rabbit_guard --start-game\n")
+elseif("GenesyraServer" IN_LIST programs)
+    string(APPEND guide "서버: GenesyraServer --world <게임.sbpkg | 프로젝트> --start-game  ·  GenesyraServer --world ecosystem_small (내장 시나리오)\n")
 endif()
-if("SandboxStudio" IN_LIST programs)
-    string(APPEND guide "제작: SandboxStudio --world samples/rabbit_guard (월드 · 콘텐츠 — 테스트 세션은 옆의 SandboxClient · SandboxServer)\n")
+if("GenesyraStudio" IN_LIST programs)
+    string(APPEND guide "제작: GenesyraStudio --world samples/rabbit_guard (월드 · 콘텐츠 — 테스트 세션은 옆의 GenesyraClient · GenesyraServer)\n")
 endif()
-if("SandboxIDE" IN_LIST programs)
-    string(APPEND guide "스크립트: SandboxIDE --project samples/rabbit_guard (스크립트 · 데이터)\n")
+if("GenesyraIDE" IN_LIST programs)
+    string(APPEND guide "스크립트: GenesyraIDE --project samples/rabbit_guard (스크립트 · 데이터)\n")
 endif()
 if("sbx" IN_LIST programs)
     string(APPEND guide "진단: sbx doctor samples/rabbit_guard  ·  충돌 보고: sbx report\n")
 endif()
-if("SandboxHub" IN_LIST programs)
-    string(APPEND guide "런처: SandboxHub (프로그램 · 최근 프로젝트 · 게임 · 띄운 서버 — 옆의 프로그램을 띄운다)\n")
+if("GenesyraHub" IN_LIST programs)
+    string(APPEND guide "런처: GenesyraHub (프로그램 · 최근 프로젝트 · 게임 · 띄운 서버 — 옆의 프로그램을 띄운다)\n")
 endif()
-if("sandbox" IN_LIST programs)
-    string(APPEND guide "명령줄: sandbox version (프로그램 판)  ·  sandbox server start samples/rabbit_guard  ·  sandbox server stop\n")
+if("genesyra" IN_LIST programs)
+    string(APPEND guide "명령줄: genesyra version (프로그램 판)  ·  genesyra server start samples/rabbit_guard  ·  genesyra server stop\n")
 endif()
 if(NOT COMPONENT STREQUAL "full")
-    string(APPEND guide "합치기: 다른 sandbox-<종류>-${VERSION}-${PLATFORM}.zip 을 같은 곳에 풀면 같은 폴더 ${name}/ 로 합쳐진다 (Hub · sandbox 가 옆의 프로그램을 찾는다)\n")
+    string(APPEND guide "합치기: 다른 genesyra-<종류>-${VERSION}-${PLATFORM}.zip 을 같은 곳에 풀면 같은 폴더 ${name}/ 로 합쳐진다 (Hub · genesyra 가 옆의 프로그램을 찾는다)\n")
 endif()
 file(WRITE "${stage}/${buildFile}"
-    "Sandbox ${VERSION} (${PLATFORM}) — 묶음 ${COMPONENT}\n"
+    "Genesyra ${VERSION} (${PLATFORM}) — 묶음 ${COMPONENT}\n"
     "programs  ${programsText}\n"
     "commit    ${COMMIT}\n"
     "toolchain ${TOOLCHAIN}\n"

@@ -1,7 +1,7 @@
 #pragma once
-// 스크립트 코드 편집 도움 (IDE-P7-02, ADR-0219) — 코드 편집 컨트롤 (CodeEditor) 하나에 붙는 SandboxScript 언어 기능. Studio 콘텐츠 패널
+// 스크립트 코드 편집 도움 (IDE-P7-02, ADR-0219) — 코드 편집 컨트롤 (CodeEditor) 하나에 붙는 GenesyraScript 언어 기능. Studio 콘텐츠 패널
 // (ContentPanel — ADR-0204..0208) 과 같은 키 · 같은 ScriptAssist (지연 · 완성 세션 · hover 기억) · 같은 언어 서비스 (script::complete ·
-// hover · findDefinition · findReferences · renameSymbol · quickFixes). 작업 공간 (검사기 입력) 은 소비자가 준다 — SandboxIDE 는 프로젝트
+// hover · findDefinition · findReferences · renameSymbol · quickFixes). 작업 공간 (검사기 입력) 은 소비자가 준다 — GenesyraIDE 는 프로젝트
 // 파일에서 (IdeScriptIndex — ADR-0218). [계획] 콘텐츠 패널도 이것으로 (콘텐츠 DB 의 작업 공간 — 같은 키 · 같은 동작을 한 곳에)
 //
 //   진단        입력이 300 ms 멈추면 (처음 · 다른 문서면 곧) analyzeScript → 편집기 밑줄

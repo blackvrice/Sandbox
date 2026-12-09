@@ -1,4 +1,4 @@
-// sbx — 게임 프로젝트 도구 (v0.2 M1-T4, ADR-0043 — docs/18-PLATFORM.md 5장). 명령 구현은 SbxCli.cpp (SandboxCliCore — 플랫폼
+// sbx — 게임 프로젝트 도구 (v0.2 M1-T4, ADR-0043 — docs/18-PLATFORM.md 5장). 명령 구현은 SbxCli.cpp (GenesyraCliCore — 플랫폼
 // 명령줄 sandbox 와 같이, APP-E-03 · ADR-0245).
 //
 //   sbx new MyGame --id studio.mygame --from ecosystem_small    템플릿에서 새 프로젝트

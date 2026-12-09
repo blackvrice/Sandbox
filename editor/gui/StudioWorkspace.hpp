@@ -20,6 +20,7 @@
 #include <string_view>
 
 #include "editor/gui/CommandPalette.hpp"
+#include "editor/gui/AssetBrowserPanel.hpp"
 #include "editor/gui/ContentPanel.hpp"
 #include "editor/gui/DockWorkspace.hpp"
 #include "editor/gui/GamePanel.hpp"
@@ -60,6 +61,7 @@ public:
     static constexpr gui::DockPaneId kUiDesigner = 19; // 게임 UI 디자이너 (UI-R6-03, ADR-0196) — 장면 그룹의 콘텐츠 뒤
     static constexpr gui::DockPaneId kDebugger = 20;   // 스크립트 디버거 (UI-R5-03, ADR-0211) — 출력 그룹의 알림 뒤
     static constexpr gui::DockPaneId kExplorer = 21;   // 프로젝트 탐색기 (UI-R3-01, ADR-0271) — 목록 뒤 탭
+    static constexpr gui::DockPaneId kAssets = 22;     // 에셋 (썸네일 — UI-R3-04, ADR-0283) — 프로젝트 뒤 탭
 
     [[nodiscard]] static Expected<std::unique_ptr<StudioWorkspace>> create(const uihost::ITextMeasure& text,
                                                                            const services::CommandService& commands,
@@ -125,6 +127,9 @@ public:
     [[nodiscard]] GameUiDesignerPanel& uiDesigner() const noexcept { return *m_uiDesigner; }
     [[nodiscard]] DebuggerPanel& debugger() const noexcept { return *m_debugger; }
     [[nodiscard]] ProjectExplorerPanel& explorer() const noexcept { return *m_explorer; }
+    [[nodiscard]] AssetBrowserPanel& assets() const noexcept { return *m_assets; }
+    // 패널의 그림 저장소 (ADR-0283 — 에셋 썸네일). 앱이 걸고 presenter 에도 같은 것을 준다. 저장소는 작업 공간보다 오래 산다
+    void setImages(uihost::GuiImageStore* images) noexcept { m_ctx->images = images; }
 
 private:
     StudioWorkspace() = default;
@@ -154,6 +159,7 @@ private:
     GameUiDesignerPanel* m_uiDesigner = nullptr;
     DebuggerPanel* m_debugger = nullptr;
     ProjectExplorerPanel* m_explorer = nullptr;
+    AssetBrowserPanel* m_assets = nullptr;
     // 메뉴 바 — 항목 command_id = m_menuActions 의 차례 + 1 (만들 때마다 같은 차례)
     struct MenuAction {
         enum class Kind : u8 { Command, Pane, Preset };

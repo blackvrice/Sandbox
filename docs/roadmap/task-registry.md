@@ -45,7 +45,7 @@
 | NG-08 | Export Profile (대상 OS · 아키텍처 · 백엔드 · 검증 — Windows 먼저) | B | Done | — | v0.6 | P1 | M6-T9 | test_export_profile (모양 · 대상 · 미검증 경고) · test_game_package "Export Profile" (--profile · 고친 대상 거절 · 다른 플랫폼 경고) |
 | NG-04 | SaveGame 마이그레이션 계약 (게임 버전 · 체인 · 백업 · 실패 복구) | A | Done | — | v0.6 | P1 | — | test_save_migration · test_script_callbacks (onMigrate · 체인 · 같은 해시) · test_world_ops (더 새 거절 · 빠진 단계) · test_game_project (migrations · P9) |
 | RT-06-12 | 비동기 에셋 로드 · 캐시 | A | Done | v0.6 | v0.6 | P2 | M6-T9 | test_sprites "load order does not change the picture" (render_tests_*) |
-| M3-T1 | ui/ 타깃 (SandboxGameUI) · 문서 모델 · 검사 U1 ~ U8 | A | Done | v0.5 | v0.7 | P0 | — | test_ui_document (규칙마다 · 퍼즈 · 데모 HUD 통과) · arch_include_lint_selftest (ui/) |
+| M3-T1 | ui/ 타깃 (GenesyraGameUI) · 문서 모델 · 검사 U1 ~ U8 | A | Done | v0.5 | v0.7 | P0 | — | test_ui_document (규칙마다 · 퍼즈 · 데모 HUD 통과) · arch_include_lint_selftest (ui/) |
 | M3-T2 | 배치 엔진 (헤드리스 골든) | A | Done | v0.5 | v0.7 | P0 | M3-T1 | test_ui_layout (손 계산 사각형 · 배율 · 반올림 · clip · list · 데모 HUD 골든) |
 | M3-T3 | ImGui 그리기 목록 백엔드 · 입력 라우팅 | A | Done | v0.5 | v0.7 | P0 | M3-T2 | test_ui_render · test_game_ui_layer (앱 클릭 → PlayerAction) · MANUAL-QA v0.7 M3-T3 (화면) |
 | M3-T4 | 바인딩 · ctx.ui | A | Done | v0.5 | v0.7 | P0 | M3-T3 | test_ui_binding · test_game_ui_layer "ui data" · test_client_script_session "ctx.setUi" |
@@ -105,7 +105,7 @@
 | NG-15 | 2D 타일맵 · 타일셋 (GM-39 — 스프라이트 타일 칠하기) | B | Done | — | v0.12 | P1 | M6-T9 | 칠하기 · 저장 왕복 · 해시 |
 | NG-20 | v0.12 통합 시험 — Prefab · Tilemap · 애니메이션 2D 게임 (가져오기 → Prefab → 맵 → 스크립트 → 애니메이션 → 빌드 → 실행 → 저장 · 로드) | B | Done | — | v0.12 | P0 | ST-06-5 · NG-15 · RT-06-14 | 헤드리스 흐름 CTest · 세이브 → 로드 · 리플레이 해시 |
 | M7-T1 | samples/omok | B | Done | v0.5 | v0.13 | P0 | M3-T5 · M6-T9 | 20 10장 Phase 7 |
-| M7-T2 | samples/hud_guard | B | Planned | v0.5 | v0.13 | P0 | M3-T4 | 20 10장 |
+| M7-T2 | samples/hud_guard | B | Done | v0.5 | v0.13 | P0 | M3-T4 | 20 10장 |
 | M7-T3 | A → B E2E (Studio 빌드 · 자기 에셋 · 진단) | B | Planned | v0.5 | v0.13 | P0 | M6-T3 · M6-T9 | 20 10장 + 툴체인 간 리플레이 (SG-06) |
 | M7-T4 | Alpha 채널 · 외부 시험 · 차단 목록 | B | Planned | v0.5 | v0.13 | P0 | M7-T3 | 20 10장 |
 | M6-T5 | 튜토리얼 | B | Planned | v0.5 | v0.13 | P1 | M6-T2 | 문서의 명령을 CTest 가 |

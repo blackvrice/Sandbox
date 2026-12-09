@@ -25,7 +25,7 @@ WARP · lavapipe 통과는 실제 GPU 안정성을 뜻하지 않는다.
 | 확인 | 방법 |
 |---|---|
 | 골든 WorldHash 불변 | `det_*` (16 개 — golden · replay · save/load) |
-| 서버에 GraphicsUI 없음 | 구성 단계 `sbx_forbid_link(SandboxServer … SandboxUiHost GraphicsUICore)` · `arch_link_boundary_selftest` |
+| 서버에 GraphicsUI 없음 | 구성 단계 `sbx_forbid_link(GenesyraServer … GenesyraUiHost GraphicsUICore)` · `arch_link_boundary_selftest` |
 | 아래 계층이 GraphicsUI 를 모름 | `arch_include_lint` (graphics-ui 규칙) |
 | 기존 UI 기본값 그대로 | 기존 client · studio 시험 전부 (옵션 없이 = ImGui) |
 | 기존 프로젝트 파일 호환 | project_* · tech_alpha_e2e (형식을 바꾸지 않는다) |

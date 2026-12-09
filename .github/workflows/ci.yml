@@ -16,9 +16,8 @@ concurrency:
 
 jobs:
   windows-msvc:
-    # windows-2022 (VS 2022 · MSVC 14.4x) 로 고정 — external/graphics-sdk 의 D3D12.cpp 가 VS 2026 (MSVC 14.52, windows-latest)
-    # 에서 C3779 (정의 전에 쓴 auto 반환 멤버 함수) 로 컴파일되지 않는다. SDK 자체 CI 도 windows-2022. SDK 가 고쳐지면
-    # 다시 windows-latest (docs/graphics-sdk-refactor/KNOWN_ISSUES.md OPEN-005)
+    # windows-2022 (VS 2022 · MSVC 14.4x) 로 고정 — Graphics 패키지 (cmake/SbxGraphicsPackage.cmake, ADR-0291) 의 정적 라이브러리를
+    # VS 2022 로 만들었다 (링커는 그보다 새것이어야 한다). 구성이 고정 ZIP 을 GitHub Release 에서 받는다 (.cache/graphics — 실행마다 새로)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -41,13 +40,13 @@ jobs:
       # 배포 묶음 (v0.5 M1-T4 — tools/release): 시험을 통과한 빌드만 — zip · 기호 zip · SHA256SUMS.txt
       - name: Package (RelWithDebInfo)
         run: cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release
-      # 프로그램별 묶음 (APP-F-01, ADR-0264) — sandbox-<종류>-<버전>-windows-x64.zip, 같은 SHA256SUMS.txt 에 줄을 더한다
+      # 프로그램별 묶음 (APP-F-01, ADR-0264) — genesyra-<종류>-<버전>-windows-x64.zip, 같은 SHA256SUMS.txt 에 줄을 더한다
       - name: Package per program (RelWithDebInfo)
         run: cmake --build --preset windows-msvc-relwithdebinfo --target sbx_release_components
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: sandbox-windows-x64
+          name: genesyra-windows-x64
           path: |
             build/windows-msvc/release/RelWithDebInfo/*.zip
             build/windows-msvc/release/RelWithDebInfo/SHA256SUMS.txt
@@ -80,7 +79,7 @@ jobs:
           # 창 (Phase 13B · 13C, ADR-0033 · 0034): X11 · Wayland 개발 파일, 화면 없는 서버 (Xvfb · weston)
           sudo apt-get install -y libx11-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
                                   xvfb xauth weston
-          # Graphics SDK (ADR-0169 — external/graphics-sdk 를 함께 빌드): Linux Vulkan 표면은 XCB (GFX_VULKAN_XCB · pkg-config),
+          # Graphics 패키지 (ADR-0291) 는 Windows 만 — 이 잡을 켜려면 Linux 패키지 (SBX_GRAPHICS_PACKAGE_DIR) 가 먼저 있어야 한다.
           # X11 창은 Xlib 연결의 XCB 를 넘긴다 (libX11-xcb)
           sudo apt-get install -y libxcb1-dev libx11-xcb-dev pkg-config
       - name: Configure
@@ -115,12 +114,12 @@ jobs:
         run: cmake --build build/server-only -- -k 0
       - name: Run (headless)
         run: |
-          build/server-only/bin/SandboxServer --version
-          build/server-only/bin/SandboxServer --world random_walk_1k --port 0 --ticks 60 --exit --log-level warn
-          build/server-only/bin/SandboxServer --world tests/data/projects/minimal --port 0 --ticks 30 --exit
+          build/server-only/bin/GenesyraServer --version
+          build/server-only/bin/GenesyraServer --world random_walk_1k --port 0 --ticks 60 --exit --log-level warn
+          build/server-only/bin/GenesyraServer --world tests/data/projects/minimal --port 0 --ticks 30 --exit
           build/server-only/bin/sbx check tests/data/projects/minimal
-          build/server-only/bin/sandbox server start tests/data/projects/minimal --port 0   # APP-E-03 — 분리된 서버 · 멈춤 파일
-          build/server-only/bin/sandbox server stop
+          build/server-only/bin/genesyra server start tests/data/projects/minimal --port 0   # APP-E-03 — 분리된 서버 · 멈춤 파일
+          build/server-only/bin/genesyra server stop
 
   macos:
     if: false                                # ADR-0279 — macOS 개발은 Windows 개발 완료 · 장비 확보 뒤. 그때 이 줄을 지운다

@@ -1,8 +1,9 @@
-// SandboxIDE 진입점 (IDE-P2, ADR-0217) — 스크립트 · 코드 개발 환경. SandboxClient 와 따로 실행한다: 게임 월드 · 시뮬레이션 · 네트워크
-// 세션을 만들지 않는다 (SandboxNetwork · SandboxEditor (ImGui 패널) · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
+// GenesyraIDE 진입점 (IDE-P2, ADR-0217) — 스크립트 · 코드 개발 환경. GenesyraClient 와 따로 실행한다: 게임 월드 · 시뮬레이션 · 네트워크
+// 세션을 만들지 않는다 (GenesyraNetwork · GenesyraEditor · 클라이언트 코드를 링크하지 않는다 — 루트의 sbx_forbid_link).
 //
-// frame: 창 이벤트 → ImGui (글꼴 · IME · 클립보드 — 앱 셸) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 그리기 명령을 ImDrawList 로 (과도기 경로) →
-// 렌더러 (바탕 + UI). --headless 는 창 · GPU 없이 같은 frame 을 돈다 (시험).
+// frame: 창 이벤트 → GuiWindowHost (ADR-0285 — 크기 · 배율 · 글꼴 재기) → IdeWorkspace (GraphicsUI 도킹 · 패널) → 묶음을 GPU 층
+// (GraphicsUI SdkRenderer) 으로 → 렌더러 (바탕 + 층). GPU 층을 쓸 수 없는 곳은 바탕만 (ADR-0289 — ImGui 없음). --headless 는 창 · GPU 없이 같은 frame
+// 을 돈다 (시험 — 그리지 않는다).
 //
 // Windows 에서는 GUI 서브시스템 실행 파일이다 (콘솔 창이 뜨지 않는다). 로그를 보려면 --console.
 
@@ -15,12 +16,9 @@
 #include <thread>
 #include <vector>
 
-#include <imgui.h>
-
 #include "apps/ide/IdeOptions.hpp"
 #include "apps/ide/IdeProcessLauncher.hpp"
-#include "apps/shell/GraphicsUiImGuiBridge.hpp"
-#include "apps/shell/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
 #include "apps/shell/UiRenderer.hpp"
 #include "core/version/ProgramVersion.hpp"
 #include "editor/services/StudioTokens.hpp"
@@ -68,12 +66,12 @@ int main(int argc, char** argv) {
         return kExitOk;
     }
     if (opts->showVersionJson) { // APP-F-02 (ADR-0265)
-        printText(version::programVersionJson("SandboxIDE") + "\n");
+        printText(version::programVersionJson("GenesyraIDE") + "\n");
         return kExitOk;
     }
     if (opts->showVersion) {
         const auto rb = rhi::defaultBackend();
-        printText(std::format("SandboxIDE {} (commit {}, {}, {})\nwindow {}, render {}\n", build::kVersionString, build::kGitCommit,
+        printText(std::format("GenesyraIDE {} (commit {}, {}, {})\nwindow {}, render {}\n", build::kVersionString, build::kGitCommit,
                               build::kSystemName, build::kCompilerId, platform::windowBackendName(),
                               rb == rhi::BackendType::Auto ? std::string_view("none") : rhi::backendName(rb)));
         return kExitOk;
@@ -85,7 +83,7 @@ int main(int argc, char** argv) {
     platform::WindowDesc desc;
     desc.width = opts->width;
     desc.height = opts->height;
-    desc.title = "SandboxIDE";
+    desc.title = "GenesyraIDE";
     std::unique_ptr<platform::IWindow> window;
     if (opts->headless) {
         window = std::make_unique<platform::HeadlessWindow>(desc);
@@ -107,15 +105,14 @@ int main(int argc, char** argv) {
         renderer = std::move(*r);
     }
 
-    appshell::ImGuiLayerDesc ud;
-    ud.font = opts->font;
-    auto layer = std::make_unique<appshell::ImGuiLayer>(*window, ud);
-    const bool uiRendered = renderer != nullptr && renderer->attachImGui(layer->io(), layer->platformIo());
-    log::info("ide", "SandboxIDE {} — 창 {}, 렌더러 {}, 글꼴 {}", build::kVersionString, window->backendName(),
-              renderer ? renderer->status() : std::string("없음"), layer->fontName());
+    appshell::GuiWindowHostDesc gd;
+    gd.font = opts->font;
+    gd.logTag = "ide";
+    appshell::GuiWindowHost gui(*window, renderer.get(), gd); // 렌더러보다 먼저 지운다 (뒤에 만들었다)
+    log::info("ide", "GenesyraIDE {} — 창 {}, 렌더러 {}, 글꼴 {}", build::kVersionString, window->backendName(),
+              renderer ? renderer->status() : std::string("없음"), gui.fontName());
 
-    appshell::GuiImGuiTextMeasure text; // ImGui frame 안에서 잰다 (배치는 frame 안에서만)
-    auto made = ide::gui::IdeWorkspace::create(text);
+    auto made = ide::gui::IdeWorkspace::create(gui.textMeasure());
     if (!made) {
         log::error("ide", "IDE 작업 공간을 만들지 못했다: {}", made.error().describe());
         return kExitError;
@@ -144,7 +141,7 @@ int main(int argc, char** argv) {
             std::filesystem::path p = dir / (std::string(name) + ext.string());
             return std::filesystem::is_regular_file(p, ec) ? p : std::filesystem::path();
         };
-        ide::services::IdeRunPaths paths{exe("SandboxClient"), exe("SandboxServer")};
+        ide::services::IdeRunPaths paths{exe("GenesyraClient"), exe("GenesyraServer")};
         log::info("ide", "실행 파일: 클라이언트 {} · 서버 {}", paths.clientExe.empty() ? "없음" : paths.clientExe.generic_string(),
                   paths.serverExe.empty() ? "없음" : paths.serverExe.generic_string());
         ws.setRunner(&launcher, std::move(paths));
@@ -225,26 +222,22 @@ int main(int argc, char** argv) {
         last = Clock::now();
         now += dt;
         ws.setTime(now);
-        layer->feed(events.events());
-        layer->beginFrame(dt);
-        const float scale = ImGui::GetStyle().FontScaleDpi > 0.f ? ImGui::GetStyle().FontScaleDpi : 1.f;
-        ws.setScale(scale);
+        const appshell::GuiWindowFrame f = gui.beginFrame(events.events(), dt);
+        ws.setScale(f.scale);
         ws.feed(events.events());
-        const ImVec2 size = ImGui::GetIO().DisplaySize;
-        auto draw = ws.frame({static_cast<double>(size.x), static_cast<double>(size.y)});
+        auto draw = ws.frame(f.logical);
         if (!draw) {
             log::error("ide", "작업 공간을 그리지 못했다: {}", draw.error().describe());
             exitCode = kExitError;
-            (void)layer->endFrame(platform::CursorShape::Arrow);
+            (void)gui.endFrame(platform::CursorShape::Arrow);
             break;
         }
-        ImDrawList& bg = *ImGui::GetBackgroundDrawList();
-        (void)appshell::drawCommands((*draw)->chrome, bg, nullptr, 0.f, 0.f, scale);
+        // 크롬 (배경 · 탭 · 분할선) → 패널마다 그 내용 원점 (UI 단위) → 끌기 미리보기 — 하나로 합쳐 GPU 층
+        gui.add((*draw)->chrome);
         for (const editor::gui::WorkspaceDraw::Pane& p : (*draw)->panes) {
-            (void)appshell::drawDisplayList(*p.list, bg, nullptr, static_cast<float>(p.origin.x) * scale,
-                                            static_cast<float>(p.origin.y) * scale, scale);
+            gui.add(*p.list, p.origin);
         }
-        (void)appshell::drawCommands((*draw)->overlay, bg, nullptr, 0.f, 0.f, scale);
+        gui.add((*draw)->overlay);
         // 글자 입력 (IME) — 편집기 · 글 칸에 포커스가 있는 동안만 켠다 (우리가 켠 것만 끈다)
         const uihost::TextInputState ti = ws.dock().textInput();
         if (ti.active && !window->textInputActive()) {
@@ -262,12 +255,7 @@ int main(int argc, char** argv) {
             window->setTitle(title);
             lastTitle = std::move(title);
         }
-        ImDrawData* ui = layer->endFrame(platform::CursorShape::Arrow);
-        if (uiRendered) {
-            renderer->render(ui);
-        } else {
-            layer->acknowledgeTextures();
-        }
+        (void)gui.endFrame(platform::CursorShape::Arrow);
         ++frames;
         if (opts->frames && frames >= *opts->frames) {
             break;
@@ -292,12 +280,7 @@ int main(int argc, char** argv) {
     }
     ws.stopRun();               // 띄운 게임 · 서버를 남기지 않는다
     ws.setRunner(nullptr, {});  // 작업 공간 (먼저 만들었다) 이 런처보다 오래 산다 — 런처가 없어지기 전에 떼어 둔다
-    log::info("ide", "SandboxIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
+    log::info("ide", "GenesyraIDE 끝: frames {} · 문서 {} · 제목 \"{}\" · 분석 {} · 진단 오류 {} · 경고 {}", frames,
               ws.documents().openDocuments().size(), lastTitle, ws.analyses(), diagErrors, ws.diagnostics().size() - diagErrors);
-    if (renderer) {
-        renderer->detachImGui(layer->platformIo());
-    }
-    layer.reset();
-    renderer.reset();
-    return exitCode;
+    return exitCode; // 지우는 차례: 화면 → gui → 렌더러 → 창 (만든 차례의 거꾸로)
 }

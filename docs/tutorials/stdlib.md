@@ -1,10 +1,10 @@
-# SandboxScript 표준 라이브러리 안내 (v0.5)
+# GenesyraScript 표준 라이브러리 안내 (v0.5)
 
 > 제작자용 안내다. 규범 (지원 매트릭스 · 정확한 뜻 · 연료) 은 [19-SANDBOXSCRIPT](../19-SANDBOXSCRIPT.md) 25장, 결정은
 > [ADR-0085](../adr/0085-script-standard-library-intrinsics-collections-callbacks.md). 예제 프로젝트는
 > [samples/stdlib_tour](../../samples/stdlib_tour/README.md).
 
-SandboxScript 는 TypeScript 의 부분집합이다. 표준 라이브러리는 JS 엔진 없이 VM 안의 C++ (내장) 로 돈다 — 그래서 빠르고, 같은
+GenesyraScript 는 TypeScript 의 부분집합이다. 표준 라이브러리는 JS 엔진 없이 VM 안의 C++ (내장) 로 돈다 — 그래서 빠르고, 같은
 입력이면 언제나 같은 결과 (서버 시뮬레이션 · 세이브 · 리플레이) 이며, 연료 · 메모리 예산을 우회하지 않는다.
 
 ## 1. 어디에 무엇이 있나

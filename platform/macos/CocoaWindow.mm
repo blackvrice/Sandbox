@@ -388,7 +388,7 @@ void ensureApplication() {
     [bar addItem:appItem];
     NSMenu* appMenu = [[NSMenu alloc] init];
     // ⌘Q → 키 창의 performClose: → windowShouldClose → CloseRequested (프로세스를 바로 끝내지 않는다)
-    [appMenu addItemWithTitle:@"Sandbox 종료" action:@selector(performClose:) keyEquivalent:@"q"];
+    [appMenu addItemWithTitle:@"Genesyra 종료" action:@selector(performClose:) keyEquivalent:@"q"];
     [appItem setSubmenu:appMenu];
     [NSApp setMainMenu:bar];
 

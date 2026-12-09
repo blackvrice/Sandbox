@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript Host 바인딩 — Host API 표 (script/api) 의 항목마다 엔진 구현을 하나씩. ADR-0057 2 · 4 · 5, ADR-0060,
+// GenesyraScript Host 바인딩 — Host API 표 (script/api) 의 항목마다 엔진 구현을 하나씩. ADR-0057 2 · 4 · 5, ADR-0060,
 // docs/19-SANDBOXSCRIPT.md 14장.
 //
 // 구현 목록 hostBindings() 는 명시 등록이다 (ADR-0011 과 같은 정신). checkHostBindings 가 "표의 Server 도메인 항목마다

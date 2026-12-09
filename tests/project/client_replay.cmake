@@ -1,8 +1,8 @@
 # 리플레이 뷰어 (v0.8 M5-T1 — docs/20-CREATOR-ALPHA.md 4장, ADR-0116):
-#   sbx_sim_check --replay-roundtrip 으로 기록 폴더 (start/ + replay.sbxr) → 헤드리스 SandboxClient --replay <폴더> → "리플레이 끝: …
+#   sbx_sim_check --replay-roundtrip 으로 기록 폴더 (start/ + replay.sbxr) → 헤드리스 GenesyraClient --replay <폴더> → "리플레이 끝: …
 #   해시 N개 일치" · 종료 코드 0 → 해시를 바꾼 기록은 "기록과 다르다" · 종료 코드 1 → replay.sbxr 없음 = 인자 오류 2 → 다른 게임
 #   (프로젝트 worlds/ 에 넣은 다른 콘텐츠의 기록) 은 재생하지 않는다 (콘텐츠 해시 — 종료 코드 1).
-#   cmake -DCLIENT=<SandboxClient> -DSIMCHECK=<sbx_sim_check> -DSBX=<sbx> -DOUT=<작업 폴더> -P client_replay.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSIMCHECK=<sbx_sim_check> -DSBX=<sbx> -DOUT=<작업 폴더> -P client_replay.cmake
 foreach(v CLIENT SIMCHECK SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

@@ -1,6 +1,6 @@
 #pragma once
 // Application ↔ "보고 있는 월드" 경계. Application 은 월드가 어디서 오는지 모른다.
-//   Phase 10B: NetworkSession — 서버(같은 프로세스의 LocalServerHost 또는 원격 SandboxServer)의 스냅숏 → ClientWorld.
+//   Phase 10B: NetworkSession — 서버(같은 프로세스의 LocalServerHost 또는 원격 GenesyraServer)의 스냅숏 → ClientWorld.
 //   (Phase 8A 의 --direct-sim 은 지웠다 — ADR-0026)
 // 단위 테스트는 가짜 세션을 끼운다. 8B: 선택 · 디버그 오버레이 (ADR-0022). 12A: 에디터 호스트 (ADR-0028) — 세션 밖,
 // Studio 의 편집 통로가 붙인다 (apps/client/studio/EditChannel, APP-B-01 · ADR-0247 — 이 경계는 게임 런타임만).

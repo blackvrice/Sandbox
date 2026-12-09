@@ -235,12 +235,12 @@ Expected<ClientOptions> parseClientOptions(std::span<const std::string_view> arg
             if (!v) {
                 return std::unexpected(v.error());
             }
-            if (*v == "graphicsui") {
-                opts.graphicsUi = true;
-            } else if (*v == "imgui") {
-                opts.graphicsUi = false;
-            } else {
-                return makeError(ErrorCode::InvalidArgument, std::format("--ui 는 imgui|graphicsui: '{}'", *v));
+            // GraphicsUI 만 남았다 (UI-R10-01, ADR-0287) — graphicsui 는 예전 명령줄 호환으로 받는다, imgui 는 없다
+            if (*v == "imgui") {
+                return makeError(ErrorCode::InvalidArgument, "--ui imgui: 예전 ImGui UI 는 지웠다 (UI-R10, ADR-0287) — 옵션을 뺀다");
+            }
+            if (*v != "graphicsui") {
+                return makeError(ErrorCode::InvalidArgument, std::format("--ui 는 graphicsui 만: '{}'", *v));
             }
         } else if (a == "--no-audio") {
             opts.noAudio = true;
@@ -541,7 +541,7 @@ std::string clientUsage(std::string_view app) {
            "                         eco_lifecycle, random_walk_1k …), 게임 프로젝트 폴더(sandbox.project.json — "
            "v0.2)\n"
            "                         또는 세이브 폴더(world.json)를 돌려 접속 (Phase 10B)\n"
-           "      --connect <h:p>    SandboxServer 에 접속 (포트 기본 7777). 콘텐츠가 다르면 서버 팩을 --content 에서 "
+           "      --connect <h:p>    GenesyraServer 에 접속 (포트 기본 7777). 콘텐츠가 다르면 서버 팩을 --content 에서 "
            "읽는다\n"
            "      --name <이름>      접속 이름 (기본 player, 32 글자까지)\n"
            "      --owner-key <k>    서버의 --owner-key 와 같으면 owner 로 접속 (12C)\n"
@@ -575,7 +575,7 @@ std::string clientUsage(std::string_view app) {
            "      --record <이름>    첫 틱부터 세이브 폴더의 <이름> 에 기록 (--world — 끝내면 replay.sbxr, v0.8)\n"
            "      --report-on-exit   끝낼 때 보고 묶음 (로그 · --record 의 리플레이) 을 만든다 (sbx report 로 본다 — "
            "v0.8)\n"
-           "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.ini — v0.8)\n"
+           "      --layout <이름>    이 창 배치로 시작하고 기억한다 (설정 폴더 studio/layouts/<이름>.guidock — v0.8 · UI-R10-04)\n"
            "      --recover          앞 실행이 비정상으로 끝나 남은 복구본을 바로 연다 (worlds/recovered-<n> — v0.8)\n"
 #if SBX_TEST_HOOKS
            "      --abort-after-autosaves <n>  (시험 훅) n 번째 자동 저장 뒤 정리 없이 끝낸다 — 충돌 흉내 (종료 코드 "
@@ -587,9 +587,8 @@ std::string clientUsage(std::string_view app) {
            "      --assets <dir>     에셋 루트 — 스프라이트 PNG · materials.json (기본: 저장소의 assets/)\n"
            "      --font <file>      UI 폰트 (.ttf/.ttc — 기본: Windows 맑은 고딕 · Linux Noto CJK · 나눔고딕, 없으면 "
            "내장 영문)\n"
-           "      --no-ui            ImGui 패널 없이 (제목 줄만)\n"
-           "      --ui imgui|graphicsui  Studio 홈의 UI (기본 imgui). graphicsui = GraphicsUI 미리보기 (UI-R1 — "
-           "프로젝트 안은 ImGui)\n"
+           "      --no-ui            UI 없이 (GraphicsUI 화면을 그리지 않는다 — 제목 줄만)\n"
+           "      --ui graphicsui    (예전 명령줄 호환 — UI 는 GraphicsUI 만, ADR-0287)\n"
            "      --no-audio         소리 장치를 열지 않는다 (헤드리스는 늘 — v0.11)"
            "\n"
            "창 안 단축키 (수동 QA, docs/qa/MANUAL-QA.md): F2 글자 입력 켜기/끄기, F3 마우스 캡처, F4 커서 모양,\n"

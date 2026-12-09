@@ -1,6 +1,6 @@
 # 표준 라이브러리 둘러보기 (stdlib_tour) — v0.5 M8-T9 예제
 
-SandboxScript 표준 라이브러리 ([docs/19-SANDBOXSCRIPT.md](../../docs/19-SANDBOXSCRIPT.md) 25장, ADR-0085) 를 쓰는 서버 시스템
+GenesyraScript 표준 라이브러리 ([docs/19-SANDBOXSCRIPT.md](../../docs/19-SANDBOXSCRIPT.md) 25장, ADR-0085) 를 쓰는 서버 시스템
 셋. 안내는 [docs/tutorials/stdlib.md](../../docs/tutorials/stdlib.md).
 
 ```text

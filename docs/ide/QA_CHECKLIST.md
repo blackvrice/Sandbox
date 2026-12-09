@@ -1,11 +1,11 @@
-# SandboxIDE QA 체크리스트 (실제 창 — 사람이)
+# GenesyraIDE QA 체크리스트 (실제 창 — 사람이)
 
 ```text
 1. 실행
-[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe — 창 제목 "SandboxIDE", 시작 화면 (폴더 열기 · 새 프로젝트 · 최근), 메뉴 6 개, 상태 표시줄
+[ ] .\build\windows-msvc\bin\Debug\GenesyraIDE.exe — 창 제목 "GenesyraIDE", 시작 화면 (폴더 열기 · 새 프로젝트 · 최근), 메뉴 6 개, 상태 표시줄
 [ ] Ctrl+O 로 폴더 열기 → 끝내기 → 다시 실행: 최근 목록 · 옮긴 탭 · 테마가 남는다 (%APPDATA%\sandbox\ide.json)
 [ ] 새 프로젝트 (빈 폴더 경로 · 게임 id) → 탐색기에 sandbox.project.json · content · worlds
-[ ] .\build\windows-msvc\bin\Debug\SandboxIDE.exe --project samples/mana_regen — 탐색기 트리, 파일 누르기 = 편집기 탭
+[ ] .\build\windows-msvc\bin\Debug\GenesyraIDE.exe --project samples/mana_regen — 탐색기 트리, 파일 누르기 = 편집기 탭
 2. 편집
 [ ] 한글 IME 조합 (조합 창이 캐럿 자리), 확정 글자, Backspace
 [ ] Ctrl+C · V · X · Z · Y, Ctrl+F · H, Ctrl+Shift+[ ]
@@ -15,14 +15,14 @@
 [ ] 바깥 변경 — 메모장으로 열린 파일을 고쳐 저장 → IDE 로 돌아오면 곧 새 글 (Ctrl+Z 로 앞 글). IDE 에서 고친 채 메모장으로 고치면 고르기 (다시 읽기 · 덮어쓰기 · 유지). 탐색기에서 지우면 탭에 (지워짐) · git checkout 뒤 탭들
 [ ] 편집 도움 — 실제 키보드로 Alt+↑↓ · Shift+Alt+↑↓ · Ctrl+/ (macOS Cmd+/ · Option+↑↓), 빠르게 친 `f(x)` 가 `f(x)` 로 (덮어 치기), 한글 IME 중 괄호, 설정에서 자동 닫기 끄기
 [ ] 서식 맞추기 — 실제 창에서 Shift+Alt+F (macOS Shift+Option+F) · 명령 팔레트 "서식 맞추기", 맞춘 뒤 Ctrl+Z 한 번, 맞춘 스크립트로 F5 게임 실행
-[ ] Studio 연결 — Studio 에서 스크립트를 고르고 캐럿을 둔 채 명령 팔레트 "IDE 에서 열기": IDE 가 없으면 SandboxIDE 가 떠 그 줄 (Studio 를 끝내도 IDE 는 남는다), 있으면 열린 IDE 가 그 파일 · 줄 (창은 앞으로 오지 않는다 — [계획]). 다른 프로젝트의 IDE 만 있으면 새로 띄운다
+[ ] Studio 연결 — Studio 에서 스크립트를 고르고 캐럿을 둔 채 명령 팔레트 "IDE 에서 열기": IDE 가 없으면 GenesyraIDE 가 떠 그 줄 (Studio 를 끝내도 IDE 는 남는다), 있으면 열린 IDE 가 그 파일 · 줄 (창은 앞으로 오지 않는다 — [계획]). 다른 프로젝트의 IDE 만 있으면 새로 띄운다
 [ ] GXML · GCSS 색 — editor/gui/gxml/studio_settings.gxml · .gcss 를 열어 태그 · 특성 · 글 · 주석 색, 고치는 동안 색이 따라온다
 [ ] Git — 저장소 프로젝트를 열면 아래 "변경" 탭 · 탐색기 글자 · 상태 표시줄의 가지, 파일을 고쳐 저장하면 곧 M, 다른 터미널에서 commit 뒤 IDE 로 돌아오면 사라진다, 저장소가 아닌 폴더 · git 이 없는 PC
 [ ] 여러 커서 — 실제 키보드로 Alt+누르기 (macOS Option) · Ctrl+Alt+↓ · Ctrl+D · Ctrl+Shift+L · Esc, 한글 IME 로 여러 커서에 치기, Ctrl+Z 한 번
 [ ] Git 쓰기 · 터미널 — 변경 패널 맥락 메뉴 스테이지 · 커밋 (메시지 칸), Ctrl+` 로 `git log --oneline -3` · `sbx --help` · 한글 출력, 오래 도는 명령 (ping -t) 을 터미널: 중지
-[ ] 배포 묶음 — sbx_release 의 zip 을 다른 폴더에 풀어 SandboxIDE 를 두 번 눌러 열고, 샘플 프로젝트 · 스크립트 · F5 (같은 묶음의 클라이언트)
-[ ] SandboxStudio — 두 번 눌러 열면 Studio 홈 · 창 제목 SandboxStudio, 테스트 세션 (서버 + 클라이언트) 이 옆의 SandboxClient 를 띄운다, .sbpkg 는 SandboxClient 로 열린다
-[ ] SandboxClient 게임 전용 — 두 번 눌러 열면 Player 홈 (최근 게임), --world 샘플은 편집 창 없이 게임, IDE F5 는 게임 창, 바로 가기 · 문서의 "SandboxClient --new-project" 같은 옛 사용은 안내 메시지
+[ ] 배포 묶음 — sbx_release 의 zip 을 다른 폴더에 풀어 GenesyraIDE 를 두 번 눌러 열고, 샘플 프로젝트 · 스크립트 · F5 (같은 묶음의 클라이언트)
+[ ] GenesyraStudio — 두 번 눌러 열면 Studio 홈 · 창 제목 GenesyraStudio, 테스트 세션 (서버 + 클라이언트) 이 옆의 GenesyraClient 를 띄운다, .sbpkg 는 GenesyraClient 로 열린다
+[ ] GenesyraClient 게임 전용 — 두 번 눌러 열면 Player 홈 (최근 게임), --world 샘플은 편집 창 없이 게임, IDE F5 는 게임 창, 바로 가기 · 문서의 "GenesyraClient --new-project" 같은 옛 사용은 안내 메시지
 [ ] 툴바 — 글자 자리 · hover 색 · 오른쪽 끝 안내 · 저장 · 실행 단추 · 보기 › 툴바 끄기 (도킹이 올라간다) · 고대비 테마
 [ ] Ctrl+, 설정 — 자리 · 한글 찾기 · Tab 순서 · 고르기 띠 누르기 · 켜짐 · 글 칸 오류 줄 · 확인 → 다시 실행해도 남는다 (ide.json)
 [ ] 설정 "시작할 때 마지막 프로젝트 열기" → 끝내기 → 인자 없이 실행 = 그 프로젝트

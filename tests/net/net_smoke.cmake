@@ -1,5 +1,5 @@
 # 서버 + sbx_net_probe 를 실제 UDP 로 (Phase 9 완료 기준 "헤드리스 서버 CI 실행").
-#   cmake -DSERVER=<SandboxServer> -DPROBE=<sbx_net_probe> -DPORT=<n> [-DWORLD=<--world 값> -DWORLD_NAME=<이름>
+#   cmake -DSERVER=<GenesyraServer> -DPROBE=<sbx_net_probe> -DPORT=<n> [-DWORLD=<--world 값> -DWORLD_NAME=<이름>
 #         -DGAME=<"게임 …" 줄의 정규식>] -P net_smoke.cmake      (WORLD 기본 random_walk_1k — v0.2 M1-T3 에서 프로젝트도)
 # execute_process 의 COMMAND 여럿은 파이프로 **동시에** 돈다 — 서버 표준 출력은 probe 의 표준 입력으로 가고(무시),
 # probe 의 출력을 검사한다. 서버는 150 틱(5 초) 뒤 스스로 끝난다. probe 는 서버가 늦게 떠도 ENet 이 다시 보낸다

@@ -75,7 +75,7 @@ Review 태스크  RT-09-3 ECS 병렬 · RT-09-4 스크립트 Worker · RT-09-5 �
 
 위협 행의 정본은 [24](../24-SECURITY-GATES.md) 1장, 초안의 보안 방향은 [platform/architecture/11](../platform/architecture/11_SECURITY_AND_TRUST.md) (동결).
 
-### 2.1 SandboxScript · 사용자 제작 콘텐츠 (RH-23-1 · RH-23-2)
+### 2.1 GenesyraScript · 사용자 제작 콘텐츠 (RH-23-1 · RH-23-2)
 
 ```text
 퍼저         .sbc 로더 · 검증기 (V1) · 파서 · 검사기 (19) · 콘텐츠 JSON 로더 (V1 ~ V13) · .sbpkg 읽기 (P1 · P8) · 프로토콜 디코더 (N1) · PNG 디코더 (P7)

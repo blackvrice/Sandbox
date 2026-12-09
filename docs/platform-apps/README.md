@@ -1,6 +1,6 @@
 # 플랫폼 프로그램 분리 (APP-*)
 
-> 시작 2026-12-02 · 브랜치 `refactor/graphics-ui-integration`. 요청: "Sandbox 통합 게임 플랫폼 아키텍처 재설계 및 프로그램 독립화".
+> 시작 2026-12-02 · 브랜치 `refactor/graphics-ui-integration`. 요청: "Genesyra 통합 게임 플랫폼 아키텍처 재설계 및 프로그램 독립화".
 > 기존 로드맵 ([roadmap/](../roadmap/README.md) — RT · ST · PS · RH · NG · UI) · IDE 작업 ([ide/](../ide/README.md) — IDE-P*) · GraphicsUI 리팩토링
 > ([graphics-ui-refactor/](../graphics-ui-refactor/)) 을 초기화하지 않는다. 이 폴더의 태스크 ID 는 **APP-{단계}-{번호}** (A ~ G).
 

@@ -4,7 +4,7 @@
 // Host API · 잠금 + 프로그램이 더 아는 것 — 네트워크 프로토콜) 을 싣는다. 판이 섞인 설치의 검사 (apps::checkCompatibility) 와
 // 배포 묶음의 components/<종류>.json (make_release) 이 읽는다.
 //
-//   {"schema":1,"program":"SandboxServer","version":"0.7.0","commit":"…","system":"Windows","compiler":"MSVC …","toolchain":"…",
+//   {"schema":1,"program":"GenesyraServer","version":"0.7.0","commit":"…","system":"Windows","compiler":"MSVC …","toolchain":"…",
 //    "formats":{"sim":4,"bytecode":16,"package":{"min":1,"max":3},…,"protocol":22}}
 
 #include <span>

@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 add_library(sbx_warnings INTERFACE)
 
-# sbx_test_hooks — SBX_TEST_HOOKS=1|0 (ADR-0216). 시험 훅을 담는 코드 (클라이언트 · 서버의 옵션 · SandboxCrash · 시험) 만 링크한다
+# sbx_test_hooks — SBX_TEST_HOOKS=1|0 (ADR-0216). 시험 훅을 담는 코드 (클라이언트 · 서버의 옵션 · GenesyraCrash · 시험) 만 링크한다
 add_library(sbx_test_hooks INTERFACE)
 if(SBX_ENABLE_TEST_HOOKS)
     target_compile_definitions(sbx_test_hooks INTERFACE SBX_TEST_HOOKS=1)
@@ -39,7 +39,7 @@ endif()
 # ---------------------------------------------------------------------------
 # sbx_simulation_flags — 같은 바이너리 안의 결정론을 위한 부동소수 규칙
 # ---------------------------------------------------------------------------
-# SandboxCore 가 PUBLIC 으로 링크한다. ECS·시스템 코드 상당수가 헤더 템플릿이라
+# GenesyraCore 가 PUBLIC 으로 링크한다. ECS·시스템 코드 상당수가 헤더 템플릿이라
 # Core 를 쓰는 모든 번역 단위(Network, Server, Tests)에도 같은 규칙이 걸려야 하기 때문이다.
 # Render 는 Core 를 링크하지 않으므로 이 규칙에서 자유롭다 (fast-math 허용).
 add_library(sbx_simulation_flags INTERFACE)

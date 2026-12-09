@@ -7,6 +7,423 @@
 
 ---
 
+## 2026-12-09 — uihost · apps · tests · docs: Player 홈 · 오류 화면 스크롤 (PR #5 리뷰, ADR-0288 의 빠진 점)
+
+**무엇을**
+- `uihost::IUiScreen::scrolls()` (기본 없음) — UiHost 가 배치 때 `gui::arrangeLayout(…, scrolls)` 로 스크롤 영역의 내용을 옮긴다 (GraphicsUI
+  LayoutScroll — 맞힘 상자는 조상에 잘린다).
+- `PlayerScreen` (홈 · 오류): 본문 열 (Column) 이 스크롤 영역 — 범위 = 열 안 내용의 아래 끝 - 열 상자의 아래 끝, 휠 (뿌리 — 한 칸 48),
+  포커스가 열 안의 다른 부분으로 옮겨 가면 그 상자가 보이게 (바뀐 때만 — 휠로 옮긴 자리를 되돌리지 않는다), 스크롤 중 열에 잘라
+  그리기 (알림 카드 위로 비치지 않게). 화면 모드가 바뀌면 맨 위부터.
+- 시험 `test_player_mode` "PR #5 리뷰" — 900×480 창 · 최근 게임 10 줄: 마지막 [빼기] 가 창 밖 → 휠로 끝까지 → 창 안 · 그 자리를 맞히면
+  그 줄, 맨 위로 되돌린 뒤 포커스를 옮기면 따라간다.
+
+**왜** — 리뷰 (PR #5): 예전 ImGui PlayerScreens 는 BeginChild 로 스크롤했는데 GraphicsUI 화면 (ADR-0288) 은 아니었다 — 작은 창 · 큰 UI 배율 ·
+긴 오류 자세히에서 줄 · 단추가 창 밖에 남아 누를 수 없었다. 첫 시도 (뿌리를 스크롤) 는 뿌리 열이 본문 열 상자를 창 높이로 줄여 옮긴 줄의
+맞힘 상자가 0 이 됐다 — 본문 열을 스크롤 영역으로.
+
+**검증** — ci-werror Debug 빌드, 스위트 client 176/176, Debug CTest 142/142 (project_doctor 제외).
+
+**남은 일** — 스크롤 막대 (보이는 표시) 없음 · PageUp/PageDown 없음. 실제 창 QA.
+
+---
+
+## 2026-12-09 — cmake: Graphics 패키지를 푼 시각으로 (CI "still dirty after 100 tries")
+
+**무엇을** — `cmake/SbxGraphicsPackage.cmake` 가 ZIP 을 `file(ARCHIVE_EXTRACT … TOUCH)` 로 푼다.
+
+**왜** — PR #5 의 windows-msvc 잡이 `ninja: error: manifest 'build-Debug.ninja' still dirty after 100 tries` 로 멈췄다. ZIP 의 시각은 시간대 없는
+지역 시각이라 KST 에서 만든 패키지를 UTC 러너에서 풀면 설정 파일 (GraphicsUIConfig.cmake 등 — 구성 의존 파일) 이 9 시간 미래가 되어,
+ninja 가 build.ninja 를 다시 만들어도 늘 더 오래돼 보인다. 로컬 (같은 시간대) 에서는 드러나지 않았다.
+
+**검증** — 빈 캐시 구성으로 푼 파일 시각 = 푼 시각, CI 재실행.
+
+**남은 일** — 없음 (업스트림 패키지 도구는 그대로 — 소비자가 시각을 믿지 않는다).
+
+---
+
+## 2026-12-09 — cmake · external · tools · tests · docs: GraphicsSDK · GraphicsUI 를 바이너리 패키지로 (ADR-0291)
+
+**무엇을**
+- 새 `cmake/SbxGraphicsPackage.cmake` (루트에서, GUI 구성만): 고정 ZIP `GraphicsUI-1.0.0-windows-x64-60f65b7e7d06-sdk-0.0.1-9df433f55b25`
+  (이 저장소의 GitHub Release, SHA-256 `eeae523c…3601f`) 을 받아 `.cache/graphics/` 에 푼다 (임시 이름 → 이름 바꾸기 — 동시 구성에 안전).
+  `find_package(GraphicsSDK 0.0.1 EXACT)` · `find_package(GraphicsUI 1.0.0 EXACT COMPONENTS SdkRenderer)` (그 prefix 만), RelWithDebInfo ·
+  MinSizeRel → Release, 렌더러에 `SBX_HAS_GRAPHICS_UI_SDK=1`. 선택 `SBX_GRAPHICS_PACKAGE_ZIP` · `SBX_GRAPHICS_PACKAGE_DIR` · `SBX_GRAPHICS_CACHE`.
+  Windows x64 MSVC 밖의 GUI 구성은 prefix 를 주지 않으면 멈춘다.
+- `SbxGxml` 은 패키지의 `share/GraphicsUI/compilers` 를 쓴다. 경계 규칙 · 서버 전용 검사 · 앱 셸 · render 시험은 가져온 타깃 이름
+  (`GraphicsUI::Core` · `GraphicsSDK::Core` · `GraphicsUI::SdkRenderer`). 중첩 구성 시험 (arch_*) 은 바깥 prefix 를 `SBX_GRAPHICS_PACKAGE_DIR` 로.
+- 지움: `external/graphics-sdk` · `external/graphics-ui` · `external/vulkan-headers` (241 파일), `tools/vendor_graphics_{sdk,ui}.py`,
+  `cmake/SbxGraphics{Sdk,Ui,UiSdk}.cmake`, 옵션 `SBX_SYSTEM_GRAPHICS_SDK`.
+- 업스트림 (사용자 결정 — 패키지는 업스트림에서): GraphicsSDK `9df433f5` (`tools/windows_combined_package.py` — D3D12 + Vulkan · Debug `d` +
+  Release 한 prefix), GraphicsUI `60f65b7e` · `d7ba56b9` (`tools/package_windows_sdk_renderer.py` — 그 SDK ZIP 위에 EXTERNAL 로 Core · SdkRenderer ·
+  컴파일러, `GraphicsUI::SdkRenderer` export). GraphicsUI 소스는 `6a74c49` → `31d5e932`+ (공개 헤더는 더하기뿐 — Genesyra 코드 그대로).
+- 문서: ADR-0291 (새) · ADR-0169 Superseded · ADR-0174 · 0256 공급 부분 대체 · adr/README · 15-BUILD (옵션 · 타깃 · 5 장 · 5.1 갱신 절차) ·
+  17-SOURCE-MAP · 01-ARCHITECTURE · 06-RENDERING · AGENTS.md (타깃 이름) · graphics-ui-refactor/DEPENDENCY_CONTRACT · external/README · CI 주석.
+
+**왜** — 사용자 결정 (2026-12-09): "바이너리로 바꾸도록 Graphics UI 와 SDK 같이 … 일단 Window 만". 업스트림의 빌드 정의를 따라 하는 소스 목록
+(CORE_SOURCES · SDK_RENDERER_SOURCES) 과 수백 파일의 사본 갱신을 없애고, 새 빌드 폴더가 두 라이브러리를 다시 컴파일하지 않게.
+
+**검증** — 업스트림: SDK 패키지 · UI 패키지 모두 공백 경로로 옮긴 소비자 Debug · Release PASS (UI 1.0.0 · SDK 0.0.1 · d3d12+vulkan, 설치된 gxmlc 로
+만든 헤더 컴파일). Genesyra: 빈 빌드 폴더 `build/ci-werror` (windows-msvc · /WX, `SBX_GRAPHICS_PACKAGE_ZIP` — Release 가 올라가기 전) 구성 ·
+Debug 빌드 · CTest 142/142 · RelWithDebInfo 빌드 · CTest 145/145 (project_doctor 제외 · studio_gui_smoke 는 창이 있어야 — Skipped), 서버 전용 구성 · 빌드 · 실행 (패키지를 받지 않는다 — headless 검사 통과), 빈 캐시 구성이 Release URL 에서 받아 해시 확인 · 풀기, check_includes ·
+check_docs.
+
+**남은 일** — Vulkan · Linux · macOS 패키지 없음 (Windows 의 Vulkan 경로는 패키지에 있으나 미검증, ADR-0279). 실제 창 QA. 업스트림 패키지 갱신은
+15-BUILD 5.1.
+
+---
+
+## 2026-12-09 — editor · apps · tests · docs: 예전 ImGui 설정 옮기기 (UI-R10-04, ADR-0290)
+
+**무엇을**
+- Studio 가 시작할 때 (안전 모드 · 더 새 studio.json 이 아니면) 한 번: `LayoutService::retireLegacyLayouts()` — studio/layouts/*.ini (ImGui 창
+  배치) → *.ini.old (지우지 않는다 · 그 이름은 프리셋에서 시작), `removeStudioSetting(studio.json, "windows")` — ImGui 셸의 켜진 창 키만
+  지운다 (다른 키 그대로 · 없으면 쓰지 않음 · 더 새 판이면 Unsupported). 둘 다 로그 한 줄.
+- LayoutService 는 .guidock 만 — ImGui 텍스트 API (`isLayoutText` · `fileFor` · `loadActive` · `save` · `saveAs` · `kMaxBytes`) 삭제,
+  `select` → `Expected<void>`, `names()` 는 .guidock 이 있는 이름만. 레이아웃을 열 때의 "예전 .ini 는 쓰지 않는다" 알림 삭제.
+- StudioSettings: `windows` 대신 `legacyWindows` (있다는 것만 — 값 검사 · 경고 없음). StudioShell: `openWindowNames` · `applyWindowNames` ·
+  `presetSetsView` 삭제 (쓰는 곳 없음). `--layout` 도움말은 .guidock.
+- 시험: test_layout_service (이름 · 고르기 · 기억 · 목록 · 안전 모드, .ini → .ini.old 한 번 · .old 바꾸기 · .guidock 그대로, removeStudioSetting),
+  test_studio_shell 의 "windows" 왕복 삭제, CTest studio_layout 5 단계 (헤드리스 Studio — .ini.old · "windows" 지움 · 다른 키 그대로 · 다음
+  실행은 옮기지 않음).
+- 문서: ADR-0290 (새) · ADR-0114 일부 Superseded · adr/README · 25-STUDIO-ARCHITECTURE 4장 · 15-BUILD · 13-TESTING · 17-SOURCE-MAP · 29-STUDIO-UI ·
+  overview/FEATURE_MATRIX F-133 · MANUAL-QA · graphics-ui-refactor (TASK_REGISTRY R10-04 Done — 54 / 81 · CURRENT_STATUS · FEATURE_MATRIX ·
+  MIGRATION_GUIDE · phases/UI-R10).
+
+**왜** — ImGui 를 지운 뒤 (ADR-0289) 읽는 코드가 없는 ImGui 설정이 사용자 폴더에 조용히 남고, LayoutService · StudioSettings 에 그 형식의 API ·
+검사가 남아 있었다. GUIDOCK 으로 바꾸기는 하지 않는다 (창 이름 · 픽셀 → 패널 ID · 비율 — 프리셋보다 낫다는 보장 없음).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — unit_editor · unit_client · studio_layout), 서버 전용 빌드,
+check_includes · check_docs.
+
+**남은 일** — 전체 회귀 · 사용자 시나리오 · 배포 빌드 (UI-R10-05). 실제 창은 QA Q-08 · Q-09, Vulkan · Metal 미검증.
+
+---
+
+## 2026-12-08 — apps · render · theme · external · tools · tests · docs: ImGui 라이브러리 삭제 (UI-R10-02 · 03, ADR-0289)
+
+**무엇을**
+- 지움: `apps/shell/ImGuiLayer` · `GraphicsUiImGuiBridge` · `GraphicsUiPresenter`, `render/imgui/ImGuiRenderer` · `shaders/imgui.hlsl` (내장
+  셰이더 표 · Vulkan 생성 SPIR-V · 원본 SHA-256 · 생성기 항목), `theme/imgui` (GenesyraImGuiTheme), `external/imgui` (sbx_imgui), 시험
+  `test_imgui_layer` · `tests/render/test_imgui` · 브리지 케이스 둘 · "ImGui 와 같은 값" 케이스.
+- `GuiWindowHost` 는 GPU 층 하나 — 대체 길 · `imgui()` · `GENESYRA_GUI_BRIDGE` 없음 (층이 없거나 실패하면 바탕만 · UI 없이).
+  `UiRenderer::render(layer)`, `GraphicsUiGpuLayer::create(device)`, `GpuLayerFrame` 에 ImTextureID 없음.
+- GPU 층 시험 (`test_graphics_ui_layer`) 을 TextureOverlayPass 하나로 — 곱하지 않은 알파 · 글자 (DirectWrite) · 그림 · 크기 바꾸기.
+- CMake: 링크 규칙 · 헤드리스 GUI 타깃 목록에서 imgui · sbx_imgui · GenesyraImGuiTheme 을 뺐다. GenesyraIDE · GenesyraHub · Render · 시험의
+  sbx_imgui 링크 제거. check_includes: ImGui 헤더는 어디서도 (위반 `imgui`), 픽스처 `apps/shell/BadImGui.cpp` 추가 · `theme/imgui/ThemeOk.cpp`
+  제거 (자체 검사 35).
+- 문서: ADR-0289 (새) · ADR-0008 · 0023 Superseded · 0249 · 0285 일부 Superseded · adr/README · AGENTS.md 경계 · 17-SOURCE-MAP · 06-RENDERING 10장
+  (이력 표시) · 15-BUILD · ide/DEPENDENCY_CONTRACT · external/README · graphics-ui-refactor (TASK_REGISTRY R10-02 · 03 Done · CURRENT_STATUS ·
+  FEATURE_MATRIX 4장 · ARCHITECTURE · QA_CHECKLIST Q-08 · phases/UI-R10). 코드 주석의 "ImGui 와 같은 …" 같은 이력 문장은 그대로 두었다.
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 대체의 남은 단계를 끝까지. ADR-0288 뒤 ImGui 는 IDE · Hub 의 대체 길과 그 시험만 썼다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes (0) · check_docs.
+
+**남은 일** — 설정 옮기기 (UI-R10-04 — 예전 `.ini` 레이아웃 · studio.json "windows"), 전체 회귀 (UI-R10-05). 실제 창은 QA Q-08 · Q-09,
+Vulkan · Metal 미검증.
+
+---
+
+## 2026-12-08 — apps · tests · tools · docs: 게임 런타임 UI · 게임 창을 GraphicsUI 로 (UI-R7-01, ADR-0288)
+
+**무엇을**
+- 게임 창의 UI frame = `appshell::GuiWindowHost` (게임 창 모드 `GameLayer` — 렌더러의 GPU 층, 글꼴 파일 재기, 배율 = DPI × client.json
+  uiScale). `GameConfig::ui` 가 `GuiWindowHost*` 가 되고 GameApp 의 프레임에서 ImGuiLayer 가 빠졌다: 호스트 캡처 → 게임 UI 길 → 게임 UI ·
+  스크립트 글자 → 호스트 화면 (Studio · Player) → endFrame → `IFrameRenderer::render(time, world, GpuLayerFrame*)`.
+- `ClientRenderer`: ImGui 렌더러 없음 — GPU 층을 ImGui 없이 만들고 월드 패스 뒤 `TextureOverlayPass` 로 덮는다. `attachImGui` · `detachImGui`
+  삭제, 통계 줄 "UI: GraphicsUI 층 W×H · Draw N".
+- 게임 UI 그리기 `GameUiCommandRenderer` (IUiRenderer → PushClip · FillRect · DrawText) · 스크립트 글자 `scriptOverlayCommands`
+  (`apps/client/ui/GameUiGraphics`), 대체 글자는 글꼴 파일 cmap (`FontTextMeasure::hasGlyph` — 새).
+- Player 화면 · 알림 카드 = GraphicsUI 화면 `PlayerScreen` (`PlayerApplication::apply(PlayerAction)` — 같은 행동).
+- 지움: `GameUiImGui` · `ScriptOverlay` · `NoticesPanel` · `PlayerScreens.cpp` (ImGui 그리기) · `drawKeysPanel` · `drawActionPanel` ·
+  옮긴 이름 헤더 `apps/client/ui/ImGuiLayer.hpp` · `GraphicsUiImGuiBridge.hpp`. GenesyraClientGame · GenesyraStudioApp 은 sbx_imgui ·
+  GenesyraImGuiTheme 을 링크하지 않는다. check_includes: 게임 앱 층 ImGui 헤더 금지 · uihost/ 허용.
+- 끝 보고 "ImGui 창:" → "UI 화면:" (`GuiWindowHost::markShown`).
+- 시험: 새 `test_game_app_ui` (작업 공간 위 클릭 · F1 · 프레임 고리 · 화면 이름 · 게임 UI 명령), `test_player_mode` 를 GraphicsUI 단추로,
+  `test_font_fallback` (글꼴 파일 사슬 · 게임 창 배율), `test_client_script_session` (스크립트 글자 명령), 앱 시험들은 헤드리스 창 frame
+  (`GuiWindowHost(window, GameLayer{})`), 프로젝트 `player_mode` 는 "UI 화면:".
+- 문서: ADR-0288 (새) · ADR-0287 결정 7 Superseded · adr/README · 17-SOURCE-MAP · MODULES · graphics-ui-refactor (TASK_REGISTRY UI-R7-01 Done ·
+  FEATURE_MATRIX 3장 · CURRENT_STATUS · QA_CHECKLIST Q-09 · phases/UI-R7).
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 대체의 남은 단계를 끝까지. 게임 앱이 ImGui 를 프레임 운반으로 쓰는 한 ImGui 라이브러리를
+지울 수 없다 (UI-R10-02 · 03 의 앞 단계). Vulkan · macOS 도 같은 길로 잇되 검증은 하지 않는다 (사용자 결정 — 업스트림 검증 뒤).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes (0) · check_docs,
+헤드리스 실행: `GenesyraClient --headless --frames 30` → "UI 화면: Genesyra Player", `--world ecosystem_small` → "UI 화면: 없음",
+`GenesyraStudio --headless` → GraphicsUI 홈 로그 · "UI 화면: Studio 홈".
+
+**남은 일** — 실제 창 (D3D12) 의 GPU 층 덮기 · Player 화면 · IME 는 사람 QA (Q-09, 사용자 화면에 창을 띄우지 않았다). Vulkan · Metal 미검증.
+다음: ImGui 라이브러리 삭제 (UI-R10-02 · 03 — ImGuiLayer · presenter · 브리지 · render/imgui · theme/imgui · external/imgui), 설정 옮기기
+(UI-R10-04).
+
+---
+
+## 2026-12-08 — editor · apps · tests · docs: 예전 ImGui Studio UI 삭제 (UI-R10-01, ADR-0287)
+
+**무엇을**
+- 지움: `editor/ui/` 전부 (콘텐츠 · 인스펙터 · 편집 · 레이아웃 · 명령 팔레트 · 콘솔 · 빌드 · 테스트 · 에셋 · 프로젝트 · UI 디자이너 · 스크립트
+  편집기 · 디버거 · 트리거 폼 · 캔버스 · 테마 별칭), `apps/client/ui/` 의 DebugPanels · PlayersPanel · WorldPanel · GamePanel · ScriptPanel,
+  StudioShell 의 ImGui 메뉴 · 툴바 · 도크, StudioHome 의 ImGui 홈 · 복구 창, 홈의 "기존 UI 로", 명령 `view.graphicsui-workspace`, `--ui imgui`
+  (인자 오류). GenesyraEditor 는 ImGui · ImGui 테마를 링크하지 않는다.
+- 옮김 (UI 없는 규칙): `editor/ContentEdit` (검사 · 틀 · 오버레이 값 · 스크립트 저장 · 파일 ↔ id · 새 스크립트 · 줄 발췌),
+  `apps/client/ui/StudioPanelState` (패널 상태 · 입력 · 역할 · 월드 줄), StudioShell 의 BuildPanelState · TestPanelState,
+  `theme/DesignTokens` 의 Density · Theme · themeName.
+- Studio 앱: 단축키를 플랫폼 키 이벤트로 (`CommandService::shortcutFromKey` — 새, 시험 포함), 레이아웃은 작업 공간 `.guidock` 만 (고르기 ·
+  기본 배치로 · 저장 — 저장 로그에 파일 경로), "보기" 명령은 작업 공간 패널 탭으로.
+- 시험: ImGui 창 그리기 케이스는 지우고 (같은 화면의 GraphicsUI 시험이 있다) 규칙 케이스는 옮긴 함수로 — 12 개 editor 시험 · client 3 개.
+  `test_command_palette` → `test_design_tokens` (대비), `test_console_panel` 지움. CTest `studio_imgui_*_headless` → `studio_rejects_imgui`,
+  `studio_layout` 을 `.guidock` 으로 다시 씀 (저장 · 기억 · 되살리기 · 기본 배치로 · 깨진 배치 · 예전 .ini 무시 · 안전 모드). arch 픽스처
+  BadPlayer 의 editor/ui → editor/gui.
+- 문서: ADR-0287 (새) · ADR-0284 상태 (결정 2 Superseded) · adr/README · 17-SOURCE-MAP · 29-STUDIO-UI · graphics-ui-refactor TASK_REGISTRY
+  (UI-R10-01 Done) · CURRENT_STATUS · FEATURE_MATRIX (잃은 것).
+
+**왜** — 사용자 결정 (2026-12-08): ImGui 를 GraphicsUI 로 대체하는 남은 단계를 끝까지. 기본 UI 가 GraphicsUI 가 된 뒤 (ADR-0284) ImGui
+화면은 같은 일을 두 번 고치게 하는 짐이었다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외), 서버 전용 구성 · 빌드, check_includes · check_docs.
+
+**남은 일** — 잃은 것: 트리거 그래프 캔버스 (GUI-UP-06) · 레이아웃 "다른 이름으로 저장" · studio.json "windows". 다음: 게임 런타임 UI ·
+Studio frame 을 GuiWindowHost 로 (UI-R7-01), ImGui 라이브러리 삭제 (UI-R10-02 · 03), 설정 옮기기 (UI-R10-04).
+
+---
+
+## 2026-12-08 — external · tools · cmake · docs: GraphicsUI 6a74c49 — SDK 렌더러 Metal · macOS 글리프 (ADR-0286)
+
+**무엇을** — `external/graphics-ui` 를 4906ae6 → `6a74c49170d3a85244ee0d03801a95fecbeceeed` 로 다시 가져왔다 (`tools/vendor_graphics_ui.py`). 도구가 `src/sdk/metal_shaders.hpp` ·
+`glyph_atlas_macos.mm` 도 가져오고 macOS 글리프 목록을 `SDK_RENDERER_APPLE_SOURCES.txt` 에 적는다, `cmake/SbxGraphicsUiSdk.cmake` 는 Apple 이면 그 목록
+(Objective-C++ · ARC · CoreText). GPU 층 · GuiWindowHost 주석, ADR-0286 · 0174 상태 줄 · external/README · graphics-ui-refactor DEPENDENCY_CONTRACT · README ·
+ARCHITECTURE · CURRENT_STATUS · UPSTREAM_REQUIREMENTS (GUI-UP-01).
+
+**왜** — ImGui 삭제 (UI-R10) 의 걸림돌이던 Metal: 업스트림 SdkRenderer 가 Metal 외부 장치를 받게 되었다 (사용자가 GraphicsUI 쪽에서 고친 커밋들).
+
+**검증** — /WX · Debug 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs. macOS 는 빌드하지 않았다 (ADR-0279 · 사용자 결정).
+
+**남은 일** — 게임 런타임 UI (UI-R7-01) · Studio ImGui UI 삭제 (UI-R10).
+
+---
+
+## 2026-12-08 — uihost · render · apps · tools · docs: ImGui 없는 GraphicsUI 창 — GenesyraIDE · GenesyraHub (ADR-0285)
+
+**무엇을**
+- `uihost/FontTextMeasure` (새) — 글꼴 파일 (TrueType · OpenType · .ttc) 의 cmap (형식 4 · 12) · hmtx · hhea · maxp 로 글자 재기. ImGui
+  CalcTextSizeA 와 같은 값 (크기 = 줄 높이, 사슬의 처음 글꼴 · 제 세로 단위, '\n' · '\r' · 탭 = 공백 × 4 · 대체 글자 U+FFFD → '?' → ' ' · 끝 줄).
+  `appshell::loadUiTextFonts` — ImGuiLayer 와 같은 사슬 (--font → 설정 → OS 묶음).
+- `render/renderer/TextureOverlayPass` (새) — 텍스처 하나를 타깃 전체에 곱하지 않은 알파로 (basic_texture 셰이더 — 새 셰이더 없음).
+  `GraphicsUiGpuLayer::create(device, imgui*)` — ImGui 가 없으면 텍스처를 걸지 않고 `GpuLayerFrame::target` 만. `UiRenderer::render(ui, layer)` —
+  바탕을 지우는 패스 안에서 층을 덮는다.
+- `apps/shell/GuiWindowHost` (새) — GraphicsUI 프로그램의 창 frame: ImGui 없이 (창의 논리 크기 · DPI 배율 · 글꼴 재기 · 합성기 → GPU 층 → 창),
+  층을 만들 수 없거나 실패하면 예전 ImGui 길 (ImGuiLayer · presenter), 헤드리스는 합치기만.
+- GenesyraIDE · GenesyraHub 의 main 이 `GuiWindowHost` 만 쓴다 (imgui.h · ImGuiLayer · presenter 를 모른다). `tools/check_includes.py` 에
+  `apps/ide/` · `apps/hub/` 규칙 (ImGui · 창 · 그래픽 API 헤더 금지) + 자체 검사 픽스처 (30 → 31).
+- 시험: `unit_uihost` 글꼴 재기 2 케이스 (만든 글꼴), `unit_client` 2 케이스 (이 기계의 사슬로 잰 값 = ImGui · GuiWindowHost 헤드리스),
+  `render_tests_warp` "graphics-ui layer without ImGui".
+- 문서: ADR-0285 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · TASK_REGISTRY (UI-R1-10 · R10-02) · CURRENT_STATUS · ide ARCHITECTURE · ide DEPENDENCY_CONTRACT
+  3장 · ide CURRENT_STATUS · 17-SOURCE-MAP · tests/arch/fixtures/README.
+
+**왜** — ImGui 대체 5 단계 (IDE · Hub · 셸). 두 프로그램의 화면은 이미 GraphicsUI 인데 frame (글자 재기 · 크기 · 창에 놓기) 이 ImGui 를 지났다.
+GraphicsUI SDK 에는 글자 재기 API 가 없어 글꼴 표를 우리가 읽는다 — ImGui 와 같은 규칙이라 배치 · GPU 층의 em 배율이 그대로다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), `sbx_render_tests --rhi dx12 --warp --debug -tc="*without
+ImGui*"` (26 단언 · Debug Layer 경고 0 · 남은 자원 0), 이 기계의 사슬 (malgun + segoeui + seguisym) 로 잰 값 = ImGui (크기 13 · 16 · 23.5, 상대 오차
+1e-4 — 86 단언), check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08), Vulkan · macOS 는 검증하지 않았다 (사용자 결정).
+
+**남은 일** — Studio 의 frame 을 ImGui 없이 (남은 ImGui 창 — 메뉴 · 툴바 · 여러 줄 콘텐츠 편집 — 이 GraphicsUI 로 간 뒤), Metal (업스트림) 뒤 대체 길 ·
+sbx_imgui 링크 끊기 (UI-R10), 게임 런타임 UI (6 단계 — 같은 글꼴 재기를 쓸 수 있다), 사람 QA Q-08.
+
+---
+
+## 2026-12-08 — apps · tests · docs: Studio 의 기본 UI 를 GraphicsUI 로 (ADR-0284)
+
+**무엇을**
+- `ClientOptions::graphicsUi` 기본 `true` — 옵션 없이 띄운 GenesyraStudio 는 GraphicsUI 홈 · 프로젝트 안 작업 공간. `--ui imgui` 는 기존 ImGui 홈 ·
+  셸 (UI-R10 까지), 도움말 `--ui graphicsui|imgui`. `--no-ui` 면 GraphicsUI 를 묻지 않는다 (`graphicsUiHome = graphicsUi && !noUi` — "UI 레이어가
+  없다" 경고가 매번 나오지 않게).
+- 시험: `unit_client` 옵션 케이스, CTest `studio_headless_smoke` 가 GraphicsUI 홈을 요구, 새 `studio_imgui_home_headless` ·
+  `studio_imgui_world_headless` (GraphicsUI 화면이 생기면 FAIL) · `studio_no_ui_headless`, `studio_layout` 은 ImGui `.ini` 시험이라 `--ui imgui`.
+- 문서: ADR-0284 (새 — 제품 태스크 등록은 리팩터 가지를 master 에 합칠 때로) · adr/README · graphics-ui-refactor ROADMAP · TASK_REGISTRY ·
+  ARCHITECTURE 5장 · CURRENT_STATUS · MIGRATION_GUIDE · 29-STUDIO-UI.
+
+**왜** — ImGui 대체 4 단계 (사용자 결정 2026-12-08): 기본이 ImGui 면 실제 사용 · QA 가 GraphicsUI 를 거치지 않는다. 작업 공간이 장면 · 목록 ·
+인스펙터 · 편집 · 콘텐츠 · 탐색기 · 에셋 · 콘솔 · 빌드 · 테스트 · UI 디자이너를 갖췄고 GPU 층 · 그림이 들어왔다 (ADR-0282 · 0283).
+
+**검증** — Debug · /WX (ci-werror) 빌드, 전체 CTest (project_doctor 제외 — 처음 돌렸을 때 `studio_layout` 만 실패: ImGui `.ini` 를 보는 시험이
+기본 작업 공간으로 떠서, `--ui imgui` 로 고침), 서버 전용 구성 · 빌드, check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08).
+
+**남은 일** — master 에 합칠 때 제품 태스크 등록 (목표 버전은 사람이), ImGui 셸에만 남은 것 (메뉴 · 툴바 · 여러 줄 콘텐츠 편집 — FEATURE_MATRIX),
+UI 디자이너 미리보기 image 텍스처 (R6-03), 장면 · 게임 뷰포트 합성 (R4-01 · 02), IDE · Hub · 셸 (5 단계), 게임 런타임 UI (6 단계), UI-R10.
+
+---
+
+## 2026-12-08 — uihost · editor · apps · docs: GraphicsUI 그림 (DrawImage) · 에셋 패널 썸네일 (UI-R3-04, ADR-0283)
+
+**무엇을**
+- `uihost/GuiImageStore` (새) — GraphicsUI 화면의 그림 저장소: CPU RGBA8 + 논리 `ImageHandle` (판이 바뀌면 새 핸들), 앱이 건 loader 로 썸네일
+  (긴 변 줄이기 · 실패 기억), revision. 패널은 `PanelContext::images` 로 논리 핸들만 낸다.
+- 그리는 쪽: `GraphicsUiSdkRenderer::uploadImage` · `releaseImage` (GraphicsSDK 로 직접 — 텍스처 · 스테이징 · 영역 복사 (행 256 정렬) · ShaderRead →
+  같은 큐 제출 → `registerExternalImage`, 기록 · 스테이징은 펜스까지 쥔다 — RHI 큐로 내면 업로드 링의 프레임 구간이 일찍 닫힌다),
+  `GraphicsUiGpuLayer::syncImages` · `mapImage`, `DisplayListComposer::setImageMap` (모르는 그림 버림 — `droppedImages`), 브리지
+  `GuiBridgeImages` (ImGui 사용자 텍스처) + `drawDisplayList` 의 그림 resolver (`AddImage`). `GraphicsUiPresenter::setImages` 가 고른다.
+- `editor/gui/AssetBrowserPanel` (새, 작업 공간 "에셋" — 패널 id 22): 썸네일 48 · 경로 · 크기 · 참조 수, 거르기 · 가져오기 (n) · 다시 훑기 · 고른
+  에셋 (id · 쓰는 곳) · 옮기기 · 다시 읽기 · 지우기 (쓰는 곳이 있으면 묻는 메뉴) · ↑↓ · Delete · 줄 끌기 → 장면 · UI 디자이너. 거르기 · 참조 수는
+  Editor Services `AssetBrowse` 로 옮겨 ImGui 창과 같이 쓴다. Studio 가 저장소 하나 (loader = `render::loadPng`) 를 작업 공간 · presenter 에 건다.
+- 시험: `unit_uihost` 저장소 · 합성기 그림 지도, `unit_client` 브리지 DrawImage, `render_tests_warp` 층 그림 (2 × 1 초록 | 자홍 → 읽기 · 내리기),
+  `unit_client_dock` 에셋 패널 (가짜 loader 로 전 흐름) + app (실제 PNG 썸네일 · 깨진 PNG 는 없음), 탭 수 22.
+- 문서: ADR-0283 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · CURRENT_STATUS · TASK_REGISTRY (UI-R3-04 Done) · FEATURE_MATRIX ·
+  phases/UI-R3 · 17-SOURCE-MAP.
+
+**왜** — ImGui 대체 4 단계 (Studio 남은 화면): UI-R3-04 가 "텍스처 핸들 → UI 이미지" 로 막혀 있었다. GPU 층 (ADR-0282) 이 생겨 그림을 그릴 길이
+열렸다. 같은 저장소를 UI 디자이너 미리보기 (R6-03) · 게임 UI (R7) 가 쓴다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), `sbx_render_tests --rhi dx12 --warp --debug` (층 그림
+픽셀 · Debug Layer), check_includes · check_docs. 실제 창은 띄우지 않았다 (Q-08).
+
+**남은 일** — 기본 UI 를 GraphicsUI 로 (4 단계 나머지), UI 디자이너 미리보기 image 텍스처 (R6-03), 장면 · 게임 뷰포트 합성 (R4-01 · 02), 사람 QA Q-08.
+
+---
+
+## 2026-12-08 — uihost · apps · render · docs: GraphicsUI 화면을 GraphicsUI 의 GPU 렌더러로 창에 (UI-R1-10, ADR-0282)
+
+**무엇을**
+- `uihost/DisplayListComposer` (새) — 한 frame 의 그리기 묶음 (명령 · DisplayList, UI 단위 원점) → DisplayList 하나. 공개 경로가
+  `buildDisplayList` 뿐이라 명령 흐름을 합성 트리 (뷰포트 아래 자르기 조각 — clip_to_bounds · VisualState 이동) 로 옮긴다. 묶음 사이 자르기 격리,
+  빈 자르기 아래 그리기 버림, DrawText em 배율 (`setTextEmScale`).
+- `render::ImGuiRenderer::registerExternal` · `unregisterExternal` — 바깥 텍스처를 ImGui 이미지로 (칸 표의 `external` — 파괴하지 않고 ImGui 의 텍스처
+  요청이 건드리지 않는다).
+- `apps/shell/GraphicsUiGpuLayer` (새) — SdkRenderer 로 창 크기 RGBA8 텍스처 (투명으로 지우고) → 그 창 ImGui 렌더러의 외부 텍스처. 창 렌더러
+  (`ClientRenderer` · `RhiUiRenderer`) 의 `graphicsUi()` 가 처음 부를 때 만들고 `detachImGui` · 파괴 때 ImGui 렌더러보다 먼저 지운다.
+  `GENESYRA_GUI_BRIDGE=1` 이면 늘 브리지.
+- `apps/shell/GraphicsUiPresenter` (새) — 화면의 한 곳: 묶음 → 합성기 → GPU 층 이미지 (ImGui 배경 그리기 목록 — 남은 ImGui 창이 그 위), 층이 없거나
+  실패하면 같은 목록을 과도기 브리지로. 바꾼 곳: Studio 홈 · 설정 · 작업 공간 (`StudioApplication::guiPresent`), GenesyraIDE 작업 공간, GenesyraHub.
+- 글꼴: `appshell::systemUiFonts` (FontId 1 후보 — 맑은 고딕 → Segoe UI, macOS · Linux 이름도), `readFontVerticalMetrics` (head · hhea) ·
+  `pixelHeightToEm` — 측정은 ImGui (줄 높이 = 크기) 그대로, 그릴 때 em = 크기 × unitsPerEm / (asc − desc).
+- 백엔드: `GraphicsUiSdkRenderer::create` 가 장치의 백엔드 (D3D12 · Vulkan · Metal) 를 요청한다, `cmake/SbxGraphicsUiSdk.cmake` 의 Windows 한정을
+  걷었다 (dwrite 링크만 Windows). Metal 은 업스트림이 거절 → 브리지, Windows 밖은 글리프 공급자 없음 → 브리지.
+- 시험: `unit_uihost` 합성기 4 케이스 (MockRenderer 로 차례 그리기와 같다 · 자르기 격리 · 트리 재사용 · em 배율), `unit_client` 글꼴 표 1 (만든 TTF ·
+  TTC · 잘린 파일 · 이 기계의 글꼴), GPU `render_tests_warp` 의 `graphics-ui layer` (층 → ImGui UI 패스 합성 → 읽기), `graphics-ui sdk` 시험은 Vulkan
+  에서 결과만 남긴다.
+- 문서: ADR-0282 (새) · adr/README · graphics-ui-refactor ARCHITECTURE 3장 · README · CURRENT_STATUS · TASK_REGISTRY (UI-R1-10 Partial) ·
+  QA_CHECKLIST Q-08 · UPSTREAM_REQUIREMENTS (GUI-UP-01) · 17-SOURCE-MAP.
+
+**왜** — ImGui 를 GraphicsUI 로 대체하는 3 단계 (렌더러 교체). 사용자 결정 (2026-12-08): Vulkan · macOS 도 GraphicsUI 로 그리는 방식으로 바꾸되
+검증은 하지 않는다 — GraphicsUI 가 Vulkan · macOS 를 검증한 뒤 확인한다. 게임 런타임 UI 의 업스트림 작업 (P17) 은 다른 곳에서.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외 — 헤드리스 실행은 브리지 길), `sbx_render_tests --rhi
+dx12 --warp --debug` (층: 불투명 · 투명 (아래 파랑) · 반투명 (128, 128, 255) · DirectWrite 글자 · 크기 바꾸기, Debug Layer 경고 0 · 남은 자원 0),
+check_includes · check_docs. 맑은 고딕 em / 크기 = 0.752 (측정). 실제 창은 띄우지 않았다 (Q-08), Vulkan · macOS 는 검증하지 않았다 (사용자 결정 ·
+ADR-0279).
+
+**남은 일** — 사람 QA Q-08 (Windows 창 · D3D12 · Vulkan · 브리지 비교). 남은 ImGui 창 (알림 · 팔레트 · ImGui 셸 화면) 을 GraphicsUI 로 옮긴 뒤 GPU 층
+텍스처를 ImGui 없이 창 패스에 놓기 (UI-R10), 장치 손실 (UI-R1-11). Studio 나머지 화면 · 기본 UI 전환 (4 단계), IDE · Hub · 셸 (5 단계), 게임 런타임
+UI (6 단계 — Genesyra 쪽).
+
+---
+
+## 2026-12-08 — external · cmake · docs: GraphicsUI 4906ae6 — GXML 스크롤 그리기 · 부동소수 from_chars (ADR-0281)
+
+**무엇을**
+- `external/graphics-ui` 를 `4906ae6d` 로 다시 가져왔다 (`tools/vendor_graphics_ui.py --commit 4906ae6d…`). Core 소스 42 → 69, SDK 렌더러 2 · SDK 요구 버전
+  0.0.1 그대로. `tools/vendor_graphics_ui.py` 가 C ABI 헤더 `include/graphics-ui/c_api` 도 가져온다 (새 Core 소스 c_api.cpp — 첫 빌드가 그 헤더가 없어 실패했다). 업스트림의 GUI-UP-15 (DocumentSession 스크롤을 배치 · 그리기 · hit-test 에) · GUI-UP-16 (부동소수 from_chars 없이) 은 사용자 요청으로
+  GraphicsUI 저장소에서 직접 고쳐 push 한 커밋이다.
+- `cmake/SbxGraphicsUi.cmake`: `SBX_HAS_FLOAT_FROM_CHARS` 검사와 `language_service.cpp` 빼기를 지웠다.
+- `tests/unit/uihost/test_document_view.cpp` "wheel": 휠 뒤 다음 frame 에 `ok` 가 한 칸 (kWheelStep) 위로, `main` 은 그대로. `uihost/DocumentView.hpp` 주석 ·
+  MIGRATION_GUIDE 의 "스크롤은 C++" 제한을 고쳤다.
+- 문서: ADR-0281 (새) · ADR-0174 상태 줄 · external/README · DEPENDENCY_CONTRACT · ARCHITECTURE · graphics-ui-refactor README · CURRENT_STATUS · UPSTREAM_REQUIREMENTS
+  (15 · 16 충족).
+
+**왜** — ImGui 를 GraphicsUI 로 대체하는 다음 단계 (SDK 렌더러로 창 그리기) 가 이 커밋의 렌더러를 쓰고, GXML 화면의 스크롤 · macOS 빌드 걸림돌이 풀렸다.
+
+**검증** — Debug · /WX (ci-werror) 빌드, 서버 전용 구성 · 빌드, 전체 CTest (project_doctor 제외), check_includes · check_docs. macOS 의 strtod_l 경로는
+빌드하지 않았다 (ADR-0279).
+
+**남은 일** — SDK 렌더러로 창 그리기 (UI-R1-10 — D3D12 · Vulkan · Metal, 뒤 둘은 미검증으로).
+
+---
+
+## 2026-12-07 — samples · tests: 노코드 HUD 데모 samples/hud_guard (v0.13 M7-T2)
+
+**무엇을**
+- `samples/hud_guard` — rabbit_guard 의 규칙 · 월드를 그대로 (contentHash 0xee7c3de10a235898 · 자동 플레이 해시 0x02d03b52e9655a3f 같음),
+  스크립트 0. HUD 는 데이터만: 문서 `eco.hud` (게임 상태 · 점수 · 먹이 · 덫 버튼 · 밤 / 낮 테마 · 도움말 접기), `eco.status` (고른 개체의
+  기운 막대 · 글 · 마지막 행동 결과), 문자열 ko · en. README 의 "HUD 문서" 가 노코드에서 쓰는 바인딩 (`session:*` · `component:…@selected`)
+  과 버튼 이벤트를 정리.
+- CTest `sample_hud_guard` — `sample_playthrough.cmake` 에 `NO_SCRIPTS` (sbx check 오류 0 · 경고 0 · "스크립트:" 줄 없음) 를 더했다.
+  서버 = 로컬 플레이 = 패키지.
+- `unit_client` "samples/hud_guard (v0.13 M7-T2)" — 로컬 서버로 시작 → Running, 개체를 고르고 행동 하나 → 문서 둘의 글에 "-" 가 없다.
+- MANUAL-QA 에 창 확인 한 줄 (v0.13 M7-T2).
+
+**왜**
+- 20 10장 Phase 7 M7-T2 — C3 의 노코드 쪽 (스크립트 없는 미니게임 + HUD E2E).
+- rabbit_guard 의 HUD 는 `var:eco.rabbits` 를 쓰는데 노코드 게임에는 그 값을 채울 client 스크립트가 없어 늘 "토끼 -" 다. 노코드 데모는
+  채울 쪽이 있는 바인딩만 쓴다 — README 에 적었다.
+
+**어떻게 검증했나**
+- `sbx check samples/hud_guard`: 오류 0, 경고 0, 문서 2 · 노드 15, 로케일 2 · 키 10.
+- 헤드리스 서버 자동 플레이: `게임 Finished · win · team 0 · rule 3 · 점수 -60 · tick 3691 · hash 0x02d03b52e9655a3f` (rabbit_guard 와 같다).
+- ci-werror · Debug 전체 빌드, CTest 전체 (`project_doctor` 제외 — 로컬 AppData 가상화), 서버 전용 빌드, check_docs · check_includes.
+
+**남은 일**
+- 창 확인 (MANUAL-QA v0.13 M7-T2) — 사람.
+- rabbit_guard (= 템플릿 minigame) 의 HUD `var:eco.rabbits` 는 노코드에서 비어 있다 — 템플릿을 hud_guard 의 HUD 로 맞출지, 노코드
+  개수 바인딩 (예: 태그 수) 을 둘지는 따로 정한다 (v0.13 은 새 핵심 기능을 만들지 않는다).
+
+---
+
+## 2026-12-07 — tools · tests · docs: 명령줄 sandbox → genesyra · 배포 묶음 genesyra-*.zip (ADR-0280 결정 3)
+
+**무엇을**
+- 명령줄 실행 파일 `sandbox` → `genesyra`: 폴더 `tools/sandbox` → `tools/genesyra`, CMake 타깃 · 설치 · 묶음 목록, 도움말 · 오류 문구.
+- 시험 이름: `sandbox_cli` → `genesyra_cli` (`tests/project/genesyra_cli.cmake`), `test_sandbox_cli.cpp` → `test_genesyra_cli.cpp`.
+- 배포 묶음 이름: `sandbox-<종류>-<판>-<플랫폼>.zip` → `genesyra-…` (`tools/release` · 시험 스크립트 · CI · 문서).
+- Hub 의 프로그램 목록 · Hub 시험의 명령줄 이름.
+- 그대로 둔 것: 소문자 `sandbox` 데이터 형식 (`sandbox.project.json` · `.sandbox/` · `sandbox.lock` · `sandbox.d.ts` · 형식 id `sandbox.*`),
+  `"sandbox"` 스크립트 SDK 모듈, 사용자 폴더 (`%APPDATA%\sandbox` · `~/.config/sandbox` …).
+- 방법: 문맥 규칙 정규식 (CLI 파일 안의 홀로 쓴 `sandbox`, CMake 의 타깃 이름, `sandbox <동사>`, `sandbox-` 묶음 이름) + 경로 뒤 `sandbox${ext}` 손질.
+- CI server-only 잡의 `bin/sandbox server start · stop` → `bin/genesyra` (PR 리뷰 — 처음엔 빠뜨려 CI 가 깨졌다).
+
+**왜**
+- ADR-0280 결정 3 — 제품 이름을 바꾼 다음 단계. 명령줄 이름과 묶음 이름이 제품 이름과 맞아야 한다.
+
+**어떻게 검증했나**
+- Windows MSVC 다시 구성 → ci-werror (/WX) · Debug 전체 빌드, CTest 전체 (`project_doctor` 제외 — 로컬 AppData 가상화, CI 가 본다), 서버 전용 구성 · 빌드.
+- `genesyra_cli` · `release_bundle` · `release_components` · `version_compat` · `platform_e2e` · `unit_hub` 가 새 이름으로 통과.
+- check_includes · check_docs.
+
+**남은 일**
+- 데이터 형식 · 사용자 폴더 이름 바꾸기는 마이그레이션 계획부터 [계획].
+
+---
+
+## 2026-12-07 — 전체: 제품 이름 Sandbox → Genesyra (ADR-0280)
+
+**무엇을**
+- 실행 파일 · CMake 타깃 · 별칭: `Sandbox<이름>` → `Genesyra<이름>` (GenesyraClient · GenesyraServer · GenesyraStudio · GenesyraIDE ·
+  GenesyraHub · GenesyraTests · 라이브러리 29 개, `Genesyra::<이름>`), `project(Genesyra …)`.
+- 이름에 Sandbox 가 든 파일: `apps/*/Genesyra*.manifest`, `tools/sandbox/GenesyraCliOptions.*` (+ `parseGenesyraCli`).
+- 화면 · 로그의 제품 이름: "Genesyra Studio" · "Genesyra Player" · "Genesyra Hub" · "Genesyra 0.7.0" …
+- 스크립트 언어 SandboxScript → GenesyraScript. 문서 파일 `19-SANDBOXSCRIPT.md` 는 이름 그대로 두었다.
+- 살아 있는 문서 (README · AGENTS · docs/ — ADR · 릴리스 노트 제외) 와 시험 기대값 · CI · 도구 스크립트.
+- 방법: `git ls-files` 의 글 파일에 정규식 두 번. 대문자로 이어지는 `Sandbox<X>` 와 홀로 쓴 `Sandbox` 를 바꿨다.
+  - 앞뒤가 `/` · `\` 인 경로 (`D:/Game/Sandbox` · `blackvrice/Sandbox`) 는 건너뛰었다.
+  - 2 차로 경로 뒤의 실행 파일 이름 (`bin/SandboxServer` …) 을 바꿨다.
+  - 제외: external/ · docs/adr/ · docs/releases/ · 동결 문서 docs/design/ · docs/platform/ (docs/README 3장 6 — PR 리뷰로 되돌림) · 이 로그의 옛 항목.
+
+**왜**
+- 사용자 결정 (2026-12-07): 제품 이름을 Genesyra 로. 범위는 "제품 이름까지" — 접두사 · 데이터 형식은 그대로, 스크립트 언어는 GenesyraScript.
+
+**어떻게 검증했나**
+- Windows MSVC 다시 구성 → ci-werror (/WX) · Debug 전체 빌드, CTest 전체, 서버 전용 구성 · 빌드.
+- check_includes · check_docs, gen_roadmap.
+- 시뮬레이션 · 직렬화는 바뀌지 않았다 (골든 WorldHash 시험 통과).
+
+**남은 일**
+- 명령줄 `sandbox` → `genesyra`, 배포 묶음 이름 `sandbox-*.zip` → `genesyra-*.zip` (ADR-0280 결정 3).
+- 데이터 형식 · 사용자 폴더 (`sandbox.*` · `.sandbox/` · `%APPDATA%\sandbox`) 이름 바꾸기는 마이그레이션 계획부터 [계획].
+- 내부 함수 이름의 sandbox (`generateSandboxDts` · `createSandboxProject` — `sandbox.d.ts` · `sandbox.project.json` 형식을 만든다) 는 형식과 함께 둔다.
+- GitHub 저장소 · 로컬 폴더 이름은 사용자가 바꾼다.
+
+---
+
 ## 2026-12-09 — Axiontela 를 바이너리 패키지로 (v0.1.0, PACKAGE 모드 기본)
 
 **무엇을**

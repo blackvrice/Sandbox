@@ -328,8 +328,8 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 ```text
 머신       클라우드 컨테이너 2코어. 헤드리스 = Linux clang 19 (Debug · RelWithDebInfo), 창 = MinGW + Wine 11.19 + lavapipe
            (소프트웨어 렌더 — GPU 가 아니다. 렌더 ms 의 대부분이 CPU 래스터화), 960×600
-명령       SandboxClient --headless --direct-sim ecosystem_10k --frames 120        (끝 요약)
-           SandboxClient --direct-sim ecosystem_10k --vsync off --rhi-fl11  40 초 (제목 줄 · 끝 요약)
+명령       GenesyraClient --headless --direct-sim ecosystem_10k --frames 120        (끝 요약)
+           GenesyraClient --direct-sim ecosystem_10k --vsync off --rhi-fl11  40 초 (제목 줄 · 끝 요약)
 ```
 
 헤드리스 (렌더 없음, 프레임 안 진행 — 바뀌기 전 경로):
@@ -360,7 +360,7 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 
 ```text
 머신       7.7 과 같음. GPU 수치는 Wine 11.19 + vkd3d + lavapipe(소프트웨어 래스터) — 하드웨어가 아니다, 순서 · 비율만 본다
-명령       SandboxClient --direct-sim ecosystem_survival --rhi-fl11 (960×600, 제목 줄) · --headless --direct-sim ecosystem_10k
+명령       GenesyraClient --direct-sim ecosystem_survival --rhi-fl11 (960×600, 제목 줄) · --headless --direct-sim ecosystem_10k
 ```
 
 | 항목                                                               | 값                                                                                                                                                                   | 출처                          |
@@ -385,7 +385,7 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 
 ```text
 머신       클라우드 컨테이너 2코어 (7.7 과 같은 종류), clang 19 Release, ENet 127.0.0.1 실제 UDP, Worker 1
-명령       SandboxServer --world ecosystem_10k --port 47800 --snapshot-kbps {0 | 256} --ticks 330 --exit
+명령       GenesyraServer --world ecosystem_10k --port 47800 --snapshot-kbps {0 | 256} --ticks 330 --exit
            sbx_net_probe --connect 127.0.0.1:47800 --seconds 5   (클라이언트 1, 두 번씩)
 지표       서버 끝 줄 "replication X ms" (스냅숏 만들기 EMA — 2 틱마다) · probe 끝 "복제 개체 · 받은 KB"
 ```
@@ -410,9 +410,9 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 
 ```text
 머신       7.9 와 같음 (클라우드 컨테이너 2코어). 헤드리스 = Linux clang 19, 창 = MinGW Release + Wine 11 + lavapipe
-명령       SandboxClient --headless --world ecosystem_10k --frames 600 (Release) · --frames 120 (Debug)  — 서버는 프레임 안에서
-           SandboxClient --world ecosystem_small (창, 같은 프로세스 서버 스레드) · SandboxServer --world ecosystem_survival +
-           SandboxClient --connect 127.0.0.1:<port> (창, Wine 두 프로세스)
+명령       GenesyraClient --headless --world ecosystem_10k --frames 600 (Release) · --frames 120 (Debug)  — 서버는 프레임 안에서
+           GenesyraClient --world ecosystem_small (창, 같은 프로세스 서버 스레드) · GenesyraServer --world ecosystem_survival +
+           GenesyraClient --connect 127.0.0.1:<port> (창, Wine 두 프로세스)
 지표       끝 요약 "받기 · 적용 X ms" (ClientSession::update 의 지수 평균 — 프레임마다, 스냅숏은 15 Hz) · 프레임 평균의 추출
 ```
 
@@ -587,7 +587,7 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
            SBX_BUILD_BENCH=ON), master 11e11fe + 이 변경
 명령       sbx_bench --only script.stdlib   (호출마다 5 번의 중앙값 — 14 3장)
 시나리오   script.stdlib — VM 하나에서 함수를 부른다 (월드 없음). 데이터는 같은 LCG 의 i32 n 개 (그래프는 √n × √n 격자 · 가중치
-           1 ~ 7), 준비 (dataOnly · graphOnly) 의 시간 · 연료를 빼고 적는다. "스크립트 병합 정렬" = 같은 일을 SandboxScript
+           1 ~ 7), 준비 (dataOnly · graphOnly) 의 시간 · 연료를 빼고 적는다. "스크립트 병합 정렬" = 같은 일을 GenesyraScript
            반복문으로 쓴 것 (내장과 비교용)
 ```
 
@@ -657,9 +657,9 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 ### 7.18 v0.8 M5-T2 — 리플레이 탐색 시간 (2026-11-10)
 
 ```text
-환경       Windows 11 · MSVC Release (SandboxClient · sbx_sim_check — 이 커밋의 빌드) · 이 PC · 헤드리스 (로컬 서버 프레임 안)
+환경       Windows 11 · MSVC Release (GenesyraClient · sbx_sim_check — 이 커밋의 빌드) · 이 PC · 헤드리스 (로컬 서버 프레임 안)
 기록       sbx_sim_check --scenario ecosystem_small --ticks <n> --replay-roundtrip (명령 302 · 30 틱마다 해시)
-명령       SandboxClient --headless --replay <기록> --replay-seek <n/2>  (끝 앞 → 가운데 (뒤로 — 시작 세이브에서 다시) → 끝, 두 번)
+명령       GenesyraClient --headless --replay <기록> --replay-seek <n/2>  (끝 앞 → 가운데 (뒤로 — 시작 세이브에서 다시) → 끝, 두 번)
 ```
 
 | 기록 | 끝 앞까지 (앞으로) | 가운데로 (뒤로) | 끝까지 (앞으로, 가운데에서) | 비교 |
@@ -680,7 +680,7 @@ fps 가 오른다는 보고. 원인은 그래픽이 아니라 렌더 스레드 �
 ### 7.19 v0.12 ST-06-6 — 목록 (Hierarchy) 10k (2026-11-18)
 
 ```text
-환경       Windows 11 · MSVC Debug (SandboxTests — 이 커밋의 빌드) · 이 PC
+환경       Windows 11 · MSVC Debug (GenesyraTests — 이 커밋의 빌드) · 이 PC
 측정       tests/unit/editor/test_hierarchy_service.cpp "hierarchy 10k" — 개체 10,000 (Prefab 넷 돌림) · 그룹 50 × 100,
            buildHierarchy 다섯 번의 평균 (stdout 에 찍는다)
 ```

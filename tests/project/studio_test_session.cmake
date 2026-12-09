@@ -1,9 +1,9 @@
 # Studio 테스트 세션 — 서버 + 2 헤드리스 클라이언트 (v0.8 ST-06-9 — docs/25-STUDIO-ARCHITECTURE.md 3장 TestService, ADR-0115):
-#   sbx new → 헤드리스 SandboxClient (Studio) --world <프로젝트> --run-command studio.test-start --test-clients 2
-#   --test-headless-frames 300 --test-net-sim latency=40,loss=0.02 --quit-after-commands → Studio 가 SandboxServer + SandboxClient 둘을
+#   sbx new → 헤드리스 GenesyraClient (Studio) --world <프로젝트> --run-command studio.test-start --test-clients 2
+#   --test-headless-frames 300 --test-net-sim latency=40,loss=0.02 --quit-after-commands → Studio 가 GenesyraServer + GenesyraClient 둘을
 #   프로세스로 띄우고 · 모두 스스로 끝날 때까지 기다린다 (종료 코드 0) → 서버 로그 "들어옴: player-1 · player-2" · 흉내 · 클라이언트
 #   로그 InWorld · 흉내. 끝낼 때 남은 세션을 끝내는 것 (stopAll) 은 test_test_service.
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -DPORT=<포트> -P studio_test_session.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -DPORT=<포트> -P studio_test_session.cmake
 foreach(v CLIENT SBX OUT PORT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

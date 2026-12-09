@@ -1,6 +1,6 @@
 // UI-R1-04 · 05 · 08, UI-R2-09 (ADR-0174): GraphicsUI Studio 홈 — 검색 글자 칸 · 가상 목록 (휠 · 키 · 클릭) · 새 프로젝트 폼 (제안 ·
-// 템플릿 · Enter · 만들기) · 폴더 열기 · 클립보드 · IME 자리, DisplayList → ImDrawList 브리지, Application 의 같은 명령 길.
-// 창 · GPU 없이 (HeadlessWindow + ImGuiLayer — 렌더러 없음).
+// 템플릿 · Enter · 만들기) · 폴더 열기 · 클립보드 · IME 자리, Application 의 같은 명령 길.
+// 창 · GPU 없이 (HeadlessWindow + 헤드리스 창 frame GuiWindowHost — 렌더러 없음, ADR-0288).
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -11,17 +11,14 @@
 #include <string>
 #include <vector>
 
-#include <imgui.h>
-
 #include "apps/client/Application.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "editor/gui/StudioHomeScreen.hpp"
 #include "apps/client/studio/StudioHome.hpp"
-#include "apps/client/ui/GraphicsUiImGuiBridge.hpp"
 #include "editor/gui/StudioSettingsScreen.hpp"
 #include "editor/services/StudioTokens.hpp"
-#include "editor/ui/StudioTheme.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
+#include "uihost/GuiImageStore.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
@@ -31,6 +28,7 @@ using namespace sbx;
 using namespace sbx::client;
 using namespace sbx::platform;
 using Part = StudioHomeScreen::Part;
+namespace gui = graphics_ui::core;
 
 namespace {
 
@@ -264,11 +262,7 @@ TEST_SUITE("client") {
         REQUIRE(open);
         CHECK(open->kind == StudioHomeIntent::Kind::OpenFolder);
         CHECK(open->dir == std::filesystem::path("XC:/Games/Mine"));
-        // 단추: 기존 UI 로 · 종료
-        f.feed(clickAt(*f.host, f.h(Part::Switch)));
-        const auto sw = f.home.takeIntent();
-        REQUIRE(sw);
-        CHECK(sw->kind == StudioHomeIntent::Kind::SwitchToClassic);
+        // 단추: 종료 (예전 "기존 UI 로" 는 지웠다 — UI-R10-01, ADR-0287)
         f.feed(clickAt(*f.host, f.h(Part::Quit)));
         const auto quit = f.home.takeIntent();
         REQUIRE(quit);
@@ -345,54 +339,6 @@ TEST_SUITE("client") {
         REQUIRE((*host)->setScreen(nullptr));
     }
 
-    TEST_CASE("gui bridge: display list becomes ImDrawList commands with clips, ImGui font measures text") {
-        HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer layer(window);
-        PlatformEventQueue q;
-        window.pollEvents(q);
-        layer.feed(q);
-        layer.beginFrame(1.0 / 60.0);
-
-        GuiImGuiTextMeasure measure;
-        const auto narrow = measure.measure("ab", 16);
-        const auto wide = measure.measure("abcdefgh", 16);
-        CHECK(narrow.width > 0.0);
-        CHECK(wide.width > narrow.width);
-        CHECK(measure.measure("", 16).width == 0.0);
-
-        auto host = uihost::UiHost::create(measure);
-        REQUIRE(host);
-        StudioHomeScreen home;
-        home.setModel(model(2));
-        REQUIRE((*host)->setScreen(&home));
-        const auto d = (*host)->frame({1280, 720});
-        REQUIRE(d);
-        ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        const int before = dl->VtxBuffer.Size;
-        const GuiBridgeStats st = drawDisplayList(**d, *dl);
-        CHECK(st.rects >= 10); // 배경 · 칸 5 (+ 밑줄) · 목록 · 행 2 · 단추
-        CHECK(st.texts >= 12); // 제목 · 판 · 제목들 · 칸 5 · 행 2 × 2 · 단추
-        CHECK(st.clips >= 1);
-        CHECK(dl->VtxBuffer.Size > before);
-        CHECK(dl->_ClipRectStack.Size == 1); // clip 짝이 맞는다 (배경 목록의 기본 clip 하나만 남는다)
-        // 배율 (UI-R1-09): 같은 목록을 배율 2 로 그리면 꼭짓점이 두 배 자리 (UI 단위 → 논리)
-        const auto maxX = [&](int from) {
-            float m = 0.f;
-            for (int i = from; i < dl->VtxBuffer.Size; ++i) {
-                m = std::max(m, dl->VtxBuffer[i].pos.x);
-            }
-            return m;
-        };
-        const float x1 = maxX(before);
-        const int mid = dl->VtxBuffer.Size;
-        (void)drawDisplayList(**d, *dl, nullptr, 0.f, 0.f, 2.f);
-        CHECK(maxX(mid) == doctest::Approx(x1 * 2.f).epsilon(0.02));
-        CHECK(dl->_ClipRectStack.Size == 1);
-        (void)layer.endFrame(CursorShape::Arrow);
-        layer.acknowledgeTextures();
-        REQUIRE((*host)->setScreen(nullptr)); // 화면을 먼저 놓는다 (호스트보다 화면이 먼저 사라지지 않게)
-    }
-
     TEST_CASE("app (--ui graphicsui, 헤드리스): GraphicsUI 홈에서 새 프로젝트 — 같은 명령 · 결과 줄 · IME 켜고 끄기") {
         namespace fs = std::filesystem;
         const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_home_{}", std::random_device{}());
@@ -401,15 +347,14 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -486,11 +431,7 @@ TEST_SUITE("client") {
         REQUIRE(app.frame());
         CHECK(projects.recent().size() == before - 1);
 
-        // 기존 UI 로 — 우리가 켠 글자 입력을 끈다, 트리를 비운다
-        inject(clickAt(host, *home.handleOf(Part::Switch)));
-        REQUIRE(app.frame());
-        CHECK_FALSE(app.graphicsUiHomeActive());
-        CHECK_FALSE(window.textInputActive());
+        CHECK(app.graphicsUiHomeActive()); // 홈은 남는다 (기존 UI 로 바꾸는 단추는 없다 — ADR-0287)
         std::error_code ec;
         fs::remove_all(root, ec);
     }
@@ -503,14 +444,13 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1600, .height = 1000}, 1.5f);
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -518,7 +458,7 @@ TEST_SUITE("client") {
         REQUIRE(app.frame());
         REQUIRE(app.graphicsUiHost() != nullptr);
         const uihost::UiHost& host = *app.graphicsUiHost();
-        CHECK(host.scale() == doctest::Approx(ImGui::GetStyle().FontScaleDpi));
+        CHECK(host.scale() == doctest::Approx(gui.frame().scale)); // 창 frame 의 배율 (ADR-0288)
         CHECK(host.scale() == doctest::Approx(1.5f));
         CHECK(host.viewport().width == doctest::Approx(1600.0 / 1.5));
         // 종료 단추의 가운데 (UI 단위) × 배율 = 창 좌표
@@ -598,14 +538,13 @@ TEST_SUITE("client") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -656,18 +595,12 @@ TEST_SUITE("client") {
     }
 #endif
 
-    TEST_CASE("studio tokens (UI-R2-03): one table — ImGui theme, GraphicsUI home and GXML settings use the same colors") {
+    TEST_CASE("studio tokens (UI-R2-03): one table — GraphicsUI home and GXML settings use the same colors") {
         using editor::services::StudioTheme;
-        // ImGui 테마는 표의 값을 그대로 (0..1 로)
         for (const StudioTheme t : {StudioTheme::Dark, StudioTheme::Light, StudioTheme::HighContrast}) {
-            const editor::services::StudioColors& c = editor::services::studioColors(t);
-            const editor::theme::Tokens& k = editor::theme::tokensOf(t);
-            CHECK(k.background.x == doctest::Approx(c.background.r / 255.0));
-            CHECK(k.text.y == doctest::Approx(c.text.g / 255.0));
-            CHECK(k.accent.z == doctest::Approx(c.accent.b / 255.0));
             CHECK(editor::services::studioThemeFromName(editor::services::studioThemeName(t)) == t);
         }
-        // 옮기기 전 값 그대로 (ImGui 화면이 바뀌지 않는다) — 어두움 바탕 #15171B · 밝음 강조 #8A5A00
+        // 옮기기 전 값 그대로 — 어두움 바탕 #15171B · 밝음 강조 #8A5A00
         CHECK(editor::services::studioColors(StudioTheme::Dark).background == editor::services::Rgba8{0x15, 0x17, 0x1B, 0xFF});
         CHECK(editor::services::studioColors(StudioTheme::Light).accent == editor::services::Rgba8{0x8A, 0x5A, 0x00, 0xFF});
         CHECK_FALSE(editor::services::studioThemeFromName("sepia"));

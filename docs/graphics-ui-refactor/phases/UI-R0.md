@@ -1,15 +1,15 @@
 # UI-R0 — 현황 분석 · 통합 설계 (완료 2026-11-26)
 
 > 작업: [TASK_REGISTRY](../TASK_REGISTRY.md) UI-R0-01 ~ 12. 결과 결정: [ADR-0174](../../adr/0174-graphics-ui-integration.md).
-> 조사 방법: Sandbox 소스 grep · 문서, GraphicsUI 로컬 체크아웃의 **커밋 내용** (`git show <커밋>:…` — 작업 트리는 보지 않음),
+> 조사 방법: Genesyra 소스 grep · 문서, GraphicsUI 로컬 체크아웃의 **커밋 내용** (`git show <커밋>:…` — 작업 트리는 보지 않음),
 > 원격 상태는 `gh api` (git fetch 를 쓰지 않았다).
 
 ## 1. 세 저장소 (UI-R0-01, 2026-11-26)
 
 | 저장소 | 기본 브랜치 최신 | 그 밖의 브랜치 | 로컬 작업 트리 |
 |---|---|---|---|
-| Sandbox | master `0f97fbc` (CI 다섯 잡 녹색 — run 45144888678) | `refactor/graphics-sdk` (병합됨) · `claude/ecstatic-mestorf-5f72fc` · `claude/intelligent-albattani-088524` — GraphicsUI 관련 브랜치는 없었다 → 새 브랜치 `refactor/graphics-ui-integration` | 깨끗함 |
-| GraphicsSDK | main `95967d2e` (= Sandbox 고정) | `docs/benchmark-scorecard-20261024` | 사용자 변경 1 (`tests/VulkanAllocationBenchmarkTests.cpp`) — 건드리지 않음 |
+| Genesyra | master `0f97fbc` (CI 다섯 잡 녹색 — run 45144888678) | `refactor/graphics-sdk` (병합됨) · `claude/ecstatic-mestorf-5f72fc` · `claude/intelligent-albattani-088524` — GraphicsUI 관련 브랜치는 없었다 → 새 브랜치 `refactor/graphics-ui-integration` | 깨끗함 |
+| GraphicsSDK | main `95967d2e` (= Genesyra 고정) | `docs/benchmark-scorecard-20261024` | 사용자 변경 1 (`tests/VulkanAllocationBenchmarkTests.cpp`) — 건드리지 않음 |
 | GraphicsUI | main `b29d1cd` → 조사 중 `fa1e371` (13:34 UTC) | `codex/p7-04 ~ p8-04` (7 개, 병합된 작업) | 사용자 · 다른 에이전트 변경 9 (CMakeLists.txt · docs · examples · `include/graphics-ui/sdk/renderer.hpp` 등) — 건드리지 않음 |
 
 GraphicsUI 진행 (fa1e371 의 ROADMAP_STATUS): 105 작업 중 완료 84 · 진행 14 · 미진행 7. 지금 포커스 P10-02 (제품 최적화 — 합성 타깃
@@ -39,10 +39,10 @@ GraphicsUI 진행 (fa1e371 의 ROADMAP_STATUS): 105 작업 중 완료 84 · 진�
 
 ## 3. 자체 게임 UI (UI-R0-03)
 
-- `ui/` (SandboxGameUI — Foundation 만, ADR-0079 · 0101): 문서 · 검사 (UiDocument, JSON) · 배치 (UiLayout — 앵커 · 쌓기 · wrap · list ·
+- `ui/` (GenesyraGameUI — Foundation 만, ADR-0079 · 0101): 문서 · 검사 (UiDocument, JSON) · 배치 (UiLayout — 앵커 · 쌓기 · wrap · list ·
   scroll) · 그리기 명령 (UiDraw → `IUiRenderer`) · 입력 (UiInputRouter · UiTextEdit) · 바인딩 (UiBinding) · 문자열 표 (UiStrings). 15 파일 ·
   약 3,000 줄. **데이터 모델과 그리기가 이미 나뉘어 있다** — 그리기는 `apps/client/ui/GameUiImGui` (67 줄) 가 ImGui 로.
-- 서버는 게임 UI 렌더러를 로드하지 않는다 (SandboxServer 는 ImGui · Render 를 링크하지 않는다 — 구성 검사).
+- 서버는 게임 UI 렌더러를 로드하지 않는다 (GenesyraServer 는 ImGui · Render 를 링크하지 않는다 — 구성 검사).
 - GraphicsUI 로 옮길 것은 그리기 · 입력 어댑터 (UI-R7) 이고, 문서 형식은 UI-R6-01 에서 결정한다 (기존 팩 · 프로젝트 데이터 보존).
 
 ## 4. GraphicsUI 기능 · 공개 API (UI-R0-04)
@@ -60,7 +60,7 @@ Designer (Python 도구 · VS Code 확장).
 
 ## 5. GraphicsSDK 의존 · 버전 충돌 (UI-R0-05)
 
-| | Sandbox | GraphicsUI |
+| | Genesyra | GraphicsUI |
 |---|---|---|
 | 고정 | `95967d2e` (external/graphics-sdk, ADR-0169) | `9ae01bb7` (`.deps/sdk-stable-verified` 스냅숏, dependencies.lock.json 2026-10-27) |
 | 백엔드 | D3D12 · Vulkan · Metal | D3D12 (`GFX_ENABLE_D3D12 ${WIN32}`) |
@@ -73,7 +73,7 @@ GUI-UP-01.
 ## 6. 대응표 · 부족 기능 (UI-R0-06 · 07)
 
 [FEATURE_MATRIX](../FEATURE_MATRIX.md) — Studio 화면 26 · 게임 UI 7 · 공통 기반 13 · 의존 7 행을 6 분류로.
-[UPSTREAM_REQUIREMENTS](../UPSTREAM_REQUIREMENTS.md) — GUI-UP-01 ~ 13 · Sandbox 선행 S-01 ~ 03.
+[UPSTREAM_REQUIREMENTS](../UPSTREAM_REQUIREMENTS.md) — GUI-UP-01 ~ 13 · Genesyra 선행 S-01 ~ 03.
 
 요약: **지금 바로 GraphicsUI 로 옮길 수 있는 화면은 적다** — 메뉴 · 팝업 (GUI-UP-03), 이미지 (02), 코드 편집기 (04), DnD (05) 가
 Studio 의 큰 화면 (셸 · 프로젝트 · 에셋 · 스크립트) 을 막는다. 목록 · 표 · 트리 · 단추 · 슬라이더 위주의 화면 (콘솔 · 빌드 · 테스트 ·

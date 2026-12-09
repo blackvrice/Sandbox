@@ -1,7 +1,7 @@
 # 데모 모드 "토끼 지키기" (v0.2 M3-T3, ADR-0049): sbx new --from ecosystem_small --mode eco.protect 만으로 게임 프로젝트가
-# 되고 (매니페스트 schemaVersion 2 이상 · gameMode), sbx check 가 오류 · 경고 0, SandboxServer --start-game 이 카운트다운(3 초)을
+# 되고 (매니페스트 schemaVersion 2 이상 · gameMode), sbx check 가 오류 · 경고 0, GenesyraServer --start-game 이 카운트다운(3 초)을
 # 지나 --ticks 까지 간다 (그 사이에 끝 조건 — 토끼 0 · 늑대 0 · 2 분 — 이 맞지 않는다). 없는 모드는 sbx new 가 거절한다.
-#   cmake -DSBX=<sbx> -DSERVER=<SandboxServer> -DOUT=<새 프로젝트 폴더> -DTICKS=<n> -P project_demo.cmake
+#   cmake -DSBX=<sbx> -DSERVER=<GenesyraServer> -DOUT=<새 프로젝트 폴더> -DTICKS=<n> -P project_demo.cmake
 foreach(v SBX SERVER OUT TICKS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

@@ -1,6 +1,6 @@
 # Studio UX 감사 · 보완 계획 (2026-11-18, 커밋 6f5c586 기준 — ADR-0167)
 
-> 사용자 QA 보고 ("Sandbox Studio — UI/UX 개선 및 Creator Workflow 보완") 를 실제 소스와 맞춰 본 기록. 고치기 전에 조사한다 —
+> 사용자 QA 보고 ("Genesyra Studio — UI/UX 개선 및 Creator Workflow 보완") 를 실제 소스와 맞춰 본 기록. 고치기 전에 조사한다 —
 > 이미 있는 기능을 새로 만들지 않는다. 태스크 · 목표 버전의 정본은 [task-registry](../roadmap/task-registry.md) (ST-08 묶음).
 > 결정 근거: [ADR-0167](../adr/0167-studio-ux-creator-workflow-tasks.md).
 

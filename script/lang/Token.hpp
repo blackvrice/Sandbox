@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 낱말. docs/19-SANDBOXSCRIPT.md 2장.
+// GenesyraScript 낱말. docs/19-SANDBOXSCRIPT.md 2장.
 //
 // 예약어는 낱말 종류 하나씩 (Kw*). TS 의 문맥 낱말 (type · as · from · of · readonly · async · get · set · declare ·
 // namespace …) 은 Identifier 로 두고 파서가 글자로 본다 — JS 에서 이름으로도 쓰이기 때문이다.

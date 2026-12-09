@@ -2,7 +2,7 @@
 # assets/art/Hero.png (대소문자 섞인 이름 — 진짜 PNG) → sbx asset import → 팩 presentation/materials.json 에서 엔진 머티리얼 eco/rabbit 의
 # sprite 를 "asset:<id>" 로 → sbx check (0 · 0) → sbx build (형식 3) → 패키지만 건네고 A 를 지움 → B 의 창 클라이언트 (렌더러) 가 빈 설정 ·
 # 캐시 · 임시 폴더 · 다른 작업 폴더로 패키지를 열어 그 그림을 올린다 ("프로젝트 파일 1 (준비 1 · 실패 0)")
-#   cmake -DSBX=<sbx> -DCLIENT=<SandboxClient> [-DXVFB=<xvfb-run>] -DPNG=<픽스처> -DOUT=<작업 폴더> -P project_own_png.cmake
+#   cmake -DSBX=<sbx> -DCLIENT=<GenesyraClient> [-DXVFB=<xvfb-run>] -DPNG=<픽스처> -DOUT=<작업 폴더> -P project_own_png.cmake
 #   끝에 "project_own_png OK" — CTest 는 이 줄로만 통과로 본다 (명령줄이 잘못 갈라져 스크립트가 돌지 않고 0 으로 끝나는 것을 막는다)
 foreach(v SBX CLIENT PNG OUT)
     if(NOT DEFINED ${v})
@@ -49,7 +49,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E env SBX_CONFIG_DIR=${OUT}/b/user/c
                         ${clientCmd} --world "${OUT}/b/inbox/own.sbpkg" --frames 150 --width 640 --height 400
                 WORKING_DIRECTORY "${OUT}/b/home" RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e TIMEOUT 300)
 message("클라이언트 → ${rc}\n${o}${e}")
-if(NOT rc EQUAL 0 OR NOT "${o}" MATCHES "SandboxClient 끝: frames 150")
+if(NOT rc EQUAL 0 OR NOT "${o}" MATCHES "GenesyraClient 끝: frames 150")
     message(FATAL_ERROR "클라이언트가 패키지를 끝까지 돌리지 못했다 (종료 코드 ${rc})")
 endif()
 if(NOT "${o}" MATCHES "프로젝트 파일 1 \\(준비 1 · 실패 0\\)")

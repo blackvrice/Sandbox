@@ -1,6 +1,6 @@
-# 19. SandboxScript (v0.3)
+# 19. GenesyraScript (v0.3)
 
-> **규범 문서.** 게임 스크립트 언어 SandboxScript — TypeScript 의 엄격한 부분집합 — 와 그 컴파일러 · 바이트코드 · VM · Host API ·
+> **규범 문서.** 게임 스크립트 언어 GenesyraScript — TypeScript 의 엄격한 부분집합 — 와 그 컴파일러 · 바이트코드 · VM · Host API ·
 > 스크립트 컴포넌트 · 시스템 · 도구. 상태는 0장 (v0.3 ✅ 0.3.0 — 2026-10-27, [릴리스 노트](releases/v0.3.0.md)).
 > 결정: [ADR-0056](adr/0056-sandboxscript-language-subset-own-compiler-no-gc.md) (언어 · D-01), [ADR-0057](adr/0057-host-api-single-definition-cpp-table-sdk-generated.md)
 > (Host API · D-04), [ADR-0058](adr/0058-bytecode-register-machine-typed-registers-verifier.md) (바이트코드), ADR-0059~0061 (컴포넌트),
@@ -30,8 +30,8 @@
 | 표준 라이브러리 (25장)                 | M8-T2 ✅ 내장 표 · INTR · T \| undefined · Array 메서드, M8-T3 ✅ 함수 참조 · 캡처 없는 화살표 · 콜백 메서드, M8-T4 ✅ Map · Set, M8-T5 ✅ "sandbox" 컬렉션 (.sbc 형식 9), M8-T6 ✅ 알고리즘 · 수학 · vec2, M8-T7 ✅ Graph, M8-T8 ✅ 엔진 질의 · 경로 요청, M8-T9 ✅ 예제 samples/stdlib_tour · 벤치 script.stdlib · 안내 docs/tutorials/stdlib.md — 25 장의 [계획] 줄 밖은 모두 있음 | ADR-0085 — VM 내장 표 · 컬렉션 · 콜백 · 그래프 · 엔진 API, 태스크마다 25장에 ✅ |
 | 스크립트 프로파일 (22장)               | 구현 (v0.3 M5-T4)     | `core/script/ScriptClock` (주입한 진단 시계), ServerStats 스크립트 표 (프로토콜 14), "스크립트 프로파일" 패널, ADR-0068 |
 
-규칙 하나: **SandboxScript 가 받는 파일은 SDK 의 `sandbox.d.ts` 와 함께 `tsc --strict` 도 받고, 뜻이 같다.** 거꾸로는 아니다 —
-TS 가 받지만 SandboxScript 가 거절하는 문법은 S3xx 로 이유와 대안을 말한다 (4장).
+규칙 하나: **GenesyraScript 가 받는 파일은 SDK 의 `sandbox.d.ts` 와 함께 `tsc --strict` 도 받고, 뜻이 같다.** 거꾸로는 아니다 —
+TS 가 받지만 GenesyraScript 가 거절하는 문법은 S3xx 로 이유와 대안을 말한다 (4장).
 
 ## 1. 파일 · 모듈
 
@@ -101,7 +101,7 @@ ASI        JS 규칙: 식은 줄을 넘어 이어지고 (f\n(1) 은 호출), 문
 AST        평평한 풀 + 자식 구간, 마디 종류마다 자식 자리가 정해져 있다 (Ast.hpp 의 표). dump() = S 식 한 줄 (시험의 기준)
 ```
 
-## 4. 부분집합 밖 (S3xx — TS 는 받지만 SandboxScript 에 없다)
+## 4. 부분집합 밖 (S3xx — TS 는 받지만 GenesyraScript 에 없다)
 
 | 코드 | 문법                                                      | 대신                                         |
 |------|-----------------------------------------------------------|----------------------------------------------|
@@ -183,7 +183,7 @@ Math        min · max (모두 i32 면 i32) · abs · floor · ceil · round · 
   모듈은 경로 정렬 순, 의존이 먼저 (위상 순서)
 - 상수 접기는 실행과 같은 규칙 (f64 연산 · i32 감싸기 · fmod · pow). 숫자 → 문자열은 접지 않는다 (JS Number#toString 은 VM — 13장)
 - 숫자 리터럴은 정확히 반올림한다 (툴체인이 달라도 같은 f64)
-- SandboxScript 타깃은 sbx_simulation_flags (04 4.6) 를 쓴다 — VM 의 부동소수 연산 (13장) 을 위해
+- GenesyraScript 타깃은 sbx_simulation_flags (04 4.6) 를 쓴다 — VM 의 부동소수 연산 (13장) 을 위해
 ```
 
 ## 8. 진단
@@ -206,7 +206,7 @@ Math        min · max (모두 i32 면 i32) · abs · floor · ceil · round · 
 ## 9. 구현 위치
 
 ```text
-script/                SandboxScript (정적 라이브러리) — 의존 Foundation 만 (ECS · 그래픽 · OS 를 모른다, ADR-0056 9)
+script/                GenesyraScript (정적 라이브러리) — 의존 Foundation 만 (ECS · 그래픽 · OS 를 모른다, ADR-0056 9)
   lang/Diagnostic      진단 · 목록                 lang/Token · Lexer   낱말 · 렉서
   lang/Ast             마디 풀 · dump              lang/Parser          파서 · ASI · 부분집합 검사 · 회복
   lang/Types           타입 표 · 넣기 규칙          lang/Checker         이름 · 타입 검사 · 좁히기 · 상수 접기 → Program
@@ -221,13 +221,13 @@ script/                SandboxScript (정적 라이브러리) — 의존 Foundat
   vm/Interpreter       Interpreter (call · 아레나 · 예산 · 트랩) · Value · IHost · IScriptExecutor (실행 경계 — v0.9 M6-T4)
   vm/ScriptExecutor    makeScriptExecutor (종류 → 실행자) · describeCallDifference (실행자 계약 비교 — ADR-0127), vm/ExecutorKind
   sdk/SdkGenerator     sandbox.d.ts 생성 (Host 표 · 불투명 타입 · SDK 내장)
-script/tools/          SandboxScriptTools (정적 라이브러리 — SandboxScript 위, APP-B-03 · ADR-0268): 제작 프로그램의 언어 도구.
+script/tools/          GenesyraScriptTools (정적 라이브러리 — GenesyraScript 위, APP-B-03 · ADR-0268): 제작 프로그램의 언어 도구.
                        게임 런타임 (Core · Network · Server · Client 런타임 · 게임 층) 은 링크 · include 하지 않는다
   tools/LanguageService  완성 · hover · 서명 · 이름 바꾸기 · 빠른 고침 (27 장)
   tools/LanguageIndex    작업 공간 색인 — 정의 · 참조 · 기호 (ADR-0207)   tools/ProgramCache  검사 결과 기억
   tools/MemberCatalog    내장 타입 멤버 표 (배열 · 문자열 · Map · Set · 컬렉션 · Math · vec2)
   tools/Formatter        서식 맞추기 — 배치를 지키는 포매터 (줄바꿈 · 낱말 · 주석 그대로, 낱말열이 같아야 적용 — ADR-0234)
-core/script/          엔진 쪽 (SandboxCore — SandboxScript 를 링크한다)
+core/script/          엔진 쪽 (GenesyraCore — GenesyraScript 를 링크한다)
   ScriptHost           Host 바인딩 목록 · 계약 검사 (도메인마다) · ScriptHost (IHost — 호출마다 ctx 핸들, 로그)
   ScriptValues         컴포넌트 값 바이트 → VM 칸 (서버 · 클라이언트 Host 공용)
   ClientScriptHost     클라이언트 바인딩 목록 · ClientScriptHost (복제 월드 읽기 · 글자 · 줄 — 21장)
@@ -237,8 +237,8 @@ core/script/          엔진 쪽 (SandboxCore — SandboxScript 를 링크한다
   ScriptSystemAdapter  단계 16b — 팩 바이트코드마다 인터프리터, (팩 순서, id) 차례로 onTick (17장) · 17d — onStart · onEvent ·
                        onStop (18장)
 sdk/sandbox.d.ts      생성한 SDK 선언 (커밋 — 시험이 생성 결과와 같은지 본다)
-경계                   cmake: sbx_forbid_link(SandboxScript SandboxCore …) · (Core · Network · Server · Client 런타임 · 게임 층
-                       SandboxScriptTools), tools/check_includes.py: script/ → foundation · script, 그래픽 · OS 헤더 금지,
+경계                   cmake: sbx_forbid_link(GenesyraScript GenesyraCore …) · (Core · Network · Server · Client 런타임 · 게임 층
+                       GenesyraScriptTools), tools/check_includes.py: script/ → foundation · script, 그래픽 · OS 헤더 금지,
                        script/tools 는 script/ 나머지 · core · network · 게임 런타임이 include 하지 않는다 (script-tools —
                        픽스처 tests/arch/fixtures/script · core/BadScriptTools)
 시험                   tests/unit/script (unit_script) — 낱말 · 우선순위 · ASI · 선언 · 타입 · 부분집합 S3xx 전부 · 회복 · 상한 ·
@@ -304,7 +304,7 @@ TS 와 다른 점 (더 엄격 — 받으면 tsc 도 받는다): 조건은 boolea
 | S410 | 대입할 수 없다 (const · 최상위 const · readonly · Host 속성)                           |
 | S411 | 값이 아닌 것 (함수 · 타입 · enum · 내장을 값으로), 부를 수 없는 것                      |
 | S412 | 반환 (void 가 값을 · 값이 없이 · 모든 길이 아님 · 추론 타입이 다름)                     |
-| S413 | SandboxScript 에 없는 전역 · 타입 이름                                                 |
+| S413 | GenesyraScript 에 없는 전역 · 타입 이름                                                 |
 | S414 | 타입을 적어야 한다 (매개변수 · 빈 배열 · null 초기값 · 초기값 없는 let)                 |
 | S415 | 최상위 const 는 기본 타입 상수식                                                       |
 | S416 | import (경로 · 없는 파일 · 없는 export · 순환 · 같은 경로 둘)                           |
@@ -832,7 +832,7 @@ onMigrate  (v0.6 NG-04, ADR-0098 2) 세이브 마이그레이션 — 틱 · 단�
            digest 면 되살리고, 스크립트를 고쳤으면 (digest 다름) 버리고 다시 켠다 (경고). 손으로 켜고 끄는 명령은 [계획]
 통계       시스템마다 누적 (진단 — 세이브 · 해시에 없음): 호출 · 트랩 · 예산 · 건너뜀 · 연료 합 · 호출 하나의 최대 연료 · 마지막
            트랩 글 · 꺼짐 (ScriptSystemAdapter::counters · disabled). 틱 통계 lastStats (호출 · 트랩 · 예산 · 건너뜀 · 연료 · 버린
-           로그). SandboxServer · sbx_sim_check 가 끝날 때 시스템마다 한 줄:
+           로그). GenesyraServer · sbx_sim_check 가 끝날 때 시스템마다 한 줄:
              스크립트 rpg.mana.regen: 호출 10 · 트랩 0 · 예산 0 · 건너뜀 0 · 연료 합 12345 · 최대 2000 (꺼졌으면 " · 꺼짐")
            시간 (진단 시계) · 패널 표시는 22장 (v0.3 M5-T4)
 ```
@@ -890,7 +890,7 @@ ctx        ClientContext — 서버 항목을 부를 수 없다 (ctx.write · ct
 화면       Application 이 글자를 개체의 그린 자리 (보간 위치 — 스프라이트가 없으면 복제 위치) 위에 (ImGui 배경 목록 — 패널 아래),
            줄을 "스크립트" 칸에 그린다 — 패널을 숨겨도 (게임 화면). 칸은 줄이 있을 때만. 시스템 통계는 "스크립트 프로파일"
            패널 (22장 — M5-T4 에 옮겼다)
-헤드리스   SandboxClient 가 끝날 때 시스템마다 "클라이언트 스크립트 <id>: 호출 · 트랩 · 예산 · 건너뜀 · 연료 합 · 최대 (· 꺼짐)",
+헤드리스   GenesyraClient 가 끝날 때 시스템마다 "클라이언트 스크립트 <id>: 호출 · 트랩 · 예산 · 건너뜀 · 연료 합 · 최대 (· 꺼짐)",
            마지막 프레임의 글자 · 줄 수와 줄
 결정론     클라이언트 스크립트는 시뮬레이션 밖이다 — 표시는 그 화면에만 남고 서버로 아무것도 가지 않는다 (04 의 규칙이 닿지 않는다).
            frame · dt 는 클라이언트마다 다르다
@@ -1044,7 +1044,7 @@ export default defineSystem({
 ## 22. 스크립트 프로파일 (v0.3 M5-T4 — `core/script/ScriptClock`, ServerStats, `apps/client/ui/ScriptPanel`, ADR-0068)
 
 ```text
-시계       ScriptClock = u64 (*)() noexcept (단조 나노초). 엔진 (core) 은 시계를 모른다 — 부르는 쪽이 넣는다: SandboxServer · 로컬 서버
+시계       ScriptClock = u64 (*)() noexcept (단조 나노초). 엔진 (core) 은 시계를 모른다 — 부르는 쪽이 넣는다: GenesyraServer · 로컬 서버
            (ServerHost 가 단계마다 그 월드에 — SimulationWorld::setScriptClock, 다시 만든 어댑터에도), 클라이언트 (NetworkSession →
            ClientScriptSystems::setClock). sbx_sim_check · 시험 · 리플레이는 넣지 않는다. 시계가 있으면 호출마다 앞뒤를 재어
            통계에만 더한다 (nanos · maxNanos, 틱 · 프레임 통계의 nanos) — 어떤 분기도 시간을 보지 않는다 (04): 결과 · WorldHash ·
@@ -1055,14 +1055,14 @@ export default defineSystem({
 클라이언트 IWorldSession::scriptProfile = 서버 표 + client 시스템의 최근 1 초 (실제 시간 창 — kClientProfileWindow). 줄 =
            호출/초 · 연료/호출 · ms/초 · ms/호출 · 최대 ms · 최대 연료 · 트랩 · 예산 · 건너뜀 · 꺼짐 (scriptProfileRow)
 패널       "스크립트 프로파일" (패널이 보일 때만, 서버 · 클라이언트 표 — 10 9장). 스크립트 시스템이 없으면 그리지 않는다
-끝 줄      시계가 있으면 시스템마다 " · 시간 <합> ms · 최대 <호출 하나> ms" (SandboxServer · SandboxClient 헤드리스).
+끝 줄      시계가 있으면 시스템마다 " · 시간 <합> ms · 최대 <호출 하나> ms" (GenesyraServer · GenesyraClient 헤드리스).
            sbx_net_probe 는 받은 서버 표를 줄마다
 측정 예    (Windows MSVC Debug, 2026-10-27 — 스크래치 clientroot: 생태계 + Mana 스크립트) 서버 eco.mana.regen 호출 하나 약 1.3 ~
            1.5 ms · 연료 약 4,550 (토끼 약 75), 클라이언트 eco.hud 프레임 하나 약 2.2 ms (글자 75). Debug 라 Release 보다 몇 배 느리다
 함수별     ✅ v0.9 M6-T4 (ADR-0125) vm::FunctionProfile {calls, selfFuel} — 자기 연료를 프레임이 바뀔 때만 나눈다 (들어감 · RET · 호출 끝),
            호출 하나의 합 = fuelUsed (트랩 · 연료 끝 · 내장 콜백 포함). 연료라 결정적 · 늘 켬 (sbx_bench 잡음 안 — ADR-0125 측정).
            collectFunctionProfile → 자기 연료 상위 (자리 = 함수 선언 "<팩>/scripts/a.ts:8:3 (onTick)"), ServerStats 함수 표 (프로토콜 18 —
-           16 줄 · 합), "스크립트 프로파일" 창의 서버 · 클라이언트 함수 표 (호출 · 자기 연료 · 몫 · 연료/호출), SandboxServer 끝 줄 상위 5
+           16 줄 · 합), "스크립트 프로파일" 창의 서버 · 클라이언트 함수 표 (호출 · 자기 연료 · 몫 · 연료/호출), GenesyraServer 끝 줄 상위 5
 [계획]     포함 연료 · 호출 그래프, 함수별 시간, 기록 그래프, 패널에서 시스템 끄고 켜기 (sbx_bench 스크립트 단계는 M6-T2 — 24장)
 ```
 
@@ -1089,7 +1089,7 @@ export default defineSystem({
 실행량     무한 루프 (OutOfFuel — 호출 연료 1,000,000) · 무한 재귀 (StackOverflow — 깊이 128) · 메모리 폭탄 (OutOfMemory — 문자열 ·
            아레나) 시스템이 쓰기를 먼저 하고 끝나지 않아도: 그 시스템만 3 번 트랩 → 꺼짐, 건강한 시스템은 매 틱, 끝 WorldHash = 그
            시스템이 없는 콘텐츠의 해시 (트랩난 호출의 쓰기는 하나도 남지 않는다). client 시스템도 그 시스템만 (표시 버림 · 끔).
-           실행 파일: 생태계 + 마나 스크립트 + 무한 루프 · 메모리 폭탄의 SandboxServer --ticks 90 --exit → 두 시스템 "꺼짐",
+           실행 파일: 생태계 + 마나 스크립트 + 무한 루프 · 메모리 폭탄의 GenesyraServer --ticks 90 --exit → 두 시스템 "꺼짐",
            틱 90 해시 0xe7f8e361bd4eb697 = 나쁜 스크립트가 없는 콘텐츠 (2026-10-27 측정, MSVC Debug)
 권한       세 겹 — 검사기 (도메인 · 주인 타입), 검증기 (컴포넌트 표의 엔진 이름공간 거절 — 12장), Host (엔진 컴포넌트 ref 는 읽기 ·
            쓰기 모두 HostError)

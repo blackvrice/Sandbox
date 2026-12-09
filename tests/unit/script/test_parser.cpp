@@ -171,7 +171,7 @@ TEST_SUITE("script") {
         CHECK(stmt("s = `plain`") == "(ExprStmt (Assign = (Ident s) (Template (String \"plain\"))))");
     }
 
-    TEST_CASE("파서: 부분집합 밖 — TS 는 받지만 SandboxScript 에 없는 문법") {
+    TEST_CASE("파서: 부분집합 밖 — TS 는 받지만 GenesyraScript 에 없는 문법") {
         struct Case {
             const char* body;
             const char* code;

@@ -1,12 +1,12 @@
 #pragma once
 // Studio 테스트 세션 — 서버 + N 클라이언트 (v0.8 ST-06-9 — docs/25-STUDIO-ARCHITECTURE.md 3장 TestService, ADR-0115).
 // 프로세스를 모른다 (editor/services 는 platform 을 모른다 — ADR-0108): 무엇을 어떤 인자로 띄울지 (plan) 와 상태 (돌고
-// 있음 · 끝남 · 끝냄 · 못 띄움) 를 맡고, 띄우기 · 끝내기는 앱이 넘긴 IProcessLauncher (SandboxProcess 의 spawnProcess)
+// 있음 · 끝남 · 끝냄 · 못 띄움) 를 맡고, 띄우기 · 끝내기는 앱이 넘긴 IProcessLauncher (GenesyraProcess 의 spawnProcess)
 // 가 한다.
 //
-//   서버      SandboxServer --world <프로젝트> --port <p> --bind 127.0.0.1 [--net-sim …] [--stop-file <로그 폴더>/server.stop]
+//   서버      GenesyraServer --world <프로젝트> --port <p> --bind 127.0.0.1 [--net-sim …] [--stop-file <로그 폴더>/server.stop]
 //             (저장한 프로젝트 — 디스크의 시작 월드. 저장하지 않은 편집은 들어가지 않는다)
-//   클라이언트 SandboxClient --connect 127.0.0.1:<p> --name player-<i> [--content <프로젝트>/content] [--net-sim …]
+//   클라이언트 GenesyraClient --connect 127.0.0.1:<p> --name player-<i> [--content <프로젝트>/content] [--net-sim …]
 //             [--headless --frames F --fps 60]  (프로젝트의 팩은 그 content/ 에 — 있으면 넘긴다, APP-G-01)
 //             (1 ~ 4 개. 지연 · 손실은 양쪽 보내는 쪽에 — 한 방향 값)
 //   자동 시험 headlessFrames > 0 이면 클라이언트는 헤드리스로 F 프레임 (60 fps 로 F/60 초) 뒤 끝, 클라이언트가 모두 끝나면

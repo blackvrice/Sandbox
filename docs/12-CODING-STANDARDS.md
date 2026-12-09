@@ -120,7 +120,7 @@ clang-format  저장소 루트 .clang-format (LLVM 기반, 들여쓰기 4, 줄 1
 clang-tidy    bugprone-*, performance-*, modernize-* 일부, cppcoreguidelines-owning-memory  (CI 경고)
 경고          MSVC /W4 /permissive- , Clang/GCC -Wall -Wextra -Wpedantic -Wshadow -Wconversion(Core 한정)
               CI 에서는 경고 = 에러
-Sanitizer     Linux CI 에서 ASan+UBSan 빌드로 SandboxTests, TSan 빌드로 스레드 테스트
+Sanitizer     Linux CI 에서 ASan+UBSan 빌드로 GenesyraTests, TSan 빌드로 스레드 테스트
 ```
 
 ## 12. 리뷰 체크리스트

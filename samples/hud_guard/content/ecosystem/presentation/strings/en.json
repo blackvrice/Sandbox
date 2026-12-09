@@ -1,0 +1,12 @@
+{
+  "eco.hud.state": "Game {0}",
+  "eco.hud.score": "Score {0}",
+  "eco.hud.feed": "Feed",
+  "eco.hud.trap": "Set trap",
+  "eco.hud.night": "Night",
+  "eco.hud.day": "Day",
+  "eco.hud.help": "Pick a rabbit and feed it — set traps near wolves",
+  "eco.status.title": "Selected rabbit",
+  "eco.status.energy": "Energy {0} / {1}",
+  "eco.status.message": "Last action: {0}"
+}

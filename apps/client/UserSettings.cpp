@@ -127,7 +127,7 @@ ClientSettingsParse parseClientSettings(std::string_view jsonText) {
 }
 
 fs::path defaultConfigRoot() {
-    return io::userConfigDir(); // 규칙은 foundation (SandboxIDE 와 같이 — ADR-0221)
+    return io::userConfigDir(); // 규칙은 foundation (GenesyraIDE 와 같이 — ADR-0221)
 }
 
 Expected<fs::path> moveAside(const fs::path& file) {

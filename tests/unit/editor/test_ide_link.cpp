@@ -1,4 +1,4 @@
-// Studio ↔ SandboxIDE 연결 (IDE-P10-01, ADR-0235) — 사용자 설정 폴더의 우편함 (IDE 기록 · 받은 편지함). 요청 글 · 판 · 거절, 기록 ·
+// Studio ↔ GenesyraIDE 연결 (IDE-P10-01, ADR-0235) — 사용자 설정 폴더의 우편함 (IDE 기록 · 받은 편지함). 요청 글 · 판 · 거절, 기록 ·
 // heartbeat · 죽은 것 치우기, 보내기 · 받기 (차례 · 쓰는 중 · 틀린 파일), "IDE 에서 열기" (보내기 · 띄우기 · 이미 열림).
 
 #include <doctest/doctest.h>
@@ -53,7 +53,7 @@ TEST_SUITE("editor") {
         q.path = "content/a/scripts/b.ts";
         q.line = 12;
         q.column = 3;
-        q.from = "SandboxStudio";
+        q.from = "GenesyraStudio";
         const auto back = parseOpenRequest(formatOpenRequest(q));
         REQUIRE(back.has_value());
         CHECK(*back == q);

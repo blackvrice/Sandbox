@@ -312,7 +312,7 @@ Worker       [검토 v0.9] 순수 함수 (컴포넌트 값 복사 입력 → 결
 확인 범위: 아래 **공식 문서**를 2026-11-02 에 검색으로 확인한 것은 출처를 단다. 출처가 없는 칸은 일반 지식이고 원문 확인이 필요하다
 (사실처럼 인용하지 않는다 — 21 3장과 같은 규칙).
 
-| # | 항목 | 참고 (출처) | Sandbox 판단 |
+| # | 항목 | 참고 (출처) | Genesyra 판단 |
 |---|------|-------------|--------------|
 | 1 | 콜백 · 수명주기 | Roblox RunService: PreSimulation (물리 앞) · PostSimulation (물리 뒤) · PreRender · Heartbeat [R1] / Unreal Tick Group TG_PrePhysics · TG_PostPhysics, 그룹마다 다 끝나고 다음 [U1] | **기존 확장** — server onPrePhysics 하나만 더하고 onTick 을 post-physics 로 둔다 (3장) |
 | 2 | 서버 · 클라이언트 Tick | Unity Netcode: PredictedSimulationSystemGroup 이 클라이언트에서 앞서 돌고 다시 돈다 [N1] | **선택적 도입 v0.7** (ADR-0087) |

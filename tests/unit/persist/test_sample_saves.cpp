@@ -2,7 +2,7 @@
 //
 // tests/data/saves/v1_sample — Phase 4 (worldVersion 1, schemaVersion 1, simVersion 2) 에서 만든 세이브.
 // ★ 이 폴더는 고치지 않는다. 포맷이 바뀌면 새 폴더(v2_sample …)를 추가하고, 옛 샘플은 마이그레이션으로 계속 읽혀야
-// 한다. 다시 만들기 (포맷을 처음 정할 때만): SBX_WRITE_SAMPLE_SAVES=1 SandboxTests -ts=persist
+// 한다. 다시 만들기 (포맷을 처음 정할 때만): SBX_WRITE_SAMPLE_SAVES=1 GenesyraTests -ts=persist
 //
 // 해시는 비교하지 않고 값을 비교한다 — simVersion 이 오르면 해시 정의가 바뀌기 때문이다 (로더도 그때는 비교를
 // 건너뛴다).

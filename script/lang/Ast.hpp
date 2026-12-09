@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 구문 나무 (AST). docs/19-SANDBOXSCRIPT.md 3장.
+// GenesyraScript 구문 나무 (AST). docs/19-SANDBOXSCRIPT.md 3장.
 //
 // 마디는 평평한 풀(nodes)에 있고 자식은 kids 의 연속 구간이다 (마디를 다 만든 뒤 한 번에 넣는다). 빠진 선택 자식은
 // kNoNode. 이름 · 문자열 값은 strings 의 칸 번호 (str). 자식의 자리는 종류마다 정해져 있다 (아래 표 — dump() 가 같은

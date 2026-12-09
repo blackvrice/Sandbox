@@ -2,7 +2,7 @@
 #   1. 홈 (--world 없이) N 프레임, 2. 워크스페이스 (프로젝트 · 개발자 창까지 모든 창) N 프레임 — 종료 코드 0 · "[error]" 줄 없음 · 렌더러가 실제로
 #   그렸다 ("렌더러 스프라이트 …") · 끝날 때 배치가 저장됐다 (도킹 창). 창 · 렌더러를 만들 수 없으면 (디스플레이 · 디바이스 없음) "건너뜀" 을
 #   찍는다 — CTest SKIP_REGULAR_EXPRESSION (통과로 적지 않는다).
-#   cmake -DCLIENT=<SandboxClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_gui_smoke.cmake
+#   cmake -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_gui_smoke.cmake
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

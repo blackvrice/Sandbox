@@ -1,10 +1,11 @@
 #include "apps/shell/UiRenderer.hpp"
 
+#include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include <format>
 #include <utility>
 
 #include "foundation/log/Log.hpp"
-#include "render/imgui/ImGuiRenderer.hpp"
+#include "render/renderer/TextureOverlayPass.hpp"
 #include "render/rhi/RenderDevice.hpp"
 
 namespace sbx::appshell {
@@ -16,11 +17,12 @@ constexpr rhi::ClearColor kClear{32.f / 255.f, 34.f / 255.f, 38.f / 255.f, 1.f};
 class RhiUiRenderer final : public UiRenderer {
 public:
     RhiUiRenderer(std::unique_ptr<rhi::IRenderDevice> dev, std::unique_ptr<rhi::ISwapChain> sc, std::unique_ptr<rhi::ICommandList> list)
-        : m_dev(std::move(dev)), m_swapChain(std::move(sc)), m_list(std::move(list)) {}
+        : m_dev(std::move(dev)), m_swapChain(std::move(sc)), m_list(std::move(list)), m_overlay(std::make_unique<render::TextureOverlayPass>(*m_dev)) {}
 
     ~RhiUiRenderer() override {
         m_dev->waitIdle();
-        m_ui.reset();
+        m_gui.reset(); // 층 텍스처를 먼저 놓는다
+        m_overlay.reset();
         m_list.reset();
         m_swapChain.reset(); // 장치보다 먼저
         const rhi::DeviceStats s = m_dev->stats();
@@ -31,25 +33,7 @@ public:
 
     void resize(u32 width, u32 height) override { m_swapChain->resize(width, height); }
 
-    bool attachImGui(ImGuiIO& io, ImGuiPlatformIO& platformIo) override {
-        auto ui = std::make_unique<render::ImGuiRenderer>(*m_dev);
-        if (auto r = ui->init(m_swapChain->format(), io, platformIo); !r) {
-            log::warn("render", "UI 를 그리지 않는다: {}", r.error().describe());
-            return false;
-        }
-        m_ui = std::move(ui);
-        return true;
-    }
-
-    void detachImGui(ImGuiPlatformIO& platformIo) override {
-        if (m_ui) {
-            m_ui->shutdown(platformIo);
-            m_dev->waitIdle();
-            m_ui.reset();
-        }
-    }
-
-    void render(ImDrawData* ui) override {
+    void render(const GpuLayerFrame* layer) override {
         m_dev->beginFrame();
         const rhi::AcquireResult acq = m_swapChain->acquire();
         if (acq.skip) {
@@ -65,10 +49,19 @@ public:
         pass.colors[0] = {acq.backbuffer, rhi::LoadOp::Clear, rhi::StoreOp::Store, kClear};
         pass.debugLabel = "UI Clear";
         cl.beginRenderPass(pass);
-        cl.endRenderPass();
-        if (m_ui && ui != nullptr) {
-            m_ui->record(cl, acq.backbuffer, ui);
+        if (layer != nullptr && layer->target.valid() && m_overlay) {
+            // GPU 층 (ADR-0285) — 지운 바탕 위에 곱하지 않은 알파로. 층 텍스처는 SdkRenderer 가 ShaderRead 로 두었다
+            const rhi::Extent2D extent = m_swapChain->extent();
+            Expected<void> ready = m_overlay->init(m_swapChain->format()); // 같은 형식이면 아무 일도 하지 않는다
+            if (ready) {
+                ready = m_overlay->record(cl, layer->target, extent.width, extent.height);
+            }
+            if (!ready && !m_overlayWarned) {
+                m_overlayWarned = true;
+                log::warn("render", "GraphicsUI 층을 창에 놓지 못했다: {}", ready.error().describe());
+            }
         }
+        cl.endRenderPass();
         const rhi::ResourceBarrier toPresent{acq.backbuffer, rhi::ResourceState::RenderTarget, rhi::ResourceState::Present};
         cl.barrier({&toPresent, 1});
         cl.end();
@@ -76,6 +69,19 @@ public:
         m_dev->queue(rhi::QueueType::Graphics).submit(lists);
         m_swapChain->present();
         m_dev->endFrame();
+    }
+
+    GraphicsUiGpuLayer* graphicsUi() override {
+        if (!m_guiTried) {
+            m_guiTried = true;
+            auto made = GraphicsUiGpuLayer::create(*m_dev);
+            if (made) {
+                m_gui = std::move(*made);
+            } else {
+                log::warn("render", "GraphicsUI GPU 층 없음 — UI 없이 바탕만 그린다: {}", made.error().describe());
+            }
+        }
+        return m_gui.get();
     }
 
     [[nodiscard]] std::string status() const override {
@@ -87,7 +93,10 @@ private:
     std::unique_ptr<rhi::IRenderDevice> m_dev; // 마지막에 파괴
     std::unique_ptr<rhi::ISwapChain> m_swapChain;
     std::unique_ptr<rhi::ICommandList> m_list;
-    std::unique_ptr<render::ImGuiRenderer> m_ui;
+    std::unique_ptr<GraphicsUiGpuLayer> m_gui; // 처음 graphicsUi() 에서 (UI-R1-10, ADR-0282)
+    bool m_guiTried = false;
+    std::unique_ptr<render::TextureOverlayPass> m_overlay; // 층 놓기 (ADR-0285)
+    bool m_overlayWarned = false;
 };
 
 } // namespace

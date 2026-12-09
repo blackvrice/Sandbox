@@ -1,4 +1,4 @@
-// sbx_net_probe — SandboxServer 에 접속해 핸드셰이크 · 명령 · 통계를 확인한다 (Phase 9). docs/08-NETWORK.md 4장.
+// sbx_net_probe — GenesyraServer 에 접속해 핸드셰이크 · 명령 · 통계를 확인한다 (Phase 9). docs/08-NETWORK.md 4장.
 //
 // 콘텐츠 해시: 처음에는 내장 콘텐츠의 해시로 접속한다. 서버가 Reject{ContentMismatch, packs, contentHash} 로 답하면
 // 그 팩을 --content-root 에서 읽어 해시를 맞춘 뒤 한 번 더 접속한다 (08 4장 — 클라이언트가 무엇을 읽어야 하는지 안다).

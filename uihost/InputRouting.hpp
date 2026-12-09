@@ -1,10 +1,10 @@
 #pragma once
-// GraphicsUI 입력 라우팅 (UI-R1-03, ADR-0174): Sandbox 의 PlatformEvent (OS 와 무관한 논리 이벤트 — 07 4장) 를 GraphicsUI Core
+// GraphicsUI 입력 라우팅 (UI-R1-03, ADR-0174): Genesyra 의 PlatformEvent (OS 와 무관한 논리 이벤트 — 07 4장) 를 GraphicsUI Core
 // 의 논리 입력 (PointerEvent · KeyEvent) 으로 바꾼다. 좌표는 둘 다 논리 단위라 그대로 넘긴다 (DPI 배율은 창이 이미 나눴다).
 //
 // 키 코드: GraphicsUI Core 는 호스트가 정한 정수를 쓰고, 컨트롤 (Button · Slider · TextInput) 이 아는 값은 Windows 가상 키와 같은
 // 번호다 (controls.hpp — enter 13 · space 32 · 화살표 37 ~ 40 …). 그래서 모든 OS 에서 이 표 하나로 Windows 가상 키 번호를 쓴다 —
-// Sandbox 의 Key 는 물리 위치 이름이라 OS 별 원값 (scancode) 에 기대지 않는다.
+// Genesyra 의 Key 는 물리 위치 이름이라 OS 별 원값 (scancode) 에 기대지 않는다.
 
 #include <optional>
 

@@ -124,7 +124,7 @@ Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& pr
         return makeError(ErrorCode::InvalidArgument, "프로젝트가 없다");
     }
     if (paths.clientExe.empty()) {
-        return makeError(ErrorCode::NotFound, "SandboxClient 실행 파일을 모른다 (IDE 옆에 없다)");
+        return makeError(ErrorCode::NotFound, "GenesyraClient 실행 파일을 모른다 (IDE 옆에 없다)");
     }
     const fs::path logDir = project / ".sandbox" / "run";
     if (kind == IdeRunKind::Play) {
@@ -132,7 +132,7 @@ Expected<std::vector<TestLaunch>> planIdeRun(IdeRunKind kind, const fs::path& pr
             TestLaunch{"게임", {utf8(paths.clientExe), "--world", utf8(project)}, logDir / "play.log", {}}};
     }
     if (paths.serverExe.empty()) {
-        return makeError(ErrorCode::NotFound, "SandboxServer 실행 파일을 모른다 (IDE 옆에 없다)");
+        return makeError(ErrorCode::NotFound, "GenesyraServer 실행 파일을 모른다 (IDE 옆에 없다)");
     }
     editor::services::TestPlan plan;
     plan.project = project;

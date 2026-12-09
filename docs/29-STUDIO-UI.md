@@ -10,7 +10,7 @@
 
 | 창 (제목) | 코드 | 역할 | 누가 쓰나 |
 |-----------|------|------|-----------|
-| Sandbox Studio (홈) | apps/client/studio/StudioHome | 새 프로젝트 폼 · 열기 (경로 글자) · 최근 (단추 줄) | 제작자 |
+| Genesyra Studio (홈) | apps/client/studio/StudioHome | 새 프로젝트 폼 · 열기 (경로 글자) · 최근 (단추 줄) | 제작자 |
 | 복구 | StudioHome drawRecoveryPrompt | 자동 저장 복구 · 버리기 | 제작자 |
 | 시뮬레이션 | apps/client/ui/DebugPanels | 일시정지 · 한 틱 · 속도 · 격자 · 자세히 · 월드 맞춤 · 선택 줄 · TPS | 섞임 (제작 + 진단) |
 | 통계 · 네트워크 | DebugPanels | 프레임 · CPU · GPU 패스 · 디바이스 / RTT · 스냅숏 · 바이트 | 개발자 |
@@ -51,7 +51,7 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 
 ## 2. 벤치마킹 (공식 문서 — 2026-11 확인)
 
-| 기능 | Roblox Studio | Unity | Godot | Unreal | Sandbox 판정 |
+| 기능 | Roblox Studio | Unity | Godot | Unreal | Genesyra 판정 |
 |------|---------------|-------|-------|--------|--------------|
 | 시작 화면 | 템플릿 · 최근 | Hub (별도 앱) | Project Manager (첫 창) | Project Browser | **Adapt** — 앱 안 홈 (Godot 처럼 첫 화면), 카드 · 검색 |
 | 메뉴 + 작업별 툴바 | 탭 리본 (Home · Model · Script …) · 왼쪽 테스트 단추 | 메뉴 + 툴바 (Play) | 메뉴 + 작업 공간 단추 + 플레이 | 메뉴 + 메인 툴바 (저장 · 모드 · 플레이) | **Adapt** — 메뉴 한 줄 + 툴바 한 줄 (툴 · 플레이 · 저장 · 빌드). 리본은 Reject (기능 수에 비해 크다) |
@@ -71,6 +71,11 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 
 ## 3. 디자인 시스템 (theme/imgui/ImGuiTheme · ImGuiWidgets — 옛 editor/ui/StudioTheme · StudioWidgets)
 
+> 2026-12-08 — 예전 ImGui 홈 · 셸 · 창은 지웠다 (UI-R10-01, ADR-0287 — `--ui imgui` 는 인자 오류). Studio 는 GraphicsUI 홈 · 설정 · 작업 공간만이고,
+> 이 장의 ImGui 테마 · 위젯은 다음 단계 (게임 런타임 UI · UI-R10-02) 까지 Player 화면이 쓴다.
+>
+> 2026-12-08 — Studio 의 기본 UI 는 GraphicsUI (ADR-0284). `--ui imgui` 는 기존 ImGui 홈 · 셸 (UI-R10 까지), 실행 중에는 "기존 UI 로".
+>
 > 2026-11-27 — `--ui graphicsui` 는 프로젝트 안에서도 GraphicsUI 작업 공간을 ImGui 셸 대신 그린다 (통과 장면 패널 — ADR-0179, 미리보기: 목록 · 인스펙터 (ADR-0180) · 편집 (툴 — ADR-0181) · 콘텐츠 (ADR-0182 — Prefab 폼, 그 밖은 읽기만) 는 작업 공간에, 메뉴 · 툴바 · 여러 줄 콘텐츠 편집 (JSON · 트리거 · 스크립트) 은 아직 "기존 UI 로"). 상태 표시줄 · 알림은 작업 공간의 아래 띠 · 알림 탭 (2026-11-28, ADR-0189).
 >
 > 2026-11-27 — 색 토큰의 정본은 `theme/design_tokens.json` (→ `DesignTokens` 표 — 2026-12-03 APP-B-02 · ADR-0249 에 editor/services 에서 옮김, 프로그램들이 같이). ImGui 테마와 GraphicsUI 화면 (C++ · GXML 의
@@ -102,7 +107,7 @@ P8  콘솔 없음      빌드 · 테스트 · 리플레이 결과가 로그 (터
 ## 4. 정보 구조 · 셸 (apps/client/studio/StudioShell)
 
 ```text
-홈 (월드 없음)        상단 막대 (Sandbox Studio · 파일 · 보기 · 도움말 · 엔진 판) │ 사이드바 (프로젝트 · 새 프로젝트 · 예제) │ 페이지
+홈 (월드 없음)        상단 막대 (Genesyra Studio · 파일 · 보기 · 도움말 · 엔진 판) │ 사이드바 (프로젝트 · 새 프로젝트 · 예제) │ 페이지
 워크스페이스 (월드)   메뉴 막대  파일 (저장 Ctrl+S · 홈으로는 [계획] · 끝내기) · 편집 (되돌리기 · 다시 · 선택 해제) · 보기 (창 켜기 · 끄기 ·
                                  배치 셋 · 밀도 · 테마 · 개발자 창 · 격자 · 자세히 · 월드 맞춤) · 프로젝트 (검사 · 빌드 · 서버 + N · 테스트 끝)
                                  · 도움말 (명령 팔레트 Ctrl+Shift+P · 단축키 표 · 충돌 · 판)
@@ -135,7 +140,7 @@ macOS: ImGui (ConfigMacOSXBehaviors) 가 Cmd 를 Ctrl 로 읽어 명령 표의 �
 모든 도킹 창에 X (닫기 = 보기 메뉴의 칸을 끔). 스크립트는 프로젝트 창에서 연다 (.ts 두 번 클릭 · [+ 스크립트] — ST-08-4), 스크립트 창에 초점이면
 Ctrl+S = 그 파일 저장 ([적용 (오버레이)] = 지금 월드, [저장] = 디스크 — 창 글자가 둘을 나눠 말한다). PNG 를 월드 (창이 없는 가운데) 에
 끌어 놓으면 그 그림의 Prefab · 개체 (ST-08-5 — 머티리얼은 asset:<id>, Ctrl+Z 로 개체 되돌리기). 고른 개체는 인스펙터 › Prefab 으로 만들기
-(ST-08-6 — 지금 값으로 새 Prefab, 그 개체를 잇는다 · JSON 없이). 켜진 창은 studio.json "windows" 에 남아 다음 실행도 같다 (시작 프리셋이 덮지 않는다).
+(ST-08-6 — 지금 값으로 새 Prefab, 그 개체를 잇는다 · JSON 없이). 켜진 창은 작업 공간 배치 (.guidock) 에 남아 다음 실행도 같다 (예전 ImGui 셸의 studio.json "windows" 는 시작 때 지운다 — ADR-0290).
 
 파일이 없는 프리셋은 DockBuilder 로 만든다. 깨진 ini 는 M6-T6 규칙 (옆으로 옮기고 기본). 1366×768 에서 가운데가 남도록 비율 (픽셀이 아니다)
 과 패널 최소 크기를 둔다.

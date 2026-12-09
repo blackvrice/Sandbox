@@ -1,8 +1,7 @@
-// 데이터 폼 · 트리거 그래프 캔버스 (v0.12 ST-06-10, ADR-0163): 스키마 → 폼 왕복 — 카탈로그의 모든 컴포넌트 (빈 값 =
+// 데이터 폼 (v0.12 ST-06-10, ADR-0163): 스키마 → 폼 왕복 — 카탈로그의 모든 컴포넌트 (빈 값 =
 // 모두 기본 · 편집 가능 필드를 바꾸면 검증 통과 · set 필드만으로 원본이 다시 된다), 팩 Prefab 왕복 (생태계 팩의 모든
 // Prefab), 범위 자르기 · 정수 반올림 · 종류 거절 · 읽기만 거절 · 기본값으로 · 컴포넌트 더하기 · 빼기 (엔진 관리 거절).
-// 트리거 그래프 — pos 없는 노드의 깊이 · 행 자리, pos 쓰기 (정수), 잇기 규칙 (같은 노드 · 없는 노드 · 이벤트로 · 겹침 ·
-// else 는 조건에서만), 지우기.
+// 트리거 그래프 캔버스 (예전 ImGui editor/ui/TriggerCanvas) 는 지웠다 — 시험도 (UI-R10-01, ADR-0287).
 #include <doctest/doctest.h>
 
 #include <string>
@@ -12,7 +11,6 @@
 #include "core/content/ContentLoader.hpp"
 #include "core/content/PrefabDiff.hpp"
 #include "editor/services/DataForm.hpp"
-#include "editor/ui/TriggerCanvas.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
@@ -127,40 +125,5 @@ TEST_SUITE("editor") {
         CHECK(prefab["components"]["core.movement"] == ecs::Json::object());
         CHECK(removePrefabComponent(prefab, "core.movement"));
         CHECK_FALSE(removePrefabComponent(prefab, "core.movement"));
-    }
-
-    TEST_CASE("trigger graph (v0.12 ST-06-10): 자리 (pos · 깊이 · 행) · pos 쓰기 · 잇기 규칙 · 지우기") {
-        ecs::Json t = ecs::Json::parse(R"({"id": "t.a", "nodes": [
-            {"id": "start", "type": "event.game_start"},
-            {"id": "check", "type": "cond.count", "pos": [500, 40]},
-            {"id": "win", "type": "effect.event"},
-            {"id": "lose", "type": "effect.event"},
-            {"id": "lonely", "type": "effect.event"}],
-          "links": [{"from": "start", "to": "check"}, {"from": "check", "to": "win"}]})");
-        std::vector<TriggerNodeLayout> l = layoutTrigger(t);
-        REQUIRE(l.size() == 5);
-        CHECK(l[0].pos == Vec2{0, 0});
-        CHECK(l[1].placed);
-        CHECK(l[1].pos == Vec2{500, 40});
-        CHECK(l[2].pos == Vec2{2 * kTriggerColumn, 0}); // start → check → win = 깊이 2
-        CHECK(l[3].pos == Vec2{0, kTriggerRow});        // 들어오는 것 없음 — 깊이 0 의 둘째
-        REQUIRE(l[0].category.has_value());
-        CHECK(*l[0].category == trigger::NodeCategory::Event);
-
-        CHECK(setTriggerNodePos(t, "win", {12.6f, -3.4f}));
-        CHECK(t["nodes"][2]["pos"] == ecs::Json::array({13, -3}));
-        CHECK_FALSE(setTriggerNodePos(t, "nope", {0, 0}));
-
-        CHECK(linkTriggerNodes(t, "check", "check", false).has_value());     // 자기 자신
-        CHECK(linkTriggerNodes(t, "check", "ghost", false).has_value());     // 없는 노드
-        CHECK(linkTriggerNodes(t, "check", "start", false).has_value());     // 이벤트로
-        CHECK(linkTriggerNodes(t, "start", "check", false).has_value());     // 이미
-        CHECK(linkTriggerNodes(t, "start", "lose", true).has_value());       // else 는 조건에서만
-        CHECK_FALSE(linkTriggerNodes(t, "check", "lose", true).has_value()); // else 잇기
-        CHECK(t["links"].back() == ecs::Json{{"from", "check"}, {"to", "lose"}, {"port", "else"}});
-        CHECK(layoutTrigger(t)[3].pos == Vec2{2 * kTriggerColumn, kTriggerRow}); // 이제 깊이 2
-        CHECK_FALSE(unlinkTriggerNodes(t, "check", "lose", false));              // then 은 없다
-        CHECK(unlinkTriggerNodes(t, "check", "lose", true));
-        CHECK(t["links"].size() == 2);
     }
 }

@@ -1,5 +1,5 @@
 // Phase 12D 클라이언트 (docs/10-EDITOR.md 9장, ADR-0031): 싱글플레이(로컬 서버)에서 저장 · 목록 · 불러오기 → 새 월드 ·
-// 에디터 기록 비우기, 기록 → 재생 중 일시정지가 재생을 멈춘다, "월드" 패널 그리기 · 앱의 Ctrl+S, --saves.
+// 에디터 기록 비우기, 기록 → 재생 중 일시정지가 재생을 멈춘다, 월드 상태 한 줄 · 앱의 Ctrl+S, --saves.
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -7,15 +7,12 @@
 #include <memory>
 #include <random>
 
-#include <imgui.h>
-
 #include "apps/client/Application.hpp"
 #include "apps/client/ClientOptions.hpp"
 #include "apps/client/DefaultInput.hpp"
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/studio/EditChannel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/WorldPanel.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/project/GameProject.hpp"
 #include "editor/Editor.hpp"
@@ -363,55 +360,26 @@ TEST_SUITE("client") {
         CHECK(ns->worldOps()->message.find("일치") != std::string::npos);
     }
 
-    TEST_CASE("world panel: draws every state, the mode line, and --saves is single-player only") {
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        const auto uiFrame = [&](auto&& ui) {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            ui();
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        };
+    TEST_CASE("world panel: the mode line, the save name, and --saves is single-player only") {
         WorldPanelState st;
         WorldOpsInfo info;
-        std::optional<WorldPanelRequest> req;
-        uiFrame([&] { req = drawWorldPanel(info, st); }); // 처음엔 접혀 있다
-        CHECK_FALSE(req);
-        uiFrame([&] {
-            ImGui::SetWindowCollapsed("###world", false); // 펼친다 (사용자가 제목 줄을 누른 것처럼)
-            req = drawWorldPanel(info, st);               // 목록 전 · 권한 없음
-        });
-        CHECK_FALSE(req);
-        info.canChange = true;
-        info.listed = true;
-        info.saved = {{"a", false, 300, 50}, {"r", true, 0, 50}};
-        st.selected = "r";
-        uiFrame([&] { req = drawWorldPanel(info, st); });
         info.mode = 1;
         info.modeName = "rec";
         info.replayCall = 120;
         CHECK(worldModeLine(info) == "기록 중 'rec' — 120 call");
-        uiFrame([&] { req = drawWorldPanel(info, st); });
         info.mode = 2;
         info.modeName = "r";
         info.replayCall = 300;
         info.replayCalls = 608;
         info.hashesChecked = 10;
         info.replayPaused = true;
-        info.message = "리플레이 재생 'r': 608 call 재생 시작";
         CHECK(worldModeLine(info) == "재생 'r' 300/608 call · 해시 10 일치 · 멈춤");
-        uiFrame([&] { req = drawWorldPanel(info, st); });
         info.mismatch = true;
         info.replayPaused = false;
         info.replaySpeed = 2;
         CHECK(worldModeLine(info) == "재생 'r' 300/608 call · 해시 10 불일치! · ×2");
-        info.mode = 3; // 테스트 플레이 (v0.2 M5-T1) — 멈추기 단추
+        info.mode = 3; // 테스트 플레이 (v0.2 M5-T1)
         CHECK(worldModeLine(info) == "테스트 플레이 — 멈추면 편집 월드로");
-        uiFrame([&] { req = drawWorldPanel(info, st); });
-        CHECK_FALSE(req);
         info.mode = 0;
         CHECK(worldModeLine(info) == "보통");
         CHECK(st.name == "quicksave");

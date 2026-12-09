@@ -306,7 +306,7 @@ std::string sbxUsage() {
            "      --out <파일.sbpkg>     (기본: <폴더>/build/<gameId>-<version>.sbpkg)\n"
            "      --profile <이름>       Export Profile export/<이름>.json 을 검사해 싣는다 (대상 플랫폼 · 백엔드)\n"
            "  templates                  --from 에 쓸 수 있는 시나리오 목록\n"
-           "  sdk [<폴더>]               SandboxScript SDK 선언 sandbox.d.ts 를 쓴다 (기본: 지금 폴더) — IDE 자동 "
+           "  sdk [<폴더>]               GenesyraScript SDK 선언 sandbox.d.ts 를 쓴다 (기본: 지금 폴더) — IDE 자동 "
            "완성\n"
            "  digest <팩 폴더>           패키지 (팩) digest — 파일마다 SHA-256 → digest (v0.4, 링크 · 경로 · 크기 "
            "검사)\n"
@@ -336,7 +336,7 @@ std::string sbxUsage() {
            "  asset newid <프로젝트> <assets/경로>  복사한 파일에 새 id (같은 id 다른 내용 A3 을 고친다)\n"
            "  --version                  버전\n"
            "  --version-json             버전 · 형식 판 (시뮬레이션 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
-           "실행: SandboxServer --world <폴더 | 파일.sbpkg> · SandboxClient --world <폴더 | 파일.sbpkg>\n"
+           "실행: GenesyraServer --world <폴더 | 파일.sbpkg> · GenesyraClient --world <폴더 | 파일.sbpkg>\n"
            "종료 코드: 0 성공, 1 검사 오류 (check · test · doctor), 2 잘못된 인자 · 실패\n";
 }
 

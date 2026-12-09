@@ -212,7 +212,7 @@ Expected<IdeOpenResult> openInIde(const fs::path& dir, const IdeOpenRequest& req
         // 기록은 살아 있는데 받은 편지함이 없다 (막 끝나는 중) — 새로 띄운다
     }
     if (!launch) {
-        return makeError(ErrorCode::Unsupported, "SandboxIDE 를 띄울 수 없다 (실행 파일 없음)");
+        return makeError(ErrorCode::Unsupported, "GenesyraIDE 를 띄울 수 없다 (실행 파일 없음)");
     }
     if (auto r = launch(ideLaunchArgs(request)); !r) {
         return std::unexpected(r.error());

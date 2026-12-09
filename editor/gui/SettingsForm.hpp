@@ -1,6 +1,6 @@
 #pragma once
 // 설정 폼 (ADR-0228 — IDE-P3-10) — GraphicsUI PropertyGridModel (스키마 · 묶음 · min/max · 검증기 · 거르기) 위의 떠 있는 설정 화면.
-// DockWorkspace 의 떠 있는 창 (openModal — ADR-0227) 에 띄운다. SandboxIDE 가 쓴다 (Studio 의 GraphicsUI 작업 공간은 [계획]).
+// DockWorkspace 의 떠 있는 창 (openModal — ADR-0227) 에 띄운다. GenesyraIDE 가 쓴다 (Studio 의 GraphicsUI 작업 공간은 [계획]).
 //
 //   위    제목 · 부제 (설정 파일 자리), 찾기 칸 — 치는 대로 이름 · 묶음 · id 로 거른다 (PropertyGridModel::rows)
 //   몸    묶음 머리 · 줄 (이름 + 도움말 | 컨트롤). 컨트롤은 칸의 종류로:

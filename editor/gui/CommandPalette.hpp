@@ -1,13 +1,13 @@
 #pragma once
 // 명령 팔레트 (ADR-0227 — UI-R2-08 의 떠 있는 팔레트, IDE-P3-09) — 명령 표 (CommandService) 위의 GraphicsUI 화면. DockWorkspace 의 떠 있는 창
-// (openModal) 에 띄운다. Studio 작업 공간 · SandboxIDE 가 같이 쓴다 (SandboxGuiKit).
+// (openModal) 에 띄운다. Studio 작업 공간 · GenesyraIDE 가 같이 쓴다 (GenesyraGuiKit).
 //
 //   위    찾기 칸 (열면 포커스) — 치는 대로 CommandService::search (제목 앞 → 제목 안 → id, 대소문자 무시)
 //   목록  제목 · 오른쪽에 단축키 (shortcut, 없으면 keyHint). 꺼진 명령 (when 거짓) 은 흐리게 — 고를 수는 있지만 실행하지 않는다
 //   키    ↑↓ (끝에서 돌아간다) · PgUp · PgDn, Enter = 고른 명령 → pick(id) 뒤 닫기, Esc = 닫기. 줄 누르기 = 그 명령
 //
 // 실행은 쓰는 곳이 한다 (pick) — 팔레트는 명령 표를 빌리기만 한다 (열린 동안 표가 살아 있어야 한다).
-// 명령이 아닌 고르기 목록 (SandboxIDE 의 파일로 가기 — ADR-0230) 도 같은 화면: 항목을 명령 표로 만들고 Options 로 글 · 찾기만 바꾼다.
+// 명령이 아닌 고르기 목록 (GenesyraIDE 의 파일로 가기 — ADR-0230) 도 같은 화면: 항목을 명령 표로 만들고 Options 로 글 · 찾기만 바꾼다.
 
 #include <functional>
 #include <string>

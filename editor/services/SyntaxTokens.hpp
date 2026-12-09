@@ -5,7 +5,7 @@
 // 줄 끝의 것으로 바꾼다. 편집기는 줄마다 처음 상태를 기억해 바뀐 줄부터만 다시 훑는다 (문서 전체 렉서는 편집마다 1 만 줄에 50 ms —
 // 측정, ADR-0203). 컴파일러 렉서 (script/lang/Lexer) 를 부르지 않는다 — 색만 정한다:
 //
-//   SandboxScript  예약어 (컴파일러 렉서의 Kw* 와 같은 낱말 — 시험이 맞춘다) · 이름 (내장 타입 이름 · 대문자로 시작하는 이름 = 타입) ·
+//   GenesyraScript  예약어 (컴파일러 렉서의 Kw* 와 같은 낱말 — 시험이 맞춘다) · 이름 (내장 타입 이름 · 대문자로 시작하는 이름 = 타입) ·
 //                  숫자 · 문자열 ' " (줄을 넘지 않는다) · 템플릿 ` (줄을 넘고 ${ … } 를 따라간다) · 주석 // · /* */ · 기호
 //   JSON           키 (":" 앞 문자열) · 문자열 · 숫자 · true / false / null · 기호 (줄을 넘는 상태 없음)
 //
@@ -18,7 +18,7 @@
 
 namespace sbx::editor {
 
-enum class SyntaxLanguage : u8 { SandboxScript, Json };
+enum class SyntaxLanguage : u8 { GenesyraScript, Json };
 enum class SyntaxClass : u8 { Keyword, Type, Name, Number, String, Comment, Punct };
 
 struct SyntaxToken {

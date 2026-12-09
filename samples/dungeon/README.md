@@ -22,4 +22,4 @@ worlds/main             16 × 12 방 — 테두리 벽 · 가운데 세로 벽 (
 playthrough.json        자동 플레이 — 오른쪽 (5) → 위 (45) → 오른쪽 (110): 보석 틱 21 · 84 · 133, 승리 tick 134
 ```
 
-시작 월드를 다시 만들 때: `SBX_NG20_WRITE_SAMPLE=<저장소>/samples/dungeon/worlds/main SandboxTests -tc="v0.12 integration*"`.
+시작 월드를 다시 만들 때: `SBX_NG20_WRITE_SAMPLE=<저장소>/samples/dungeon/worlds/main GenesyraTests -tc="v0.12 integration*"`.

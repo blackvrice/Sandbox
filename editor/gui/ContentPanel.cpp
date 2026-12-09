@@ -932,7 +932,7 @@ void ContentPanel::syncCode() {
         }
         return;
     }
-    const SyntaxLanguage language = m_kind == content::ContentKind::Script ? SyntaxLanguage::SandboxScript : SyntaxLanguage::Json;
+    const SyntaxLanguage language = m_kind == content::ContentKind::Script ? SyntaxLanguage::GenesyraScript : SyntaxLanguage::Json;
     m_syntax.setLanguage(language);
     if (CodeEditing editing = codeEditingFor(language); editing != m_code.editing()) { // 바뀔 때만 (자동으로 닫은 짝의 기억을 지키게)
         m_code.setEditing(std::move(editing));

@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 인터프리터. ADR-0056 4 · 5, ADR-0058, docs/19-SANDBOXSCRIPT.md 13장.
+// GenesyraScript 인터프리터. ADR-0056 4 · 5, ADR-0058, docs/19-SANDBOXSCRIPT.md 13장.
 //
 // 검증 (bc::verify) 을 통과한 모듈만 돌린다 — 칸의 해석은 검증기가 보장한 레지스터 타입을 믿는다.
 // 호출 하나 (call) 가 실행 단위다: 그 호출의 객체는 아레나에 만들고 다음 call 이 처음에 통째로 버린다 (GC 없음 — 결과의

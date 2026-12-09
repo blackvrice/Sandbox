@@ -1,6 +1,6 @@
 // UI-R2-05: GraphicsUI Dock 작업 공간 — DockLayout 위의 탭 · 분할 · 끌어 옮기기 · 분할선 · 저장 바이트, 패널 (정보 · 단축키 · 콘솔)
 // 마다 UiHost 하나 (내용 좌표로 옮긴 포인터 · 포커스된 패널의 키 · 글자), 배율, Application 의 홈 → 작업 공간 → 홈.
-// 창 · GPU 없이 (HeadlessWindow + ImGuiLayer — 렌더러 없음).
+// 창 · GPU 없이 (HeadlessWindow + 헤드리스 창 frame GuiWindowHost — 렌더러 없음, ADR-0288).
 #include <doctest/doctest.h>
 
 #include "../editor/FakeEditorHost.hpp"
@@ -27,13 +27,14 @@
 #include "apps/client/ui/GuiInspectorModel.hpp"
 #include "apps/client/ui/GuiStatsModel.hpp"
 #include "apps/client/ui/GuiToolModel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/ScriptPanel.hpp"
+#include "apps/shell/GuiWindowHost.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "core/asset/AssetDatabase.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentLoader.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "editor/ContentItems.hpp"
+#include "editor/services/TriggerNodes.hpp"
 #include "editor/gui/StudioWorkspace.hpp"
 #include "editor/gui/UiPaintRenderer.hpp"
 #include "editor/services/AutosaveService.hpp"
@@ -42,11 +43,13 @@
 #include "editor/services/ProjectHome.hpp"
 #include "editor/services/UiDesignService.hpp"
 #include "editor/services/UndoService.hpp"
-#include "editor/ui/StudioTheme.hpp"
+#include "theme/DesignTokens.hpp"
 #include "foundation/log/Log.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
 #include "platform/common/HeadlessWindow.hpp"
+#include "render/asset/Image.hpp"
 #include "render/asset/MaterialLibrary.hpp"
+#include "uihost/GuiImageStore.hpp"
 
 using namespace sbx;
 using namespace sbx::client;
@@ -178,7 +181,7 @@ struct Fixture {
     Fixture() {
         REQUIRE(commands.add(command("file.save", "저장", "Ctrl+S", saved)));
         REQUIRE(commands.add(command("view.reset-zoom", "보기 배율 되돌리기", "", other)));
-        REQUIRE(commands.add(command("help.about", "Sandbox 정보", "F1", other)));
+        REQUIRE(commands.add(command("help.about", "Genesyra 정보", "F1", other)));
         auto made = StudioWorkspace::create(text, commands, "0.9.0");
         REQUIRE(made);
         ws = std::move(*made);
@@ -247,7 +250,7 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, onInfoTab});
         CHECK_FALSE(d.dragging());
         CHECK(d.lastFrame()->groups.size() == 4); // 목록 · 장면 · 도구 + 콘솔 · 빌드 + 테스트
-        CHECK(d.lastFrame()->tabs.size() == 21); // 프로젝트 (ADR-0271) 까지
+        CHECK(d.lastFrame()->tabs.size() == 22); // 에셋 (ADR-0283) 까지
         CHECK(sameGroup(d, kBuild, kTest));
         CHECK(d.focusedPane() == kConsole);
         CHECK(sameGroup(d, kConsole, kInfo));
@@ -1205,6 +1208,183 @@ TEST_SUITE("graphics ui dock workspace") {
         f.feed(MouseButtonUp{MouseButton::Left, scene});
         CHECK_FALSE(f.ws->takeIntent());
         CHECK(fs::exists(root / "assets" / "hero.png"));
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
+    TEST_CASE("asset panel (UI-R3-04, ADR-0283): 썸네일 (그림 저장소 · DrawImage) · 거르기 · 가져오기 · 옮기기 · 다시 읽기 · 지우기 (쓰는 곳이면 "
+              "묻기) · 장면에 끌어 놓기") {
+        namespace fs = std::filesystem;
+        using editor::gui::AssetBrowserPanel;
+        const fs::path root = fs::temp_directory_path() / std::format("sbx_gui_assets_{}", std::random_device{}());
+        fs::create_directories(root / "assets" / "art");
+        std::ofstream(root / "assets" / "art" / "hero.png", std::ios::binary) << "H";
+        std::ofstream(root / "assets" / "art" / "tree.png", std::ios::binary) << "T";
+        u32 n = 0;
+        REQUIRE(asset::importAssets(root, [&] { return std::format("{:032x}", ++n); }).has_value());
+        std::ofstream(root / "assets" / "art" / "rock.png", std::ios::binary) << "R"; // id 없음 (.meta 없음)
+        fs::create_directories(root / "content" / "game" / "presentation");
+        std::ofstream(root / "content" / "game" / "pack.json") << R"({"id": "game", "version": "0.1.0"})";
+        std::ofstream(root / "content" / "game" / "presentation" / "materials.json")
+            << R"({"materials": {"game/hero": {"sprite": "assets/art/hero.png"}}})";
+
+        // 그림 저장소 — 시험의 디코더 (파일 첫 글자로 색, 64 × 32 — 긴 변 48 로 줄어든다)
+        uihost::GuiImageStore store;
+        store.setLoader([](const fs::path& file) -> Expected<uihost::GuiPixels> {
+            std::ifstream in(file, std::ios::binary);
+            const char c = static_cast<char>(in.get());
+            uihost::GuiPixels px{64, 32, std::vector<u8>(64 * 32 * 4, 255)};
+            for (usize i = 0; i < px.rgba.size(); i += 4) {
+                px.rgba[i] = static_cast<u8>(c);
+            }
+            return px;
+        });
+        Fixture f;
+        DockWorkspace& d = f.dock();
+        f.ws->setImages(&store);
+        AssetBrowserPanel& a = f.ws->assets();
+        CHECK(sameGroup(d, StudioWorkspace::kAssets, kExplorerPane)); // 프로젝트 뒤 탭
+        f.show(StudioWorkspace::kAssets);
+        a.setProject(root);
+        f.frame();
+        REQUIRE(a.scan().assets.size() == 2);
+        CHECK(a.scan().unidentified.size() == 1);
+        REQUIRE(a.shown().size() == 2);
+        CHECK(a.shown()[0]->path == "assets/art/hero.png"); // 경로 순 (services::filterAssets — ImGui 창과 같은 함수)
+        CHECK(a.referencesOf("assets/art/hero.png") == 1);
+        // 보이는 줄의 썸네일 — 저장소에 한 번씩 (긴 변 48)
+        const graphics_ui::core::ImageHandle hero = a.thumbnailOf("assets/art/hero.png");
+        REQUIRE(static_cast<bool>(hero));
+        REQUIRE(store.find(hero) != nullptr);
+        CHECK(store.find(hero)->pixels.width == 48);
+        CHECK(store.find(hero)->pixels.height == 24);
+        CHECK(store.find(hero)->pixels.rgba[0] == 'H');
+        const usize loads = store.loads();
+        CHECK(loads == 2);
+        // 패널의 그리기에 DrawImage (그 핸들) 가 있다
+        const auto& drawn = f.frame();
+        usize images = 0;
+        for (const auto& pane : drawn.panes) {
+            if (pane.id == StudioWorkspace::kAssets && pane.list != nullptr) {
+                for (const graphics_ui::core::RenderCommand& c : pane.list->commands()) {
+                    if (const auto* img = std::get_if<graphics_ui::core::DrawImage>(&c)) {
+                        images += img->image == hero || img->image == a.thumbnailOf("assets/art/tree.png") ? 1 : 0;
+                    }
+                }
+            }
+        }
+        CHECK(images == 2);
+        CHECK(store.loads() == loads); // frame 마다 다시 읽지 않는다
+
+        // 거르기
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.filterHandle())));
+        f.feed(typed(U"TREE"));
+        REQUIRE(a.shown().size() == 1);
+        CHECK(a.shown()[0]->path == "assets/art/tree.png");
+        for (int i = 0; i < 4; ++i) {
+            f.feed(key(Key::Backspace));
+        }
+        CHECK(a.shown().size() == 2);
+
+        // 가져오기 (id 없음 1) — 단추
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.importHandle())));
+        auto intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        f.frame();
+        CHECK(a.scan().assets.size() == 3);
+        CHECK(a.scan().unidentified.empty());
+        CHECK(a.status() == "1 개에 id 를 붙였다 (.meta)");
+
+        const auto rowAt = [&](std::string_view path) {
+            usize line = a.shown().size();
+            for (usize i = 0; i < a.shown().size(); ++i) {
+                if (a.shown()[i]->path == path) {
+                    line = i;
+                }
+            }
+            REQUIRE(line < a.shown().size());
+            const gui::DockGroupBox g = groupOf(d, StudioWorkspace::kAssets);
+            gui::LayoutRect list{};
+            for (const gui::LayoutBox& b : d.paneHost(StudioWorkspace::kAssets)->lastLayout()->boxes()) {
+                if (b.component == a.listHandle()) {
+                    list = b.bounds;
+                }
+            }
+            const auto r = a.rowBounds(line);
+            REQUIRE(r);
+            return center({g.content.x + list.x + r->x, g.content.y + list.y + r->y, r->width, r->height}, d.scale());
+        };
+        // 누르기 = 고르기 (새 경로 칸에 그 경로), ↓ = 다음
+        f.feed(click(rowAt("assets/art/hero.png")));
+        CHECK(a.selected() == "assets/art/hero.png");
+        f.frame();
+        f.feed(key(Key::Down));
+        CHECK(a.selected() == "assets/art/rock.png");
+        f.feed(key(Key::Up));
+        CHECK(a.selected() == "assets/art/hero.png");
+        f.frame();
+
+        // 다시 읽기 — 앱이 스프라이트를 다시 올리는 의도 (경로 · id)
+        const std::string heroId = std::format("{:032x}", 1);
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.reloadHandle())));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        CHECK(intent->command == "assets/art/hero.png");
+        CHECK(intent->asset == heroId);
+
+        // 옮기기 — 경로 참조를 고쳐 쓴다 (asset::moveAsset), 의도 = 새 경로 · 옛 경로 · id
+        a.moveSelected("assets/hero_moved.png");
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->command == "assets/hero_moved.png");
+        CHECK(intent->text == "assets/art/hero.png");
+        CHECK(intent->asset == heroId);
+        CHECK(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK(a.status() == "옮겼다 — 경로 참조 1 개를 고쳤다");
+        f.frame();
+        CHECK(a.selected() == "assets/hero_moved.png");
+        CHECK(a.referencesOf("assets/hero_moved.png") == 1);
+
+        // 지우기 — 쓰는 곳이 있으면 한 번 더 묻는 메뉴, 그 항목 = 휴지통으로 (force)
+        f.feed(click(paneCenter(d, StudioWorkspace::kAssets, a.deleteHandle())));
+        CHECK(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK_FALSE(f.ws->takeIntent()); // 작업 공간이 패널 메뉴를 연다
+        REQUIRE(d.menuLayers().size() == 1);
+        (void)f.feed(key(Key::Escape));
+        a.deleteSelected(true);
+        CHECK_FALSE(fs::exists(root / "assets" / "hero_moved.png"));
+        CHECK(a.status().starts_with("휴지통으로 옮겼다"));
+        CHECK(a.selected().empty());
+        CHECK_FALSE(store.find("asset:assets/hero_moved.png"));
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::ProjectFilesChanged);
+        f.frame();
+        REQUIRE(a.scan().assets.size() == 2);
+
+        // 장면에 끌어 놓기 — 탐색기와 같은 DropAssetOnScene (value = 끈 패널 — 결과 줄이 이 패널로)
+        f.show(StudioWorkspace::kAssets);
+        f.frame();
+        const Vec2 from = rowAt("assets/art/tree.png");
+        (void)d.layout().select(kScene);
+        f.frame();
+        (void)d.layout().select(StudioWorkspace::kAssets);
+        f.frame();
+        const Vec2 scene = center(groupOf(d, kScene).content, d.scale());
+        f.feed(std::vector<PlatformEvent>{MouseMove{from, {}}, MouseButtonDown{MouseButton::Left, from, 1}});
+        f.feed(MouseMove{Vec2{from.x, from.y + 8}, {}});
+        f.feed(MouseMove{scene, {}});
+        CHECK(a.dragging());
+        f.feed(MouseButtonUp{MouseButton::Left, scene});
+        CHECK_FALSE(a.dragging());
+        intent = f.ws->takeIntent();
+        REQUIRE(intent);
+        CHECK(intent->kind == WorkspaceIntent::Kind::DropAssetOnScene);
+        CHECK(intent->command == std::format("{:032x}", 2));
+        CHECK(intent->text == "assets/art/tree.png");
+        CHECK(intent->value == static_cast<int>(StudioWorkspace::kAssets));
         std::error_code ec;
         fs::remove_all(root, ec);
     }
@@ -2532,7 +2712,7 @@ TEST_SUITE("graphics ui dock workspace") {
         view();
         REQUIRE(cp.codeMode());
         REQUIRE(cp.code().text() == source);
-        CHECK(cp.syntax().language() == editor::SyntaxLanguage::SandboxScript);
+        CHECK(cp.syntax().language() == editor::SyntaxLanguage::GenesyraScript);
         // 처음 — 기다리지 않고 묻는다
         auto req = cp.scriptAnalysisDue(10.0);
         REQUIRE(req);
@@ -5426,15 +5606,14 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         cfg.autosave = &autosave;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
@@ -5510,15 +5689,14 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -5570,15 +5748,14 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         cfg.projectDir = project;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
@@ -5674,6 +5851,19 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK_FALSE(x.statusError());
         REQUIRE(app.frame());
         CHECK(x.lineOf("content/mine/readme.txt").has_value()); // 다시 훑었다
+
+        // 에셋 패널 (UI-R3-04, ADR-0283) — 앱이 같은 프로젝트를 주고 그림 저장소에 PNG 디코더 (render::loadPng) 를 건다
+        REQUIRE(render::savePng(project / "assets" / "real.png", render::Image::filled(80, 40, 255, 0, 0)));
+        REQUIRE(asset::importAssets(project).has_value());
+        inject(click(center(tabOf(ws->dock(), StudioWorkspace::kAssets).bounds, ws->dock().scale())));
+        REQUIRE(groupOf(ws->dock(), StudioWorkspace::kAssets).active == StudioWorkspace::kAssets);
+        editor::gui::AssetBrowserPanel& assets = ws->assets();
+        assets.rescan();
+        inject({});
+        CHECK(assets.shown().size() >= 3); // hero · pic · real
+        const graphics_ui::core::ImageHandle real = assets.thumbnailOf("assets/real.png");
+        REQUIRE(static_cast<bool>(real));
+        CHECK_FALSE(static_cast<bool>(assets.thumbnailOf("assets/hero.png"))); // PNG 가 아니다 ("A") — 그림 대신 "—"
         std::error_code ec;
         fs::remove_all(project, ec);
         fs::remove_all(outside, ec);
@@ -5689,15 +5879,14 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -5775,15 +5964,14 @@ TEST_SUITE("graphics ui dock workspace") {
         const auto run = [&](const std::function<void(Application&, HeadlessWindow&, StudioWorkspace&)>& body) {
             editor::services::LayoutService layouts(folder, root / "studio.json", "");
             HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-            ImGuiLayer imgui(window);
+            appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
             NullAudioBackend audio;
             audio.init({});
             AppConfig cfg;
             cfg.fixedDt = 1.0 / 60.0;
-            cfg.ui = &imgui;
+            cfg.ui = &gui;
             cfg.projects = &projects;
             cfg.layouts = &layouts;
-            cfg.graphicsUiHome = true;
             auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
             REQUIRE(map.has_value());
             Application app(window, std::move(*map), audio, cfg);
@@ -5854,7 +6042,7 @@ TEST_SUITE("graphics ui dock workspace") {
         fs::remove_all(root, ec);
     }
 
-    TEST_CASE("app (local server, --ui graphicsui): 프로젝트 안에서 작업 공간이 ImGui 셸 대신 — 장면 칸 입력은 게임으로, 기존 UI 로 · 명령으로 오간다 (ADR-0179)") {
+    TEST_CASE("app (local server, --ui graphicsui): 프로젝트 안에서 작업 공간이 셸 — 장면 칸 입력은 게임으로, 정보의 홈은 작업 공간을 남긴다 (ADR-0179 · 0287)") {
         render::MaterialLibrary mats;
         NetworkSessionDesc nd;
         nd.world = "ecosystem_small";
@@ -5864,15 +6052,14 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE_MESSAGE(session.has_value(), session.error().describe());
         auto ns = std::move(*session);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 800}); // 800 — 툴바 띠 (ADR-0229) 아래에서도 인스펙터의 필드 줄이 보이게
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.world = ns.get();
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.engineVersion = "0.8.0";
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);
@@ -5883,13 +6070,12 @@ TEST_SUITE("graphics ui dock workspace") {
         REQUIRE(app.frame());
         REQUIRE(app.frame());
 
-        // 작업 공간이 셸 대신 — ImGui DockSpace 를 만들지 않았다, 장면 패널은 통과
+        // 작업 공간이 셸 — 장면 패널은 통과
         CHECK(app.guiWorldActive());
         StudioWorkspace* ws = app.graphicsUiWorkspace();
         REQUIRE(ws != nullptr);
         CHECK(ws->inWorld());
         CHECK(ws->dock().passthrough(kScene));
-        CHECK(app.shell().dockId == 0);
         // 진단 입력이 온다 (프레임 시간) — 통계는 인스펙터 뒤 탭이라 보일 때 (UI-R3-12 — 숨은 탭은 모델을 만들지 않는다)
         CHECK_FALSE(ws->shown(kStats));
         REQUIRE(ws->dock().layout().select(kStats));
@@ -6367,7 +6553,7 @@ TEST_SUITE("graphics ui dock workspace") {
         CHECK(ws->dock().focusedPane() == kScene);
         CHECK_FALSE(app.input().downstream().keyboardCaptured);
 
-        // 정보의 "기존 UI 로" — ImGui 셸이 다시 그린다
+        // 정보의 "홈" — 예전 ImGui 셸 (기존 UI 로) 은 지웠다 (UI-R10-01, ADR-0287): 작업 공간이 남는다
         for (const PlatformEvent& e : click(center(tabOf(d, kInfo).bounds, d.scale()))) {
             window.inject(e);
         }
@@ -6377,14 +6563,10 @@ TEST_SUITE("graphics ui dock workspace") {
         }
         REQUIRE(app.frame());
         REQUIRE(app.frame());
-        CHECK_FALSE(app.guiWorldActive());
-        CHECK(app.graphicsUiWorkspace() == nullptr);
-        CHECK(app.shell().dockId != 0);
-        // 명령으로 다시 (팔레트 · 단축키 패널과 같은 명령 표)
-        CHECK(app.commands().run("view.graphicsui-workspace") == editor::services::RunResult::Ran);
-        REQUIRE(app.frame());
         CHECK(app.guiWorldActive());
-        CHECK(app.graphicsUiWorkspace() != nullptr);
+        CHECK(app.graphicsUiWorkspace() == ws);
+        // 작업 공간 켜고 끄기 명령도 없다 — 작업 공간이 유일한 셸
+        CHECK(app.commands().run("view.graphicsui-workspace") != editor::services::RunResult::Ran);
     }
 
     TEST_CASE("app (--ui graphicsui, 헤드리스): 홈 → 작업 공간 → 단축키 패널이 기존 명령을 실행 → 홈으로") {
@@ -6395,14 +6577,13 @@ TEST_SUITE("graphics ui dock workspace") {
         editor::services::ProjectService projects(catalog, SemVer{0, 8, 0, {}, {}}, SBX_CONTENT_DIR,
                                                   root / "studio.json", SBX_ASSETS_DIR, SBX_SAMPLES_DIR);
         HeadlessWindow window(WindowDesc{.width = 1280, .height = 720});
-        ImGuiLayer imgui(window);
+        appshell::GuiWindowHost gui(window, appshell::GameLayer{}); // 헤드리스 창 frame (ADR-0288)
         NullAudioBackend audio;
         audio.init({});
         AppConfig cfg;
         cfg.fixedDt = 1.0 / 60.0;
-        cfg.ui = &imgui;
+        cfg.ui = &gui;
         cfg.projects = &projects;
-        cfg.graphicsUiHome = true;
         auto map = ActionMap::parse(defaultInputJson(), "<기본 바인딩>");
         REQUIRE(map.has_value());
         Application app(window, std::move(*map), audio, cfg);

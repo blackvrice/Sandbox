@@ -31,6 +31,10 @@
 #include "editor/services/StudioTokens.hpp"
 #include "uihost/UiHost.hpp"
 
+namespace sbx::uihost {
+class GuiImageStore;
+}
+
 namespace sbx::editor::gui {
 
 namespace gui = graphics_ui::core;
@@ -134,6 +138,8 @@ struct PanelContext {
     std::optional<WorkspaceIntent> intent; // 이번 frame 에 고른 일 (작업 공간이 꺼낸다)
     // 패널이 연 맥락 메뉴 (오른쪽 누르기 자리에 — 작업 공간이 takeIntent 에서 열고 비운다, UI-R3-01)
     std::vector<PanelMenuItem> menu;
+    // 패널의 그림 (DrawImage 의 핸들 — 에셋 썸네일, ADR-0283). 앱이 걸고 (PNG 디코더 · 그리는 쪽 presenter 와 같은 저장소), 없으면 그림 대신 "—"
+    uihost::GuiImageStore* images = nullptr;
 };
 
 class ConsolePanel final : public uihost::IUiScreen {

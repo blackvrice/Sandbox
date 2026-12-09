@@ -2,9 +2,9 @@
 #   1. 새 프로젝트 (홈의 명령 studio.new-project — --new-project) → 워크스페이스에 들어간다
 #   2. 에셋 가져오기 (sbx asset import — Studio 의 가져오기 화면은 v0.10 ST-06-3)
 #   3. 빌드 (명령 studio.build — 홈 · 툴바의 빌드 단추와 같은 명령) → 패키지
-#   4. 플레이 — 다른 빈 캐시에서 SandboxClient --world <패키지> 로 들어가 돈다 (받는 사람의 길)
-#   cmake -DCLIENT=<SandboxStudio> [-DPLAYER=<SandboxClient>] -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_flow_e2e.cmake
-#   (제작은 SandboxStudio, 플레이는 SandboxClient — ADR-0242. PLAYER 가 없으면 CLIENT)
+#   4. 플레이 — 다른 빈 캐시에서 GenesyraClient --world <패키지> 로 들어가 돈다 (받는 사람의 길)
+#   cmake -DCLIENT=<GenesyraStudio> [-DPLAYER=<GenesyraClient>] -DSBX=<sbx> -DOUT=<작업 폴더> -P studio_flow_e2e.cmake
+#   (제작은 GenesyraStudio, 플레이는 GenesyraClient — ADR-0242. PLAYER 가 없으면 CLIENT)
 foreach(v CLIENT SBX OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 의 프로젝트 · 문서 서비스 (IDE-P1-03 · P4 일부, ADR-0217). UI 를 모른다 — GraphicsUI · Platform · Render · ImGui 헤더 금지
+// GenesyraIDE 의 프로젝트 · 문서 서비스 (IDE-P1-03 · P4 일부, ADR-0217). UI 를 모른다 — GraphicsUI · Platform · Render · ImGui 헤더 금지
 // (tools/check_includes 의 ide/services 규칙). 이미 있는 Studio 서비스를 다시 쓴다:
 //
 //   폴더 트리   editor::services::listProjectFiles (숨김 · 심볼릭 링크 빼기 · 2 만 개 상한 — Project Explorer 와 같은 규칙)
@@ -21,25 +21,25 @@
 
 namespace sbx::ide::services {
 
-enum class IdeFileType : u8 { SandboxScript, Json, Yaml, Markdown, Gxml, Gcss, Text, Binary };
+enum class IdeFileType : u8 { GenesyraScript, Json, Yaml, Markdown, Gxml, Gcss, Text, Binary };
 
 // 이 IDE 가 그 형식에 지금 주는 것 (2026-11-30 — 구현된 것만 true)
 struct IdeSupport {
     bool edit = false;     // 글로 열고 고치고 저장
     bool syntax = false;   // 구문 색
     bool validate = false; // 저장 전 검사 (.json — 읽히지 않으면 쓰지 않는다)
-    bool semantic = false; // SandboxScript 검사기의 진단 (팩 스크립트 — ADR-0218). 완성 · 정의로는 IDE-P7-02 [계획]
+    bool semantic = false; // GenesyraScript 검사기의 진단 (팩 스크립트 — ADR-0218). 완성 · 정의로는 IDE-P7-02 [계획]
 };
 
 [[nodiscard]] IdeFileType ideFileType(std::string_view name) noexcept;
-[[nodiscard]] std::string_view ideFileTypeName(IdeFileType type) noexcept; // 상태 표시줄 이름 ("SandboxScript" · "JSON" …)
+[[nodiscard]] std::string_view ideFileTypeName(IdeFileType type) noexcept; // 상태 표시줄 이름 ("GenesyraScript" · "JSON" …)
 [[nodiscard]] IdeSupport ideSupport(IdeFileType type) noexcept;
 
 inline constexpr u64 kMaxOpenFileBytes = 16ull * 1024 * 1024; // 이보다 큰 파일은 열지 않는다 (창이 멈추지 않게)
 
 class IdeProject {
 public:
-    // 폴더를 연다 — 있는 폴더여야 한다. sandbox.project.json 이 있으면 Sandbox 프로젝트 (없어도 폴더로 연다)
+    // 폴더를 연다 — 있는 폴더여야 한다. sandbox.project.json 이 있으면 Genesyra 프로젝트 (없어도 폴더로 연다)
     [[nodiscard]] static Expected<IdeProject> open(const std::filesystem::path& dir);
 
     [[nodiscard]] const std::filesystem::path& root() const noexcept { return m_root; }

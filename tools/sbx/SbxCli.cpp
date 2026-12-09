@@ -191,7 +191,7 @@ int runBuild(const SbxOptions& opt, const ecs::ComponentCatalog& catalog) {
         summary += std::format("{}{} {}", summary.empty() ? "" : " · ", license, n);
     }
     std::printf("  팩 %zu%s%s\n", built->index.packs.size(), summary.empty() ? "" : " — ", summary.c_str());
-    std::printf("  실행: SandboxServer --world %s  ·  SandboxClient --world %s\n", built->file.generic_string().c_str(),
+    std::printf("  실행: GenesyraServer --world %s  ·  GenesyraClient --world %s\n", built->file.generic_string().c_str(),
                 built->file.generic_string().c_str());
     return kExitOk;
 }
@@ -556,7 +556,7 @@ int runNewFromTemplate(const SbxOptions& opt, const ecs::ComponentCatalog& catal
                 made->manifest.entryWorld.c_str(), static_cast<unsigned long long>(made->worldTick),
                 made->worldEntities, made->manifest.gameMode.empty() ? "" : " · 게임 모드 ",
                 made->manifest.gameMode.c_str());
-    std::printf("  자동 플레이: sbx test %s  ·  실행: SandboxClient --world %s\n", opt.dir.c_str(), opt.dir.c_str());
+    std::printf("  자동 플레이: sbx test %s  ·  실행: GenesyraClient --world %s\n", opt.dir.c_str(), opt.dir.c_str());
     return kExitOk;
 }
 
@@ -596,7 +596,7 @@ int runNew(const SbxOptions& opt, const ecs::ComponentCatalog& catalog) {
                     made->manifest.gameMode.c_str());
     }
     std::printf("  스크립트 SDK: sdk/sandbox.d.ts · tsconfig.json (팩의 scripts/*.ts — IDE 자동 완성 · tsc 검사)\n");
-    std::printf("  실행: SandboxClient --world %s  ·  서버: SandboxServer --world %s\n", opt.dir.c_str(),
+    std::printf("  실행: GenesyraClient --world %s  ·  서버: GenesyraServer --world %s\n", opt.dir.c_str(),
                 opt.dir.c_str());
     return kExitOk;
 }

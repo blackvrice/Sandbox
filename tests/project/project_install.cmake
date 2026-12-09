@@ -1,7 +1,7 @@
 # 패키지 설치 (v0.4 M3-T3, ADR-0071 7 · ADR-0073): sbx new → sbx add <팩> --path → check (설치 폴더에서) → 서버 --ticks →
 # 원본 · 설치 폴더를 지우고 sbx install (잠금 그대로 — 캐시에서, 같은 잠금 바이트) → 설치 파일을 고치면 check · 서버 거절 →
 # sbx update 로 고쳐짐 → sbx remove → 설치 폴더 · 잠금에서 빠짐 → 잘못된 add 는 매니페스트를 바꾸지 않는다.
-#   cmake -DSBX=<sbx> -DSERVER=<SandboxServer> -DOUT=<작업 폴더> -DTICKS=<n> -P project_install.cmake
+#   cmake -DSBX=<sbx> -DSERVER=<GenesyraServer> -DOUT=<작업 폴더> -DTICKS=<n> -P project_install.cmake
 foreach(v SBX SERVER OUT TICKS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

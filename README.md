@@ -1,6 +1,6 @@
-# Sandbox
+# Genesyra
 
-C++23 로 처음부터 만드는 **Sandbox Simulation Engine · 게임 제작 플랫폼**입니다.
+C++23 로 처음부터 만드는 **Genesyra Simulation Engine · 게임 제작 플랫폼**입니다.
 
 월드를 만들고 → 지형을 칠하고 → 개체를 놓고 → 컴포넌트 · 행동 · 규칙 · 트리거 · 스크립트를 정의하고 → 시뮬레이션을 실행 ·
 관찰 · 수정 · 저장하고 → 여러 사람이 같은 월드에 접속해 함께 편집 · 플레이합니다. 생태계 · 콜로니 · 도시 · 전투 같은 시뮬레이션을
@@ -15,7 +15,7 @@ C++23 로 처음부터 만드는 **Sandbox Simulation Engine · 게임 제작 �
 |------|------|------|
 | v0.1 | Engine Foundation — ECS · 30 TPS 결정론 시뮬레이션 · 청크 월드 · 서버 권위 네트워크 · 멀티플레이 에디터 · DX12 / Vulkan / Metal | 🟡 구현 끝 — Linux · macOS 실기 · 50k 성능 판정 대기 |
 | v0.2 | Game Creator — 게임 프로젝트 · GameMode · 플레이어 행동 · Visual Trigger · 테스트 플레이 · 게임 패키지 | ✅ 0.2.0 ([릴리스 노트](docs/releases/v0.2.0.md)) |
-| v0.3 | SandboxScript — TypeScript 부분집합 · 자체 컴파일러 · 바이트코드 VM · 스크립트 컴포넌트 · 시스템 | ✅ 0.3.0 ([릴리스 노트](docs/releases/v0.3.0.md)) |
+| v0.3 | GenesyraScript — TypeScript 부분집합 · 자체 컴파일러 · 바이트코드 VM · 스크립트 컴포넌트 · 시스템 | ✅ 0.3.0 ([릴리스 노트](docs/releases/v0.3.0.md)) |
 | v0.4 | Package Manager — 로컬 · Git 소스 · 잠금 파일 · 트랜잭션 설치 · 팩 사이 스크립트 import | ✅ 0.4.0 ([릴리스 노트](docs/releases/v0.4.0.md)) |
 | v0.5 | Technical Alpha — 게임플레이 API · 표준 라이브러리 · 충돌 보고 · 진단 · 배포 묶음 | ✅ 0.5.0 ([릴리스 노트](docs/releases/v0.5.0.md)) |
 | v0.6 | 에셋 · 패키지 · SaveGame — 프로젝트 PNG (안정 id) · 패키지 형식 3 · 세이브 마이그레이션 | ✅ 0.6.0 ([릴리스 노트](docs/releases/v0.6.0.md)) |
@@ -50,17 +50,17 @@ README → 현황 대시보드 → 전체 로드맵 → 버전별 체크리스�
 렌더 · OS   자체 RHI — D3D12 (Windows) · Vulkan (Linux · Windows) · Metal (macOS), HLSL → DXIL / SPIR-V / MSL, Dear ImGui
             Win32 · X11 · Wayland · Cocoa 창, 헤드리스 전용 서버
 게임 제작   게임 프로젝트 · GameMode · 점수 · 팀 · 플레이어 행동 · Visual Trigger · 편집 ↔ 테스트 플레이 · .sbpkg 패키지 · 자동 플레이
-스크립트    SandboxScript (TS 부분집합) → 자체 검사기 · 코드 생성 → 검증한 바이트코드 → VM (연료 · 메모리 예산, GC 없음)
+스크립트    GenesyraScript (TS 부분집합) → 자체 검사기 · 코드 생성 → 검증한 바이트코드 → VM (연료 · 메모리 예산, GC 없음)
             defineComponent (세이브 · 복제 · Inspector) · defineSystem (onTick · onStart · onEvent · onStop) · 실행 중 편집
 ```
 
 ## 구조 한눈에
 
 ```text
-SandboxClient ── Editor · Presentation · Renderer ── RHI ─┬─ D3D12  (Windows)
+GenesyraClient ── Editor · Presentation · Renderer ── RHI ─┬─ D3D12  (Windows)
      │                                                     ├─ Vulkan (Linux · Windows)
      │ Command ↑   ↓ Snapshot                              └─ Metal  (macOS)
-SandboxServer ── Authoritative SimulationWorld (SandboxCore ← SandboxScript) ── 창 · GPU 없이 실행
+GenesyraServer ── Authoritative SimulationWorld (GenesyraCore ← GenesyraScript) ── 창 · GPU 없이 실행
 sbx           ── 게임 프로젝트 만들기 · 검사 · 패키지 · SDK
 ```
 
@@ -91,14 +91,14 @@ Windows 첫 구성은 셰이더 컴파일러 DXC (NuGet, 약 53 MB) 를 `.cache\
 실행 파일은 `build\windows-msvc\bin\Debug\` 에 있습니다. 옵션 전체는 [15-BUILD](docs/15-BUILD.md) 7장.
 
 ```text
-SandboxStudio --world ecosystem_survival                 생태계를 편집 (WASD · 휠 · Space · 클릭 선택 · 1~5 편집 툴) — 제작 도구
-SandboxClient --world ecosystem_survival                 같은 월드를 게임으로 (편집 창 없음 — SandboxClient 는 게임, ADR-0242)
-SandboxIDE --project samples/mana_regen                  스크립트 · 데이터 편집기 (게임 월드 없이)
-SandboxClient --world samples/rabbit_guard               v0.2 데모 미니게임 "토끼 지키기" ("게임" 패널의 시작 → Q · E)
-SandboxClient --world samples/mana_regen                 v0.3 스크립트 데모 "마나 재생" (토끼 위 마나 · R 기운 주기 · F1 프로파일)
-sbx install samples/stash && SandboxClient --world samples/stash   v0.4 패키지 데모 "보관함" (설치한 inventory 패키지를 쓰는 게임)
-SandboxServer --world ecosystem_survival                 헤드리스 전용 서버
-SandboxStudio --connect 127.0.0.1:7777 --name 철수       서버 접속 (함께 편집 — 게임만이면 SandboxClient)
+GenesyraStudio --world ecosystem_survival                 생태계를 편집 (WASD · 휠 · Space · 클릭 선택 · 1~5 편집 툴) — 제작 도구
+GenesyraClient --world ecosystem_survival                 같은 월드를 게임으로 (편집 창 없음 — GenesyraClient 는 게임, ADR-0242)
+GenesyraIDE --project samples/mana_regen                  스크립트 · 데이터 편집기 (게임 월드 없이)
+GenesyraClient --world samples/rabbit_guard               v0.2 데모 미니게임 "토끼 지키기" ("게임" 패널의 시작 → Q · E)
+GenesyraClient --world samples/mana_regen                 v0.3 스크립트 데모 "마나 재생" (토끼 위 마나 · R 기운 주기 · F1 프로파일)
+sbx install samples/stash && GenesyraClient --world samples/stash   v0.4 패키지 데모 "보관함" (설치한 inventory 패키지를 쓰는 게임)
+GenesyraServer --world ecosystem_survival                 헤드리스 전용 서버
+GenesyraStudio --connect 127.0.0.1:7777 --name 철수       서버 접속 (함께 편집 — 게임만이면 GenesyraClient)
 
 sbx new MyGame --id studio.mygame --from ecosystem_small 새 게임 프로젝트 (sdk/sandbox.d.ts · tsconfig.json 포함)
 sbx check MyGame                                         프로젝트 검사 (콘텐츠 · 스크립트 진단 · 시작 월드)

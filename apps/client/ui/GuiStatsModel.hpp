@@ -1,12 +1,12 @@
 #pragma once
-// GraphicsUI 통계 패널의 값 모델 (UI-R3-09) — 진단 창 ("통계" · "네트워크" — DebugPanels) 과 같은 원천 · 같은 글.
+// GraphicsUI 통계 패널의 값 모델 (UI-R3-09) — 예전 진단 창 ("통계" · "네트워크" — 지운 ImGui DebugPanels) 과 같은 원천 · 같은 글.
 // 패널 (editor/gui StatsPanel) 은 apps/client 의 타입 (FrameTimings · FrameRendererInfo · WorldInfo) 을 모른다 — 여기서 줄로 바꾼다.
 
 #include <optional>
 
 #include "apps/client/ui/ActionPanel.hpp"
 #include "apps/client/studio/StudioShell.hpp"
-#include "apps/client/ui/DebugPanels.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "editor/services/AutosaveService.hpp"
 #include "editor/gui/GamePanel.hpp"
 #include "editor/gui/KeyBindingsPanel.hpp"

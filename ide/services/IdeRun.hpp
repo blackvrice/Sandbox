@@ -1,11 +1,11 @@
 #pragma once
-// SandboxIDE 의 검사 · 빌드 · 실행 (IDE-P8, ADR-0222) — UI · 프로세스를 모른다.
+// GenesyraIDE 의 검사 · 빌드 · 실행 (IDE-P8, ADR-0222) — UI · 프로세스를 모른다.
 //
 //   IdeBuild   Studio 의 BuildService (sbx check · sbx build 와 같은 길 — validateProject · package::buildPackage) 를 엔진 컴포넌트
 //              카탈로그와 함께 갖는다. 검사는 부르는 스레드에서, 빌드는 BuildService 의 일꾼 스레드 (poll 로 받는다)
 //   planIdeRun 무엇을 어떤 인자로 띄울지
-//                게임 실행     SandboxClient --world <프로젝트>          (싱글플레이 — 같은 프로세스의 서버)
-//                테스트 세션   Studio 와 같은 planTestSession (SandboxServer + 클라이언트 n — 127.0.0.1)
+//                게임 실행     GenesyraClient --world <프로젝트>          (싱글플레이 — 같은 프로세스의 서버)
+//                테스트 세션   Studio 와 같은 planTestSession (GenesyraServer + 클라이언트 n — 127.0.0.1)
 //              로그는 <프로젝트>/.sandbox/run/<이름>.log (캐시 폴더 — 빌드 · 패키지 밖)
 //   IdeRunner  띄운 프로세스의 상태 · 끝 · 강제 끝 · 로그 꼬리 (새로 쓴 줄). 띄우기 · 끝내기는 앱이 넘긴 IProcessLauncher
 //              (TestService 와 같은 인터페이스 — editor/services 는 플랫폼을 모른다)
@@ -59,8 +59,8 @@ struct IdeRunConfig {
 [[nodiscard]] std::string formatIdeRunConfig(const IdeRunConfig& config);
 
 struct IdeRunPaths {
-    std::filesystem::path clientExe; // SandboxClient (비면 실행 못 함)
-    std::filesystem::path serverExe; // SandboxServer (테스트 세션)
+    std::filesystem::path clientExe; // GenesyraClient (비면 실행 못 함)
+    std::filesystem::path serverExe; // GenesyraServer (테스트 세션)
 };
 
 [[nodiscard]] Expected<std::vector<editor::services::TestLaunch>> planIdeRun(IdeRunKind kind, const std::filesystem::path& project,

@@ -1,5 +1,5 @@
 #pragma once
-// SandboxScript 디버거 — VM 쪽 (v0.9 ST-06-7 — docs/27-SCRIPT-IDE.md 6장, ADR-0132). 결정적 재생 위의 디버깅 (방식 B):
+// GenesyraScript 디버거 — VM 쪽 (v0.9 ST-06-7 — docs/27-SCRIPT-IDE.md 6장, ADR-0132). 결정적 재생 위의 디버깅 (방식 B):
 // 디버그 세션은 모듈의 사본을 갖고, 멈출 자리의 명령을 BRK 로 바꾼다 (원래 명령은 CodePatches). 인터프리터는 BRK 에서
 // IDebugHook 을 부르고 원래 명령을 돌린다 — 중단점이 없으면 실행 비용은 0 (BRK 는 switch 의 칸 하나).
 //

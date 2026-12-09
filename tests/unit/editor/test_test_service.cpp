@@ -49,8 +49,8 @@ public:
 TestPlan basePlan() {
     TestPlan p;
     p.project = "C:/Games/My Game";
-    p.serverExe = "bin/SandboxServer.exe";
-    p.clientExe = "bin/SandboxClient.exe";
+    p.serverExe = "bin/GenesyraServer.exe";
+    p.clientExe = "bin/GenesyraClient.exe";
     p.logDir = "logs";
     return p;
 }
@@ -73,7 +73,7 @@ TEST_CASE("테스트 세션: 계획 — 서버 먼저 · 127.0.0.1 · 흉내 양
     REQUIRE(l->size() == 3);
     const TestLaunch& server = l->front();
     CHECK(server.label == "서버");
-    CHECK(server.argv.front() == "bin/SandboxServer.exe");
+    CHECK(server.argv.front() == "bin/GenesyraServer.exe");
     CHECK(has(server.argv, "--world", "C:/Games/My Game")); // 빈칸 있는 경로도 한 인자 (셸이 없다)
     CHECK(has(server.argv, "--port", "7790"));
     CHECK(has(server.argv, "--bind", "127.0.0.1"));
@@ -237,7 +237,7 @@ TEST_CASE("테스트 세션: 자동 시험 — 클라이언트가 모두 끝나�
 }
 
 #if defined(SBX_SERVER_EXE)
-TEST_CASE("프로세스: 띄우고 놓기 (ADR-0235 spawnDetached — Studio 가 SandboxIDE 를) · 없는 실행 파일") {
+TEST_CASE("프로세스: 띄우고 놓기 (ADR-0235 spawnDetached — Studio 가 GenesyraIDE 를) · 없는 실행 파일") {
     const std::vector<std::string> argv{SBX_SERVER_EXE, "--version"};
     const Expected<u64> pid = proc::spawnDetached(argv);
     REQUIRE(pid.has_value());

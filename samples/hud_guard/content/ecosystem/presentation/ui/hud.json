@@ -1,0 +1,20 @@
+{
+  "id": "eco.hud",
+  "layer": "hud",
+  "root": {
+    "kind": "panel", "id": "top",
+    "anchor": { "min": [0, 0], "max": [1, 0] }, "offset": [8, 8, -8, 48],
+    "style": "eco.bar", "stack": "row", "gap": 8, "padding": 4, "align": "center",
+    "children": [
+      { "kind": "image", "material": "eco/rabbit", "size": [24, 24] },
+      { "kind": "text", "id": "state", "text": "@eco.hud.state", "args": [{ "bind": "session:state" }] },
+      { "kind": "text", "id": "score", "text": "@eco.hud.score", "args": [{ "bind": "session:score[0]" }] },
+      { "kind": "button", "id": "feed", "text": "@eco.hud.feed", "style": "eco.button", "on": { "click": { "action": "eco.feed" } } },
+      { "kind": "button", "id": "trap", "text": "@eco.hud.trap", "style": "eco.button", "on": { "click": { "action": "eco.trap" } } },
+      { "kind": "button", "id": "night", "text": "@eco.hud.night", "on": { "click": { "ui": "theme", "target": "eco.night" } } },
+      { "kind": "button", "id": "day", "text": "@eco.hud.day", "on": { "click": { "ui": "theme", "target": "none" } } },
+      { "kind": "button", "id": "help-toggle", "text": "?", "on": { "click": { "ui": "toggle", "target": "eco.hud.help" } } },
+      { "kind": "text", "id": "help", "text": "@eco.hud.help", "overflow": "fit" }
+    ]
+  }
+}

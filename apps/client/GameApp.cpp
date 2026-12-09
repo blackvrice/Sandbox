@@ -4,7 +4,7 @@
 #include <format>
 #include <utility>
 
-#include "apps/client/ui/ScriptOverlay.hpp"
+#include "apps/client/ui/GameUiGraphics.hpp"
 #include "foundation/log/Log.hpp"
 
 namespace sbx::client {
@@ -96,7 +96,7 @@ void GameApp::worldInput(IGameAppHost& host, f64 dt) {
     in.downstream = &m_input.downstream();
     in.contentScale = m_window.contentScale();
     in.menuOpen = m_gameUi.layer().menuOpen();
-    in.hasPointer = m_config.ui == nullptr || !m_config.ui->wantMouse();
+    in.hasPointer = !m_uiPointer;
     in.dt = dt;
     GameWorldInputResult r = m_world.input(*m_config.world, in, m_actionPanel.armed, host.worldPointer(dt));
     if (r.actionKeys) {
@@ -133,28 +133,30 @@ bool GameApp::frame(IGameAppHost& host) {
     for (const PlatformEvent& e : m_events) {
         handleEvent(e);
     }
-    // 실제 시간 (월드 진행 · ImGui)
+    // 실제 시간 (월드 진행 · UI)
     const auto now = Clock::now();
     const f64 realDt = seconds(m_lastFrameTime, now);
     m_lastFrameTime = now;
 
-    // I1: ImGui 가 먼저 본다 — 그 위의 창(또는 글자 칸)이면 그 장치를 게임 입력에서 뺀다 (8C)
+    // I1: UI 가 먼저 본다 — 호스트 UI (Studio 작업 공간 · Player 화면 — 지난 frame 배치) · 게임 UI 위면 그 장치를 게임 입력에서 뺀다
+    m_uiPointer = false;
     if (m_config.ui != nullptr) {
-        m_config.ui->feed(m_events);
+        (void)m_config.ui->beginFrame(m_events, m_config.fixedDt > 0 ? m_config.fixedDt : realDt);
         host.beforeUiFrame();
-        m_config.ui->beginFrame(m_config.fixedDt > 0 ? m_config.fixedDt : realDt);
-        // 게임 UI (v0.7 M3-T3): modal · menu · hud 버튼 위면 게임 (카메라 · 선택 · 행동) 에 마우스를 주지 않는다
+        const IGameAppHost::Capture hostCap = host.uiCapture(m_input.raw());
+        // 게임 UI (v0.7 M3-T3): modal · menu · hud 버튼 위면 게임 (카메라 · 선택 · 행동) 에 마우스를 주지 않는다. 호스트 UI 가 쓰는
+        // 장치는 게임 UI 에도 주지 않는다
         const bool gameUiMouse = m_states.state() == AppState::InWorld && m_config.world != nullptr &&
             m_gameUi.route(*m_config.world, m_input.raw(),
-                           GameUiFrameInput{m_window.windowSize(), m_config.gameUiScale, m_config.ui->wantMouse(),
-                                            m_config.ui->wantKeyboard(), m_world.camera().center});
+                           GameUiFrameInput{m_window.windowSize(), m_config.gameUiScale, hostCap.mouse, hostCap.keys,
+                                            m_world.camera().center},
+                           m_config.ui->textMeasure());
         // 게임 UI 에 키보드 포커스가 있으면 키는 게임 · 엔진 키에 가지 않는다 (v0.7 NG-06 (1) — Esc 가 놓는다). 호스트 UI
         // (GraphicsUI 작업 공간 — ADR-0179) 가 쓰는 장치도
-        const IGameAppHost::Capture hostCap = host.uiCapture(m_input.raw());
-        m_input.setCapture(m_config.ui->wantMouse() || gameUiMouse || hostCap.mouse,
-                           m_config.ui->wantKeyboard() || m_gameUi.layer().hasFocus() || hostCap.keys);
+        m_input.setCapture(gameUiMouse || hostCap.mouse, m_gameUi.layer().hasFocus() || hostCap.keys);
+        m_uiPointer = hostCap.mouse;
         // 게임 UI 글자 칸을 편집하는 동안 창의 글자 입력 (IME) 을 켜고, 끝나면 우리가 켠 것만 끈다 (v0.7 NG-06 (2) —
-        // ImGui 의 글자 칸과 같은 규칙: 남이 켠 것은 끄지 않는다)
+        // GraphicsUI 글자 칸과 같은 규칙: 남이 켠 것은 끄지 않는다)
         const bool editing = m_states.state() == AppState::InWorld && m_config.world != nullptr && m_gameUi.layer().editingText();
         if (editing && !m_window.textInputActive()) {
             m_window.setTextInputActive(true);
@@ -169,10 +171,9 @@ bool GameApp::frame(IGameAppHost& host) {
     // 키 다시 묶기 (v0.7 M4-T3): 바꾸는 중이면 누른 키는 바인딩이 된다 — 엔진 · 게임 키에는 주지 않는다
     const bool capturingKey = m_rebinder.capturing();
     if (capturingKey) {
-        // 마우스 버튼은 ImGui 창 · 호스트 UI (ADR-0194 — 패널 · 탭 위, 장면 칸 = 통과 위만) 위가 아닐 때만 바인딩
+        // 마우스 버튼은 호스트 UI (ADR-0194 — 패널 · 탭 위, 장면 칸 = 통과 위만) 위가 아닐 때만 바인딩
         const InputState& raw = m_input.raw();
-        const bool pointerBlocked =
-            (m_config.ui != nullptr && m_config.ui->wantMouse()) || host.rebindPointerBlocked(raw);
+        const bool pointerBlocked = host.rebindPointerBlocked(raw);
         if (m_rebinder.capture(raw, pointerBlocked)) {
             applyKeyBindings(host);
         }
@@ -210,23 +211,37 @@ bool GameApp::frame(IGameAppHost& host) {
         }
     }
 
-    // UI (8C): 호스트 화면 → 게임 UI · 스크립트 글자 (ImGui 배경 목록) → ImGui::Render
-    ImDrawData* ui = nullptr;
+    // UI (ADR-0288): 게임 UI · 스크립트 글자 (게임 화면 위) → 호스트 화면 (그 위 — Studio 작업 공간 · Player 화면) → GraphicsUI 층
+    const appshell::GpuLayerFrame* ui = nullptr;
     if (m_config.ui != nullptr) {
-        host.drawUi(IGameAppHost::UiPass{inWorld, realDt});
         if (inWorld) {
             if (!m_config.world->playerActions()) {
                 m_actionPanel.armed.clear(); // 행동이 없어졌다 (월드 · 콘텐츠가 바뀜)
             }
-            m_gameUi.draw(); // v0.7 M3-T3 — 배경 목록: 게임 화면 위 · 도구 패널 아래
+            const appshell::GuiWindowFrame& uf = m_config.ui->frame();
+            const double toUi = 1.0 / static_cast<double>(uf.scale);
+            m_uiCommands.clear();
+            m_gameUi.draw(m_uiCommands, toUi, m_config.ui->textMeasure()); // v0.7 M3-T3
+            if (!m_uiCommands.empty()) {
+                m_config.ui->markShown("게임 UI");
+            }
             if (const auto so = m_config.world->scriptOverlay()) {
-                drawScriptOverlay(*so, m_world.camera()); // v0.3 M5-T3 — 게임 화면이라 늘
+                // v0.3 M5-T3 — 게임 화면이라 늘. 카메라 좌표 (프레임버퍼 픽셀) → 논리
+                const platform::Extent2D fb = m_window.framebufferSize();
+                const double fbPerLogical = uf.logical.width > 0.0 ? static_cast<double>(fb.width) / uf.logical.width : 1.0;
+                const usize before = m_uiCommands.size();
+                scriptOverlayCommands(*so, m_world.camera(), fbPerLogical, toUi, m_config.ui->textMeasure(), m_uiCommands);
+                if (m_uiCommands.size() != before) {
+                    m_config.ui->markShown("스크립트 글자");
+                }
+            }
+            if (!m_uiCommands.empty()) {
+                m_config.ui->add(m_uiCommands);
             }
         }
-        ui = m_config.ui->endFrame(m_cursor);
-        if (!m_config.uiRendered) {
-            m_config.ui->acknowledgeTextures(); // 그릴 렌더러가 없다 (헤드리스 · 시험)
-        }
+        host.drawUi(IGameAppHost::UiPass{inWorld, realDt});
+        (void)m_config.ui->endFrame(m_cursor);
+        ui = m_config.ui->layerFrame();
     }
 
     auto t3 = Clock::now(), t4 = t3;
@@ -299,7 +314,7 @@ f64 GameApp::secondsSinceStart() const {
 
 std::string GameApp::statusLine(std::string_view worldStatus) const {
     const InputState& in = m_input.raw();
-    std::string s = std::format("Sandbox — {}", appStateName(m_states.state()));
+    std::string s = std::format("Genesyra — {}", appStateName(m_states.state()));
     if (m_states.state() == AppState::InWorld) {
         s += m_states.mode() == WorldMode::Play ? " (Play)" : " (Edit)";
     }
@@ -357,7 +372,7 @@ std::string GameApp::statusLine(std::string_view worldStatus) const {
         s += " -";
     }
     if (m_window.textInputActive()) {
-        s += " | 글자 입력"; // 누가 켰든 (게임 UI · ImGui · GraphicsUI 글자 칸)
+        s += " | 글자 입력"; // 누가 켰든 (게임 UI · GraphicsUI 글자 칸)
     }
     if (m_window.cursorCaptured()) {
         s += " | 캡처";

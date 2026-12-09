@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <system_error>
 
 #include "foundation/text/Utf8.hpp"
 
@@ -110,6 +113,116 @@ std::string describeCodepoint(char32_t cp) {
     std::string glyph;
     utf8::append(glyph, cp);
     return std::format("U+{:04X} '{}'", static_cast<u32>(cp), glyph);
+}
+
+std::vector<SystemUiFont> systemUiFonts() {
+    std::vector<FontGroup> groups = defaultFontGroups();
+    const auto group = [&groups](usize i) { return i < groups.size() ? groups[i] : FontGroup{}; };
+#ifdef _WIN32
+    return {{"Malgun Gothic", group(0)}, {"Segoe UI", group(1)}};
+#elif defined(__APPLE__)
+    return {{"Apple SD Gothic Neo", group(0)}, {"Helvetica", group(1)}};
+#else
+    return {{"Noto Sans CJK KR", group(0)}, {"DejaVu Sans", group(1)}};
+#endif
+}
+
+namespace {
+
+// 큰 끝 (big-endian) 정수 — 글꼴 표는 모두 큰 끝
+std::optional<u32> be(std::span<const std::byte> b, usize at, usize n) {
+    if (at > b.size() || n > b.size() - at) {
+        return std::nullopt;
+    }
+    u32 v = 0;
+    for (usize i = 0; i < n; ++i) {
+        v = (v << 8) | static_cast<u32>(std::to_integer<u8>(b[at + i]));
+    }
+    return v;
+}
+
+} // namespace
+
+std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::byte> file) {
+    usize font = 0; // 표 목록 (offset table) 의 자리
+    const auto tag = be(file, 0, 4);
+    if (!tag) {
+        return std::nullopt;
+    }
+    if (*tag == 0x74746366u) { // 'ttcf' — 모음의 첫 글꼴
+        const auto first = be(file, 12, 4);
+        if (!first) {
+            return std::nullopt;
+        }
+        font = *first;
+    }
+    const auto count = be(file, font + 4, 2);
+    if (!count) {
+        return std::nullopt;
+    }
+    std::optional<u32> head;
+    std::optional<u32> hhea;
+    for (u32 i = 0; i < *count; ++i) {
+        const usize record = font + 12 + static_cast<usize>(i) * 16;
+        const auto t = be(file, record, 4);
+        const auto offset = be(file, record + 8, 4);
+        if (!t || !offset) {
+            return std::nullopt;
+        }
+        if (*t == 0x68656164u) { // 'head'
+            head = offset;
+        } else if (*t == 0x68686561u) { // 'hhea'
+            hhea = offset;
+        }
+    }
+    if (!head || !hhea) {
+        return std::nullopt;
+    }
+    const auto upem = be(file, *head + 18, 2);
+    const auto asc = be(file, *hhea + 4, 2);
+    const auto desc = be(file, *hhea + 6, 2);
+    if (!upem || !asc || !desc) {
+        return std::nullopt;
+    }
+    return FontVerticalMetrics{static_cast<u16>(*upem), static_cast<i16>(static_cast<u16>(*asc)), static_cast<i16>(static_cast<u16>(*desc))};
+}
+
+std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return readFontVerticalMetrics(std::as_bytes(std::span(bytes)));
+}
+
+UiTextFonts loadUiTextFonts(const std::filesystem::path& font, std::span<const std::filesystem::path> settingsFonts) {
+    UiTextFonts out;
+    const std::vector<FontGroup> groups = defaultFontGroups();
+    const FontChain chain = buildFontChain(font, settingsFonts, groups, [](const std::filesystem::path& p) {
+        std::error_code ec;
+        return std::filesystem::is_regular_file(p, ec);
+    });
+    out.warnings = chain.warnings;
+    for (const std::filesystem::path& p : chain.files) {
+        if (auto r = out.measure.addFont(p); !r) {
+            out.warnings.push_back(std::format("UI 폰트 '{}' 을 읽지 못했다 — 건너뛴다 ({})", p.generic_string(), r.error().message));
+            continue;
+        }
+        out.name += (out.name.empty() ? "" : " + ") + p.filename().generic_string();
+    }
+    if (out.name.empty()) {
+        out.name = "어림 (글꼴 없음 — --font 로 지정)";
+    }
+    return out;
+}
+
+double pixelHeightToEm(const FontVerticalMetrics& m) noexcept {
+    const int height = static_cast<int>(m.ascender) - static_cast<int>(m.descender);
+    if (m.unitsPerEm == 0 || height <= 0) {
+        return 1.0;
+    }
+    return static_cast<double>(m.unitsPerEm) / static_cast<double>(height);
 }
 
 } // namespace sbx::appshell

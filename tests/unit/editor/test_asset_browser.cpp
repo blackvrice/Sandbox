@@ -1,8 +1,8 @@
-// Asset Browser (v0.10 ST-06-3 — core/asset/AssetRefs · editor/ui/AssetBrowserPanel, ADR-0146): 참조 찾기 (팩
+// Asset Browser (v0.10 ST-06-3 — core/asset/AssetRefs · editor/services/AssetBrowse, ADR-0146): 참조 찾기 (팩
 // materials.json — id · 경로, 엔진 에셋은 아니다), 옮기기 (원본 · .meta 같이, 경로 참조를 고쳐 쓴다 — id 참조는 그대로,
 // 검사 A6 없음), 거절 (있는 자리 · assets 밖 · .meta · 없는 원본 · 틀린 경로), 지우기 (참조가 있으면 거절, force · 참조
-// 없음 → .sandbox/trash/<n>), 머티리얼 만들기 (끌어다 놓기), 창 도우미 (거르기 · 참조 수 · 썸네일 크기), 창 그리기
-// (헤드리스 — 썸네일 텍스처 · 고름), UI 디자이너의 image 에 에셋을 놓기.
+// 없음 → .sandbox/trash/<n>), 머티리얼 만들기 (끌어다 놓기), 거르기 (services::filterAssets), UI 디자이너의 image 에 에셋을
+// 놓기. 창 그리기는 GraphicsUI 에셋 패널 시험 — 예전 ImGui 창 시험은 지웠다 (UI-R10-01, ADR-0287).
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -11,19 +11,14 @@
 #include <random>
 #include <string>
 
-#include <imgui.h>
-
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "core/asset/AssetRefs.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/ecs/ComponentCatalog.hpp"
 #include "core/project/GameProject.hpp"
 #include "editor/services/DocumentService.hpp"
 #include "editor/services/UiDesignService.hpp"
-#include "editor/ui/AssetBrowserPanel.hpp"
-#include "editor/ui/UiDesignerPanel.hpp"
+#include "editor/services/AssetBrowse.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "platform/common/HeadlessWindow.hpp"
 #include "render/asset/Image.hpp"
 
 using namespace sbx;
@@ -101,7 +96,7 @@ TEST_SUITE("editor") {
         CHECK(refs[0].path == "assets/art/hero.png");
         CHECK(asset::referencesTo(refs, "assets/art/hero.png").size() == 2);
         CHECK(asset::referencesTo(refs, "assets/art/tree.png").size() == 1);
-        CHECK(editor::countReferences(refs, "assets/art/hero.png") == 2);
+        CHECK(editor::services::countReferences(refs, "assets/art/hero.png") == 2);
 
         const auto moved = asset::moveAsset(p.root(), "assets/art/hero.png", "assets/chars/Hero.png");
         REQUIRE_MESSAGE(moved.has_value(), moved.error().describe());
@@ -163,41 +158,13 @@ TEST_SUITE("editor") {
         CHECK_FALSE(asset::ensureAssetMaterial(p.root(), "../x", p.heroId, "x").has_value());
     }
 
-    TEST_CASE("asset browser (v0.10 ST-06-3): 창 도우미 · 창 그리기 (썸네일 텍스처) · UI 디자이너 image 에 놓기") {
+    TEST_CASE("asset browser (v0.10 ST-06-3): 거르기 · 참조 수 · UI 디자이너 image 에 놓기") {
         Project p("panel");
         const asset::AssetScan scan = asset::scanProjectAssets(p.root());
-        CHECK(editor::filterAssets(scan, "").size() == 2);
-        CHECK(editor::filterAssets(scan, "TREE").size() == 1);
-        CHECK(editor::filterAssets(scan, p.heroId).size() == 1);
-        CHECK(editor::filterAssets(scan, "zzz").empty());
-        CHECK(editor::thumbnailSize(80, 40, 48) == std::array<u32, 2>{48, 24});
-        CHECK(editor::thumbnailSize(10, 200, 48) == std::array<u32, 2>{2, 48});
-        CHECK(editor::thumbnailSize(8, 8, 48) == std::array<u32, 2>{8, 8});
-        CHECK(editor::thumbnailSize(0, 8, 48) == std::array<u32, 2>{1, 1});
-
-        platform::HeadlessWindow window;
-        client::ImGuiLayer layer(window);
-        editor::AssetBrowserState st;
-        for (int i = 0; i < 3; ++i) {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            if (i == 1) {
-                st.selected = "assets/art/hero.png";
-            }
-            CHECK_FALSE(editor::drawAssetBrowser(st, p.root()).has_value());
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        }
-        CHECK(st.scan.assets.size() == 2);
-        CHECK(st.refs.size() == 3);
-        // 썸네일 둘이 사용자 텍스처로 등록되었다 (헤드리스 — ImGuiLayer 가 받은 척)
-        usize user = 0;
-        for (ImTextureData* t : ImGui::GetPlatformIO().Textures) {
-            user += t->Width <= 48 && t->Height <= 48 && t->Status == ImTextureStatus_OK ? 1 : 0;
-        }
-        CHECK(user >= 2);
+        CHECK(editor::services::filterAssets(scan, "").size() == 2);
+        CHECK(editor::services::filterAssets(scan, "TREE").size() == 1);
+        CHECK(editor::services::filterAssets(scan, p.heroId).size() == 1);
+        CHECK(editor::services::filterAssets(scan, "zzz").empty());
 
         // UI 디자이너 — image 노드에 에셋 (id) 을 놓으면 팩 머티리얼을 만들고 material 로
         const fs::path hud = p.root() / "content" / "game" / "presentation" / "ui" / "hud.json";
@@ -207,15 +174,13 @@ TEST_SUITE("editor") {
         editor::services::DocumentService docs;
         editor::services::UiDesignService design(docs);
         REQUIRE(design.open(hud).has_value());
-        editor::UiDesignerPanelState ds;
-        ds.file = hud;
-        ds.selected = {0};
-        REQUIRE(editor::dropAssetOnImage(ds, design, p.treeId).has_value());
+        const editor::services::UiNodePath node{0};
+        REQUIRE(editor::services::dropAssetOnUiImage(design, hud, node, p.treeId).has_value());
         CHECK((*design.node({0}))["material"] == "game/tree");
         const Json mats = Json::parse(*io::readFile(p.root() / "content" / "game" / "presentation" / "materials.json"));
         CHECK(mats["materials"]["game/tree"]["sprite"] == "assets/art/tree.png"); // 이미 있던 이름 — 다른 그림이면 거절
-        REQUIRE(editor::dropAssetOnImage(ds, design, p.heroId).has_value());
+        REQUIRE(editor::services::dropAssetOnUiImage(design, hud, node, p.heroId).has_value());
         CHECK((*design.node({0}))["material"] == "game/hero");
-        CHECK_FALSE(editor::dropAssetOnImage(ds, design, std::string(32, 'f')).has_value()); // 없는 id
+        CHECK_FALSE(editor::services::dropAssetOnUiImage(design, hud, node, std::string(32, 'f')).has_value()); // 없는 id
     }
 }

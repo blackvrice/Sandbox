@@ -1,7 +1,7 @@
-// 스크립트 편집기 (v0.9 M6-T8 조각 2 — editor/services/ScriptAssist · editor/ui/ScriptEditor, ADR-0130): 작업 공간 (팩
+// 스크립트 편집기 (v0.9 M6-T8 조각 2 — editor/services/ScriptAssist, ADR-0130): 작업 공간 (팩
 // · 오버레이 · 의존 팩 — 콘텐츠 로더와 같은 진단), 밑줄 범위, 입력 멈춤 300 ms, 완성 세션 (거르기 · 다시 묻기 · 넣기),
-// hover 기억, 위젯 (ImGui 프레임 — 글 배치 왕복, '.' 팝업 · 아래 · Enter 넣기 · Esc 는 팝업만 · 진단은 300 ms 뒤 ·
-// 이동)
+// hover 기억, 저장 (줄 끝 · 바깥 변경), 파일 ↔ id. 예전 ImGui 위젯 (editor/ui/ScriptEditor) 시험은 지웠다 — 편집기 화면은
+// GraphicsUI 코드 편집기 (test_gui_code_editor, UI-R10-01 · ADR-0287)
 #include "FakeEditorHost.hpp"
 
 #include <algorithm>
@@ -10,13 +10,10 @@
 #include <format>
 #include <fstream>
 
-#include <imgui.h>
-
 #include "core/content/ContentLoader.hpp"
 #include "editor/services/DocumentService.hpp"
 #include "editor/services/ScriptAssist.hpp"
-#include "editor/ui/ContentPanel.hpp"
-#include "editor/ui/ScriptEditor.hpp"
+#include "editor/ContentEdit.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
 
@@ -94,34 +91,6 @@ bool hasLabel(std::span<const script::CompletionItem> items, std::string_view la
     return std::any_of(items.begin(), items.end(), [&](const script::CompletionItem& c) { return c.label == label; });
 }
 
-// 창 하나 · 기본 비트맵 글꼴 (글자 폭이 구현마다 같다) — 렌더러 없이 프레임만
-struct Ui {
-    ImGuiContext* ctx = nullptr;
-    Ui() {
-        ctx = ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.DisplaySize = {1000.f, 700.f};
-        io.DeltaTime = 1.f / 60.f;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures; // 글꼴 텍스처는 만들지 않는다 (요청만)
-        io.Fonts->AddFontDefaultBitmap();
-    }
-    ~Ui() { ImGui::DestroyContext(ctx); }
-    Ui(const Ui&) = delete;
-    Ui& operator=(const Ui&) = delete;
-
-    template <class F>
-    void frame(F&& body) {
-        ImGui::NewFrame();
-        ImGui::SetNextWindowPos({0.f, 0.f});
-        ImGui::SetNextWindowSize({900.f, 600.f});
-        ImGui::Begin("script-test");
-        body();
-        ImGui::End();
-        ImGui::Render();
-    }
-};
-
 } // namespace
 
 TEST_SUITE("editor") {
@@ -181,7 +150,7 @@ TEST_SUITE("editor") {
         CHECK(marks[0].end == at + 5);
         CHECK(bad.substr(marks[0].begin, marks[0].end - marks[0].begin) == "refil");
 
-        std::vector<ContentPanelState::Issue> issues;
+        std::vector<ContentIssue> issues;
         CHECK_FALSE(checkContentEdit(host, ContentKind::Script, "rpg.regen", bad, issues));
         REQUIRE_FALSE(issues.empty());
         const std::string lineCol = marks[0].text.substr(0, marks[0].text.find(": "));
@@ -427,7 +396,7 @@ TEST_SUITE("editor") {
         CHECK(analyzeScript(*ws).empty());
     }
 
-    TEST_CASE("script file (v0.13 ST-08-4): 파일 → id · 탐색기에서 열기 (팩에 있는 · 뒤에 생긴) · 새 스크립트 (틀 · 저장 · 거절)") {
+    TEST_CASE("script file (v0.13 ST-08-4): 파일 → id · IDE 에서 열기 요청 · 새 스크립트 (틀 · 저장 · 거절)") {
         FakeHost host;
         const content::ContentDatabase db = loadPacks(host.cat, "script-file-open");
         const fs::path root = fs::temp_directory_path() / "sbx-tests" / "script-file-open";
@@ -441,209 +410,30 @@ TEST_SUITE("editor") {
         CHECK_FALSE(scriptIdForFile(db, root / "rpg" / "scripts" / "Bad.ts").has_value()); // id 규칙 밖
         CHECK_FALSE(scriptIdForFile(db, root / "nopack" / "scripts" / "x.ts").has_value());
 
-        // id → SandboxIDE 의 "파일 열기" (ADR-0235) — 프로젝트 기준 '/' 경로, 프로젝트 밖 · 모르는 팩이면 없음
+        // id → GenesyraIDE 의 "파일 열기" (ADR-0235) — 프로젝트 기준 '/' 경로, 프로젝트 밖 · 모르는 팩이면 없음
         const auto q = ideRequestForScript(db, "rpg.ai.wander", root, 7, 3);
         REQUIRE(q.has_value());
         CHECK(q->path == "rpg/scripts/ai/wander.ts");
         CHECK(q->line == 7);
         CHECK(q->column == 3);
-        CHECK(q->from == "SandboxStudio");
+        CHECK(q->from == "GenesyraStudio");
         CHECK(services::sameProjectPath(q->project, root));
         CHECK(ideRequestForScript(db, "rpg.regen", root, 0, 5)->column == 0); // 줄이 없으면 칸도 없다
         CHECK_FALSE(ideRequestForScript(db, "rpg.regen", root / "inv", 1, 1).has_value()); // 프로젝트 밖
         CHECK_FALSE(ideRequestForScript(db, "nope.x", root, 1, 1).has_value());
 
-        // 팩에 있는 파일 — openScript 와 같다
-        ContentPanelState st;
-        st.documents = &docs;
-        CHECK(openScriptFile(st, db, root / "rpg" / "scripts" / "regen.ts").empty());
-        CHECK(st.kind == ContentKind::Script);
-        CHECK(st.selected == "rpg.regen");
-        CHECK_FALSE(st.isNew);
-        CHECK(st.text == kRegen);
-        // 팩을 읽은 뒤 생긴 파일 — 디스크 글로 새 항목, 저장 기준 = 연 때의 디스크
-        writeAll(root / "rpg" / "scripts" / "later.ts", "export const later = 1\n");
-        CHECK(openScriptFile(st, db, root / "rpg" / "scripts" / "later.ts").empty());
-        CHECK(st.selected == "rpg.later");
-        CHECK(st.isNew);
-        CHECK(st.text == "export const later = 1\n");
-        REQUIRE(st.saved.contains("rpg.later"));
-        CHECK_FALSE(openScriptFile(st, db, root / "rpg" / "pack.json").empty());
-
-        // 새 스크립트 — 틀로 만들고 곧바로 팩 파일에 (문서 서비스)
+        // 새 스크립트 — 틀로 만들고 곧바로 팩 파일에 (문서 서비스). 탐색기에서 열기 (화면) 는 GraphicsUI 콘텐츠 패널
         const fs::path fresh = root / "rpg" / "scripts" / "enemy_ai.ts";
-        CHECK(createScriptFile(st, db, fresh).empty());
-        CHECK(st.selected == "rpg.enemy_ai");
-        CHECK(st.isNew);
-        CHECK(st.text == scriptTemplate("rpg.enemy_ai"));
-        CHECK(readAll(fresh) == st.text);
-        CHECK_FALSE(createScriptFile(st, db, fresh).empty());                                  // 이미 있는 파일
-        CHECK_FALSE(createScriptFile(st, db, root / "rpg" / "scripts" / "util.ts").empty());   // 이미 있는 id
-        CHECK_FALSE(createScriptFile(st, db, root / "rpg" / "data" / "x.ts").empty());         // scripts/ 밖
-        ContentPanelState noDocs;
-        CHECK_FALSE(createScriptFile(noDocs, db, root / "rpg" / "scripts" / "z.ts").empty()); // 저장 길 없음
-        CHECK_FALSE(fs::exists(root / "rpg" / "scripts" / "z.ts"));
+        CHECK(createScriptFile(db, docs, fresh).empty());
+        CHECK(readAll(fresh) == scriptTemplate("rpg.enemy_ai"));
+        CHECK_FALSE(createScriptFile(db, docs, fresh).empty());                                // 이미 있는 파일
+        CHECK_FALSE(createScriptFile(db, docs, root / "rpg" / "scripts" / "util.ts").empty()); // 이미 있는 id
+        CHECK_FALSE(createScriptFile(db, docs, root / "rpg" / "data" / "x.ts").empty());       // scripts/ 밖
+        CHECK_FALSE(fs::exists(root / "rpg" / "data" / "x.ts"));
         // 다시 읽으면 새 스크립트가 컴파일된다 (틀이 맞는 프로그램)
         content::ContentLoadResult again =
             content::ContentLoader::load(root, std::vector<std::string>{"inv", "rpg"}, host.cat);
         CAPTURE(again.issues.size());
         CHECK(again.ok());
-    }
-
-    TEST_CASE("script editor widget (v0.9 M6-T8): 글 배치 — 자리 → 점 → 자리 왕복, 줄 밖은 없음") {
-        Ui ui;
-        ui.frame([] {
-            const std::string t = "ab\n가c\n\nxyz";
-            const f32 lineH = ImGui::GetFontSize();
-            for (usize i = 0; i < t.size();) {
-                if (t[i] == '\n') {
-                    ++i;
-                    continue;
-                }
-                const ImVec2 p = scriptTextPos(t, i);
-                CAPTURE(i);
-                CHECK(scriptTextOffsetAt(t, {p.x + 0.5f, p.y + 1.f}) == std::optional<usize>(i));
-                usize next = i;
-                (void)utf8::decodeNext(t, next);
-                i = next;
-            }
-            CHECK(scriptTextPos(t, 0).x == 0.f);
-            CHECK(scriptTextPos(t, 3).y == doctest::Approx(lineH));
-            CHECK(scriptTextPos(t, 10).y == doctest::Approx(lineH * 3.f));
-            CHECK(scriptTextPos(t, 2).x == doctest::Approx(scriptTextPos(t, 10).x * 2.f)); // "ab" 끝 = "x" 두 칸
-            CHECK_FALSE(scriptTextOffsetAt(t, {500.f, 1.f}).has_value());                  // 줄 끝 너머
-            CHECK_FALSE(scriptTextOffsetAt(t, {1.f, lineH * 2.f + 1.f}).has_value());      // 빈 줄
-            CHECK_FALSE(scriptTextOffsetAt(t, {1.f, lineH * 9.f}).has_value());            // 줄 없음
-            CHECK_FALSE(scriptTextOffsetAt(t, {-1.f, 1.f}).has_value());
-        });
-    }
-
-    TEST_CASE(
-        "script editor widget (v0.9 M6-T8): '.' 팝업 → 아래 → Enter 넣기, Esc 는 팝업만 닫는다, 진단은 300 ms 뒤") {
-        Ui ui;
-        ImGuiIO& io = ImGui::GetIO();
-        std::string text = "import { defineSystem } from \"sandbox\"\nexport default defineSystem({ id: \"t.a\", "
-                           "onTick(ctx) {\n  \n} })\n";
-        const usize body = text.find("  \n") + 2;
-        ScriptEditorState st;
-        const ScriptWorkspaceFn ws = [](std::string_view t) -> std::optional<ScriptWorkspace> { return single(t); };
-        const auto draw = [&] {
-            ui.frame([&] { (void)drawScriptEditor("##ed", text, {800.f, 400.f}, false, st, ws); });
-        };
-        const auto press = [&](ImGuiKey key) {
-            io.AddKeyEvent(key, true);
-            draw();
-            io.AddKeyEvent(key, false);
-            draw();
-        };
-        const auto type = [&](std::string_view s) {
-            for (const char c : s) {
-                io.AddInputCharacter(static_cast<unsigned>(c));
-                draw();
-            }
-        };
-
-        // 이동 — 포커스를 주고 커서를 그 바이트로
-        st.gotoOffset = body;
-        for (int i = 0; i < 4; ++i) {
-            draw();
-        }
-        REQUIRE(st.active);
-        CHECK(st.cursor == body);
-        CHECK_FALSE(st.gotoOffset.has_value());
-        CHECK(st.assist.marks().empty()); // 처음 분석 — 문제 없음
-        CHECK_FALSE(st.assist.marksStale());
-
-        type("ctx.");
-        REQUIRE(st.assist.completionOpen());
-        const std::vector<script::CompletionItem> items(st.assist.completionItems().begin(),
-                                                        st.assist.completionItems().end());
-        REQUIRE(items.size() > 1);
-        CHECK(hasLabel(items, "read"));
-        CHECK(st.assist.marksStale()); // 친 뒤 300 ms 가 안 지났다
-
-        press(ImGuiKey_DownArrow);
-        CHECK(st.assist.selected() == 1);
-        CHECK(st.cursor == body + 4); // 위아래는 팝업 것 — 커서는 그대로
-        press(ImGuiKey_Enter);
-        CHECK_FALSE(st.assist.completionOpen());
-        CAPTURE(text);
-        CHECK(text.substr(body).starts_with("ctx." + items[1].label + "\n} })")); // 줄바꿈 없이 넣었다
-        CHECK(st.cursor == body + 4 + items[1].label.size());
-
-        // Esc — 팝업만 닫고 고친 것은 그대로 (ImGui 기본은 활성화 뒤 고친 것을 모두 되돌린다)
-        type(";ctx.");
-        REQUIRE(st.assist.completionOpen());
-        const std::string before = text;
-        press(ImGuiKey_Escape);
-        CHECK_FALSE(st.assist.completionOpen());
-        CHECK(text == before);
-        CHECK(st.active);
-
-        // 입력이 멈추고 300 ms 뒤 진단 ("ctx." 뒤 이름 없음 — 구문 오류)
-        CHECK(st.assist.marksStale());
-        for (int i = 0; i < 24; ++i) {
-            draw();
-        }
-        CHECK_FALSE(st.assist.marksStale());
-        REQUIRE_FALSE(st.assist.marks().empty());
-        CHECK(st.assist.marks()[0].error);
-
-        // 바깥에서 글을 바꾸면 (다른 파일) 진단 · 팝업을 지우고 다시 분석
-        text = "export const x = 1\n";
-        draw();
-        CHECK(st.assist.marks().empty());
-        CHECK_FALSE(st.assist.marksStale());
-        for (int i = 0; i < 3; ++i) {
-            draw(); // 활성이던 입력 칸이 옛 글로 덮지 않는다 · 다시 활성 (커서는 글 안)
-        }
-        CHECK(text == "export const x = 1\n");
-        CHECK(st.active);
-        CHECK(st.cursor <= text.size());
-    }
-
-    TEST_CASE("script editor widget (v0.9 M6-T8): 5,000 줄 — 첫 분석 · 쉬는 프레임 · 타자 프레임 시간 (MESSAGE)") {
-        Ui ui;
-        ImGuiIO& io = ImGui::GetIO();
-        std::string text = "import { defineSystem } from \"sandbox\"\n";
-        for (int i = 0; i < 1000; ++i) { // 1,000 × 5 줄
-            text += std::format("function f{0}(x: number): number {{\n  const y = x * {0}\n  return y + 1\n}}\n", i);
-            text += std::format("const bad{} = nope{}\n", i, i); // 줄마다 오류 하나씩 (밑줄 · 줄 점)
-        }
-        text += "export default defineSystem({ id: \"t.a\", onTick(ctx) {\n  \n} })\n";
-        const auto lines = static_cast<usize>(std::count(text.begin(), text.end(), '\n'));
-        ScriptEditorState st;
-        const ScriptWorkspaceFn ws = [](std::string_view t) -> std::optional<ScriptWorkspace> { return single(t); };
-        const auto draw = [&] {
-            ui.frame([&] { (void)drawScriptEditor("##big", text, {800.f, 400.f}, false, st, ws); });
-        };
-        using Clock = std::chrono::steady_clock;
-        const auto ms = [](Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
-
-        auto t0 = Clock::now();
-        draw(); // 첫 프레임 — 배치 + 분석
-        const double first = ms(Clock::now() - t0);
-        REQUIRE_FALSE(st.assist.marks().empty());
-        st.gotoOffset = text.size() - 8;
-        for (int i = 0; i < 3; ++i) {
-            draw();
-        }
-        constexpr int kFrames = 60;
-        t0 = Clock::now();
-        for (int i = 0; i < kFrames; ++i) {
-            draw();
-        }
-        const double idle = ms(Clock::now() - t0) / kFrames;
-        t0 = Clock::now();
-        for (int i = 0; i < 10; ++i) {
-            io.AddInputCharacter('a');
-            draw();
-        }
-        const double typing = ms(Clock::now() - t0) / 10;
-        CHECK(st.assist.marksStale()); // 친 동안은 분석하지 않는다
-        MESSAGE(std::format(
-            "스크립트 편집기 {} 줄 · 밑줄 {}: 첫 프레임 (분석) {:.1f} ms, 쉬는 프레임 {:.2f} ms, 타자 프레임 "
-            "{:.2f} ms",
-            lines, st.assist.marks().size(), first, idle, typing));
     }
 }

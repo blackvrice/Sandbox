@@ -1,6 +1,6 @@
 # Graphics SDK 기반 RHI 리팩토링 세분화 로드맵 (`REFACTORING_ROADMAP.md`)
 
-본 문서는 Sandbox의 자체 그래픽 백엔드를 Graphics SDK 기반으로 전환하기 위한 `R0.1` ~ `R0.35` 버전별 개발 계획과 하위 세부 단계(`R0.x.1` ~ `R0.x.3`)를 정의합니다.
+본 문서는 Genesyra의 자체 그래픽 백엔드를 Graphics SDK 기반으로 전환하기 위한 `R0.1` ~ `R0.35` 버전별 개발 계획과 하위 세부 단계(`R0.x.1` ~ `R0.x.3`)를 정의합니다.
 
 ---
 
@@ -22,12 +22,12 @@
 | 버전 | Phase | 개발 목표 | 주요 변경 파일 | 의존 버전 | 검증 명령 | 상태 |
 |---|---|---|---|---|---|---|
 | `R0.1` | Phase 0 | 기존 그래픽 시스템 분석 및 호환성 매트릭스 | `docs/graphics-sdk-refactor/API_COMPATIBILITY.md`, `SDK_REQUIREMENTS.md`, `phases/PHASE0_ANALYSIS.md` | - | `python tools/check_docs.py --root .` | ✅ 완료 |
-| `R0.2` | Phase 0 | 기존 렌더링 성능 기준선 측정 | `docs/graphics-sdk-refactor/BENCHMARK_BASELINE.md` | `R0.1` | `sbx_render_tests`, `sbx_bench --only render`, `SandboxClient` | ✅ 완료 |
+| `R0.2` | Phase 0 | 기존 렌더링 성능 기준선 측정 | `docs/graphics-sdk-refactor/BENCHMARK_BASELINE.md` | `R0.1` | `sbx_render_tests`, `sbx_bench --only render`, `GenesyraClient` | ✅ 완료 |
 | `R0.3` | Phase 1 | 리팩토링 Worktree 및 CMake 옵션 구축 | `cmake/SbxOptions.cmake`, `render/CMakeLists.txt`, `tools/check_includes.py` | `R0.2` | `cmake --preset windows-msvc` | ✅ 완료 |
 | `R0.4` | Phase 1 | Graphics SDK CMake 패키지 연결 | `render/CMakeLists.txt` (`find_package(GraphicsSDK CONFIG REQUIRED)`) | `R0.3` | `cmake --build build/windows-msvc-gfxsdk` | ✅ 완료 |
-| `R0.5` | Phase 1 | RHI Type 및 Error Mapping 구현 | `render/graphics_sdk/GraphicsSdkTypes.{hpp,cpp}`, `tests/unit/render/test_rhi_helpers.cpp` | `R0.4` | `SandboxTests --test-suite=render` | ✅ 완료 |
+| `R0.5` | Phase 1 | RHI Type 및 Error Mapping 구현 | `render/graphics_sdk/GraphicsSdkTypes.{hpp,cpp}`, `tests/unit/render/test_rhi_helpers.cpp` | `R0.4` | `GenesyraTests --test-suite=render` | ✅ 완료 |
 | `R0.6` | Phase 1 | `GraphicsSdkDevice` 및 Adapter 선택 구현 | `render/graphics_sdk/GraphicsSdkDevice.{hpp,cpp}`, `GraphicsSdkFactory.cpp`, `render/rhi/RenderDeviceFactory.cpp` | `R0.5` | `sbx_render_tests --test-case="*device reports*"` | ✅ 완료 |
-| `R0.7` | Phase 1 | `GraphicsSdkSwapChain` 및 Surface 연동 | `render/graphics_sdk/GraphicsSdkSwapChain.{hpp,cpp}` | `R0.6` | `SandboxTests --test-case="*verifyAdapterTypeMappings*"` | ✅ 완료 |
+| `R0.7` | Phase 1 | `GraphicsSdkSwapChain` 및 Surface 연동 | `render/graphics_sdk/GraphicsSdkSwapChain.{hpp,cpp}` | `R0.6` | `GenesyraTests --test-case="*verifyAdapterTypeMappings*"` | ✅ 완료 |
 | `R0.8` | Phase 1 | `GraphicsSdkCommandQueue` 및 Fence 동기화 | `render/graphics_sdk/GraphicsSdkCommandQueue.{hpp,cpp}` | `R0.6` | `sbx_render_tests --rhi vulkan --debug` | ✅ 완료 |
 | `R0.9` | Phase 1 | `GraphicsSdkCommandList` 및 RenderPass/Copy/Timestamp 구현 | `render/graphics_sdk/GraphicsSdkCommandList.{hpp,cpp}` | `R0.8` | `sbx_render_tests --test-case="*clear*,*timestamps*"` | ✅ 완료 |
 | `R0.10` | Phase 1 | Buffer, Texture, Sampler 어댑터 및 Stage-Before-Record 구현 | `render/graphics_sdk/GraphicsSdkResource.hpp`, `GraphicsSdkDevice.cpp` | `R0.9` | `sbx_render_tests --test-case="*upload:*,*copy:*"` | ✅ 완료 |
@@ -44,11 +44,11 @@
 | `R0.21` | Phase 4 | `TerrainPass` (`SDK-REQ-002` `R16Uint`) 및 월드 렌더링 전환 | `render/graphics_sdk/GraphicsSdkTypes.cpp`, `GraphicsSdkCommandList.cpp` | `R0.20` | `sbx_render_tests --test-case="*terrain*,*gpu timings*"` | ✅ 완료 |
 | `R0.22` | Phase 4 | `DebugDraw` 및 Overlay(`GridPass`, `LinePass`) 렌더링 전환 (`SDK-REQ-009` 보정) | `render/graphics_sdk/GraphicsSdkDevice.cpp`, `GraphicsSdkCommandList.cpp` | `R0.21` | `sbx_render_tests --test-case="*overlay*"` | ✅ 완료 |
 | `R0.23` | Phase 5 | `ImGuiRenderer` 전환 | `render/graphics_sdk/GraphicsSdkShaders.cpp`, `tests/render/CMakeLists.txt` | `R0.22` | `sbx_render_tests --test-case="*imgui*"` | ✅ 완료 |
-| `R0.24` | Phase 5 | `SandboxClient` / Studio 스왑체인 통합 및 정적 Upload 버퍼 동기화 검증 | `render/graphics_sdk/GraphicsSdkDevice.cpp` | `R0.23` | `SandboxClient --world ecosystem_small --frames 300` | ✅ 완료 |
+| `R0.24` | Phase 5 | `GenesyraClient` / Studio 스왑체인 통합 및 정적 Upload 버퍼 동기화 검증 | `render/graphics_sdk/GraphicsSdkDevice.cpp` | `R0.23` | `GenesyraClient --world ecosystem_small --frames 300` | ✅ 완료 |
 | `R0.25` | Phase 6 | Multithreaded Command Recording 및 핫 패스 힙 할당 제거 | `render/graphics_sdk/GraphicsSdkCommandList.cpp`, `GraphicsSdkDevice.cpp`, `tests/render/test_rhi_basic.cpp` | `R0.24` | `sbx_render_tests --test-case="*multithread*"` | ✅ 완료 |
 | `R0.26` | Phase 6 | 다중 Queue (`Graphics`/`Copy`/`Compute`) 및 `CommandPool` 분리 | `render/rhi/RhiTypes.hpp`, `render/graphics_sdk/GraphicsSdkCommandQueue.{hpp,cpp}`, `GraphicsSdkDevice.{hpp,cpp}` | `R0.25` | `sbx_render_tests --test-case="*queues*"` | ✅ 완료 |
-| `R0.27` | Phase 6 | UploadRing 4KB 패딩 병합 및 1% Low / 0.1% Low FPS 분포 계측 | `render/graphics_sdk/GraphicsSdkDevice.cpp`, `apps/client/Application.{hpp,cpp}`, `apps/client/main.cpp` | `R0.26` | `SandboxClient --world ecosystem_10k` | ✅ 완료 |
-| `R0.28` | Phase 7 | 멀티 플랫폼 Surface 매핑(Win32/Xcb/Cocoa/Xlib/Wayland) 및 Tearing PresentMode | `render/graphics_sdk/GraphicsSdkTypes.cpp`, `GraphicsSdkSwapChain.cpp`, `PLATFORM_SUPPORT.md` | `R0.27` | `SandboxTests --test-suite=render` | ✅ 완료 |
+| `R0.27` | Phase 6 | UploadRing 4KB 패딩 병합 및 1% Low / 0.1% Low FPS 분포 계측 | `render/graphics_sdk/GraphicsSdkDevice.cpp`, `apps/client/Application.{hpp,cpp}`, `apps/client/main.cpp` | `R0.26` | `GenesyraClient --world ecosystem_10k` | ✅ 완료 |
+| `R0.28` | Phase 7 | 멀티 플랫폼 Surface 매핑(Win32/Xcb/Cocoa/Xlib/Wayland) 및 Tearing PresentMode | `render/graphics_sdk/GraphicsSdkTypes.cpp`, `GraphicsSdkSwapChain.cpp`, `PLATFORM_SUPPORT.md` | `R0.27` | `GenesyraTests --test-suite=render` | ✅ 완료 |
 | `R0.29` | Phase 7 | GPU Timestamp · 메모리 예산(`queryMemoryBudget`) · `checkStatus()` 통합 | `render/graphics_sdk/GraphicsSdkDevice.{hpp,cpp}` | `R0.28` | `sbx_render_tests --test-case="*gpu timings*"` | ✅ 완료 |
 | `R0.30` | Phase 7 | Device Lost 감지 및 SwapChain Resize/최소화(0×0)/VSync 토글 안정화 | `render/graphics_sdk/GraphicsSdkSwapChain.{hpp,cpp}`, `tests/render/test_rhi_basic.cpp` | `R0.29` | `sbx_render_tests --test-case="*swapchain*"` | ✅ 완료 |
 | `R0.31` | Phase 8 | Graphics UI 연동 호스트 브리지(`GraphicsSdkUiBridge`) 구축 | `render/graphics_sdk/GraphicsSdkUiBridge.{hpp,cpp}`, `GraphicsSdkCommandList.{hpp,cpp}` | `R0.30` | `sbx_render_tests --test-case="*ui_bridge*"` | ✅ 완료 |
@@ -69,12 +69,12 @@
 ### R0.2 — 기존 렌더링 성능 기준선 측정
 - [x] `R0.2.1`: `sbx_render_tests` D3D12 WARP, D3D12(GTX 1660 SUPER), Vulkan(GTX 1660 SUPER) 31/31 통과 및 GPU 타이밍 실측
 - [x] `R0.2.2`: `sbx_bench --only render` 10k/50k 스프라이트 배치 CPU 시간 실측
-- [x] `R0.2.3`: `SandboxClient` 1920×1080 `--vsync off` `ecosystem_small` / `ecosystem_10k` (D3D12 & Vulkan) FPS 및 CPU 타이밍 실측
+- [x] `R0.2.3`: `GenesyraClient` 1920×1080 `--vsync off` `ecosystem_small` / `ecosystem_10k` (D3D12 & Vulkan) FPS 및 CPU 타이밍 실측
 
 ### R0.3 ~ R0.4 — 리팩토링 Worktree, CMake 옵션 및 패키지 연결
 - [x] `R0.3.1`: `D:/Game/Sandbox-GraphicsSDK` Worktree (`refactor/graphics-sdk` 브랜치) 분리 구축
 - [x] `R0.3.2`: `cmake/SbxOptions.cmake`에 `SBX_USE_GRAPHICS_SDK` (기본값 `OFF`) 추가 및 `tools/check_includes.py` 경계 규칙 등록
-- [x] `R0.4.1`: `render/CMakeLists.txt`에서 `find_package(GraphicsSDK CONFIG REQUIRED)` 및 `SandboxRender` `PRIVATE` 링크 구성
+- [x] `R0.4.1`: `render/CMakeLists.txt`에서 `find_package(GraphicsSDK CONFIG REQUIRED)` 및 `GenesyraRender` `PRIVATE` 링크 구성
 
 ### R0.5 ~ R0.11 — Phase 1 Graphics SDK 어댑터 구현
 - [x] `R0.5.1`: `GraphicsSdkTypes.{hpp,cpp}` 포맷/상태/서피스/오류 매핑 및 `verifyAdapterTypeMappings()` 단위 테스트 통과
@@ -96,13 +96,13 @@
 - [x] `R0.17.1`: 동적 `RhiSampler` 조합별 `gfx::PipelinePtr` 변형 캐시(`resolvePipelineVariant`) 및 프레임별 Push Constant 전용 슬롯 버퍼(`FrameSlot::pushBuffer`) 구현
 - [x] `R0.18.1`: `TriangleStrip` → 공용/동적 인덱스 `TriangleList` 자동 변환 및 `CullMode::Back`/`Front` CPU 삼각형 와인딩 필터링 구현
 
-### R0.19 ~ R0.24 — Phase 4~5 전체 렌더 패스, ImGui 및 SandboxClient 통합 검증
+### R0.19 ~ R0.24 — Phase 4~5 전체 렌더 패스, ImGui 및 GenesyraClient 통합 검증
 - [x] `R0.19.1`: `prepareAndReplay()` 렌더 패스 진입 전 Vertex/Index/ConstantBuffer 상태 자동 전이 및 Vulkan 부분 업로드 1회 `fullSlice` 0-초기화 구현
 - [x] `R0.20.1`: `Format::R32Uint` → `gfx::VertexFormat::Float` + `asuint()` 및 `sprite atlas` `Texture2DArray` 매핑으로 `SpriteBatcher` 전체 테스트(`sprite`, `batch_1k`, `assets` 등) 통과
 - [x] `R0.21.1`: `Format::R16Uint` → `gfx::Format::R16UNorm` + `(uint)(raw * 65535.0 + 0.5)`로 `TerrainPass` 및 `gpu timings` 통과
 - [x] `R0.22.1`: `GridPass`, `LinePass` (`overlay` 기준 이미지) 및 `SDK-REQ-009` 불투명 타깃 Readback 알파 불변식 보정 완료
 - [x] `R0.23.1`: `ImGuiRenderer` (`imgui_basic` 기준 이미지 및 1.92 동적 폰트 갱신/클리핑/해제) 통과 및 `tests/render/CMakeLists.txt` 전체 31개 GPU 테스트 활성화
-- [x] `R0.24.1`: `SandboxClient --world ecosystem_small` D3D12 (`--rhi-debug` 경고 0 · 오류 0) 및 Vulkan 실기 구동 검증, 정적 Upload 버퍼 dirty-check 동기화 완료
+- [x] `R0.24.1`: `GenesyraClient --world ecosystem_small` D3D12 (`--rhi-debug` 경고 0 · 오류 0) 및 Vulkan 실기 구동 검증, 정적 Upload 버퍼 dirty-check 동기화 완료
 
 ### R0.25 ~ R0.27 — Phase 6 멀티스레드 기록, 다중 Queue, CPU/Upload 최적화 및 프레임 분포 계측
 - [x] `R0.25.1`: `GraphicsSdkCommandList` 풀 재사용(`m_recordedPasses`, `m_recordedBindings`, `m_passBuffersScratch`, `m_lastBufferStates`), 파이프라인 지연 발행, `m_recordMutex` 스레드 안전화 및 4스레드 병렬 기록 배치 제출 GPU 테스트 통과

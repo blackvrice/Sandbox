@@ -1,6 +1,6 @@
 #pragma once
 // 서버가 돌릴 월드를 이름으로 연다: 시나리오 이름(ecosystem_small …), 게임 프로젝트 폴더(sandbox.project.json 이 있는
-// 곳) 또는 세이브 폴더(world.json 이 있는 곳). SandboxServer --world 와 SandboxClient --world(LocalServerHost, Phase
+// 곳) 또는 세이브 폴더(world.json 이 있는 곳). GenesyraServer --world 와 GenesyraClient --world(LocalServerHost, Phase
 // 10B)가 같은 규칙을 쓴다. docs/15-BUILD.md 7장.
 //
 //   시나리오   loadScenarioContent 로 팩을 읽고 ScenarioRunner(catalog, content, 시나리오, seed)

@@ -1,13 +1,13 @@
 # 테스트 계획서 (`TEST_PLAN.md`)
 
-본 문서는 Graphics SDK 기반 RHI 리팩토링의 모든 단계에서 기존 Sandbox 기능 보존, 렌더링 정확도, 메모리 안전성 및 시뮬레이션 결정론을 검증하기 위한 테스트 계층과 기준을 정의합니다.
+본 문서는 Graphics SDK 기반 RHI 리팩토링의 모든 단계에서 기존 Genesyra 기능 보존, 렌더링 정확도, 메모리 안전성 및 시뮬레이션 결정론을 검증하기 위한 테스트 계층과 기준을 정의합니다.
 
 ---
 
 ## 1. 테스트 계층
 
 ### 1.1 아키텍처 및 경계 정적 검사 (`arch`, `docs`)
-- **목적**: `render/graphics_sdk/`가 네이티브 그래픽/OS 헤더(`d3d12.h`, `vulkan.h`, `Metal.h`, `windows.h`, `imgui.h`)를 직접 include 하지 않고, `SandboxServer`가 `SandboxRender` 및 `GraphicsSDK::Core`에 의존하지 않음을 보장합니다.
+- **목적**: `render/graphics_sdk/`가 네이티브 그래픽/OS 헤더(`d3d12.h`, `vulkan.h`, `Metal.h`, `windows.h`, `imgui.h`)를 직접 include 하지 않고, `GenesyraServer`가 `GenesyraRender` 및 `GraphicsSDK::Core`에 의존하지 않음을 보장합니다.
 - **실행 명령**:
   ```powershell
   python tools/check_includes.py --root .
@@ -16,11 +16,11 @@
   ctest -R "arch_|docs_" --output-on-failure
   ```
 
-### 1.2 RHI 헬퍼 및 어댑터 단위 테스트 (`SandboxTests --test-suite=render`)
+### 1.2 RHI 헬퍼 및 어댑터 단위 테스트 (`GenesyraTests --test-suite=render`)
 - **목적**: GPU 디바이스 생성 없이도 포맷 정보(`formatInfo`), 정렬 계산, `UploadRing` 오프셋 회수, `HandlePool` 세대 검증, `DeferredDestructionQueue` 펜스 순서, 오프라인 리플렉션 검증(`PipelineValidation`), 그리고 `GraphicsSdkTypes`의 모든 열거형/서피스/오류 코드 매핑(`verifyAdapterTypeMappings`)을 검증합니다.
 - **실행 명령**:
   ```powershell
-  .\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\SandboxTests.exe --test-suite=render
+  .\build\windows-msvc-gfxsdk\bin\RelWithDebInfo\GenesyraTests.exe --test-suite=render
   ```
 
 ### 1.3 GPU RHI & 골든 이미지 테스트 (`sbx_render_tests`)

@@ -1,4 +1,4 @@
-# Sandbox Gap Matrix (Studio 감사, 2026-11-03)
+# Genesyra Gap Matrix (Studio 감사, 2026-11-03)
 
 > **감사 문서** (master a1307fc). 벤치마크 ([ENGINE-BENCHMARK](ENGINE-BENCHMARK.md)) 와 실제 소스를 잇는 표. 상태:
 > **Implemented** (코드 + 자동 시험) · **Partial** · **Designed** (상세 설계, 코드 없음) · **Planned** (계획 줄만) · **Missing** · **Unverified**.
@@ -14,7 +14,7 @@
 
 ## 1. Creator Studio (Track B)
 
-| ID | 기능 | 경쟁 근거 | Sandbox 파일 | 상태 | 부족한 부분 | 영향 | 개선안 | P | 버전 | 선행 | 테스트 기준 |
+| ID | 기능 | 경쟁 근거 | Genesyra 파일 | 상태 | 부족한 부분 | 영향 | 개선안 | P | 버전 | 선행 | 테스트 기준 |
 |----|------|-----------|--------------|------|-------------|------|--------|---|------|------|-------------|
 | GM-01 | 프로젝트 홈 · 생성 · 열기 · 최근 | [일반] Unity Hub · Godot 관리자 | core/project/GameProject.hpp:149 createProject, tools/sbx | Partial **⟂접근** | 클라이언트 UI 없음 — sbx new (CLI) 만 | UX: 알파 G1 실패 | Studio Home → ProjectService → createProject (25 5장 ① ②) | P0 | v0.5 (M6-T1) | — | CTest studio_new_project |
 | GM-02 | GUI 빌드 · 패키징 · 누락 검사 | [일반] Build Settings · Export | core/package/GamePackage.hpp:83 buildPackage | Partial **⟂접근** | UI 없음 (sbx build), 누락 검사 없음 | UX: G8 실패 | BuildService + "빌드" 화면 (25 5장 ⑩) | P0 | v0.5 (M6-T3 확장) | GM-03 | CTest studio_build (빈 캐시에서 열기) |
@@ -38,7 +38,7 @@
 | GM-20 | Scene/Game 뷰 분리 · 다중 모니터 | [일반] · G3 | 한 뷰 | Missing | 두 카메라 · 떼어 낸 창 | UX | 25 4 · 5장 | P3 | v0.6 | — | 수동 QA |
 | GM-21 | 게임 UI 런타임 | U4 | ui/ 없음 | Designed (ADR-0079, 20 2장) | 전부 | G5 | 20 M3 그대로 | P0 | v0.5 (M3) | M2-T5 ✅ | 20 M3 시험 |
 | GM-22 | 게임 UI 시각 디자이너 | U4 UI Builder | 없음 | Planned (21 4장 v0.6) | 전부 | G5 (v0.6) | 25 8장 — 같은 문서 편집 | P1 | v0.6 | GM-21 | 수동 QA · 문서 왕복 unit |
-| GM-23 | 서버 + N 클라이언트 테스트 단추 | R3 · E1 · U3 | network LocalServerHost, platform/process (SandboxProcess) | Partial | 단추 · 프로세스 관리 · 한 번에 끝내기 | G6 멀티 | TestService (25 3장) | P1 | v0.6 | — | CTest (서버 + 2 헤드리스) |
+| GM-23 | 서버 + N 클라이언트 테스트 단추 | R3 · E1 · U3 | network LocalServerHost, platform/process (GenesyraProcess) | Partial | 단추 · 프로세스 관리 · 한 번에 끝내기 | G6 멀티 | TestService (25 3장) | P1 | v0.6 | — | CTest (서버 + 2 헤드리스) |
 | GM-24 | 지연 · 손실 모의 (사용자용) | R3 · E1 | network/transport/SimulatedTransport.hpp (시험 전용) | Partial **⟂접근** | 옵션 · UI | 네트워크 버그 발견 | 클라이언트 · 서버 옵션 + Test 화면 | P2 | v0.6 | GM-23 | net 시험 |
 | GM-25 | 데이터 편집 GUI (키/값 · 배열 · 객체) | [일반] | editor/ui/InspectorPanel (FieldMeta), TriggerForm | Partial | 콘텐츠 JSON 일반 폼 | 초보자 | 26 6장 | P2 | v0.6 | — | unit (스키마 → 폼 왕복) |
 | GM-26 | 시각 스크립팅 캔버스 | [일반] | 트리거 폼 (ADR-0052) | Planned (v0.6) | 노드 그래프 | 노코드 | 기존 계획 | P2 | v0.6 | — | 수동 QA |
@@ -49,7 +49,7 @@
 
 ## 2. Engine Runtime (Track A) — Studio 관점에서 본 것만 (나머지는 22 · 23)
 
-| ID | 기능 | Sandbox 파일 | 상태 | 부족 · 개선 | P | 버전 |
+| ID | 기능 | Genesyra 파일 | 상태 | 부족 · 개선 | P | 버전 |
 |----|------|--------------|------|-------------|---|------|
 | GM-31 | Edit/Play (원본 보존) | ADR-0053, unit_network · unit_client | Implemented | — | — | ✅ |
 | GM-32 | Inspector 자동 생성 (리플렉션) | editor/ui/InspectorPanel, 10 E4 | Implemented | 오버라이드 표시 (GM-18) | — | ✅ |

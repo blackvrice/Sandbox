@@ -113,7 +113,7 @@ struct FakeRenderer final : IFrameRenderer {
     int renders = 0, worldRenders = 0;
     usize lastSprites = 0;
     void resize(u32, u32) override {}
-    void render(f64, const render::RenderWorld* w, ImDrawData*) override {
+    void render(f64, const render::RenderWorld* w, const appshell::GpuLayerFrame*) override {
         ++renders;
         if (w != nullptr) {
             ++worldRenders;

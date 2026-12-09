@@ -55,17 +55,17 @@ TEST_SUITE("foundation") {
         const fs::path root = fs::temp_directory_path() / "sbx-tests" / "diag-report";
         std::error_code ec;
         fs::remove_all(root, ec);
-        auto a = diag::createReportDir(root, "SandboxServer");
-        auto b = diag::createReportDir(root, "SandboxServer");
+        auto a = diag::createReportDir(root, "GenesyraServer");
+        auto b = diag::createReportDir(root, "GenesyraServer");
         REQUIRE(a.has_value());
         REQUIRE(b.has_value());
         CHECK(*a != *b);
-        CHECK(a->filename().string().ends_with("-SandboxServer"));
+        CHECK(a->filename().string().ends_with("-GenesyraServer"));
 
         diag::ScrubRules r;
         r.secrets = {"SECRETKEY123"};
         r.homes = {"C:\\Users\\Kim"};
-        diag::ReportInfo info{"SandboxServer",
+        diag::ReportInfo info{"GenesyraServer",
                               "exception 0xC0000005 (access violation)",
                               {"--owner-key", "SECRETKEY123", "--world", "C:\\Users\\Kim\\g \"q\""},
                               {{"world", "C:\\Users\\Kim\\g"}}};

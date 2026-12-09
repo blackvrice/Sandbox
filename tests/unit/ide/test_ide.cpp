@@ -1,4 +1,4 @@
-// SandboxIDE (ADR-0217) — IDE 서비스 (파일 형식 · 프로젝트 · 경로 검사 · 문서 저장) 와 IDE 작업 공간 (헤드리스 — 창 · GPU 없이 어림 글자
+// GenesyraIDE (ADR-0217) — IDE 서비스 (파일 형식 · 프로젝트 · 경로 검사 · 문서 저장) 와 IDE 작업 공간 (헤드리스 — 창 · GPU 없이 어림 글자
 // 측정으로 도킹 · 메뉴 · 탐색기 · 편집기 · 저장 · 단축키).
 
 #include <doctest/doctest.h>
@@ -249,7 +249,7 @@ std::optional<usize> rowOf(IdeWorkspace& ws, std::string_view text) {
 TEST_SUITE("ide") {
 
     TEST_CASE("ide file types: 형식 · 지금 하는 일 (의미 분석이 없는 형식을 지원한다고 하지 않는다)") {
-        CHECK(ideFileType("a/b/regen.ts") == IdeFileType::SandboxScript);
+        CHECK(ideFileType("a/b/regen.ts") == IdeFileType::GenesyraScript);
         CHECK(ideFileType("pack.JSON") == IdeFileType::Json);
         CHECK(ideFileType("x.yml") == IdeFileType::Yaml);
         CHECK(ideFileType("README.md") == IdeFileType::Markdown);
@@ -257,8 +257,8 @@ TEST_SUITE("ide") {
         CHECK(ideFileType("hud.gcss") == IdeFileType::Gcss);
         CHECK(ideFileType("LICENSE") == IdeFileType::Text);
         CHECK(ideFileType("icon.png") == IdeFileType::Binary);
-        CHECK(ideFileTypeName(IdeFileType::SandboxScript) == "SandboxScript");
-        const auto ts = ideSupport(IdeFileType::SandboxScript);
+        CHECK(ideFileTypeName(IdeFileType::GenesyraScript) == "GenesyraScript");
+        const auto ts = ideSupport(IdeFileType::GenesyraScript);
         CHECK(ts.edit);
         CHECK(ts.syntax);
         CHECK(ts.semantic); // 검사기의 진단 (팩 스크립트 — ADR-0218)
@@ -301,7 +301,7 @@ TEST_SUITE("ide") {
         auto id = docs.open(*p, "content/regen/scripts/regen.ts");
         REQUIRE(id);
         CHECK(docs.open(*p, "content/regen/scripts/regen.ts").value() == *id); // 같은 문서
-        CHECK(docs.type(*id) == IdeFileType::SandboxScript);
+        CHECK(docs.type(*id) == IdeFileType::GenesyraScript);
         CHECK_FALSE(docs.dirty(*id));
         REQUIRE(docs.setText(*id, "export function onTick() { return 2; }\n"));
         CHECK(docs.dirty(*id));
@@ -329,7 +329,7 @@ TEST_SUITE("ide") {
     TEST_CASE("ide workspace: 프로젝트 없이 시작 · 메뉴 · 상태 표시줄 · 시작 글 (읽기 전용)") {
         Rig r;
         CHECK(r.ws->project() == nullptr);
-        CHECK(r.ws->title() == "SandboxIDE");
+        CHECK(r.ws->title() == "GenesyraIDE");
         const auto& menus = r.ws->menus();
         REQUIRE(menus.size() == 7);
         CHECK(menus[0].label == "파일");
@@ -359,7 +359,7 @@ TEST_SUITE("ide") {
         Rig r;
         REQUIRE(r.ws->openProject(tp.root));
         r.frame();
-        CHECK(r.ws->explorer().header().find("Sandbox 프로젝트") != std::string::npos);
+        CHECK(r.ws->explorer().header().find("Genesyra 프로젝트") != std::string::npos);
         const auto row = rowOf(*r.ws, "regen.ts");
         REQUIRE(row);
         r.ws->explorer().reveal(*row);
@@ -371,7 +371,7 @@ TEST_SUITE("ide") {
         CHECK(r.ws->editor().editor().text() == "export function onTick() {\n    return 1;\n}\n");
         CHECK_FALSE(r.ws->editor().editor().readOnly());
         CHECK(r.ws->title().find("regen.ts") != std::string::npos);
-        CHECK(r.ws->statusBar().right().find("SandboxScript") != std::string::npos);
+        CHECK(r.ws->statusBar().right().find("GenesyraScript") != std::string::npos);
         CHECK(r.ws->statusBar().right().find("줄 1, 칸 1") != std::string::npos);
         // 글자를 친다 (편집기에 포커스 — 열면 옮긴다)
         r.feed({TextInput{U'/'}, TextInput{U'/'}, TextInput{U'한'}});
@@ -1043,22 +1043,22 @@ TEST_SUITE("ide") {
         }
     }
 
-    TEST_CASE("ide run plan (ADR-0222): 게임 실행 = SandboxClient --world, 테스트 세션 = 서버 + 클라이언트 2, 로그는 .sandbox/run") {
+    TEST_CASE("ide run plan (ADR-0222): 게임 실행 = GenesyraClient --world, 테스트 세션 = 서버 + 클라이언트 2, 로그는 .sandbox/run") {
         using ide::services::IdeRunKind;
-        const ide::services::IdeRunPaths paths{"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"};
+        const ide::services::IdeRunPaths paths{"C:/bin/GenesyraClient.exe", "C:/bin/GenesyraServer.exe"};
         const auto play = ide::services::planIdeRun(IdeRunKind::Play, "C:/proj", paths);
         REQUIRE(play);
         REQUIRE(play->size() == 1);
-        CHECK((*play)[0].argv == std::vector<std::string>{"C:/bin/SandboxClient.exe", "--world", "C:/proj"});
+        CHECK((*play)[0].argv == std::vector<std::string>{"C:/bin/GenesyraClient.exe", "--world", "C:/proj"});
         CHECK((*play)[0].log == fs::path("C:/proj") / ".sandbox" / "run" / "play.log");
         const auto session = ide::services::planIdeRun(IdeRunKind::TestSession, "C:/proj", paths);
         REQUIRE(session);
         REQUIRE(session->size() == 3);
         CHECK((*session)[0].label == "서버");
-        CHECK((*session)[0].argv[0] == "C:/bin/SandboxServer.exe");
+        CHECK((*session)[0].argv[0] == "C:/bin/GenesyraServer.exe");
         CHECK((*session)[2].label == "player-2");
         CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::Play, "C:/proj", {}));
-        CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::TestSession, "C:/proj", {"C:/bin/SandboxClient.exe", {}}));
+        CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::TestSession, "C:/proj", {"C:/bin/GenesyraClient.exe", {}}));
         CHECK_FALSE(ide::services::planIdeRun(IdeRunKind::Play, {}, paths));
     }
 
@@ -1135,12 +1135,12 @@ TEST_SUITE("ide") {
 
         // 실행 — 가짜 런처: 띄운 인자, 로그 꼬리 (끝난 줄만), 끝, 중지
         FakeLauncher fake;
-        r.ws->setRunner(&fake, {"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"});
+        r.ws->setRunner(&fake, {"C:/bin/GenesyraClient.exe", "C:/bin/GenesyraServer.exe"});
         r.frame();
         CHECK(menuItem("게임 실행")->enabled);
         r.key(Key::F5);
         REQUIRE(fake.launched.size() == 1);
-        CHECK(fake.launched[0].argv == std::vector<std::string>{"C:/bin/SandboxClient.exe", "--world", pathText(r.ws->project()->root())});
+        CHECK(fake.launched[0].argv == std::vector<std::string>{"C:/bin/GenesyraClient.exe", "--world", pathText(r.ws->project()->root())});
         CHECK(r.ws->statusBar().left().find("실행 중 1") != std::string::npos);
         CHECK_FALSE(menuItem("게임 실행")->enabled); // 돌고 있다
         fs::create_directories(fake.launched[0].log.parent_path());
@@ -1314,7 +1314,7 @@ TEST_SUITE("ide") {
         CHECK_FALSE(parseIdeRunConfig("2 speed=3"));
         // 계획 — 클라이언트 수 · 흉내가 서버 · 클라이언트 인자로
         const auto plan = ide::services::planIdeRun(ide::services::IdeRunKind::TestSession, "C:/proj",
-                                                    {"C:/bin/SandboxClient.exe", "C:/bin/SandboxServer.exe"}, *c1);
+                                                    {"C:/bin/GenesyraClient.exe", "C:/bin/GenesyraServer.exe"}, *c1);
         REQUIRE(plan);
         CHECK(plan->size() == 4);
         CHECK(std::ranges::find((*plan)[0].argv, std::string("latency=80,jitter=10,loss=0.05")) != (*plan)[0].argv.end());
@@ -1872,7 +1872,7 @@ TEST_SUITE("ide") {
         tb = r.ws->dock().toolbar();
         REQUIRE(tb != nullptr);
         CHECK(tb->items()[1].enabled);
-        CHECK(tb->items()[4].enabled); // Sandbox 프로젝트 — 검사
+        CHECK(tb->items()[4].enabled); // Genesyra 프로젝트 — 검사
         r.click(at(1));
         r.frame();
         CHECK_FALSE(r.ws->anyDirty());
@@ -2380,7 +2380,7 @@ TEST_SUITE("ide") {
             editor::gui::CodeEditor& ed = r.ws->editor().editor();
             REQUIRE(r.ws->openFile("content/regen/scripts/regen.ts"));
             r.frame();
-            CHECK(ed.editing() == editor::gui::codeEditingFor(editor::SyntaxLanguage::SandboxScript));
+            CHECK(ed.editing() == editor::gui::codeEditingFor(editor::SyntaxLanguage::GenesyraScript));
             // Ctrl+/ — 캐럿 줄 주석 (한 되돌리기 단계), Alt+↓ — 줄 옮기기
             r.ctrl(Key::Slash);
             CHECK(r.line(0) == "// export function onTick() {");
@@ -2476,7 +2476,7 @@ TEST_SUITE("ide") {
         REQUIRE(formatItem() != nullptr);
         CHECK_FALSE(formatItem()->enabled);
         CHECK_FALSE(r.ws->formatActive());
-        CHECK(lastLog() == "서식 맞추기는 SandboxScript (.ts) 문서만 된다");
+        CHECK(lastLog() == "서식 맞추기는 GenesyraScript (.ts) 문서만 된다");
     }
 
     TEST_CASE("ide link (ADR-0235): 기록 · 받은 \"파일 열기\" — 그 줄 · 칸으로, 다른 프로젝트 · 프로젝트 밖 경로 · 없는 파일은 거절") {
@@ -2506,7 +2506,7 @@ TEST_SUITE("ide") {
             q.path = std::move(path);
             q.line = line;
             q.column = column;
-            q.from = "SandboxStudio";
+            q.from = "GenesyraStudio";
             REQUIRE(svc::sendOpenRequest(link.root, *ide, q, svc::nowUnixMs()).has_value());
             tick();
         };
@@ -2515,20 +2515,20 @@ TEST_SUITE("ide") {
         REQUIRE(r.ws->activeDocument().has_value());
         CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "content/regen/scripts/regen.ts");
         CHECK(r.ws->editor().editor().buffer().selection().caret == editor::gui::CodePos{1, 5});
-        CHECK(lastLog() == "SandboxStudio 의 요청으로 열었다: content/regen/scripts/regen.ts:2");
+        CHECK(lastLog() == "GenesyraStudio 의 요청으로 열었다: content/regen/scripts/regen.ts:2");
         // 줄 없이
         send("notes.md", 0, 0, tp.root);
         CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
-        CHECK(lastLog() == "SandboxStudio 의 요청으로 열었다: notes.md");
+        CHECK(lastLog() == "GenesyraStudio 의 요청으로 열었다: notes.md");
         // 거절 — 다른 프로젝트 · 프로젝트 밖 경로 · 없는 파일 (지금 문서 그대로)
         send("notes.md", 1, 1, link.root);
-        CHECK(lastLog().starts_with("SandboxStudio 의 요청을 받지 않았다 — 이 IDE 의 프로젝트가 아니다"));
+        CHECK(lastLog().starts_with("GenesyraStudio 의 요청을 받지 않았다 — 이 IDE 의 프로젝트가 아니다"));
         for (const char* bad : {"../outside.md", "content/../../x.md", "/etc/passwd", "C:/Windows/win.ini", "content\\regen\\pack.json"}) {
             send(bad, 1, 1, tp.root);
-            CHECK(lastLog().starts_with("SandboxStudio 의 요청을 받지 않았다 — 프로젝트 안 경로가 아니다"));
+            CHECK(lastLog().starts_with("GenesyraStudio 의 요청을 받지 않았다 — 프로젝트 안 경로가 아니다"));
         }
         send("content/nope.ts", 1, 1, tp.root);
-        CHECK(lastLog().starts_with("SandboxStudio 의 요청: 열지 못했다"));
+        CHECK(lastLog().starts_with("GenesyraStudio 의 요청: 열지 못했다"));
         CHECK(r.ws->documents().rel(*r.ws->activeDocument()) == "notes.md");
         // 틀린 요청 파일
         std::ofstream(r.ws->ideLink()->inbox() / "0-bad.json", std::ios::binary) << "{";
@@ -2540,7 +2540,7 @@ TEST_SUITE("ide") {
         CHECK_FALSE(fs::exists(record));
     }
 
-    TEST_CASE("ide gxml · gcss (ADR-0236): GraphicsUI 강조기로 칠한다 — 스크립트 · JSON 은 Sandbox 강조기, 글은 한 색") {
+    TEST_CASE("ide gxml · gcss (ADR-0236): GraphicsUI 강조기로 칠한다 — 스크립트 · JSON 은 Genesyra 강조기, 글은 한 색") {
         TempProject tp;
         tp.write("hud.gxml", "<Window id=\"hud\">\n  <!-- 주석 -->\n  <Button text=\"확인\"/>\n</Window>\n");
         tp.write("hud.gcss", ".title { color: #ffffff; }\n");
@@ -2687,7 +2687,7 @@ TEST_SUITE("ide") {
             }
             return std::string("(없음)");
         };
-        CHECK(explorerDetail("regen.ts") == "M · SandboxScript");
+        CHECK(explorerDetail("regen.ts") == "M · GenesyraScript");
         CHECK(explorerDetail("notes.md") == "? · Markdown");
         CHECK(explorerDetail("pack.json") == "JSON");
         // 변경 패널 — 머리글 · 줄 · 누르면 그 파일
@@ -2712,7 +2712,7 @@ TEST_SUITE("ide") {
         CHECK(statusCalls == 2);
         CHECK(r.ws->git().entries.empty());
         CHECK(changes.header() == "main — 바뀐 파일 없음");
-        CHECK(explorerDetail("regen.ts") == "SandboxScript");
+        CHECK(explorerDetail("regen.ts") == "GenesyraScript");
         // 보기 › 변경 (Git) · Git 상태 새로 고침
         const auto& view = r.ws->menus()[3].items;
         CHECK(std::ranges::any_of(view, [](const gui::MenuItem& i) { return i.label == "변경 (Git)" && i.enabled; }));
@@ -2751,7 +2751,7 @@ TEST_SUITE("ide") {
         };
         git({"init", "-q"});
         git({"config", "user.email", "test@example.invalid"});
-        git({"config", "user.name", "Sandbox Test"});
+        git({"config", "user.name", "Genesyra Test"});
         git({"config", "core.autocrlf", "false"});
         git({"add", "content/regen/scripts/regen.ts", "content/regen/pack.json"});
         git({"commit", "-q", "-m", "first"});

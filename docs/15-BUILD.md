@@ -1,7 +1,7 @@
 # 15. 빌드
 
 > **참조 문서.** 툴체인, CMake 구조, 의존성, 실행 옵션, CI를 설명합니다. 근거: [ADR-0009](adr/0009-msvc-toolchain.md).
-> 상태 (2026-10-26): 1~9장 모두 현재 빌드의 설명입니다 (Phase 1 에서 시작, 7장 실행 옵션은 SandboxServer · SandboxClient ·
+> 상태 (2026-10-26): 1~9장 모두 현재 빌드의 설명입니다 (Phase 1 에서 시작, 7장 실행 옵션은 GenesyraServer · GenesyraClient ·
 > sbx_sim_check · sbx (v0.2 프로젝트 · 패키지, v0.3 SDK) · sbx_net_probe · sbx_bench 까지). `[계획]` 표시가 붙은 것만 아직 없습니다.
 
 ---
@@ -78,32 +78,34 @@ cmake --preset linux-clang -D CMAKE_CXX_COMPILER=clang++-19
 cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 ```
 
-실행 파일은 `build/<프리셋>/bin/<Config>/`에 모입니다 (예: `build/windows-msvc/bin/Debug/SandboxServer.exe`).
+실행 파일은 `build/<프리셋>/bin/<Config>/`에 모입니다 (예: `build/windows-msvc/bin/Debug/GenesyraServer.exe`).
 
 ## 3. 옵션
 
 | 옵션                     | 기본        | 의미                                                                               | 상태                  |
 |--------------------------|-------------|------------------------------------------------------------------------------------|-----------------------|
-| `SBX_BUILD_SERVER`       | ON          | SandboxServer                                                                      | 구현                  |
-| `SBX_BUILD_TESTS`        | ON          | SandboxTests + CTest 등록                                                          | 구현                  |
+| `SBX_BUILD_SERVER`       | ON          | GenesyraServer                                                                      | 구현                  |
+| `SBX_BUILD_TESTS`        | ON          | GenesyraTests + CTest 등록                                                          | 구현                  |
 | `SBX_BUILD_TOOLS`        | ON          | 개발 도구 `sbx_sim_check` · `sbx_net_probe` (9) · `sbx` (v0.2)                     | 구현 (Phase 3)        |
 | `SBX_WARNINGS_AS_ERRORS` | OFF (CI ON) | 경고 = 에러                                                                        | 구현                  |
 | `SBX_ENABLE_TEST_HOOKS`  | = `SBX_BUILD_TESTS` | 시험 훅 — `--crash-test` (클라이언트 · 서버) · `--abort-after-autosaves` 와 그 CTest (`crash_report_*` · `studio_recovery`). 배포 구성은 OFF (옵션 없음 — 모르는 옵션, 묶음 `BUILD.txt` 의 `test hooks off`) — ADR-0216 | 구현 |
 | `SBX_BOUNDARY_SELFTEST`  | OFF         | 내부: 경계 검사 실패 경로 시험 (테스트만 켬)                                       | 구현                  |
-| `SBX_BUILD_CLIENT`       | ON          | SandboxClient (+ CTest `client_*`, 스위트 client) — Studio 는 `SBX_BUILD_STUDIO` 와 함께 | 구현 (Phase 6)        |
-| `SBX_BUILD_STUDIO`       | ON          | SandboxStudio · SandboxStudioApp (+ CTest `studio_*`). `SBX_BUILD_CLIENT` 가 켜졌을 때만. OFF 는 `SBX_BUILD_TESTS=OFF` 와 함께 (시험이 Studio 를 쓴다 — 아니면 구성이 멈춘다). Client · Server · 도구만 = 게임만 구성 (APP-G-01, ADR-0266) | 구현 |
-| `SBX_BUILD_IDE`          | ON          | SandboxIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
-| `SBX_BUILD_HUB`          | ON          | SandboxHub (+ CTest `hub_*`) — 플랫폼 런처 (APP-E-01, ADR-0246). Hub 서비스 (hub/services) 와 스위트 hub 는 언제나, 화면 (hub/gui) 은 GUI 스택과 | 구현 |
+| `SBX_BUILD_CLIENT`       | ON          | GenesyraClient (+ CTest `client_*`, 스위트 client) — Studio 는 `SBX_BUILD_STUDIO` 와 함께 | 구현 (Phase 6)        |
+| `SBX_BUILD_STUDIO`       | ON          | GenesyraStudio · GenesyraStudioApp (+ CTest `studio_*`). `SBX_BUILD_CLIENT` 가 켜졌을 때만. OFF 는 `SBX_BUILD_TESTS=OFF` 와 함께 (시험이 Studio 를 쓴다 — 아니면 구성이 멈춘다). Client · Server · 도구만 = 게임만 구성 (APP-G-01, ADR-0266) | 구현 |
+| `SBX_BUILD_IDE`          | ON          | GenesyraIDE (+ CTest `ide_*`) — 스크립트 · 코드 개발 환경. IDE 라이브러리 (ide/) 와 스위트 ide 는 언제나 (ADR-0217) | 구현 |
+| `SBX_BUILD_HUB`          | ON          | GenesyraHub (+ CTest `hub_*`) — 플랫폼 런처 (APP-E-01, ADR-0246). Hub 서비스 (hub/services) 와 스위트 hub 는 언제나, 화면 (hub/gui) 은 GUI 스택과 | 구현 |
 | `SBX_BUILD_BENCH`        | OFF         | sbx_bench + CTest `bench_quick` (EnTT 기준선은 `[계획]`)                           | 구현                  |
 | `SBX_BUILD_GUI`          | (내부 — 옵션 아님) | CLIENT · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (서버 · 도구 전용 구성) 면 Platform 창 · Render · GraphicsSDK · GraphicsUI · uihost · ImGui · 셰이더 (DXC 내려받기) · 편집기 / IDE 화면 라이브러리를 만들지 않고, 생기면 구성이 멈춘다 — Platform 은 crash · process 만, editor/ide 는 서비스만. CTest `arch_headless_configure` · CI `server-only` (APP-C-03, ADR-0244) | 구현 |
-| `SBX_BUILD_AUTHORING_GUI`| (내부 — 옵션 아님) | GUI 스택이 있고 (CLIENT 와 STUDIO) · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (게임만 구성) 면 SandboxEditor · GuiKit · StudioGui · IdeGui · HubGui 를 만들지 않고, 생기면 구성이 멈춘다 (`SBX game-only build violation`). 서비스 (EditorServices · IdeServices · HubServices) 는 그대로. CTest `arch_game_only_configure` (APP-G-01, ADR-0266) | 구현 |
+| `SBX_BUILD_AUTHORING_GUI`| (내부 — 옵션 아님) | GUI 스택이 있고 (CLIENT 와 STUDIO) · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (게임만 구성) 면 GenesyraEditor · GuiKit · StudioGui · IdeGui · HubGui 를 만들지 않고, 생기면 구성이 멈춘다 (`SBX game-only build violation`). 서비스 (EditorServices · IdeServices · HubServices) 는 그대로. CTest `arch_game_only_configure` (APP-G-01, ADR-0266) | 구현 |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
-| `SBX_SYSTEM_GRAPHICS_SDK`| OFF         | 설치된 Graphics SDK (CMAKE_PREFIX_PATH · GraphicsSDK_DIR) 를 쓴다. 기본은 external/graphics-sdk 를 함께 빌드 | 구현 (ADR-0169) |
+| `SBX_GRAPHICS_PACKAGE_DIR` | (빈 값)   | 풀린 GraphicsUI + GraphicsSDK 설치 prefix 를 그대로 쓴다 (업스트림을 고치며 시험 · Windows 밖). 비우면 고정 Graphics 패키지를 받는다 (5.1) | 구현 (ADR-0291) |
+| `SBX_GRAPHICS_PACKAGE_ZIP` | (빈 값)   | 받지 않고 풀 고정 패키지 ZIP (오프라인 · 릴리스 전 시험 — SHA-256 이 같아야 한다) | 구현 (ADR-0291) |
+| `SBX_GRAPHICS_CACHE`     | `.cache/graphics` | 받은 패키지를 푸는 곳 (프리셋끼리 같이 쓴다, .gitignore)               | 구현 (ADR-0291) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
-| `SBX_BUILD_SHADERS`      | ON(Windows) | HLSL 을 DXC 로 빌드해 SandboxRender 에 내장, 정의 `SBX_HAS_SHADERS`. Python 3 필요 | 구현 (Phase 7B)       |
+| `SBX_BUILD_SHADERS`      | ON(Windows) | HLSL 을 DXC 로 빌드해 GenesyraRender 에 내장, 정의 `SBX_HAS_SHADERS`. Python 3 필요 | 구현 (Phase 7B)       |
 | `SBX_DXC`                | (빔)        | dxc 경로. 비면 Windows 는 고정 버전을 `.cache/dxc/` 로, Linux 는 PATH 의 dxc       | 구현 (Phase 7B · 13A) |
 | `SBX_SHADER_MSL`         | ON(macOS)   | 셰이더를 MSL 로도 내장 (호스트 도구 sbx_msl, 정의 `SBX_HAS_MSL`). 교차 빌드 불가   | 구현 (Phase 14A)      |
 | `SBX_SHADER_HOT_RELOAD`  | ON(Debug)   | 런타임 DXC 호출 허용                                                               | `[계획]` Phase 8 이후 |
@@ -118,15 +120,15 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 sbx_warnings              INTERFACE  경고 수준. MSVC: /W4 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor
 sbx_strict_conversions    INTERFACE  -Wconversion -Wsign-conversion (Foundation·Core 만)
 sbx_simulation_flags      INTERFACE  /fp:precise · -ffp-contract=off -fno-fast-math  (04-DETERMINISM 4.6)
-SandboxFoundation         STATIC     include 루트 = 저장소 루트 + build/<preset>/generated. PUBLIC Threads::Threads (JobSystem, 5B)
+GenesyraFoundation         STATIC     include 루트 = 저장소 루트 + build/<preset>/generated. PUBLIC Threads::Threads (JobSystem, 5B)
 sbx_nlohmann_json         INTERFACE  external/nlohmann_json (SYSTEM include, JSON_USE_IMPLICIT_CONVERSIONS=0)
 sbx_doctest               INTERFACE  external/doctest (SYSTEM include), DOCTEST_CONFIG_USE_STD_HEADERS (5A, MSVC)
-SandboxScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_flags (v0.3 — 컴파일러 · 검증기 · VM · Host 표 · SDK 생성).
+GenesyraScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_flags (v0.3 — 컴파일러 · 검증기 · VM · Host 표 · SDK 생성).
                                      Core · Network · Render · Platform · Editor 를 모른다 (sbx_forbid_link · check_includes.py — ADR-0056 9)
-SandboxScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
-                                     PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · SandboxClient 는 링크하지 않는다
-SandboxCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags
-SandboxPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
+GenesyraScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
+                                     PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · GenesyraClient 는 링크하지 않는다
+GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags
+GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
                                      SBX_ENABLE_X11 (Linux, 13B): platform/linux/* + X11::X11 (+ X11::Xi → SBX_HAS_XINPUT2),
                                      PUBLIC SBX_HAS_X11. SBX_ENABLE_WAYLAND (Linux, 13C): WaylandWindow · WaylandInput +
@@ -134,51 +136,52 @@ SandboxPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_jso
                                      APPLE (14B): OBJCXX + platform/macos (CocoaWindow.mm -fobjc-arc) + AppKit · QuartzCore ·
                                      CoreGraphics, PUBLIC SBX_HAS_COCOA. 그 밖(Linux 에서 둘 다 끔): platform/stub
                                      platform/linux/X11KeyMap 은 순수 표라 모든 OS 에서 컴파일한다 (Win32KeyMap 과 같다)
-SandboxRender             STATIC     PUBLIC Platform, PRIVATE sbx_stb. 항상 빌드 (RHI 순수 로직·이미지 비교 단위 테스트). Core 를 모른다
-                                     render/graphics_sdk/* + PRIVATE GraphicsSDK::Core (ADR-0168 · 0169 — 기본 external/graphics-sdk 를 함께
-                                     빌드). PUBLIC SBX_HAS_D3D12 (WIN32) · SBX_HAS_VULKAN (SBX_ENABLE_VULKAN) · SBX_HAS_METAL
+GenesyraRender             STATIC     PUBLIC Platform, PRIVATE sbx_stb. 항상 빌드 (RHI 순수 로직·이미지 비교 단위 테스트). Core 를 모른다
+                                     render/graphics_sdk/* + PRIVATE GraphicsSDK::Core (ADR-0168 — Graphics 패키지, ADR-0291).
+                                     PUBLIC SBX_HAS_D3D12 (WIN32) · SBX_HAS_VULKAN (SBX_ENABLE_VULKAN) · SBX_HAS_METAL
                                      (SBX_ENABLE_METAL) — 백엔드는 rhi/RenderDeviceFactory 가 고르고 SDK 가 연다. 구성 때 shaders/*.hlsl 를
                                      generated/render/generated/GraphicsSdkHlslSources.hpp 로 (D3D12 런타임 FXC — ADR-0171)
                                      SBX_BUILD_SHADERS: sbx_add_shader 가 만든 generated/render/generated/*Shader.cpp 를 소스에 더하고
                                      PUBLIC SBX_HAS_SHADERS=1 (7B, cmake/SbxShaders.cmake). SBX_SHADER_MSL: + PUBLIC SBX_HAS_MSL=1 (14A)
 sbx_stb_impl              OBJECT     render/asset/StbImpl.cpp — stb 구현 TU (sbx_warnings 밖)
-GraphicsSDKCore           STATIC     external/graphics-sdk (EXCLUDE_FROM_ALL · SYSTEM — SDK 의 경고 설정, ADR-0169). D3D12 · Vulkan
-                                     (헤더 = external/vulkan-headers, Linux XCB) · Metal 을 Sandbox 옵션대로
+GraphicsSDK::Core         IMPORTED   Graphics 패키지 (cmake/SbxGraphicsPackage.cmake — ADR-0291) 의 정적 라이브러리. D3D12 + Vulkan,
+                                     Debug (GraphicsSDKCored.lib, /MDd) · Release (/MD — RelWithDebInfo · MinSizeRel 도). include 는 SYSTEM
 sbx_gxml_core(<타깃> …)    함수       (THEMES — 테마마다 dark · light · high-contrast 변형: theme/design_tokens.json 의 GCSS 변수를 앞에 붙여
-                                     document_<이름>_<테마>(), ADR-0176) GXML · GCSS → C++ 헤더 (빌드 때 external/graphics-ui/tools/gxmlc.py --compile-core — UI-R2-02,
+                                     document_<이름>_<테마>(), ADR-0176) GXML · GCSS → C++ 헤더 (빌드 때 패키지의 share/GraphicsUI/compilers/gxmlc.py --compile-core — UI-R2-02,
                                      ADR-0175, cmake/SbxGxml.cmake). Python ≥ 3.11 이 필요 (없으면 SBX_GXML_AVAILABLE=OFF — GXML 화면 없이 빌드,
                                      SBX_HAS_GXML 정의 없음). 생성물은 <빌드>/generated/gxml (커밋하지 않는다)
-GraphicsUICore            STATIC     external/graphics-ui 의 Core 만 (UI-R1, ADR-0174 — cmake/SbxGraphicsUi.cmake, 별칭 GraphicsUI::Core).
-                                     소스 = CORE_SOURCES.txt (그 커밋의 GraphicsUI CMakeLists 목록), C++23 · SYSTEM include · MSVC /permissive-
-                                     /utf-8 (sbx_warnings 밖). 생성 헤더 graphics-ui/core/version.hpp (VERSION). 항상 구성, 링크는 아래 둘만
-SandboxStudioGui          STATIC     PUBLIC EditorServices UiHost (UI-R2-01 — editor/gui, GraphicsUI Studio 화면). Network · Render · Editor ·
+GraphicsUI::Core          IMPORTED   Graphics 패키지의 GraphicsUI Core (UI-R1, ADR-0174 · 0291) — C++23, include 는 SYSTEM (sbx_warnings 밖).
+                                     GUI 구성에 늘 있다, 링크는 아래 둘 · 앱 · 시험만
+GraphicsUI::SdkRenderer   IMPORTED   Graphics 패키지의 GPU UI 렌더러 (ADR-0256 · 0291) — 패키지의 GraphicsSDK::Core 로 빌드 (한 SDK), DirectWrite.
+                                     INTERFACE SBX_HAS_GRAPHICS_UI_SDK=1 (구성이 붙인다). GenesyraAppShell · sbx_render_tests 만
+GenesyraStudioGui          STATIC     PUBLIC EditorServices UiHost (UI-R2-01 — editor/gui, GraphicsUI Studio 화면). Network · Render · Editor ·
                                      ImGui 를 모른다 (ADR-0175)
-SandboxUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Core (UI-R1 — uihost/). Core · Network · Render · Editor · ImGui 를
+GenesyraUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Core (UI-R1 — uihost/). Core · Network · Render · Editor · ImGui 를
                                      모른다 (sbx_forbid_link · check_includes.py). Server 는 링크하지 않는다
 sbx_spirv_cross           STATIC     external/spirv-cross (코어 · GLSL · MSL, 경고 끔). SBX_SHADER_MSL 일 때만 (14A)
 sbx_msl                   EXECUTABLE tools/shader/sbx_msl.cpp — 빌드 때 SPIR-V → MSL 호스트 도구. 셰이더 생성이 의존한다 (14A)
-SandboxNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Transport · Protocol · ServerHost · ClientSession
-SandboxEditor             STATIC     PUBLIC Core Render, PRIVATE sbx_imgui (Phase 12A). 항상 빌드 (툴 단위 테스트). Network 를 모른다
+GenesyraNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Transport · Protocol · ServerHost · ClientSession
+GenesyraEditor             STATIC     PUBLIC Core Render (Phase 12A — ImGui 는 지웠다, ADR-0289). 항상 빌드 (툴 단위 테스트). Network 를 모른다
 sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
-SandboxServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
-SandboxIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
-                                     않는다). WIN32: GUI 서브시스템 · SandboxIDE.manifest
-SandboxHub                EXE        HubGui HubServices AppShell Platform Process (SBX_BUILD_HUB=ON — 플랫폼 런처, APP-E-01 · ADR-0246. Network · Editor · StudioGui ·
-                                     IdeGui · ClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다). WIN32: GUI 서브시스템 · SandboxHub.manifest
-SandboxClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
-                                     /ENTRY:mainCRTStartup (MSVC), SandboxClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·
+GenesyraServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
+GenesyraIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
+                                     않는다). WIN32: GUI 서브시스템 · GenesyraIDE.manifest
+GenesyraHub                EXE        HubGui HubServices AppShell Platform Process (SBX_BUILD_HUB=ON — 플랫폼 런처, APP-E-01 · ADR-0246. Network · Editor · StudioGui ·
+                                     IdeGui · ClientApp 을 링크하지 않는다 — 다른 프로그램은 따로 띄운다). WIN32: GUI 서브시스템 · GenesyraHub.manifest
+GenesyraClient             EXE        Editor Network Render Platform Core Crash UiHost StudioGui (SBX_BUILD_CLIENT=ON — 10B: 로컬 · 원격 서버의 복제본). WIN32: GUI 서브시스템 +
+                                     /ENTRY:mainCRTStartup (MSVC), GenesyraClient.manifest (Per-Monitor DPI v2). 정의 SBX_DEFAULT_CONTENT_DIR ·
                                      SBX_DEFAULT_ASSETS_DIR (저장소의 content/ · assets/). Editor 는 Phase 12
-SandboxTests              EXE        Foundation Script Core Network Platform Render Editor (+ ServerOptions.cpp · SimCheckOptions.cpp · NetProbeOptions.cpp · SbxOptions.cpp · apps/client 의 Application ·
+GenesyraTests              EXE        Foundation Script Core Network Platform Render Editor (+ ServerOptions.cpp · SimCheckOptions.cpp · NetProbeOptions.cpp · SbxOptions.cpp · apps/client 의 Application ·
                                      ClientOptions · DefaultInput 직접 컴파일), sbx_doctest
 sbx_sim_check             EXE        Core   (SBX_BUILD_TOOLS=ON)
 sbx_net_probe             EXE        Network Core   (SBX_BUILD_TOOLS=ON, Phase 9 — 서버 접속 확인)
-SandboxCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · sandbox 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
+GenesyraCliCore            STATIC     Core EditorServices Process — sbx 명령 구현 (sbx · genesyra 가 같이, APP-E-03 · ADR-0245). 정의 SBX_DEFAULT_CONTENT_DIR …
 sbx                       EXE        CliCore   (SBX_BUILD_TOOLS=ON, v0.2 — 게임 프로젝트 도구 new · check · build, v0.3 sdk, ADR-0043)
-SandboxAppServices        STATIC     Core Process — 프로그램들이 같이 쓰는 UI 없는 서비스: 게임 라이브러리 (player.json) · 서버 기록 (servers/) · 프로그램 찾기 · 판 ·
+GenesyraAppServices        STATIC     Core Process — 프로그램들이 같이 쓰는 UI 없는 서비스: 게임 라이브러리 (player.json) · 서버 기록 (servers/) · 프로그램 찾기 · 판 ·
                                      띄우기 인자 (APP-E-01 · ADR-0246). 서버 · 도구 전용 구성에도. UI · 창 · 렌더 · 네트워크 · Editor 링크 금지
-SandboxHubServices        STATIC     AppServices IdeServices EditorServices Process — Hub 의 데이터 · 행동 (UI 없음 — 설정은 읽기만, ADR-0246)
-SandboxHubGui             STATIC     HubServices GuiKit UiHost — Hub 의 GraphicsUI 화면 (SBX_BUILD_GUI 일 때만)
-sandbox                   EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
+GenesyraHubServices        STATIC     AppServices IdeServices EditorServices Process — Hub 의 데이터 · 행동 (UI 없음 — 설정은 읽기만, ADR-0246)
+GenesyraHubGui             STATIC     HubServices GuiKit UiHost — Hub 의 GraphicsUI 화면 (SBX_BUILD_GUI 일 때만)
+genesyra                  EXE        CliCore AppServices Process   (SBX_BUILD_TOOLS=ON — 플랫폼 명령줄, APP-E-03 · ADR-0245). Network · Platform · Render · Editor · GUI 링크 금지
 sbx_bench                 EXE        Core Network Render   (SBX_BUILD_BENCH=ON 일 때만 — 기본 OFF. Network 은 net.* 벤치, Phase 11)
 sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와 (WIN32 · SBX_ENABLE_VULKAN · SBX_ENABLE_METAL) (tests/render).
                                      CTest render_tests_warp (Windows, --rhi dx12) · render_tests_lavapipe (Linux, --rhi vulkan — 13A) ·
@@ -199,8 +202,8 @@ sbx_render_tests          EXE        Render, sbx_doctest — SBX_BUILD_TESTS 와
 계획 (Phase 6 이후):
 
 ```cmake
-add_library(SandboxEditor   STATIC …)   # PUBLIC Core Render, PRIVATE imgui  — Phase 12A 에 생겼다 (위 목록)
-add_executable(SandboxClient …)         # Editor Network Render Platform Core
+add_library(GenesyraEditor   STATIC …)   # PUBLIC Core Render — Phase 12A 에 생겼다 (위 목록, ImGui 는 지웠다 — ADR-0289)
+add_executable(GenesyraClient …)         # Editor Network Render Platform Core
 if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX) platform/linux   # 렌더 백엔드는 모두 render/graphics_sdk (ADR-0168)
 ```
 
@@ -215,12 +218,10 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
 | ENet                                   | Transport            | Network                     | vendored — **v1.3.18** (`external/enet/`, C, ADR-0024)                           |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
-| Dear ImGui (docking)                   | Editor UI            | Editor/Render               | vendored, 백엔드 파일 미사용                                                     |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
 | D3D12 Memory Allocator                 | D3D12 메모리         | Render/dx12                 | vendored                                                                         |
-| Graphics SDK (`GraphicsSDK::Core`)     | 그래픽 백엔드 (D3D12 · Vulkan · Metal) | Render/graphics_sdk | vendored — 고정 커밋 `external/graphics-sdk/VENDORED_COMMIT` (코어만, ADR-0169). 설치본은 `SBX_SYSTEM_GRAPHICS_SDK` |
-| Vulkan-Headers                         | Vulkan (SDK 의 헤더) | Graphics SDK                | vendored — **1.4.309** (13A). volk 는 더 쓰지 않는다 (ADR-0168)                   |
+| Graphics 패키지 (`GraphicsSDK::Core` · `GraphicsUI::Core` · `GraphicsUI::SdkRenderer` · GXML 컴파일러) | 그래픽 백엔드 (D3D12 · Vulkan) · UI 코어 · GPU UI 렌더러 | Render/graphics_sdk · uihost · 앱 셸 | 바이너리 — 고정 ZIP (이름 · URL · SHA-256 은 `cmake/SbxGraphicsPackage.cmake`, 5.1, ADR-0291). Vulkan-Headers 는 SDK 안에 컴파일됐다 (volk 는 더 쓰지 않는다 — ADR-0168) |
 | DXC                                    | 셰이더 컴파일러      | 빌드 타임                   | NuGet Microsoft.Direct3D.DXC **1.9.2609.5** (SHA256 고정, 구성 때 `.cache/dxc/`) |
 | SPIRV-Cross                            | MSL 변환 (Metal)     | 빌드 타임 (sbx_msl)         | vendored — **1.4.304.1** (`external/spirv-cross/`, 14A, ADR-0035)                |
 | WinPixEventRuntime                     | PIX 마커             | Render/dx12                 | NuGet 패키지 버전 고정                                                           |
@@ -228,6 +229,30 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | EnTT                                   | 벤치 기준선만        | sbx_bench                   | FetchContent, `SBX_BUILD_BENCH`                                                  |
 
 현재 vendored 목록과 버전: [external/README.md](../external/README.md).
+
+### 5.1 Graphics 패키지 (ADR-0291)
+
+GraphicsSDK · GraphicsUI 는 소스 사본 없이 업스트림이 만든 **Windows x64 바이너리 패키지 하나** (ZIP — 설치 prefix) 로 들어온다. GUI 구성이
+처음 한 번 받아 (약 76 MB — 측정값) `.cache/graphics/<이름>/` 에 풀고 `find_package(GraphicsSDK 0.0.1 EXACT)` ·
+`find_package(GraphicsUI 1.0.0 EXACT COMPONENTS SdkRenderer)` 로 그 prefix 만 본다. 서버 · 도구 전용 구성은 받지 않는다.
+
+```text
+안에 든 것   lib/GraphicsSDKCore{,d}.lib · GraphicsUICore{,d}.lib · GraphicsUISdkRenderer{,d}.lib  (d = Debug /MDd /Z7 — PDB 없음, 그 밖 /MD)
+             include/graphics · include/graphics-ui/{core,c_api,sdk}, lib/cmake/{GraphicsSDK,GraphicsUI}
+             share/GraphicsUI/compilers (gxmlc.py 와 모듈 — sbx_gxml_core 가 쓴다), 라이선스 · 출처 (share/*/package.json)
+실행 전제    D3D12 · DXGI · DirectWrite, Vulkan 은 vulkan-1.dll 을 실행 중에 연다 (없으면 Vulkan 장치만 없다)
+오프라인     -D SBX_GRAPHICS_PACKAGE_ZIP=<받아 둔 ZIP>     (해시가 같아야 한다)
+업스트림 시험 -D SBX_GRAPHICS_PACKAGE_DIR=<풀린 prefix>   (고정과 다를 수 있다 — 결과에 그 prefix 의 package.json 을 적는다)
+
+갱신
+1. GraphicsSDK:  python tools/windows_combined_package.py build --output <폴더> --vulkan-headers <체크아웃>   (커밋한 소스만)
+2. GraphicsUI:   python tools/package_windows_sdk_renderer.py build --sdk-zip <1 의 ZIP> --sdk-sha256 <값> --output <폴더>
+                 → GraphicsUI-<판>-windows-x64-<UI 12자>-sdk-<SDK 판>-<SDK 12자>.zip · .sha256 · .manifest.json (두 소비자 Debug · Release PASS)
+3. 두 업스트림 커밋을 push 한 뒤, 2 의 ZIP 을 이 저장소의 GitHub Release (태그 graphics-<UI 12자>-<SDK 12자>) 에 올린다 (사용자 확인 뒤)
+4. cmake/SbxGraphicsPackage.cmake 의 이름 · URL · SHA-256 (판이 바뀌면 버전 두 줄도) — 공개 API 차이는
+   graphics-ui-refactor/DEPENDENCY_CONTRACT.md 2장과 대조
+5. 새 빌드 폴더로 전체 빌드 (ci-werror 포함) · ctest — 단독 커밋 "cmake: Graphics 패키지 <UI 12자> · <SDK 12자>"
+```
 
 ```text
 규칙: 의존성 추가 = ADR 또는 이 표 갱신 + 라이선스 확인(external/<lib>/LICENSE 보존).
@@ -237,7 +262,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 ## 6. 셰이더 빌드
 
 ```cmake
-sbx_add_shader(TARGET SandboxRender SOURCE shaders/sprite.hlsl STAGES vs:VSMain ps:PSMain
+sbx_add_shader(TARGET GenesyraRender SOURCE shaders/sprite.hlsl STAGES vs:VSMain ps:PSMain
                OUTPUT_HEADER render/generated/SpriteShader.hpp)
 ```
 
@@ -248,12 +273,12 @@ sbx_add_shader(TARGET SandboxRender SOURCE shaders/sprite.hlsl STAGES vs:VSMain 
 현재 구현 (Phase 1 + 3):
 
 ```text
-SandboxServer --help | --version | --version-json | --log-level <trace|debug|info|warn|error|off>
-SandboxServer --scenario <random_walk_1k|random_walk_10k> [--ticks N] [--seed N] [--realtime]
+GenesyraServer --help | --version | --version-json | --log-level <trace|debug|info|warn|error|off>
+GenesyraServer --scenario <random_walk_1k|random_walk_10k> [--ticks N] [--seed N] [--realtime]
     헤드리스로 시나리오를 돌리고 "tick N hash 0x… entities … avg tick … ms" 한 줄을 출력한다.
     --realtime: 30 Hz × speed 로 페이싱, 3틱 넘게 밀리면 기준점을 다시 잡고 overruns 에 센다 (03-SIMULATION 3장).
     네트워크 없이 시나리오만 — 결정론 · 성능 확인용으로 남긴다.
-SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--port 7777] [--bind addr] [--max-clients 16] [--default-role editor]
+GenesyraServer --world <시나리오|게임 프로젝트|세이브 폴더> [--port 7777] [--bind addr] [--max-clients 16] [--default-role editor]
               [--threads N] [--seed N] [--content-root d] [--snapshot-kbps 256] [--ticks N --exit]  (Phase 9 · 10A)
     네트워크 서버: ServerHost (Simulation 스레드 + Net IO 스레드) + ENet UDP. 시작하면 "listening udp *:<port> world …"
     (--port 0 = 빈 포트), 끝나면 "tick N hash 0x… entities … accepted … rejected … overruns … replication X ms"
@@ -268,7 +293,7 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     --connect 도 같은 옵션). Studio 테스트 세션이 양쪽에 같은 값을 준다
     0 은 측정용 — 10k 월드의 스냅숏이 1 MB 를 넘어 UDP 받기 버퍼에서 조각을 잃고 클라이언트가 거의 못 받는다 (10B 측정).
     역할: 일시정지 · 한 틱 · 속도는 admin 부터 (10-EDITOR 7장) — 혼자 시험할 때는 --default-role admin.
-    (v0.5 M1-T1) 충돌하면 보고 묶음을 남긴다 — <보고 폴더>/<UTC 시각>-SandboxServer/ (report.json · log.txt · Windows crash.dmp),
+    (v0.5 M1-T1) 충돌하면 보고 묶음을 남긴다 — <보고 폴더>/<UTC 시각>-GenesyraServer/ (report.json · log.txt · Windows crash.dmp),
     stderr 에 "충돌 보고: <폴더>". 보고 폴더 = SBX_REPORTS_DIR, 아니면 %LOCALAPPDATA%/sandbox/reports (Windows) ·
     $XDG_STATE_HOME/sandbox/reports. 소유자 열쇠 · 사용자 폴더 · 사용자 이름 · IP 주소는 거른다 (덤프는 거르지 않는다).
     [--crash-test] (시험 훅 — SBX_ENABLE_TEST_HOOKS, ADR-0216): 일부러 충돌 — --world 면 월드를 연 뒤 (묶음 문맥 game · package · packs, M1-T2), 클라이언트는
@@ -289,7 +314,7 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     (v0.8 M6-T7) 프로젝트면 자동 저장 (설정 폴더 recovery/<해시>/ — 기본 180 초 · 플레이 시작 전, 안전 모드 · 원격은 끔). --autosave-seconds <s>
     (0 = 주기 끔), 앞 실행이 비정상으로 끝났으면 "복구" 창 (--recover = 바로 복구 → worlds/recovered-<n> 을 연다). (시험 훅 —
     SBX_ENABLE_TEST_HOOKS, ADR-0216) --abort-after-autosaves <n> = n 번째 자동 저장 뒤 정리 없이 끝 (종료 코드 3 — studio_recovery)
-    (v0.8 ST-06-9) 프로젝트면 "테스트" 창 · 명령 studio.test-start · studio.test-stop — SandboxServer + SandboxClient 1 ~ 4 를 프로세스로
+    (v0.8 ST-06-9) 프로젝트면 "테스트" 창 · 명령 studio.test-start · studio.test-stop — GenesyraServer + GenesyraClient 1 ~ 4 를 프로세스로
     (127.0.0.1:<포트>, 저장한 프로젝트, 로그 <임시>/sbx-test-<포트>/). --test-clients <n> (기본 2) · --test-net-sim <글> · --test-port <p>
     (기본 7790) · --test-headless-frames <n> (클라이언트 헤드리스 n 프레임 · 클라이언트가 모두 끝나면 서버 멈춤 파일 <로그>/server.stop 으로 서버도 끝 —
     --quit-after-commands 가 기다린다, 실패면 1). 프로젝트에 content/ 가 있으면 클라이언트에 --content <프로젝트>/content (APP-G-01, ADR-0267)
@@ -298,28 +323,29 @@ SandboxServer --world <시나리오|게임 프로젝트|세이브 폴더> [--por
     "리플레이 실패" · 종료 코드 1, replay.sbxr 가 없으면 2). --world · --connect · --saves · --script 와 같이 쓰지 않는다
     (v0.8 NG-03) Player 모드: --play <패키지> (또는 .sbpkg 경로 하나만 — 파일 연결) — Studio 창 없이 게임만, 열지 못하면 사람 말 오류 화면 (헤드리스는
     종료 코드 2), 최근 게임 = 설정 폴더 player.json. --player = 최근 게임 화면
-    (v0.8 M5-T3) --record <이름> (--world): 첫 틱부터 세이브 폴더의 <이름> 에 기록 — 끝내면 replay.sbxr (서버도 SandboxServer --record).
+    (v0.8 M5-T3) --record <이름> (--world): 첫 틱부터 세이브 폴더의 <이름> 에 기록 — 끝내면 replay.sbxr (서버도 GenesyraServer --record).
     --report-on-exit: 끝낼 때 보고 묶음 (보고 폴더 — SBX_REPORTS_DIR) 에 로그 · --record 의 리플레이 (replay/) — sbx report <묶음> 으로 본다
     (v0.8 M5-T2) --replay-seek <call>: 끝 앞 → 그 call (뒤로 — 시작 세이브에서 다시) → 끝 으로 탐색하며 각 걸린 시간을 쓴다 (시험 · 측정).
     창에서는 "월드" 창의 재생 타임라인을 끌어 놓는다
     (v0.8 UI-3) "콘솔" 창 (아래 도크 — 로그의 최근 256 줄 · 수준 · 거르기 · 지우기 · 복사), 목록의 오른쪽 클릭 (이것만 선택 · 카메라 맞추기 ·
-    지우기), 툴은 툴바 (편집 창은 지금 툴의 설정). 창 제목은 "<프로젝트> — Sandbox Studio" (개발자 창 · --console 이면 진단 줄)
+    지우기), 툴은 툴바 (편집 창은 지금 툴의 설정). 창 제목은 "<프로젝트> — Genesyra Studio" (개발자 창 · --console 이면 진단 줄)
     (v0.8 UI-2) --world 없이 열면 Studio 홈 (창 전체) — 프로젝트 카드 · 검색 · 프로젝트 열기 (경로) · 새 프로젝트 (템플릿 → 이름 · gameId → 위치) ·
     예제 (samples/ 를 복사해서 연다 — 배포 묶음은 실행 파일 옆 samples/) · 복구 가능 표시 (깨끗이 끝나지 않은 프로젝트)
     (v0.8 UI-1) 월드에 들어가면 Studio 셸 — 메뉴 (파일 · 편집 · 보기 · 프로젝트 · 도움말) · 툴바 (툴 · 되돌리기 · 플레이/멈춤 · 일시정지 ·
     저장 · 빌드 · 서버 + 클라이언트) · 상태 막대 · 도크 공간 (가운데 = 월드). 진단 창 (시뮬레이션 · 통계 · 네트워크 · 스크립트 프로파일 ·
     접속자 · 키 · 레이아웃) 은 보기 › 개발자 창 (studio.json "developerPanels"), 간격은 보기 › 보통/촘촘 ("density"). F1 = 모두 숨김
     (v0.13 ST-08-2) 처음 창은 적게 (목록 · 인스펙터 · 편집 · 콘솔 · 프로젝트 — v0.13 ST-08-3 파일 트리) — 나머지는 보기 메뉴 · 배치, 모든 도킹 창에 X. 켜진 창은
-    studio.json "windows" (다음 실행도 같다)
-    (v0.8 M6-T6) 창 배치는 설정 폴더 studio/layouts/<이름>.ini (바뀌면 몇 초 뒤 · 끝낼 때 저장, 안전 모드는 끔) — "레이아웃" 창 · 명령
+    작업 공간 배치에 남는다 (다음 실행도 같다 — 예전 studio.json "windows" 는 시작 때 지운다, ADR-0290)
+    (v0.8 M6-T6) 창 배치는 설정 폴더 studio/layouts/<이름>.guidock (놓은 뒤 · 끝낼 때 저장, 안전 모드는 끔 — 예전 ImGui <이름>.ini 는 시작 때
+    <이름>.ini.old 로, ADR-0290) — 명령
     studio.save-layout · studio.reset-layout. --layout <이름> = 그 배치로 시작하고 기억 (studio.json layout — 틀린 이름은 종료 코드 2).
     studio.json 의 autosaveSeconds 가 자동 저장 기본 주기 (--autosave-seconds 가 이긴다)
     (v0.2 M6-T1) [--script <파일>]: 자동 플레이 스크립트 (13 5.1 — 서버 러너가 정한 단계에 명령). 게임이 끝나거나 maxTicks 면
     결과 한 줄을 쓰고 끝낸다, expect 와 다르면 종료 코드 1. --start-game 과는 같이 쓰지 않는다. 클라이언트도 같은 옵션
-    (SandboxClient --world <…> --script <파일> — 헤드리스면 끝날 때 같은 결과 줄을 쓰고 끝, 창이면 끝난 판을 본다).
-    데모: SandboxServer --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json --port 0
-    스크립트 데모 (v0.3 M6-T1): SandboxServer --world samples/mana_regen --script samples/mana_regen/playthrough.json --port 0
-    패키지 데모 (v0.4 M6-T1): sbx install samples/stash 다음 SandboxServer --world samples/stash --script
+    (GenesyraClient --world <…> --script <파일> — 헤드리스면 끝날 때 같은 결과 줄을 쓰고 끝, 창이면 끝난 판을 본다).
+    데모: GenesyraServer --world samples/rabbit_guard --script samples/rabbit_guard/playthrough.json --port 0
+    스크립트 데모 (v0.3 M6-T1): GenesyraServer --world samples/mana_regen --script samples/mana_regen/playthrough.json --port 0
+    패키지 데모 (v0.4 M6-T1): sbx install samples/stash 다음 GenesyraServer --world samples/stash --script
     samples/stash/playthrough.json --port 0 (설치하지 않으면 P8 — 설치 폴더 .sandbox 는 저장소 밖)
     (v0.2 M2-T3) [--start-game]: 게임 모드가 있는 프로젝트(매니페스트 gameMode)는 Lobby 로 열려 틱이 오르지 않는다 — admin 이
     클라이언트 "게임" 패널에서 시작하거나, 이 옵션으로 서버가 첫 틱에 시작한다 (헤드리스 · CI: --start-game --ticks N --exit).
@@ -349,7 +375,7 @@ sbx ui list|add|set|remove <폴더> <UI 문서> …                             
   경로를 쓴다), set <경로> <키> <JSON 값> = 속성 하나 (children · kind 는 거절), remove <경로>. 고친 뒤 저장 — 검사 오류면 저장하지
   않고 종료 코드 1. 신호 · 머티리얼이 콘텐츠에 있는지는 sbx check 가 본다 (U6)
 sbx check <폴더 | 파일.sbpkg>  ·  sbx build <폴더> [--out 파일.sbpkg] [--profile <이름>]  ·  sbx templates  ·  sbx sdk [<폴더>]  ·  sbx --version
-  (sdk — SandboxScript SDK 선언 sandbox.d.ts 를 쓴다, v0.3 M2-T2. 저장소의 sdk/ 를 갱신: sbx sdk sdk — 19 14장)
+  (sdk — GenesyraScript SDK 선언 sandbox.d.ts 를 쓴다, v0.3 M2-T2. 저장소의 sdk/ 를 갱신: sbx sdk sdk — 19 14장)
   (v0.4 M5-T2, ADR-0077 — 라이선스 요약) build 는 "  팩 n — <라이선스> <수> · …" 한 줄 (라이선스가 없는 팩은 "라이선스 없음"),
   check <파일.sbpkg> 는 팩마다 "  팩 <id> <version> · <license> · <폴더> · digest <앞 16>…" (형식 1 패키지면 요약이 없다고)
 sbx digest <팩 폴더> [--cache | --cache-dir <폴더>]   (v0.4 M2-T1, ADR-0071 — 09 10장)
@@ -365,18 +391,18 @@ sbx new --pack <폴더> --id <팩 id> [--license <SPDX>]   (v0.4 M4-T2, ADR-0076
 sbx test <프로젝트>   (v0.4 M4-T2, ADR-0076 — 13 5.1)
   검사 → playthrough.json · tests/*.json 을 같은 프로세스에서 끝까지 · expect. "통과 | 실패 <파일> — <결과>" · "시험: 통과 n ·
   실패 m". 검사 오류 · 실패가 하나라도 있으면 종료 1
-sandbox <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
-  create · validate · package = sbx new · check · build. open <폴더> [--ide] (SandboxStudio --world · SandboxIDE --project) · run <폴더 | .sbpkg>
-  (SandboxClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → SandboxServer --ready-file ·
+genesyra <명령>   (APP-E-03, ADR-0245 — 플랫폼 명령줄. sbx 명령은 그대로 · 같은 구현)
+  create · validate · package = sbx new · check · build. open <폴더> [--ide] (GenesyraStudio --world · GenesyraIDE --project) · run <폴더 | .sbpkg>
+  (GenesyraClient --world) — 따로 띄운다, --dry-run 은 명령줄만. server start <폴더 | .sbpkg> [--name n] [--port p] → GenesyraServer --ready-file ·
   --stop-file, 준비 파일을 30 초 기다려 기록 <사용자 설정>/servers/<n>.json. server stop [<n>] (멈춤 파일 → 깨끗이 · 20 초) · server list.
   version [--json] = 이 판 + 옆 프로그램마다 --version-json (없으면 --version 첫 줄) · 형식 판 호환 검사 — 다르면 "호환 안 됨" · 종료 1
   (APP-F-02, ADR-0265). publish = "플랫폼 서비스 없음" 종료 3. 종료 코드는 sbx 와 같다 (0 · 1 · 2)
 cmake --build --preset <구성> --target sbx_release_components   (APP-F-01, ADR-0264 — 프로그램별 묶음)
-  같은 폴더에 sandbox-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
-  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 sandbox-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
+  같은 폴더에 genesyra-<hub | client | server | studio | ide | sdk>-<버전>-<플랫폼>.zip (+ -symbols.zip) — 그 프로그램의 실행 파일과 그것이 읽는
+  데이터만 (Studio 는 테스트 세션의 Client · Server 를 같이). zip 안의 폴더는 모두 genesyra-<버전>-<플랫폼>/ — 같은 곳에 풀면 합쳐진다.
   하나만은 --target sbx_release_<종류>. SHA256SUMS.txt 는 묶음마다 줄을 더한다. CI windows 잡이 전체 묶음과 같이 올린다
 cmake --build --preset <구성> --target sbx_release   (v0.5 M1-T4 — 배포 묶음, 20 7.7)
-  <빌드>/release/<구성>/ 에 sandbox-<버전>-<플랫폼>.zip (실행 파일 — SandboxClient · SandboxStudio (ADR-0241) · SandboxIDE (ADR-0240) · SandboxServer · sbx · sandbox (ADR-0245) · content · assets ·
+  <빌드>/release/<구성>/ 에 genesyra-<버전>-<플랫폼>.zip (실행 파일 — GenesyraClient · GenesyraStudio (ADR-0241) · GenesyraIDE (ADR-0240) · GenesyraServer · sbx · genesyra (ADR-0245) · content · assets ·
   samples · sdk · docs · BUILD.txt) ·
   -symbols.zip (PDB) · SHA256SUMS.txt (sha256sum -c 형식). 실행 파일은 옆의 content/ · assets/ 를 먼저 찾고, 없으면 빌드한
   저장소의 것 (개발 빌드). 서버 로그 "콘텐츠 루트 <폴더>" 가 고른 곳. CI windows 잡이 RelWithDebInfo 로 만들어 아티팩트로 올린다
@@ -412,13 +438,13 @@ sbx fetch --git <URL> --rev <태그 · 커밋> [--id <팩>] [--cache-dir <폴더
     스크립트가 있으면 "스크립트: 팩 n · 컴포넌트 n · 시스템 n · SDK sdk/sandbox.d.ts 최신|다름|없음" 과 "  시스템 <id> — <파일> ·
     onTick (n 틱마다) · onEvent (…)" (v0.3 M5-T1). 스크립트 진단은 문제 목록 ("content/<팩>/scripts/a.ts:줄:열: 오류 S426 — …").
     (T1 의 sbx_sim_check --validate-project 를 옮겼다.) 종료 코드: 0 · 1 검사 오류 · 2 잘못된 인자 · 만들기 실패
-    실행은 SandboxServer --world <폴더> · SandboxClient --world <폴더>.
+    실행은 GenesyraServer --world <폴더> · GenesyraClient --world <폴더>.
     --mode (v0.2 M3-T3, ADR-0049): 매니페스트 schemaVersion 2 · gameMode — 템플릿 콘텐츠에 없는 모드면 종료 코드 2 와 있는 모드.
     build (v0.2 M5-T2, ADR-0054): 게임 패키지 하나 (09 9장) — 기본 <폴더>/build/<gameId>-<version>.sbpkg. 검사 오류면 만들지
     않는다. 같은 프로젝트의 두 빌드는 같은 바이트. check <파일.sbpkg> = 파일마다 SHA-256 · digest 확인 (고친 패키지면 종료 코드 1)
-    → 풀어서 프로젝트 검사. SandboxServer · SandboxClient --world <파일.sbpkg> 도 같은 검증 뒤 연다 (세이브 = <이름>-saves).
+    → 풀어서 프로젝트 검사. GenesyraServer · GenesyraClient --world <파일.sbpkg> 도 같은 검증 뒤 연다 (세이브 = <이름>-saves).
     데모 "토끼 지키기":  sbx new Demo --id studio.demo --from ecosystem_small --mode eco.protect
-                         SandboxClient --world Demo  →  "게임" 패널 시작  →  Q 먹이 주기 · E 덫 놓기 (커서 자리)
+                         GenesyraClient --world Demo  →  "게임" 패널 시작  →  Q 먹이 주기 · E 덫 놓기 (커서 자리)
 
 sbx_net_probe [--connect host:port] [--name n] [--content-root d] [--seconds s] [--timeout s]
               [--pause] [--resume] [--step n] [--speed x] [--create x,y]       (Phase 9 — 화면 없는 접속 확인 도구)
@@ -435,9 +461,9 @@ sbx_bench [--quick] [--out result.json] [--machine name] [--threads n] [--only <
     예: --only net. → net.snapshot (50k, 클라이언트 1 · 4 · 16, 관심 = 월드 전체 · 화면) · net.late_join (Phase 11).
     --quick 은 10k · 클라이언트 4 까지. 숫자는 Release 로
 
-SandboxClient · SandboxStudio (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록). SandboxClient 는 게임 — 늘 Player 모드, 아래의 제작 옵션
+GenesyraClient · GenesyraStudio (Phase 6 — 빈 창 + 앱 상태기계, --help 에 전체 목록). GenesyraClient 는 게임 — 늘 Player 모드, 아래의 제작 옵션
     (--new-project · --template · --project-name · --game-id · --recover · --autosave-seconds · --abort-after-autosaves · --run-command ·
-    --quit-after-commands · --test-* · --layout · --ui) 은 SandboxStudio 만 받는다 (ADR-0242). SandboxStudio 는 --play · --player 를 받지 않는다 (ADR-0241)
+    --quit-after-commands · --test-* · --layout · --ui) 은 GenesyraStudio 만 받는다 (ADR-0242). GenesyraStudio 는 --play · --player 를 받지 않는다 (ADR-0241)
     [--console] [--headless] [--frames N] [--fps HZ] [--width W] [--height H] [--input settings.json] [--log-input]
     [--log-level L] [--version]
     (Phase 7A) [--no-render] [--rhi-debug] [--rhi-gbv] [--rhi-warp] [--rhi-fl11] [--vsync on|off] [--frames-in-flight 2|3]
@@ -455,7 +481,7 @@ SandboxClient · SandboxStudio (Phase 6 — 빈 창 + 앱 상태기계, --help �
     --world: 싱글플레이 — 같은 프로세스의 서버(LocalServerHost: ServerHost + Loopback, 역할 owner)로 시나리오 · 게임 프로젝트
     (v0.2, 서버와 같은 규칙) 또는 세이브를 돌리고 접속한다. 창에서는 서버의 Simulation · Net IO 스레드, --headless 는 프레임 안에서 (틱 수 고정).
     --threads 는 그 Worker 수 (기본 코어 수 - 2 를 1~4, 결과는 같다 — D5).
-    --connect: SandboxServer 에 접속 (포트 기본 7777). 콘텐츠가 다르다고 거절되면 서버 팩을 --content 에서 읽어 다시.
+    --connect: GenesyraServer 에 접속 (포트 기본 7777). 콘텐츠가 다르다고 거절되면 서버 팩을 --content 에서 읽어 다시.
     (v0.2 M1-T3) 게임 프로젝트 서버면 "월드" 패널 · --headless 끝 줄(game …)에 게임 이름 · gameId · 버전. 그 팩은
     --content <프로젝트>/content 로 (못 읽으면 실패 문구가 안내한다 — ADR-0042).
     일시정지 · 한 틱 · 속도는 서버 명령 — 원격 서버의 기본 역할 editor 는 거절된다 (서버 --default-role admin).
@@ -504,24 +530,24 @@ sbx_render_tests [--rhi auto|dx12|vulkan] [--warp] [--debug] [--gbv] [--fl11] [-
     GPU 가 있는 Linux 에서 lavapipe 로만: VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json (CTest 가 그렇게 한다)
     Windows 는 GUI 서브시스템 실행 파일이라 PowerShell 에서 실행해도 로그가 안 보인다 → --console (부모 콘솔에 붙는다).
     CLion 실행 창·CTest 처럼 출력이 이미 연결된 곳에서는 그대로 보인다.
-    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "ImGui 창: <그린 최상위 창 · 로 이음 | 없음>" (APP-C-05 — 시험이 개발 창이 없는지 본다) 과 "SandboxClient 끝: frames N state Shutdown".
+    창이 없는 빌드(macOS · SBX_ENABLE_X11 · SBX_ENABLE_WAYLAND 둘 다 OFF)에서는 --headless 로만 돈다. 끝날 때 "ImGui 창: <그린 최상위 창 · 로 이음 | 없음>" (APP-C-05 — 시험이 개발 창이 없는지 본다) 과 "GenesyraClient 끝: frames N state Shutdown".
     (v0.3 M5-T3) 콘텐츠에 client 스크립트 시스템이 있으면 그 앞에 시스템마다 "클라이언트 스크립트 <id>: 호출 · 트랩 · 예산 · 건너뜀 ·
     연료 합 · 최대 · 시간 · 최대 ms" 와 "클라이언트 스크립트 마지막 프레임 N: 글자 n · 줄 m" · 그 줄들 (19 21 · 22장).
-    (v0.3 M5-T4) SandboxServer 끝의 "스크립트 <id>: …" 줄에도 " · 시간 <합> ms · 최대 <호출 하나> ms" (서버의 진단 시계 —
+    (v0.3 M5-T4) GenesyraServer 끝의 "스크립트 <id>: …" 줄에도 " · 시간 <합> ms · 최대 <호출 하나> ms" (서버의 진단 시계 —
     sbx_sim_check 의 끝 줄에는 없다). sbx_net_probe 는 1 초마다 받은 서버 스크립트 표를 "  스크립트 <id>: 창 … | 누적 …" 으로.
     창 안 단축키(수동 QA): F2 글자 입력 · F3 마우스 캡처 · F4 커서 모양 · Ctrl+C/V · Esc · Ctrl+Q (qa/MANUAL-QA Phase 6)
 종료 코드: 0 정상 · 1 실행 오류(창 생성·설정 파일 · 서버 접속 실패 · 끊김) · 2 잘못된 인자 (없는 월드 포함)
 
-(Phase 5A) 콘텐츠 루트: SandboxServer --content-root · sbx_sim_check --content-root. 생략하면 빌드 때 컴파일된
+(Phase 5A) 콘텐츠 루트: GenesyraServer --content-root · sbx_sim_check --content-root. 생략하면 빌드 때 컴파일된
 저장소의 content/ (SBX_DEFAULT_CONTENT_DIR — 개발용 기본값, 배포 경로 정책은 Phase 9)
 ```
 
 계획:
 
 ```text
-SandboxServer … [--autosave 300] [--record-replay] [--metrics-csv path]      (Phase 9 에서 나머지는 구현)
+GenesyraServer … [--autosave 300] [--record-replay] [--metrics-csv path]      (Phase 9 에서 나머지는 구현)
 
-SandboxClient (--world · --connect · --name 은 Phase 10B 구현)
+GenesyraClient (--world · --connect · --name 은 Phase 10B 구현)
               [--rhi metal] (14) [--rhi-capture N]
 ```
 
@@ -547,7 +573,7 @@ Linux 잡은 (Phase 13C) Vulkan 로더 · lavapipe · Validation 레이어 + X11
   같은 이유로 CLion 은 vcvars 환경(LIB·INCLUDE·LIBPATH)을 CTest 에 주지 않아 중첩 구성의 링크가 LNK1104(kernel32.lib)로
   실패했다 → MSVC 면 구성 시점의 값을 테스트 환경으로 넘기고, 그래도 컴파일러를 못 쓰면 SKIP (Phase 5A).
 - Windows 콘솔·CTest 의 기본 인코딩은 cp949 다. Python 도구는 출력 인코딩을 UTF-8 로 직접 고정한다 (check_includes.py,
-  테스트는 -X utf8 도 붙인다). C++ 도구(sbx_sim_check · SandboxServer)는 시작할 때 콘솔 출력 코드 페이지를 UTF-8 로 바꾼다 (foundation/io/Console, 5B 후속). CTest 로그 파일은 여전히 UTF-8 바이트다.
+  테스트는 -X utf8 도 붙인다). C++ 도구(sbx_sim_check · GenesyraServer)는 시작할 때 콘솔 출력 코드 페이지를 UTF-8 로 바꾼다 (foundation/io/Console, 5B 후속). CTest 로그 파일은 여전히 UTF-8 바이트다.
 - doctest 는 MSVC 에서 std 앞선언 때문에 std::string_view 를 문자열화하지 못한다 → sbx_doctest 가
   DOCTEST_CONFIG_USE_STD_HEADERS 를 켠다 (Phase 5A, 사용자 PC 에서 발견).
 - Python 3 이 없으면 arch_include_lint 가 등록되지 않는다 (구성 경고). Windows 에서는 python.org 설치본을 PATH 에 두면 잡힌다.
@@ -572,11 +598,11 @@ Linux 잡은 (Phase 13C) Vulkan 로더 · lavapipe · Validation 레이어 + X11
   를 프리셋끼리 공유한다. 오프라인이면 -D SBX_DXC=<dxc.exe> (Windows SDK 의 bin\<버전>\x64\dxc.exe 도 된다 — 단 같은 폴더에
   dxil.dll 이 있어야 한다. 없으면 DXIL 이 서명되지 않아 생성기가 빌드를 멈춘다. 서명 없는 DXIL 은 실제 D3D12 가 거부한다).
 - (Phase 7B) SBX_BUILD_SHADERS=ON 이면 Python 3 이 필수다 (없으면 구성 오류). 셰이더 없이 빌드하려면 -D SBX_BUILD_SHADERS=OFF
-  — 그러면 sbx_render_tests 의 그리기 케이스와 SandboxClient 의 삼각형이 빠진다.
+  — 그러면 sbx_render_tests 의 그리기 케이스와 GenesyraClient 의 삼각형이 빠진다.
 - (Phase 7B) 클라우드에서 DXIL 그리기 시험: Ubuntu 24.04 의 wine 9.0(vkd3d 1.10)은 DXIL 을 컴파일하지 못한다
   ("vkd3d result -4"). WineHQ 의 wine-devel(11.19 에서 확인)을 dpkg -x 로 풀고 tools/wine/run.sh 에 WINE=<풀어 둔 곳>/opt/wine-devel/bin/wine
   을 준다. 새 Wine 은 접두사를 따로 둔다 (WINEPREFIX). 셰이더 컴파일(tools/wine/dxc.sh 로 Windows dxc.exe)은 wine 9 로도 된다.
-- (Phase 6) SandboxClient 는 Windows GUI 서브시스템이다. PowerShell 에서 그냥 실행하면 로그가 보이지 않는다 → --console.
+- (Phase 6) GenesyraClient 는 Windows GUI 서브시스템이다. PowerShell 에서 그냥 실행하면 로그가 보이지 않는다 → --console.
   MSVC 는 /ENTRY:mainCRTStartup 으로 main 을 진입점으로 쓴다. Windows CRT 는 파이프로 넘긴 stderr 를 버퍼링해 강제 종료 때
   마지막 로그를 잃었다 → 기본 로그 싱크가 줄마다 flush 한다.
 - (Phase 7A) D3D12 Debug Layer(--rhi-debug, sbx_render_tests --debug)는 Windows 선택적 기능 "그래픽 도구" 가 있어야 켜진다.
@@ -605,7 +631,7 @@ Linux 잡은 (Phase 13C) Vulkan 로더 · lavapipe · Validation 레이어 + X11
 - (Phase 13A) Vulkan Validation 레이어가 없으면 --rhi-debug · --debug 는 경고만 하고 계속한다 (Linux: vulkan-validationlayers,
   Windows: Vulkan SDK). Wine 의 winevulkan 은 Windows 쪽 레이어를 보지 않는다 — Validation 은 Linux 빌드에서 본다.
 - (Phase 13A) 클라우드의 Windows Vulkan 시험: MinGW 를 -D SBX_ENABLE_VULKAN=ON 으로 구성하고 tools/wine/run.sh 로
-  sbx_render_tests.exe --rhi vulkan · SandboxClient.exe --rhi vulkan (Wine 의 winevulkan → 호스트 lavapipe — vkd3d 가 없어도 된다).
+  sbx_render_tests.exe --rhi vulkan · GenesyraClient.exe --rhi vulkan (Wine 의 winevulkan → 호스트 lavapipe — vkd3d 가 없어도 된다).
 - (Phase 13C) Wayland 표면은 버퍼를 붙여 커밋해야 지도에 오른다 — 그 전에는 창이 안 보이고 입력도 없다. 그래서
   --no-render 에서도 wl_shm 어두운 버퍼를 붙인다. libdecor 장식(제목 줄 · 테두리)도 우리 wl_pointer 로 이벤트가 온다 —
   우리 표면의 것만 낸다 (안 그러면 닫기 단추를 누른 것이 게임 클릭으로 샌다).

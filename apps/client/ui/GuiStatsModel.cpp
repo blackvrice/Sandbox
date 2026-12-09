@@ -4,10 +4,9 @@
 #include <format>
 
 #include "apps/client/Application.hpp"
-#include "apps/client/ui/GamePanel.hpp"
+#include "apps/client/SessionFormat.hpp"
 #include "apps/client/ui/KeysPanel.hpp"
-#include "apps/client/ui/PlayersPanel.hpp"
-#include "apps/client/ui/WorldPanel.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "core/simulation/SimConstants.hpp"
 #include "editor/services/ProjectHome.hpp"
 #include "network/protocol/Messages.hpp"
@@ -61,7 +60,11 @@ editor::gui::StatsModel makeGuiStatsModel(const PanelState& state, const PanelIn
                 text(std::format("지형 대기 {} 청크", r.world.terrain.chunksPending));
             }
         }
-        text(std::format("UI: Draw {} · 정점 {} · 텍스처 {}", r.ui.draws, r.ui.vertices, r.ui.textures));
+        if (r.ui.layer) { // GraphicsUI 층 (ADR-0288 — SdkRenderer 가 그린 창 크기 텍스처를 월드 위에)
+            text(std::format("UI: GraphicsUI 층 {}×{} · Draw {}", r.ui.width, r.ui.height, r.ui.drawCalls));
+        } else {
+            text("UI: 층 없음 (헤드리스 · 그리지 않음)");
+        }
         section("디바이스");
         text(std::format("버퍼 {} · 텍스처 {} · 디스크립터 {}", r.device.liveBuffers, r.device.liveTextures,
                          r.device.descriptorsUsed));

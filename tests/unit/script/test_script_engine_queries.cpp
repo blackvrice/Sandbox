@@ -102,7 +102,7 @@ struct Fixture {
         std::string src(kScript);
         src.replace(src.find("import { ServerContext, Entity, i32 }"), 37,
                     "import { ServerContext, Entity, i32, Transform }");
-        // ctx.read 의 ! 는 SandboxScript 에 없다 — 좁힌다
+        // ctx.read 의 ! 는 GenesyraScript 에 없다 — 좁힌다
         const usize bang = src.find("ctx.read(e, Transform)!.position.x");
         src.replace(bang, 34, "posX(ctx, e)");
         src += "function posX(ctx: ServerContext, e: Entity): number { const t = ctx.read(e, Transform); return t !== "

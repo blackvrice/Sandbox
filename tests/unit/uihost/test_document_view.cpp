@@ -264,11 +264,19 @@ TEST_SUITE("uihost") {
         CHECK(off->y == doctest::Approx(0.0));
         // 낮은 창 (UI 40) — 패널 내용이 넘친다 → 포인터 아래 가장 가까운 스크롤 가능한 조상 (main) 이 한 칸 (kWheelStep) 내려간다
         REQUIRE(v.frame({400, 40}));
+        const auto okBefore = v.session().resolvedBounds("ok");
+        REQUIRE(okBefore);
         v.feed(wheel);
         auto main = v.session().scrollOffset("main");
         REQUIRE(main);
         CHECK(main->y == doctest::Approx(DocumentView::kWheelStep));
-        // 1.0.0 의 render 는 이 오프셋을 배치 · 그리기에 반영하지 않는다 (2026-12-03 확인 — 상자 y 그대로) → GUI-UP-15
+        // 다음 frame 의 배치 · 그리기에 오프셋이 반영된다 (GUI-UP-15 — GraphicsUI 4906ae6): main 의 자식이 한 칸 위로, main 은 그대로
+        const auto mainBefore = v.session().resolvedBounds("main");
+        REQUIRE(v.frame({400, 40}));
+        const auto okAfter = v.session().resolvedBounds("ok");
+        REQUIRE(okAfter);
+        CHECK(okAfter->y == doctest::Approx(okBefore->y - DocumentView::kWheelStep));
+        CHECK(v.session().resolvedBounds("main") == mainBefore);
         const std::array up{platform::PlatformEvent{platform::MouseWheel{{0.f, 3.f}}}};
         v.feed(up);
         main = v.session().scrollOffset("main");

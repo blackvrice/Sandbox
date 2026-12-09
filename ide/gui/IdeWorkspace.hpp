@@ -1,5 +1,5 @@
 #pragma once
-// SandboxIDE 작업 공간 (IDE-P3, ADR-0217) — 한 OS 창 안의 IDE 셸. 공용 DockWorkspace (SandboxGuiKit — Studio 작업 공간과 같은 도킹 ·
+// GenesyraIDE 작업 공간 (IDE-P3, ADR-0217) — 한 OS 창 안의 IDE 셸. 공용 DockWorkspace (GenesyraGuiKit — Studio 작업 공간과 같은 도킹 ·
 // 메뉴 바 · 아래 띠) 위에 IDE 패널을 놓는다:
 //
 //   ┌ 메뉴 바: 파일 · 편집 · 이동 · 보기 · 빌드 · 도움말 ──────────────────────┐
@@ -9,7 +9,7 @@
 //   │                 │ 출력 | 문제 | 찾기 결과 (참조)                           │
 //   └ 상태 표시줄: 상태 · UTF-8 · 줄 · 칸 · 형식 ──────────────────────────────────┘
 //
-// 게임 월드 · 시뮬레이션 · 네트워크를 모른다 (SandboxCore 의 ECS 를 돌리지 않는다). 파일은 IdeProject · IdeDocuments (원자적 저장 ·
+// 게임 월드 · 시뮬레이션 · 네트워크를 모른다 (GenesyraCore 의 ECS 를 돌리지 않는다). 파일은 IdeProject · IdeDocuments (원자적 저장 ·
 // 바깥 변경 감지) 로만, 탐색기의 새 파일 · 새 폴더 · 이름 바꾸기 · 옮기기 · 복제 · 휴지통은 ProjectFiles (Studio 와 같은 규칙) 로만 한다
 // (ADR-0220 — 맥락 메뉴 · F2 · Delete, 열린 문서는 따라 옮긴다, 고친 문서가 걸리면 거절). 단축키: Ctrl+S 저장 · Ctrl+Shift+S 모두 저장 · Ctrl+W 닫기 · Ctrl+Tab 다음 문서 · Ctrl+Q 끝내기,
 // 편집기 안의 Ctrl+F · H (찾기 · 바꾸기) · Ctrl+Z · Y 는 코드 편집 컨트롤이, 팩 스크립트의 Ctrl+Space · F12 · Shift+F12 · F2 · Ctrl+. 와
@@ -58,7 +58,7 @@ public:
     Expected<void> openProject(const std::filesystem::path& dir);
     // 프로젝트를 닫고 시작 화면으로 — 고친 문서가 있으면 거절
     Expected<void> closeProject();
-    // 새 Sandbox 프로젝트 (sbx new 와 같은 규칙 — 빈 월드) 를 만들고 연다. dir 은 없거나 비어 있어야
+    // 새 Genesyra 프로젝트 (sbx new 와 같은 규칙 — 빈 월드) 를 만들고 연다. dir 은 없거나 비어 있어야
     Expected<void> newProject(const std::filesystem::path& dir, std::string_view gameId);
     Expected<void> openRecent(usize index); // 최근 목록의 그 차례 (없어진 폴더면 거절)
 
@@ -74,7 +74,7 @@ public:
     Expected<void> saveSettings(); // 지금 배치 · 테마를 적어 저장
     [[nodiscard]] const services::IdeSettings& settings() const noexcept { return m_settings; }
 
-    // 검사 · 빌드 · 실행 (IDE-P8, ADR-0222). 디스크의 프로젝트로 (저장하지 않은 문서는 알린다). Sandbox 프로젝트만
+    // 검사 · 빌드 · 실행 (IDE-P8, ADR-0222). 디스크의 프로젝트로 (저장하지 않은 문서는 알린다). Genesyra 프로젝트만
     void setBuild(std::filesystem::path engineAssets);                                  // 검사의 엔진 에셋 (sbx check 와 같게)
     void setRunner(editor::services::IProcessLauncher* launcher, services::IdeRunPaths paths); // 앱의 프로세스 런처 (없으면 실행 꺼짐)
     std::optional<editor::services::BuildReport> checkProject();                         // 검사 (이 스레드) — 문제 패널 · 출력
@@ -178,7 +178,7 @@ public:
     void stopTerminal();
     [[nodiscard]] bool terminalRunning() const noexcept;
     [[nodiscard]] IdeListPanel& terminal() noexcept { return *m_terminal; }
-    // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 SandboxScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
+    // 서식 맞추기 (IDE-P7-03, ADR-0234) — 지금 GenesyraScript 문서를 script::formatSource 로 (바뀐 줄만 한 되돌리기 단계). 문법 오류 ·
     // 읽기만 · 다른 종류면 하지 않고 출력에 까닭. 맞췄거나 이미 맞으면 true
     bool formatActive();
 
@@ -212,7 +212,7 @@ public:
     // 한 frame — 메뉴 · 단축키의 일을 하고, 모델을 패널에 주고, 배치 · 그리기
     Expected<const editor::gui::WorkspaceDraw*> frame(gui::LayoutSize logical);
 
-    [[nodiscard]] std::string title() const;     // 창 제목 — "SandboxIDE — <프로젝트> — <문서>●"
+    [[nodiscard]] std::string title() const;     // 창 제목 — "GenesyraIDE — <프로젝트> — <문서>●"
     // 끝내기 (IDE-P4-08, ADR-0225) — 고친 문서가 없으면 곧, 있으면 고르기 (모두 저장하고 끝내기 · 저장하지 않고 끝내기 · 취소 — 맥락 메뉴).
     // Ctrl+Q · 파일 › 끝내기 · 창 닫기 (앱이 CloseRequested 에 부른다). quitRequested = 끝내도 된다 (골랐다)
     void requestQuit();
@@ -239,7 +239,7 @@ public:
     [[nodiscard]] IdeListPanel& references() noexcept { return *m_references; }
     [[nodiscard]] IdeListPanel& changes() noexcept { return *m_changes; } // 변경 (Git — ADR-0237)
     [[nodiscard]] editor::gui::DebuggerPanel& debugger() noexcept { return *m_debugger; }
-    // 스크립트 디버거 (IDE-P9-01, ADR-0223) — Studio 와 같은 ScriptDebugService (리플레이 재생 · 중단점 · 단계). Sandbox 프로젝트의 worlds/ 기록
+    // 스크립트 디버거 (IDE-P9-01, ADR-0223) — Studio 와 같은 ScriptDebugService (리플레이 재생 · 중단점 · 단계). Genesyra 프로젝트의 worlds/ 기록
     [[nodiscard]] editor::services::ScriptDebugService& debugService() noexcept { return *m_debug; }
     // 지금 문서 (팩 스크립트) 의 그 줄 (0 부터) 중단점 — F9 · 줄 번호 칸 왼쪽 끝. 팩 스크립트가 아니면 false
     bool toggleBreakpoint(usize line);
@@ -314,7 +314,7 @@ private:
     void goTo(const std::string& rel, usize offset);
     void showBuildReport(const editor::services::BuildReport& r);
     void pumpRunner();             // 끝난 프로세스 · 새 로그 줄 → 출력
-    [[nodiscard]] bool canBuild() const; // 열린 Sandbox 프로젝트
+    [[nodiscard]] bool canBuild() const; // 열린 Genesyra 프로젝트
     void warnUnsaved(std::string_view what);
     void showDebugLocation(const editor::services::DebugLocation& at); // [편집기에서 보기] — 팩 id · 팩 안 경로 → 프로젝트 파일 · 줄
     void syncDebugMarks();                                              // 지금 문서의 중단점 · 멈춘 줄 → 편집기 줄 번호 칸

@@ -13,7 +13,6 @@
 #include "render/generated/BasicColorShader.hpp"
 #include "render/generated/BasicTextureShader.hpp"
 #include "render/generated/GridShader.hpp"
-#include "render/generated/ImguiShader.hpp"
 #include "render/generated/LinesShader.hpp"
 #include "render/generated/SpriteShader.hpp"
 #include "render/generated/TerrainShader.hpp"
@@ -127,7 +126,6 @@ TEST_SUITE("render") {
             {"terrain", te::reflection(), te::vs(), te::ps()},
             {"grid", render::shaders::grid::reflection(), render::shaders::grid::vs(), render::shaders::grid::ps()},
             {"lines", render::shaders::lines::reflection(), render::shaders::lines::vs(), render::shaders::lines::ps()},
-            {"imgui", render::shaders::imgui::reflection(), render::shaders::imgui::vs(), render::shaders::imgui::ps()},
         };
         for (const Program& p : programs) {
             CAPTURE(p.name);

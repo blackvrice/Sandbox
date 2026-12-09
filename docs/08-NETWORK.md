@@ -3,7 +3,7 @@
 > **규범 문서.** 서버 권한 네트워킹 전체를 정합니다. 상태: **Phase 9 구현** — Transport(ENet · Loopback · Simulated) ·
 > 비트스트림 · 메시지(핸드셰이크 · 명령 · 결과 · 통계 · 끊기) · ServerHost · CommandValidator · ClientSession (12장).
 > **Phase 10A 구현** — 복제(6 · 7장: ReplicationWriter · ClientWorld · Snapshot · SnapshotAck · TerrainChunk).
-> **Phase 10B 구현** — SandboxClient 가 언제나 서버(같은 프로세스의 LocalServerHost 또는 원격)에 접속, 보간(9장), 선택 상세
+> **Phase 10B 구현** — GenesyraClient 가 언제나 서버(같은 프로세스의 LocalServerHost 또는 원격)에 접속, 보간(9장), 선택 상세
 > (Inspect · InspectResult), 스냅숏 간격은 실제 시간, 프로토콜 3.
 > **Phase 11 구현** — Interest(8장: Subscribe 청크 사각형 · 지연 해제 · 늘 보낼 것), 예산 우선순위(6.3), 관심 청크만 지형,
 > 세션 토큰 다시 접속(4장), 프로토콜 4. **Phase 12B** — 프로토콜 5: 선택 상세에 서버 전용 EditorVisible 컴포넌트 값 (Inspector,
@@ -147,7 +147,7 @@ Phase 9 구현 (ServerHost · ClientSession — Subscribe 부터는 Phase 10 · 
           delay 만큼 서버 단계가 지나면 서버가 스스로 Restart (ADR-0046).
 Welcome 뒤 Command → CommandResult, 1 초마다 ServerStats, 서버 종료 시 Disconnect{ServerShutdown}. 그 밖의 메시지 → ProtocolError 로 끊기.
           Phase 10A: Welcome 뒤 Snapshot(15 Hz) · TerrainChunk 를 받고 SnapshotAck 를 보낸다.
-          Phase 10B: Inspect(볼 netId) → InspectResult. SandboxClient 는 접속하고 첫 스냅숏을 받을 때까지 Connecting,
+          Phase 10B: Inspect(볼 netId) → InspectResult. GenesyraClient 는 접속하고 첫 스냅숏을 받을 때까지 Connecting,
           거절 · 끊김 · 시간 초과면 끝낸다 (종료 코드 1). 콘텐츠가 다르면 서버 팩을 읽어 한 번 다시 (probe 와 같다).
 역할      Welcome.role = 서버 --default-role (기본 editor). 역할 바꾸기는 Phase 12C — 아래.
 ```
@@ -174,7 +174,7 @@ Phase 12C (ADR-0030):
 역할 바꾸기 SetRole{clientId, role} → Net 절반이 10-EDITOR 7장 "역할 부여" 열대로 판단 (net::roleCanAssign: Owner = 누구든 무엇이든,
            Admin = Admin 아래인 사람을 Editor 이하로, 자기 자신 · 없는 번호 = 거절) → 보낸 사람에게 SetRoleResult, 바뀌었으면
            PlayerList. 바뀐 역할은 다시 접속 표(토큰)에도 쓴다
-주인 열쇠  SandboxServer --owner-key <k>: Auth.ownerKey 가 같으면 Owner 로 들어온다. 틀린 열쇠 · 열쇠 없는 서버에 열쇠 =
+주인 열쇠  GenesyraServer --owner-key <k>: Auth.ownerKey 가 같으면 Owner 로 들어온다. 틀린 열쇠 · 열쇠 없는 서버에 열쇠 =
            Reject{BadHandshake}. 평문 — LAN · 신뢰하는 환경 전용 (9장 보안 수준 그대로)
 오버레이   Sim 절반: 들어온 클라이언트에 ContentOverlay{reset, 전체}, 월드의 contentRevision 이 바뀌면 바뀐 항목만 모두에게
            (Bulk — 스냅숏보다 먼저 내보낸다). ClientSession 이 모아 overlay() 로 — Bulk 라 Welcome 보다 먼저 와도 받는다
@@ -374,7 +374,7 @@ for client in clients (clientId 오름차순):
 
 Phase 10A: Interest 없이 모든 엔티티 (netId 오름차순), 우선순위 대신 round-robin (11 에서 아래로 바뀜). ServerHost 의 Sim 절반이
 스냅숏 간격마다 (일시정지 중에도 — 편집이 보이게) `ReplicationWriter::build` → 메시지를 Net 절반으로. 예산 =
-SandboxServer `--snapshot-kbps` (기본 256, 0 = 제한 없음) × 1024 × 간격 ÷ 30. 10B: 간격은 실제 시간 (2 ÷ 30 초 = 15 Hz,
+GenesyraServer `--snapshot-kbps` (기본 256, 0 = 제한 없음) × 1024 × 간격 ÷ 30. 10B: 간격은 실제 시간 (2 ÷ 30 초 = 15 Hz,
 속도 배율과 무관 — ×8 에서도 클라이언트 적용 · 대역폭이 같다. 단계 시각이 흔들려도 간격의 1/4 까지 당겨 보낸다). 같은 때에
 선택 상세를 요청한 클라이언트에 InspectResult.
 
@@ -509,7 +509,7 @@ InterpolationClock (network/client)
 sampleTransform (ClientWorld 표본 직전 · 지금)
   renderTick 이 둘 사이면 선형 · 회전은 최단 각도, 밖이면 끝값 (외삽 없음 [계획]), 같은 틱(일시정지 편집)이거나 한 구간에
   8 칸 넘게 움직였으면 지금 값 (순간이동)
-SandboxClient: 프레임마다 SpriteExtraction 이 renderTick 으로 위치를 정한다 (06 9장)
+GenesyraClient: 프레임마다 SpriteExtraction 이 renderTick 으로 위치를 정한다 (06 9장)
 ```
 
 ---
@@ -561,12 +561,12 @@ Simulation 30 TPS ≠ Snapshot 15 Hz (2틱마다, 틱 경계 정렬) ≠ Render 
 - 핸드셰이크: 버전 불일치, contentHash 불일치, 재접속 토큰                          ✅ Phase 11 (test_server_host — 토큰 · 이어 받기 · 만료)
 - 명령: 다음 틱 스탬프 · 결과 · 월드 거절 · 권한 · 속도 제한 · 종료 틱                ✅ Phase 9
 - Transport: Loopback · Simulated(지연 · 손실 · 순서, seed) · ENet(실제 UDP, 3 채널)    ✅ Phase 9 (test_transport · test_enet)
-- 서버 + 클라이언트 두 프로세스 (SandboxServer + sbx_net_probe, 실제 UDP)           ✅ Phase 9 (CTest net_server_probe_smoke)
+- 서버 + 클라이언트 두 프로세스 (GenesyraServer + sbx_net_probe, 실제 UDP)           ✅ Phase 9 (CTest net_server_probe_smoke)
 - Loopback 수렴: 서버 틱 T 상태 == 클라 복제본 (Replicated 필드, 양자화 오차 허용)   ✅ Phase 10A (net_convergence — 바이트 비교)
 - SimulatedTransport(100 ms, 지터 20 ms, 손실 5%, 재정렬) 에서 수렴                   ✅ Phase 10A (+ 64 KB/s 예산)
 - Despawn 손실, 늦은 스냅샷 tombstone, EntityRef 대기 목록                           ✅ 대기 목록 빼고 (test_replication)
 - 보간 시계 · 표본 보간 · 선택 상세 · 로컬 서버 · ×8 에서도 15 Hz                     ✅ Phase 10B (test_client_view)
-- SandboxClient 가 로컬 · 원격 서버에 접속 (콘텐츠 다시 맞추기 · 권한 거절 · 끊김)    ✅ Phase 10B (test_network_session)
+- GenesyraClient 가 로컬 · 원격 서버에 접속 (콘텐츠 다시 맞추기 · 권한 거절 · 끊김)    ✅ Phase 10B (test_network_session)
 - Interest: 관심 밖 despawn · 다시 들어오면 spawn · 히스테리시스 · 늘 보낼 것 · 관심 청크 지형 ✅ Phase 11 (test_interest)
 - 예산 우선순위: 가까운 것 먼저 · 미룬 개체도 결국 · spawn 먼저                      ✅ Phase 11 (test_interest)
 - 다시 접속: 같은 번호로 돌아오고 그동안 옛 복제본을 그린다 · 60 초 넘으면 실패      ✅ Phase 11 (test_network_session)
@@ -592,9 +592,9 @@ network/client/      ClientSession (핸드셰이크 · 명령 · 결과 · 통�
 network/replication/ ReplicationWriter (6.1 · 6.3 · 8장 관심 · 우선순위 — Simulation 스레드) · Inspect (InspectResult 만들기)
 core/scenarios/      WorldSource (시나리오 이름 · 게임 프로젝트 · 세이브 폴더 → 월드 — 서버 --world 와 클라이언트 --world 가 같이)
 core/serialization/  BinaryCodec (컴포넌트 값 바이트, 09 5장)
-apps/server          SandboxServer --world <시나리오 | 게임 프로젝트 | 세이브 폴더> … (15-BUILD 7장)
+apps/server          GenesyraServer --world <시나리오 | 게임 프로젝트 | 세이브 폴더> … (15-BUILD 7장)
 tools/net_probe      sbx_net_probe — 접속 · 명령 · 통계 확인 도구
-apps/client          SandboxClient --world (LocalServerHost) · --connect (원격) — NetworkSession (06 9장, 10B)
+apps/client          GenesyraClient --world (LocalServerHost) · --connect (원격) — NetworkSession (06 9장, 10B)
 ```
 
 ServerHost 스레드 (01 5장, ADR-0024):

@@ -1,24 +1,19 @@
 // Phase 12C 클라이언트 (docs/10-EDITOR.md 7 · 8장, ADR-0030): 원격 서버의 주인 열쇠 · 접속자 표 · 역할 바꾸기가 에디터
-// 권한까지, 로컬 서버에서 콘텐츠 편집 → 오버레이가 돌아와 content() 에 · 되돌리기, "접속자" · "콘텐츠" 패널 그리기.
+// 권한까지, 로컬 서버에서 콘텐츠 편집 → 오버레이가 돌아와 content() 에 · 되돌리기 (패널은 작업 공간 시험 — test_gui_dock_workspace).
 #include <doctest/doctest.h>
 
 #include <memory>
 #include <string>
 
-#include <imgui.h>
-
 #include "apps/client/NetworkSession.hpp"
 #include "apps/client/studio/EditChannel.hpp"
-#include "apps/client/ui/ImGuiLayer.hpp"
-#include "apps/client/ui/PlayersPanel.hpp"
+#include "apps/client/ui/StudioPanelState.hpp"
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentDatabase.hpp"
 #include "core/scenarios/WorldSource.hpp"
 #include "editor/Editor.hpp"
-#include "editor/ui/ContentPanel.hpp"
 #include "network/server/CommandValidator.hpp"
 #include "network/transport/LoopbackTransport.hpp"
-#include "platform/common/HeadlessWindow.hpp"
 
 using namespace sbx;
 using namespace sbx::client;
@@ -196,49 +191,5 @@ TEST_SUITE("client") {
         CHECK(ns->content()->overlay().empty());
         CHECK(ns->content()->findRule("eco.rabbit_grazes")->effects[0].value == doctest::Approx(15));
         CHECK(ns->localServer()->host().world().contentOverlay().empty());
-    }
-
-    TEST_CASE("panels (12C): players and content panels draw, the content panel edits and applies") {
-        render::MaterialLibrary mats;
-        auto ns = local(mats);
-        for (int i = 0; i < 120 && !ns->ready(); ++i) {
-            ns->update(kDt);
-        }
-        REQUIRE(ns->ready());
-        platform::HeadlessWindow window;
-        ImGuiLayer layer(window);
-        editor::Editor ed;
-        const auto host = attachEditChannel(*ns); // Studio 의 편집 통로 (ADR-0247)
-        editor::ContentPanelState st;
-        const auto uiFrame = [&](auto&& ui) {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            ui();
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        };
-        std::optional<RoleRequest> req;
-        bool open = false;
-        uiFrame([&] {
-            editor::drawContentPanel(ed, st, *host, open); // 닫혀 있으면 그리지 않는다
-            req = drawPlayersPanel(*ns->players());
-        });
-        CHECK_FALSE(req.has_value()); // 혼자 — 바꿀 사람이 없다
-        open = true;
-        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
-        // 행동 · 규칙을 골라 그린다 (패널 상태를 손으로 — 클릭 대신)
-        st.kind = ContentKind::Behavior;
-        st.selected = "eco.herbivore";
-        st.text = st.loaded = ns->content()->findBehavior("eco.herbivore")->raw.dump(2);
-        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
-        st.kind = ContentKind::Rule;
-        st.selected = "eco.rabbit_grazes";
-        st.text = st.loaded = ns->content()->findRule("eco.rabbit_grazes")->raw.dump(2);
-        uiFrame([&] { editor::drawContentPanel(ed, st, *host, open); });
-        CHECK(open);
-        CHECK(st.selected == "eco.rabbit_grazes");
-        CHECK(st.text == st.loaded);
     }
 }

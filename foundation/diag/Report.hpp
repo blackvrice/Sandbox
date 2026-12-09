@@ -27,11 +27,11 @@ namespace sbx::diag {
 inline constexpr u32 kReportFormat = 1;
 
 struct ReportInfo {
-    std::string app;    // "SandboxServer" · "SandboxClient" · "sbx"
+    std::string app;    // "GenesyraServer" · "GenesyraClient" · "sbx"
     std::string reason; // "exception 0xC0000005 (access violation)" · "signal 11 (SIGSEGV)" · "std::terminate" …
     std::vector<std::string> args;
     std::vector<std::pair<std::string, std::string>> context; // "world" · "game" · "package" …
-    // 콜스택 — 프레임마다 한 줄 ("#0 SandboxServer.exe+0x1a2b sbx::crash::crashForTest+0x2a
+    // 콜스택 — 프레임마다 한 줄 ("#0 GenesyraServer.exe+0x1a2b sbx::crash::crashForTest+0x2a
     // (CrashHandlerWin.cpp:121)"). 충돌 처리기가 채운다 (v0.5 M1-T2). 비면 []
     std::vector<std::string> stack{};
 };

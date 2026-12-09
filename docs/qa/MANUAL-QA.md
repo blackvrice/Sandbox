@@ -12,10 +12,10 @@
 렌더러가 아직 없어 **창 제목 줄이 입력 모니터**입니다 (Phase 8 부터는 화면 오버레이). 실행:
 
 ```powershell
-.\cmake-build-debug\bin\SandboxClient.exe --console --log-input     # 로그를 보려면 --console (GUI 실행 파일)
+.\cmake-build-debug\bin\GenesyraClient.exe --console --log-input     # 로그를 보려면 --console (GUI 실행 파일)
 ```
 
-제목 줄 예: `Sandbox — MainMenu | 1600×900 px ×1.25 | 마우스 412,300 [Left] 더블클릭 Left 휠 +2 | 키 W LeftShift | 글자[F2 켬] "한글" | 캡처[F3 끔]`
+제목 줄 예: `Genesyra — MainMenu | 1600×900 px ×1.25 | 마우스 412,300 [Left] 더블클릭 Left 휠 +2 | 키 W LeftShift | 글자[F2 켬] "한글" | 캡처[F3 끔]`
 단축키: F2 글자 입력(IME) 켜기/끄기 · F3 마우스 캡처 · F4 커서 모양 바꾸기 · Ctrl+C/Ctrl+V 글자 복사·붙여넣기 · Backspace 지우기 ·
 Esc 캡처 해제(캡처 중)/글자 지우기 · Ctrl+Q 또는 Alt+F4 종료.
 
@@ -39,8 +39,8 @@ Wine(Xvfb)에서 미리 확인한 것 (2026-10-06, 클라우드): 키·Shift·F2
 ## Phase 7A — D3D12 Clear
 
 ```powershell
-.\cmake-build-debug\bin\SandboxClient.exe --console                       # 기본: 하드웨어 GPU, VSync 켬
-.\cmake-build-debug\bin\SandboxClient.exe --console --rhi-debug           # Debug Layer ("그래픽 도구" 설치 필요)
+.\cmake-build-debug\bin\GenesyraClient.exe --console                       # 기본: 하드웨어 GPU, VSync 켬
+.\cmake-build-debug\bin\GenesyraClient.exe --console --rhi-debug           # Debug Layer ("그래픽 도구" 설치 필요)
 ctest --test-dir cmake-build-debug -L render --output-on-failure             # WARP 기준 이미지 테스트
 ```
 
@@ -63,8 +63,8 @@ ctest --test-dir cmake-build-debug -L render --output-on-failure             # W
 
 ```powershell
 # 첫 구성(CLion 의 CMake 다시 불러오기)에서 "DXC 1.9.2609.5 내려받는 중" 이 한 번 보인다 (약 53 MB, .cache\dxc\)
-.\cmake-build-debug\bin\SandboxClient.exe --console
-.\cmake-build-debug\bin\SandboxClient.exe --console --rhi-debug
+.\cmake-build-debug\bin\GenesyraClient.exe --console
+.\cmake-build-debug\bin\GenesyraClient.exe --console --rhi-debug
 # ctest 가 PATH 에 없으면 CLion 동봉판: & "$env:LOCALAPPDATA\Programs\CLion\bin\cmake\win\x64\bin\ctest.exe" ...
 ctest --test-dir cmake-build-debug -L render --output-on-failure
 ctest --test-dir cmake-build-debug -R "unit_render|shader_gen_selftest" --output-on-failure
@@ -85,11 +85,11 @@ ctest --test-dir cmake-build-debug -R "unit_render|shader_gen_selftest" --output
 ## Phase 8A — 스프라이트 (8A 의 `--direct-sim` 은 10B 에서 `--world` 로 바뀌었다 — 아래 명령은 바꿔 적었다)
 
 ```powershell
-.\cmake-build-debug\bin\SandboxClient.exe --console --world ecosystem_survival
-.\cmake-build-debug\bin\SandboxClient.exe --console --world ecosystem_small --rhi-debug
+.\cmake-build-debug\bin\GenesyraClient.exe --console --world ecosystem_survival
+.\cmake-build-debug\bin\GenesyraClient.exe --console --world ecosystem_small --rhi-debug
 ctest --test-dir cmake-build-debug -L render --output-on-failure
 # fps 는 최적화 빌드로 (CLion 의 Release/RelWithDebInfo 프로필 — 폴더 이름은 프로필마다 다르다)
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_10k --vsync off
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_10k --vsync off
 ```
 
 ```text
@@ -111,8 +111,8 @@ ctest --test-dir cmake-build-debug -L render --output-on-failure
 ## Phase 8B — 지형 · 격자 · 선택 · 디버그 · GPU 시간
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
-.\cmake-build-debug\bin\SandboxClient.exe --console --world ecosystem_small --rhi-debug
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
+.\cmake-build-debug\bin\GenesyraClient.exe --console --world ecosystem_small --rhi-debug
 ctest --test-dir cmake-build-debug -L render --output-on-failure
 ```
 
@@ -132,9 +132,9 @@ ctest --test-dir cmake-build-debug -L render --output-on-failure
 ## Phase 8C — ImGui 패널
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_10k --vsync off
-.\cmake-build-debug\bin\SandboxClient.exe --console --world ecosystem_small --rhi-debug
-.\cmake-build-release\bin\SandboxClient.exe --console            (메뉴 — 월드 없이 패널만)
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_10k --vsync off
+.\cmake-build-debug\bin\GenesyraClient.exe --console --world ecosystem_small --rhi-debug
+.\cmake-build-release\bin\GenesyraClient.exe --console            (메뉴 — 월드 없이 패널만)
 ctest --test-dir cmake-build-debug -L render --output-on-failure
 ```
 
@@ -174,7 +174,7 @@ PowerShell 창 두 개. 실행 파일은 `cmake-build-release\bin` (Debug 도 �
 
 ```powershell
 # 창 1: 서버 (혼자 시험할 때는 admin — 일시정지 · 속도는 admin 부터)
-.\SandboxServer.exe --world ecosystem_small --default-role admin
+.\GenesyraServer.exe --world ecosystem_small --default-role admin
 # 창 2: 접속 · 명령
 .\sbx_net_probe.exe --pause --step 30 --resume --speed 2 --create 0,0 --seconds 3
 .\sbx_net_probe.exe --name "두번째" --seconds 2
@@ -190,7 +190,7 @@ ctest --test-dir cmake-build-debug -R "server|net" --output-on-failure
 [ ] probe 를 계속 붙여 둔 채(--seconds 30) 서버 창에서 Ctrl+C: probe 에 "서버가 끊었습니다: 서버 종료", 서버는 마지막 해시 줄을 찍고 끝
 [ ] 서버 없이 probe: 약 10 초 뒤 "접속 실패: 127.0.0.1:7777 (…)", 종료 코드 1
 [ ] (선택) 다른 PC 에서 --connect <서버 IP>:7777 — 같은 결과. 암호화가 없으니 LAN 에서만
-[ ] (선택) 세이브 폴더로: SandboxServer --world <세이브 폴더> — 일시정지 상태로 저장된 월드면 probe --resume 으로 진행
+[ ] (선택) 세이브 폴더로: GenesyraServer --world <세이브 폴더> — 일시정지 상태로 저장된 월드면 probe --resume 으로 진행
 [ ] ctest -R "server|net" 통과 (net_server_probe_smoke 는 UDP 47791 을 쓴다)
 ```
 
@@ -200,9 +200,9 @@ Phase 9 의 창 두 개 그대로. **먼저 다시 빌드** (`cmake --build cmak
 새 테스트가 0 개로 돌다가 이제는 실패로 나온다.
 
 ```powershell
-.\SandboxServer.exe --world ecosystem_small --default-role admin
+.\GenesyraServer.exe --world ecosystem_small --default-role admin
 .\sbx_net_probe.exe --seconds 3
-.\SandboxServer.exe --world ecosystem_10k --snapshot-kbps 0      # 제한 없음 (같은 PC)
+.\GenesyraServer.exe --world ecosystem_10k --snapshot-kbps 0      # 제한 없음 (같은 PC)
 .\sbx_net_probe.exe --seconds 5
 ctest --test-dir cmake-build-debug -R "net|unit_network" --output-on-failure
 ```
@@ -215,17 +215,17 @@ ctest --test-dir cmake-build-debug -R "net|unit_network" --output-on-failure
 [ ] ctest -R net_convergence 통과 (수 초)
 ```
 
-## Phase 10B — SandboxClient 가 서버의 복제본을 그린다 (싱글플레이 · 접속)
+## Phase 10B — GenesyraClient 가 서버의 복제본을 그린다 (싱글플레이 · 접속)
 
 **먼저 다시 빌드.** `--direct-sim` 은 없어졌다 — 싱글플레이는 `--world`, 서버 접속은 `--connect`.
 
 ```powershell
 # 싱글플레이 (같은 프로세스의 서버)
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_10k --vsync off
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_10k --vsync off
 # 두 창: 서버 + 클라이언트 (혼자 시험이면 admin — 일시정지 · 속도는 admin 부터)
-.\cmake-build-release\bin\SandboxServer.exe --world ecosystem_survival --default-role admin
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 철수
+.\cmake-build-release\bin\GenesyraServer.exe --world ecosystem_survival --default-role admin
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 철수
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
@@ -251,9 +251,9 @@ ctest --test-dir cmake-build-debug --output-on-failure
 **먼저 다시 빌드** (프로토콜 4 — 서버 · 클라이언트를 같이).
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_10k --vsync off
-.\cmake-build-release\bin\SandboxServer.exe --world ecosystem_10k --default-role admin
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 철수
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_10k --vsync off
+.\cmake-build-release\bin\GenesyraServer.exe --world ecosystem_10k --default-role admin
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 철수
 # sbx_bench 는 기본으로 빌드되지 않는다 (SBX_BUILD_BENCH=OFF) — CLion: Settings → Build, Execution, Deployment → CMake →
 # Release 프로필의 CMake options 에 -DSBX_BUILD_BENCH=ON 을 더하고 Reload → sbx_bench 를 빌드
 .\cmake-build-release\bin\sbx_bench.exe --only net.
@@ -268,7 +268,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 [ ] 확대한 채 개체 하나를 선택하고 카메라를 멀리 옮겼다가 Home 으로 돌아와도 선택이 그대로 (선택한 개체는 늘 받는다)
 [ ] --connect ecosystem_10k 를 확대해서 볼 때 받은 KB/s 가 256 보다 확실히 작고 화면 안 개체가 매끄럽다 (10A 는 4k 가 넘으면
     따라오는 데 몇 초 걸렸다)
-[ ] 다시 접속: 리소스 모니터(resmon) → CPU → SandboxServer.exe 오른쪽 클릭 "프로세스 일시 중단" 30 초 (ENet 무응답 15 초 뒤 끊긴다) →
+[ ] 다시 접속: 리소스 모니터(resmon) → CPU → GenesyraServer.exe 오른쪽 클릭 "프로세스 일시 중단" 30 초 (ENet 무응답 15 초 뒤 끊긴다) →
     클라이언트 로그 "서버와 연결이 끊겼습니다 — 다시 접속합니다", 화면은 멈춘 채 남고 제목 줄 "다시 접속 중 N 초".
     "프로세스 다시 시작" → 클라이언트 "다시 접속했습니다 … (#1)" (같은 번호), 서버 "다시 들어옴: 철수 (#1, admin)".
     네트워크 패널 "다시 접속 1 번"
@@ -283,10 +283,10 @@ ctest --test-dir cmake-build-debug --output-on-failure
 브러시를 고른다 (F1 로 숨김).
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
 # 두 창 (원격 편집 — 기본 역할 editor 는 편집 가능, 일시정지 · 속도는 admin)
-.\cmake-build-release\bin\SandboxServer.exe --world ecosystem_survival
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 철수
+.\cmake-build-release\bin\GenesyraServer.exe --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 철수
 ctest --test-dir cmake-build-debug --output-on-failure
 ```
 
@@ -310,7 +310,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 새로 생긴다.
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
 ```
 
 ```text
@@ -334,7 +334,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 "콘텐츠 창" 단추가 생긴다.
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
 ```
 
 ```text
@@ -353,9 +353,9 @@ ctest --test-dir cmake-build-debug --output-on-failure
 원격 — 서버 하나 · 클라이언트 둘 (같은 PC 면 창 둘):
 
 ```powershell
-.\cmake-build-release\bin\SandboxServer.exe --world ecosystem_survival --default-role player --owner-key 비밀
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 주인 --owner-key 비밀
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 손님
+.\cmake-build-release\bin\GenesyraServer.exe --world ecosystem_survival --default-role player --owner-key 비밀
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 주인 --owner-key 비밀
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 손님
 ```
 
 ```text
@@ -375,7 +375,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 "월드 — 보통"을 눌러 펼친다)이 새로 생긴다. 세이브 · 리플레이는 작업 폴더의 `saves\` 에 (`--saves <폴더>` 로 바꾼다).
 
 ```powershell
-.\cmake-build-release\bin\SandboxClient.exe --console --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --world ecosystem_survival
 ```
 
 ```text
@@ -395,9 +395,9 @@ ctest --test-dir cmake-build-debug --output-on-failure
 원격 — 서버 하나 · 클라이언트 둘:
 
 ```powershell
-.\cmake-build-release\bin\SandboxServer.exe --world ecosystem_survival --owner-key 비밀 --saves D:\sbx_saves
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 주인 --owner-key 비밀
-.\cmake-build-release\bin\SandboxClient.exe --console --connect 127.0.0.1:7777 --name 손님
+.\cmake-build-release\bin\GenesyraServer.exe --world ecosystem_survival --owner-key 비밀 --saves D:\sbx_saves
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 주인 --owner-key 비밀
+.\cmake-build-release\bin\GenesyraClient.exe --console --connect 127.0.0.1:7777 --name 손님
 ```
 
 ```text
@@ -414,7 +414,7 @@ ctest --test-dir cmake-build-debug --output-on-failure
 그대로다:
 
 ```powershell
-.\cmake-build-debug\bin\SandboxClient.exe --version          # "render D3D12"
+.\cmake-build-debug\bin\GenesyraClient.exe --version          # "render D3D12"
 ctest --test-dir cmake-build-debug -L render --output-on-failure   # render_tests_warp (--rhi dx12)
 ```
 
@@ -422,10 +422,10 @@ Vulkan 을 함께: CLion 프로필의 CMake options 에 `-DSBX_ENABLE_VULKAN=ON`
 로더 vulkan-1.dll 은 GPU 드라이버에 있다. Validation 레이어를 보려면 Vulkan SDK 를 설치한다 — 없으면 경고 후 계속).
 
 ```powershell
-.\cmake-build-debug\bin\SandboxClient.exe --version          # "render D3D12 (+Vulkan)"
+.\cmake-build-debug\bin\GenesyraClient.exe --version          # "render D3D12 (+Vulkan)"
 .\cmake-build-debug\bin\sbx_render_tests.exe --rhi vulkan --debug
-.\cmake-build-release\bin\SandboxClient.exe --console --rhi vulkan --world ecosystem_survival
-.\cmake-build-release\bin\SandboxClient.exe --console --rhi dx12 --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --rhi vulkan --world ecosystem_survival
+.\cmake-build-release\bin\GenesyraClient.exe --console --rhi dx12 --world ecosystem_survival
 ```
 
 ```text
@@ -437,7 +437,7 @@ Vulkan 을 함께: CLion 프로필의 CMake options 에 `-DSBX_ENABLE_VULKAN=ON`
 [ ] --vsync off: 로그 present mode MAILBOX 또는 IMMEDIATE, fps 가 주사율보다 높다
 [ ] --rhi-debug (SDK 설치 시) 로 1분 돌리고 Ctrl+Q: 끝 로그 "Debug Layer 경고 0 · 오류 0", 제목 줄에 "Vulkan 경고" 가 없다
 [ ] 제목 줄 끝 GPU 시간(지형 · 스프라이트 · 격자 · 선)이 D3D12 와 비슷한 크기로 나온다 (타임스탬프)
-[ ] SandboxClient --rhi metal · --rhi opengl → 잘못된 인자 (종료 코드 2), SBX_ENABLE_VULKAN=OFF 빌드의 --rhi vulkan 도 같다
+[ ] GenesyraClient --rhi metal · --rhi opengl → 잘못된 인자 (종료 코드 2), SBX_ENABLE_VULKAN=OFF 빌드의 --rhi vulkan 도 같다
 ```
 
 ## Phase 13B — Linux X11 창 (실제 데스크톱)
@@ -450,16 +450,16 @@ sudo apt install clang-19 ninja-build cmake python3 libx11-dev libxi-dev libvulk
 # 내장 셰이더(그리기)는 dxc 가 필요하다 — Vulkan SDK 의 dxc 를 PATH 에 두거나 -D SBX_DXC=<dxc>
 cmake --preset linux-clang -D CMAKE_CXX_COMPILER=clang++-19
 cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
-./build/linux-clang/bin/Debug/SandboxClient --version                  # "window X11, render Vulkan"
-./build/linux-clang/bin/Debug/SandboxClient --world ecosystem_survival
+./build/linux-clang/bin/Debug/GenesyraClient --version                  # "window X11, render Vulkan"
+./build/linux-clang/bin/Debug/GenesyraClient --world ecosystem_survival
 ```
 
 ```text
 [ ] 로그 "X11 창 1600×900 px, 배율 … · 입력기 있음 · XInput2 있음", "Vulkan 1.x: <GPU 이름>", "스왑체인 … present mode FIFO".
-    작업 표시줄 · Alt+Tab 에 "Sandbox" (한글 제목 줄이 깨지지 않는다)
+    작업 표시줄 · Alt+Tab 에 "Genesyra" (한글 제목 줄이 깨지지 않는다)
 [ ] 지형 · 스프라이트 · 패널 · 한글 글자가 Windows 와 같은 모습. 휠 확대 · 가운데 끌기 · WASD · 클릭 · 박스 선택
 [ ] 창 크기 조절 · 최대화 · 복원 · 최소화 → 복원 후 계속 그린다 (검은 띠 · 늘어짐 없음). 최소화 중 CPU 가 거의 0
-[ ] 창의 닫기 단추 → 정상 종료 ("SandboxClient 끝: … state Shutdown"). Ctrl+Q 도
+[ ] 창의 닫기 단추 → 정상 종료 ("GenesyraClient 끝: … state Shutdown"). Ctrl+Q 도
 [ ] 한글 입력기(ibus-hangul 또는 fcitx5-hangul)를 켠 채: "목록" 의 거르기 칸 · "콘텐츠" 창에 한글을 친다 — 조합 창은 입력기의
     것이 뜨고, 확정된 글자만 칸에 들어간다. 칸 밖에서는 W A S D 가 입력기로 가지 않고 카메라가 움직인다 (한/영 상태와 무관)
 [ ] Ctrl+C 로 칸의 글을 복사 → 다른 프로그램(텍스트 편집기)에 붙여넣기, 반대로 다른 프로그램에서 복사 → Ctrl+V
@@ -479,9 +479,9 @@ Wayland 세션 (GNOME · KDE Plasma · sway 중 하나 이상). 준비 (13B 의 
 sudo apt install libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libdecor-0-plugin-1-cairo weston
 cmake --preset linux-clang -D CMAKE_CXX_COMPILER=clang++-19
 cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug   # platform_wayland · client_wayland_world_smoke
-./build/linux-clang/bin/Debug/SandboxClient --version                  # "window Wayland · X11, render Vulkan"
-./build/linux-clang/bin/Debug/SandboxClient --world ecosystem_survival   # Wayland 세션이면 Wayland 창
-./build/linux-clang/bin/Debug/SandboxClient --world ecosystem_survival --platform x11   # 같은 세션에서 Xwayland
+./build/linux-clang/bin/Debug/GenesyraClient --version                  # "window Wayland · X11, render Vulkan"
+./build/linux-clang/bin/Debug/GenesyraClient --world ecosystem_survival   # Wayland 세션이면 Wayland 창
+./build/linux-clang/bin/Debug/GenesyraClient --world ecosystem_survival --platform x11   # 같은 세션에서 Xwayland
 ```
 
 ```text
@@ -512,8 +512,8 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug   #
 xcode-select --install          # Command Line Tools (Apple Clang)
 brew install cmake ninja
 cmake --preset macos && cmake --build --preset macos-debug && ctest --preset macos-debug   # platform_cocoa 포함
-./build/macos/bin/Debug/SandboxClient --version                   # "window Cocoa, render Metal" (14C 부터)
-./build/macos/bin/Debug/SandboxClient --world ecosystem_small --log-input
+./build/macos/bin/Debug/GenesyraClient --version                   # "window Cocoa, render Metal" (14C 부터)
+./build/macos/bin/Debug/GenesyraClient --world ecosystem_small --log-input
 ```
 
 ```text
@@ -545,7 +545,7 @@ cmake --preset macos && cmake --build --preset macos-debug && ctest --preset mac
 cmake --preset macos && cmake --build --preset macos-debug
 ctest --preset macos-debug -R render_tests_metal --output-on-failure      # Metal 3 GPU 가 아니면 "Not Run" (건너뜀)
 ./build/macos/bin/Debug/sbx_render_tests --rhi metal --debug             # 케이스 수 · "render tests OK" · 끝 줄 누수 0 · 오류 0
-./build/macos/bin/Debug/SandboxClient --world ecosystem_small --rhi-debug
+./build/macos/bin/Debug/GenesyraClient --world ecosystem_small --rhi-debug
 ```
 
 ```text
@@ -575,7 +575,7 @@ ctest --preset macos-debug -R render_tests_metal --output-on-failure      # Meta
 ## Phase 13·14 — 이식
 
 ```text
-[ ] (13B) Linux X11 창에서 SandboxClient — 위 13A 항목을 Linux 에서 (실제 GPU · lavapipe)
+[ ] (13B) Linux X11 창에서 GenesyraClient — 위 13A 항목을 Linux 에서 (실제 GPU · lavapipe)
 [ ] 같은 세이브를 Windows/Linux/macOS 에서 열었을 때 같은 화면 구성
 [ ] Linux X11·Wayland 각각 입력·리사이즈
 [ ] macOS Retina 배율, 메뉴 바, Cmd 단축키
@@ -584,7 +584,7 @@ ctest --preset macos-debug -R render_tests_metal --output-on-failure      # Meta
 ## v0.7 M4-T1 — 게임 UI 문자열이 로케일로 바뀐다
 
 ```text
-SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 감춤)
+GenesyraClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 감춤)
 [x] --locale en: "Rabbits - · Score 0" · Feed · Set trap · ? · "Pick a rabbit and feed it — set traps near wolves" (2026-11-09,
     Windows 11 · GTX 1660 SUPER · D3D12, 커밋은 DEVELOPMENT_LOG v0.7 M4-T1 (1))
 [x] --locale 없음 (OS ko-KR): "토끼 - · 점수 0" · 먹이 주기 · 덫 놓기 · ? · 한국어 도움말
@@ -605,14 +605,14 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 [ ] (v0.8 M6-T1) 창에서 --world 없이 열면 Studio 홈 — 폴더 · id 를 쳐서 새 프로젝트 (1 분 안 — 28 G1) · 열기 · 최근 (다시 시작해도 남는다 · 빼기 ·
     없어진 폴더는 흐림) · 오류 있는 프로젝트는 문제를 보이고 열지 않는다
 [ ] (v0.8 M6-T3) 창의 "빌드" 창 — 검사 · 빌드 (빌드 중에도 화면 · 틱이 돈다) · 프로필 고르기 · 보고 (경고 노랑 · 오류 빨강) · 패키지를
-    다른 폴더 · 빈 캐시의 SandboxClient --world 로 연다
+    다른 폴더 · 빈 캐시의 GenesyraClient --world 로 연다
 [ ] (v0.8 M6-T7) 창에서 프로젝트를 편집하다 작업 관리자로 끝낸다 → 다시 열면 "복구" 창 (시각 · tick) → [복구] 가 worlds/recovered-<n> 을
     연다 · [버리기] 는 다시 묻지 않는다, 큰 월드 (수만 개체) 의 자동 저장이 화면을 얼마나 멈추나
 [ ] (v0.8 M6-T6) 창에서 패널을 옮기고 · 크기를 바꾸고 · 서로 도킹한 뒤 끝내고 다시 열면 같은 배치, "레이아웃" 창에서 이름으로 저장 ·
     고르기 · 기본 배치로 (도킹이 풀리고 처음 자리), DPI 가 다른 모니터에서 다시 열기, --safe-mode 는 배치를 저장하지 않는다
 [ ] (v0.8 ST-06-9) 프로젝트의 "테스트" 창 — 클라이언트 2 · 지연 100 · 손실 5 % → [시작] 으로 창 둘이 뜨고 서로의 움직임이 늦게 · 끊기며
     보인다 → [모두 끝내기] 로 셋 다 닫힌다 · Studio 를 닫아도 닫힌다 · 작업 관리자로 Studio 를 끝내도 남지 않는다 (Job)
-[ ] (v0.8 M5-T1) 창으로 SandboxClient --replay <프로젝트>/worlds/<기록> — 재생이 보이고 끝나면 일시정지된 월드에 남는다, "월드" 창의 재생
+[ ] (v0.8 M5-T1) 창으로 GenesyraClient --replay <프로젝트>/worlds/<기록> — 재생이 보이고 끝나면 일시정지된 월드에 남는다, "월드" 창의 재생
     멈춤 · 속도 · 한 call 씩 · (M5-T2) 타임라인을 끌어 놓으면 그 자리 (뒤로도 같은 그림) · 긴 기록에서 뒤로 탐색이 몇 초 걸리나
 [x] (v0.8 UI-1 — 증거 한 줄: qa/QA-EVIDENCE) 창 1366×768 (Windows · D3D12) — 메뉴 · 툴바 · 상태 막대 · 왼쪽 목록 · 오른쪽 인스펙터/편집 · 아래 도크 · 가운데 월드 · 모드
     띠가 보이고, 월드에서 끌어 고른 35 개가 목록 · 인스펙터 ("eco.grass #3 외 34") 와 같다. 끝내면 default.ini 에 도킹 11 창 (2026-11-10)
@@ -647,20 +647,20 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 [ ] (v0.10 ST-06-3) 창으로 보기 › 에셋 — 썸네일 · 거르기 · [가져오기] (id 없는 PNG), 고른 에셋의 참조 목록, [옮기기] 뒤 게임 그림 그대로 ·
     materials.json 의 경로가 바뀜, 참조가 있는 에셋 [지우기] 는 확인을 묻고 .sandbox/trash 로, PNG 를 그림판으로 고친 뒤 [다시 읽기] 로
     월드 그림이 바뀌는가, 에셋을 UI 디자이너의 image 노드에 끌어다 놓기 → 머티리얼이 생기고 미리보기 · 게임에 그 그림
-[ ] (v0.11 NG-19) 창으로 SandboxClient --world samples/orbs — W · A · S · D 로 구슬이 움직이고 (물리 앞 스크립트), 구슬 둘레의 노란 원
+[ ] (v0.11 NG-19) 창으로 GenesyraClient --world samples/orbs — W · A · S · D 로 구슬이 움직이고 (물리 앞 스크립트), 구슬 둘레의 노란 원
     (onRender — 줌을 바꿔도 같은 두께), 동전에 닿으면 사라지며 소리 · 벽돌에 부딪히면 다른 소리, 셋을 모으면 승리 화면
 [ ] (v0.11 NG-17) 소리 — 세 OS (Windows waveOut · macOS AudioQueue · Linux ALSA) 에서 창으로 게임을 열면 로그 "오디오: <장치> · 48000 Hz ·
     2 채널", 팩 sounds.json 의 소리가 client.playSound 에 맞춰 들리는가 (버스 볼륨 · 끊김 · 지연 약 60 ms), 장치를 빼고 열면 "열지 못했다" 경고 뒤
     소리 없이 계속, --no-audio · --headless 는 장치를 열지 않는다 (OS · 장치 · 결과를 QA-EVIDENCE 에)
 [ ] (v0.10 NG-18) 창으로 같은 흐름 — 홈 › 새 프로젝트 (board 템플릿) → UI 디자이너로 [기권] 버튼 (on.click 신호) → 콘텐츠 창에서 신호 표 ·
     rules.ts 고치기 → Ctrl+S → F5 테스트 플레이에서 칸을 누르고 [기권] → 패배 화면 → 빌드 창에서 패키지 → 다른 폴더 · 빈 캐시의
-    SandboxClient --play 로 같은 결과 (걸린 시간 · 막힌 곳을 QA-EVIDENCE 에)
-[ ] (APP-C-05) 창으로 SandboxClient (인자 없음 · --play <패키지> · --world ecosystem_small) — 진단 창 (시뮬레이션 · 통계 · 네트워크) 이 없고
+    GenesyraClient --play 로 같은 결과 (걸린 시간 · 막힌 곳을 QA-EVIDENCE 에)
+[ ] (APP-C-05) 창으로 GenesyraClient (인자 없음 · --play <패키지> · --world ecosystem_small) — 진단 창 (시뮬레이션 · 통계 · 네트워크) 이 없고
     F 키 · 메뉴로도 열리지 않는다, Player 홈 뒤 배경은 고정 색 (색이 흐르는 데모 없음). 자동 시험은 끝 보고 "ImGui 창:" (player_mode)
-[ ] (v0.8 NG-03) 창으로 SandboxClient --play <패키지> — Studio 창 없이 게임 · 제목 "… — Sandbox Player", --player 의 최근 게임 카드 · 빼기,
+[ ] (v0.8 NG-03) 창으로 GenesyraClient --play <패키지> — Studio 창 없이 게임 · 제목 "… — Genesyra Player", --player 의 최근 게임 카드 · 빼기,
     망가진 파일의 오류 화면 (제목 · 할 일 · 자세히) · [보고 묶음 만들기] 경로 · [다른 게임 열기]
 [ ] (v0.13 ST-08-2) 창으로 프로젝트를 처음 열면 (studio.json 없음) 목록 · 인스펙터 · 편집 · 콘솔 · 에셋만 — 빌드 · 테스트 · 월드 · 게임 창이 없다,
-    모든 도킹 창의 탭에 X → 누르면 닫히고 보기 메뉴에서 다시 켜진다, 끝내고 다시 열면 닫은 창은 닫힌 채 (studio.json "windows"), 보기 › 배치
+    모든 도킹 창의 탭에 X → 누르면 닫히고 보기 메뉴에서 다시 켜진다, 끝내고 다시 열면 닫은 창은 닫힌 채 (작업 공간 배치 .guidock — ADR-0290), 보기 › 배치
     play 는 게임 · 월드 · 콘솔 · 테스트 · scene 은 다시 기본 창 (증거를 QA-EVIDENCE 에)
 [ ] (v0.13 ST-08-3) 창으로 프로젝트를 열면 왼쪽 아래 "프로젝트" 창 — 폴더 트리 (assets · content · worlds …, .sandbox · build 없음), 찾기 칸,
     폴더 오른쪽 클릭 › 새 폴더 · 이름 바꾸기 (F2) · 복제 · 휴지통으로 (Delete — 확인 창, .sandbox/trash 에 남음), PNG 를 다른 폴더로 끌어 놓기 뒤
@@ -674,6 +674,9 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 [ ] (v0.13 ST-08-6) 창으로 개체를 고르고 인스펙터의 값 (예: 속도) 을 바꾼 뒤 › Prefab 으로 만들기 — 제안 id (… _variant), 틀린 id 는 [만들기] 가 꺼지고
     이유, 만들면 제목이 새 Prefab · "Prefab 과 다름" 표시가 사라짐, 편집 창 Prefab 목록에 새 것 → 배치하면 같은 값 · 같은 그림, Ctrl+Z 한 번에
     잇기 · Prefab 이 함께 돌아감, 콘텐츠 창 [저장 (팩 파일)] 로 팩에 남기기
+[ ] (v0.13 M7-T2) 창으로 GenesyraClient --world samples/hud_guard — 위 막대 (게임 상태 · 점수 · 먹이 · 덫 · 밤 · 낮 · ?) 와 왼쪽 아래 상자가 겹치거나
+    잘리지 않음, 시작 뒤 "게임 Running", 토끼를 고르면 기운 막대 · "기운 n / 최대" 가 움직임, 먹이 버튼 (또는 Q) 뒤 "마지막 행동" 글, 밤 · 낮
+    버튼으로 색만 바뀜, ? 로 도움말 접기, --locale en 으로 영어, 끝나면 "게임 Finished" (증거를 QA-EVIDENCE 에)
 [ ] (NG-06 (4)) 실제 Xbox 패드 — 연결 · 끊김 로그, 십자 · 스틱 · A · B · LB · RB 로 HUD · 메뉴 조작, 스틱 죽은 영역, 두 패드, 다른 창에
     포커스가 있을 때 무시 (Windows — 패드가 없어 시험은 가짜 소스)
 ```
@@ -681,7 +684,7 @@ SandboxClient --world samples/rabbit_guard [--locale en] → F1 (도구 패널 �
 ## v0.7 M3-T3 — 게임 UI (HUD) 가 게임 화면에 보인다
 
 ```text
-SandboxClient --world samples/rabbit_guard → F1 (도구 패널 감춤)
+GenesyraClient --world samples/rabbit_guard → F1 (도구 패널 감춤)
 [x] 위쪽 띠: 그림 자리 · "토끼 - · 점수 -" · 기운 막대 · 먹이 주기 · 덫 놓기 · ? · 도움말 (2026-11-04, Windows 11 · GTX 1660 SUPER ·
     D3D12, 커밋은 DEVELOPMENT_LOG v0.7 M3-T3)
 [x] ? 를 누르면 도움말이 사라지고 다시 누르면 보인다

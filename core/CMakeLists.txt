@@ -1,6 +1,6 @@
-# SandboxCore — ECS · 시뮬레이션 · 월드 · 콘텐츠 · 명령 · 직렬화 · 리플레이.
+# GenesyraCore — ECS · 시뮬레이션 · 월드 · 콘텐츠 · 명령 · 직렬화 · 리플레이.
 # 의존: Foundation 과 nlohmann/json 만. 그래픽·OS·네트워크를 모른다 (docs/01-ARCHITECTURE.md 2장).
-add_library(SandboxCore STATIC
+add_library(GenesyraCore STATIC
     simulation/SimConstants.hpp
     simulation/SimConstants.cpp
     simulation/SimVersion.hpp
@@ -194,12 +194,12 @@ add_library(SandboxCore STATIC
     script/ClientScriptSystems.hpp
     script/ClientScriptSystems.cpp
 )
-add_library(Sandbox::Core ALIAS SandboxCore)
+add_library(Genesyra::Core ALIAS GenesyraCore)
 
-target_link_libraries(SandboxCore
-    PUBLIC  SandboxFoundation
-            SandboxScript             # 스크립트 컴파일러 · VM (v0.3 — core/script 가 Host 바인딩, ADR-0056 9)
-            SandboxGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
+target_link_libraries(GenesyraCore
+    PUBLIC  GenesyraFoundation
+            GenesyraScript             # 스크립트 컴파일러 · VM (v0.3 — core/script 가 Host 바인딩, ADR-0056 9)
+            GenesyraGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
             sbx_nlohmann_json         # JsonVisitor 가 헤더 템플릿이라 소비자도 json 헤더가 필요하다
             sbx_simulation_flags      # 헤더 템플릿을 쓰는 소비자에게도 FP 규칙이 걸려야 한다
     PRIVATE sbx_warnings

@@ -1,7 +1,7 @@
-// "UI 디자이너" 창 (v0.10 ST-06-4 조각 2 — editor/ui/UiDesignerPanel, ADR-0145): 프로젝트의 UI 문서 목록 (styles.json
+// "UI 디자이너" 규칙 (v0.10 ST-06-4 조각 2 — editor/services/UiDesignService, ADR-0145): 프로젝트의 UI 문서 목록 (styles.json
 // 빼고 · 팩 · 이름 순), 미리보기 맞춤 (줄이기 · 가운데 · 1 을 넘기지 않음), 점 아래의 가장 깊은 노드, 끌기 → 오프셋
-// (배율로 나눔 · 반올림), setNode (자식 지킴 · kind 없으면 거절), 창 그리기 (헤드리스 ImGui — 문서 없음 · 고른 문서 ·
-// 노드 고름 · 해상도 넷).
+// (배율로 나눔 · 반올림), setNode (자식 지킴 · kind 없으면 거절). 창 그리기는 GraphicsUI UI 디자이너 패널 — 예전 ImGui 창
+// 시험은 지웠다 (UI-R10-01, ADR-0287).
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -10,16 +10,12 @@
 #include <random>
 #include <string>
 
-#include <imgui.h>
-
-#include "apps/client/ui/ImGuiLayer.hpp"
 #include "editor/services/DocumentService.hpp"
 #include "editor/services/UiDesignService.hpp"
-#include "editor/ui/UiDesignerPanel.hpp"
-#include "platform/common/HeadlessWindow.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
+using namespace sbx::editor::services;
 namespace fs = std::filesystem;
 
 namespace {
@@ -86,7 +82,7 @@ TEST_SUITE("editor") {
     }
 
     TEST_CASE(
-        "ui designer panel (v0.10 ST-06-4): setNode — 자식 지킴 · 되돌리기 한 칸 · kind 없으면 거절, 창을 그린다") {
+        "ui designer panel (v0.10 ST-06-4): setNode — 자식 지킴 · 되돌리기 한 칸 · kind 없으면 거절") {
         TempDir t("draw");
         const fs::path hud = t.path / "content" / "ttt" / "presentation" / "ui" / "hud.json";
         fs::create_directories(hud.parent_path());
@@ -96,33 +92,7 @@ TEST_SUITE("editor") {
         services::DocumentService docs(&undo);
         services::UiDesignService design(docs);
 
-        platform::HeadlessWindow window;
-        client::ImGuiLayer layer(window);
-        UiDesignerPanelState st;
-        const auto frame = [&](const std::vector<fs::path>& files) {
-            platform::PlatformEventQueue q;
-            window.pollEvents(q);
-            layer.feed(q);
-            layer.beginFrame(1.0 / 60.0);
-            drawUiDesignerPanel(st, design, files);
-            (void)layer.endFrame(platform::CursorShape::Arrow);
-            layer.acknowledgeTextures();
-        };
-        frame({});    // 문서 없음
-        frame({hud}); // 아직 고르지 않음
         REQUIRE(design.open(hud).has_value());
-        st.file = hud;
-        for (int size = 0; size < static_cast<int>(kUiPreviewSizes.size()); ++size) {
-            st.size = size;
-            frame({hud});
-        }
-        st.selected = {1}; // row0 — 속성 칸에 노드 JSON (자식 빼고)
-        frame({hud});
-        CHECK(st.jsonText.find("\"kind\": \"panel\"") != std::string::npos);
-        CHECK(st.jsonText.find("children") == std::string::npos);
-        st.selected = {9, 9}; // 없는 노드 — 고름을 푼다
-        frame({hud});
-        CHECK(st.selected.empty());
 
         // setNode — 자식을 적지 않으면 지금 것을 지킨다, 되돌리기 한 칸
         nlohmann::ordered_json row = *design.node({1});
@@ -135,6 +105,5 @@ TEST_SUITE("editor") {
         CHECK((*design.node({1}))["gap"] == 4);
         CHECK_FALSE(design.setNode({1}, nlohmann::ordered_json{{"text", "kind 없음"}}).has_value());
         CHECK_FALSE(design.setNode({7}, row).has_value());
-        frame({hud});
     }
 }

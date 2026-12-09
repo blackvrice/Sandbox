@@ -1,13 +1,13 @@
 #pragma once
-// SandboxHub 의 데이터 · 행동 (APP-E-01, ADR-0246) — UI 없이. 화면 (hub/gui) 은 이것만 본다.
+// GenesyraHub 의 데이터 · 행동 (APP-E-01, ADR-0246) — UI 없이. 화면 (hub/gui) 은 이것만 본다.
 //
 // 읽기만 한다: 다른 프로그램의 설정 (studio.json · ide.json · player.json) 과 서버 기록 (servers/) 을 그 프로그램과 같은 코드로 읽고
 // (editor::services::readRecentProjects · ide::services::IdeSettings::loadReadOnly · apps::readRecentGames · apps::listServerRecords),
-// 깨진 파일도 옮기지 않는다 — 고치는 것은 그 파일의 주인 프로그램. Hub 가 쓰는 것은 서버 멈춤 요청 (멈춤 파일 — sandbox server stop 과
+// 깨진 파일도 옮기지 않는다 — 고치는 것은 그 파일의 주인 프로그램. Hub 가 쓰는 것은 서버 멈춤 요청 (멈춤 파일 — genesyra server stop 과
 // 같은 약속) 하나.
 //
 // 행동은 다른 프로그램을 따로 띄운다 (HubLauncher — 창 모드는 proc::spawnDetached, 시험은 기록만). Hub 가 끝나도 띄운 프로그램은
-// 돈다. 명령의 인자는 sandbox open · run 과 같다 (apps::openInStudio · openInIde · playPackage).
+// 돈다. 명령의 인자는 genesyra open · run 과 같다 (apps::openInStudio · openInIde · playPackage).
 //
 // 계정 · 스토어 · 친구 · 클라우드 저장: 플랫폼 서비스가 없다 (PLATFORM_SERVICES — 가짜 데이터를 보이지 않는다).
 
@@ -81,11 +81,11 @@ public:
     // 읽다가 만난 것 (깨진 설정 파일 등) — refresh 마다 새로
     [[nodiscard]] const std::vector<std::string>& warnings() const noexcept { return m_warnings; }
 
-    // 창이 있는 프로그램만 띄운다 (SandboxClient · SandboxStudio · SandboxIDE). Hub 자신 · 서버 · 명령줄은 아니다 — 이유를 결과로
+    // 창이 있는 프로그램만 띄운다 (GenesyraClient · GenesyraStudio · GenesyraIDE). Hub 자신 · 서버 · 명령줄은 아니다 — 이유를 결과로
     [[nodiscard]] bool launchable(usize program) const;
     HubResult launchProgram(usize program);
     HubResult openProject(usize project, bool inIde);
-    HubResult newProject(); // SandboxStudio 를 홈으로 (만들기 · 템플릿 · 예제는 Studio 의 것)
+    HubResult newProject(); // GenesyraStudio 를 홈으로 (만들기 · 템플릿 · 예제는 Studio 의 것)
     HubResult playGame(usize game);
     HubResult stopServer(usize server); // 멈춤 파일 — 기다리지 않는다 (다시 읽으면 끝난 것이 보인다)
 

@@ -10,7 +10,7 @@
 
 ```text
 버전     v0.1 Engine Foundation ◐ (구현 끝, 실기 검증 대기)   v0.2 Game Creator ✅ 0.2.0 (2026-10-21 — 릴리스 노트 releases/v0.2.0)
-         v0.3 SandboxScript ✅ 0.3.0 (2026-10-27 — 릴리스 노트 releases/v0.3.0, 6.2 · 6.3, ADR-0056~0070)
+         v0.3 GenesyraScript ✅ 0.3.0 (2026-10-27 — 릴리스 노트 releases/v0.3.0, 6.2 · 6.3, ADR-0056~0070)
          v0.4 Package Manager ✅ 0.4.0 (2026-10-28 — 릴리스 노트 releases/v0.4.0, 6.4 · 6.5, ADR-0071~0077)
          v0.5 Technical Alpha ✅ 0.5.0 (2026-11-03 — 릴리스 노트 releases/v0.5.0, M1 · M2 · M8 · M7-T6, ADR-0078~0100)
          v0.6 에셋 · 패키지 · SaveGame ✅ 0.6.0 (2026-11-04 — 릴리스 노트 releases/v0.6.0, NG-01 · 02 · 04 · 08 · 12 · 13 · 14 · M6-T9 · RT-06-12)
@@ -30,14 +30,14 @@
 |------|------------------------|--------------------------------------------|-------------------------------------------------|
 | v0.1 | Engine Foundation      | ECS · 서버 · 에디터 회귀 없는 기준선       | ◐ = Phase 0~15. 남은 것은 실기 검증 (1.1)       |
 | v0.2 | Game Creator           | 비개발자가 미니게임을 만들어 끝까지 플레이 | ✅ 0.2.0 (5장 · [노트](releases/v0.2.0.md))       |
-| v0.3 | SandboxScript VM / SDK | 사용자 Component / System · 격리           | ✅ 0.3.0 (6.2 · [노트](releases/v0.3.0.md))      |
+| v0.3 | GenesyraScript VM / SDK | 사용자 Component / System · 격리           | ✅ 0.3.0 (6.2 · [노트](releases/v0.3.0.md))      |
 | v0.4 | Package Manager        | 남의 Feature 설치 · 잠금 파일 재현         | ✅ 0.4.0 (6.4 · [노트](releases/v0.4.0.md))      |
 | v0.5 | Creator Alpha          | A 가 만든 게임을 B 가 다른 환경에서 실행   | ✅ 0.5.0 Technical Alpha ([노트](releases/v0.5.0.md)) — 처음 목표는 v0.13 (ADR-0096 · 0099) |
-| v0.6 | Sandbox Hub            | 공개 → 기여 PR → 릴리스 → 설치             | ✅ 0.6.0 에셋 · 패키지 · SaveGame ([노트](releases/v0.6.0.md)) — Hub 는 v0.14 PS-12-* (ADR-0096 · 0099, 저장소 경계 D-06 먼저) |
+| v0.6 | Genesyra Hub            | 공개 → 기여 PR → 릴리스 → 설치             | ✅ 0.6.0 에셋 · 패키지 · SaveGame ([노트](releases/v0.6.0.md)) — Hub 는 v0.14 PS-12-* (ADR-0096 · 0099, 저장소 경계 D-06 먼저) |
 | v0.7 | Multiplayer Platform   | 인증된 방 · 자체 서버 · 무료 세션          | [계획] — 보안 전송 ADR 먼저 (R6)                |
 | v0.8 | Marketplace & Hosting  | 결제 · 정산 · 상시 서버                    | [계획] — 실제 사용자 노출은 보안 · 운영 조건 뒤 |
 | v0.9 | Business & Stability   | 팀 리뷰 → 자동 빌드 → 승인 → 배포          | [계획]                                          |
-| v1.0 | Sandbox Platform GA    | 사용자 · 운영 · 보안 · 호환성 기준         | [계획]                                          |
+| v1.0 | Genesyra Platform GA    | 사용자 · 운영 · 보안 · 호환성 기준         | [계획]                                          |
 
 > 2026-11-03 부터 v0.6 이후의 줄은 [roadmap/README](roadmap/README.md) 3장 (v0.6 ~ v0.24 RC · GA — 버전 비교는 정수, v0.10 > v0.9). 위 표의
 > v0.6 ~ v1.0 은 옛 이름이다 — 읽는 법은 [roadmap/versioning](roadmap/versioning.md) 4장.
@@ -83,17 +83,17 @@
 | Feature Bundle          | Implemented | life.health · energy · Spawn(Prefab 생성 · Reproduce · 스폰 지점) · Score(팀 · 공용) · Win/Lose(끝 조건) · Camera(처음 자리) · Input(팩 게임 키) · 데모 모드 eco.protect (M3 ✅) · Timer (event.timer · cond.time, M4) |
 | Visual Trigger          | Implemented | M4 ✅ — triggers/*.json 노드 21 종 · V10 · 단계 17c · "콘텐츠" 창 폼 (ADR-0050~0052). 노드 그래프 캔버스는 v0.6 (21 1장)    |
 | Edit ↔ Test Play        | Implemented | M5-T1 ✅ — 편집 월드를 서버 메모리에 맡기고 복사본으로 플레이, 멈추면 원본 그대로 (ADR-0053). 여러 사람의 테스트 플레이는 v0.7 |
-| SandboxScript · VM      | Implemented | v0.3 M1 · M2 ✅ — script/ (렉서 · 파서 · 검사기 · 코드 생성 · .sbc 검증기 · 인터프리터 · Host 표 · sandbox.d.ts), unit_script (ADR-0056~0058) |
+| GenesyraScript · VM      | Implemented | v0.3 M1 · M2 ✅ — script/ (렉서 · 파서 · 검사기 · 코드 생성 · .sbc 검증기 · 인터프리터 · Host 표 · sandbox.d.ts), unit_script (ADR-0056~0058) |
 | 사용자 Component 스키마 | Implemented | v0.3 M3 ✅ — defineComponent → 동적 풀 · 콘텐츠의 카탈로그 (Prefab · Inspector · 세이브 · 복제 · 해시), 읽기 · 질의 · 쓰기, 세이브 마이그레이션 (ADR-0059~0061) |
 | 사용자 System           | Implemented | v0.3 M4 ✅ — defineSystem: 단계 16b onTick · 17d onStart · onEvent · onStop, 예산 · 트랩 정책 · 통계 (ADR-0062~0064)         |
 | 스크립트 도구           | Implemented | v0.3 M5 ✅ — sbx new SDK 파일 · sbx check 요약 (ADR-0065), 에디터 스크립트 편집 · 오버레이 (ADR-0066), client 도메인 최소 (ADR-0067), 프로파일 패널 (ADR-0068) |
 | 패키지 · SemVer         | Implemented | v0.4 ✅ — SemVer (~ · *), 의존 해석 · sandbox.lock · 트랜잭션 설치 · 팩 사이 import · 라이선스 요약 (ADR-0071~0077)         |
 | Hub · Cloud · 결제      | Planned     | v0.6~v0.9. 이 저장소 밖의 서비스가 필요하다 (D-06)                                                                          |
-| 진단 · 충돌 보고        | Implemented | v0.5 M1 ✅ — SandboxCrash · 보고 묶음 · sbx doctor · report · 안전 모드 · 새 버전 알림 · 배포 묶음 (20 7장, ADR-0084)      |
+| 진단 · 충돌 보고        | Implemented | v0.5 M1 ✅ — GenesyraCrash · 보고 묶음 · sbx doctor · report · 안전 모드 · 새 버전 알림 · 배포 묶음 (20 7장, ADR-0084)      |
 | 게임플레이 API          | Implemented | v0.5 M2-T1 ~ T7 ✅ — 엔진 컴포넌트 읽기 · 쓰기 · 구조 변경 · random · near · time · 플레이어 · 세션 · owner · action · signal · client 입력 · send (19 16장, 등록부 Done — 2026-11-12 갱신) |
 | 스크립트 표준 라이브러리 | Implemented | v0.5 M8 ✅ — 내장 · 컬렉션 · 알고리즘 · Graph · 엔진 질의 · 경로 요청 · raycast · overlap (19 25장, ADR-0085)            |
 | 실행 구조 v2            | Partial     | 계약 동결 ✅ v0.5 M2-T7 · 호출 토큰 (Capability 실행 검사) ✅ v0.10 RT-06-1 · 타이머 · client 수명주기 · onAction ✅ v0.10 · onPrePhysics (8b) · 물리 명령 · 충돌 · 트리거 이벤트 · onRender ✅ v0.11 RT-06-2 ~ 5 · 9. 남음: 예측 (v0.17) · NetworkModule (v0.18) — [22](22-RUNTIME-V2.md) (2026-11-12 갱신) |
-| 게임 UI · 다국어         | Implemented | v0.7 ✅ 0.7.0 — ui/ (SandboxGameUI): 문서 · 배치 · 그리기 · 바인딩 · 버튼 → 신호 · 입력 컨트롤 · 문자열 표 · 폰트 대체 · 키 다시 묶기 · 배율 (등록부 M3 · M4 · NG-06 Done — 2026-11-12 갱신). 시각 디자이너는 v0.10 ST-06-4 |
+| 게임 UI · 다국어         | Implemented | v0.7 ✅ 0.7.0 — ui/ (GenesyraGameUI): 문서 · 배치 · 그리기 · 바인딩 · 버튼 → 신호 · 입력 컨트롤 · 문자열 표 · 폰트 대체 · 키 다시 묶기 · 배율 (등록부 M3 · M4 · NG-06 Done — 2026-11-12 갱신). 시각 디자이너는 v0.10 ST-06-4 |
 
 ## 3. 모듈 계획 (C++ 의존 방향은 01 2장 그대로)
 
@@ -110,12 +110,12 @@
   core/game             GameSession 상태 · 규칙 (17b) · 점수 · 스폰 지점 (v0.2 M2 · M3 ✅)  Simulation — 04 를 따른다
   core/trigger · core/package   Trigger 스키마 · 컴파일 (M4 ✅) · GamePackage .sbpkg (M5-T2 ✅)
 v0.3 (ADR-0056 9 — 초안의 세 타깃을 둘로)
-  script/               SandboxScript — lang (렉서 · 파서 · 검사기 · 코드 생성 ✅ M1) · api (Host 표 · Math 표 · 컴포넌트 스키마 ·
+  script/               GenesyraScript — lang (렉서 · 파서 · 검사기 · 코드 생성 ✅ M1) · api (Host 표 · Math 표 · 컴포넌트 스키마 ·
                         시스템 이벤트 ✅) · vm (바이트코드 · 검증기 ✅ M1-T3, 인터프리터 ✅ M2-T1) · sdk (d.ts · tsconfig 생성 ✅)
                         의존 Foundation 만, ECS 를 모른다. 서버도 링크한다 (로드 때 컴파일)
   core/script           Host 바인딩 ✅ M2-T2 · 스크립트 컴포넌트 → 카탈로그 ✅ M3-T1 (core/ecs 동적 풀) · ScriptSystemAdapter 단계 16b ✅ M4-T1 ·
                         17d ✅ M4-T2 · 예산 · 트랩 정책 ✅ M4-T3
-                        — SandboxCore 가 SandboxScript 를 링크
+                        — GenesyraCore 가 GenesyraScript 를 링크
   → 경계 검사(sbx_check_link_boundaries · check_includes.py)에 규칙을 더하는 커밋과 함께 (M1-T1)
 ```
 
@@ -146,7 +146,7 @@ Edit ↔ TestPlay 분리, 한 패키지를 헤드리스 서버와 로컬 플레�
 M1 GameProject
   T1 ✅ 매니페스트 sandbox.project.json (schemaVersion 1) · SemVer · 검사 P1~P5 · sbx_sim_check --validate-project (ADR-0040)
   T2 ✅ 프로젝트 열기: openProject (검사와 같은 함수, 오류면 시작 안 함) · WorldSource 가 프로젝트 폴더를 안다 →
-        SandboxServer --world <프로젝트> · SandboxClient --world <프로젝트> (팩 = <프로젝트>/content, 월드 = entryWorld) (ADR-0041)
+        GenesyraServer --world <프로젝트> · GenesyraClient --world <프로젝트> (팩 = <프로젝트>/content, 월드 = entryWorld) (ADR-0041)
   T3 ✅ 핸드셰이크에 게임 정체성: Welcome · Reject 에 GameIdentity (프로토콜 8), 클라이언트 표시 · 팩을 못 읽으면
         --content <프로젝트>/content 안내, 매니페스트 팩 ≤ 16 (ADR-0042)
   T4 ✅ 프로젝트 만들기: createProject (빈 월드 · 시나리오 템플릿 — 팩 복사 + 첫 틱의 월드, 임시 폴더에서 검사 후 rename) ·
@@ -190,7 +190,7 @@ M5 Edit ↔ Test Play · GamePackage
   → M5 완료 (2026-10-20): 편집 → 테스트 플레이 → 되돌리기 → sbx build → 패키지로 서버 · 싱글플레이 → 세이브가 게임에 묶인다
 M6 E2E · 회귀
   T1 ✅ 데모 미니게임 samples/rabbit_guard (sbx new --mode eco.protect 그대로 + README) · 자동 플레이 스크립트 playthrough.json
-        (core/scenarios/PlayScript — 서버 러너의 시나리오, 단계마다 명령) · SandboxServer · SandboxClient --script → 같은 "게임 결과:"
+        (core/scenarios/PlayScript — 서버 러너의 시나리오, 단계마다 명령) · GenesyraServer · GenesyraClient --script → 같은 "게임 결과:"
         줄 (CTest sample_playthrough), expect (해시는 툴체인별), --exit 는 게임이 끝나도 끝낸다 (ADR-0055)
   T2 ✅ 버전 종료: 요구사항 done / deferred / removed (5.3 · 릴리스 노트), 제품 버전 0.2.0, sample_playthrough 가 패키지로도
         두 호스트를 비교한다 (요구 6)
@@ -282,7 +282,7 @@ MyGame/
 ## 6. v0.3 ~ v1.0 (요약 — 들어갈 때 이 장을 마일스톤으로 쪼갠다)
 
 ```text
-v0.3 SandboxScript   D-01 언어 부분집합(숫자 i32/f32/f64 · 예외 · GC 없음 · import) → D-04 Host API 단일 정의(IDL) → D-03 동적 풀
+v0.3 GenesyraScript   D-01 언어 부분집합(숫자 i32/f32/f64 · 예외 · GC 없음 · import) → D-04 Host API 단일 정의(IDL) → D-03 동적 풀
                      → 바이트코드 · 검증기 · VM(fuel · 메모리 · 스택) → ScriptSystemAdapter(Stage 고정) → .d.ts SDK → Mana 예제
                      · 파서/타입 검사기를 직접 쓸지 TS 컴파일러(Node, 빌드 체인만)를 쓸지는 D-01 에서 (게임 실행 파일에 JS 런타임 없음)
 v0.4 Package Manager  매니페스트 dependencies · 잠금 파일 · 로컬/Git 소스 · 충돌 · 순환 · 다이제스트, sbx CLI (init/add/remove/update/build/test)
@@ -313,7 +313,7 @@ v1.0 GA                호환성 표 · 마이그레이션 가이드 · 보안 �
 
 | 번호 | 결정                                                              | 기한         | 상태                                       |
 |------|-------------------------------------------------------------------|--------------|--------------------------------------------|
-| D-01 | SandboxScript 숫자 타입 · 예외 · GC · import 부분집합             | v0.3 진입 전 | 결정 — 자체 컴파일러 · number(f64) · i32 · 예외 · GC · 전역 상태 없음 (ADR-0056) |
+| D-01 | GenesyraScript 숫자 타입 · 예외 · GC · import 부분집합             | v0.3 진입 전 | 결정 — 자체 컴파일러 · number(f64) · i32 · 예외 · GC · 전역 상태 없음 (ADR-0056) |
 | D-02 | GamePackage 직렬화 · 서명 · 압축                                  | v0.2 종료 전 | 결정 — 자체 컨테이너 · SHA-256 · 압축 · 서명 없음 (ADR-0054) |
 | D-03 | 사용자 Component 스키마의 동적 풀                                 | v0.3 초기    | 결정 — 상수 스키마 · 바이트 배치 풀 · 이름 순 · 같은 방문자 · 콘텐츠마다 카탈로그 (ADR-0059) |
 | D-04 | Script SDK / Host API 단일 정의 (IDL)                             | v0.3 초기    | 결정 — C++ 표 하나 → 검사 · 로드 · 바인딩 · d.ts (ADR-0057) |
@@ -330,7 +330,7 @@ v1.0 GA                호환성 표 · 마이그레이션 가이드 · 보안 �
 | D-15 | 서비스 데이터 (영구 저장 · 순위 · 업적) 의 신뢰 경계               | v0.5 계획    | 결정 — 계정 · 신뢰할 서버 뒤 (v0.7), 자체 서버 결과는 공식에 안 넣음 (ADR-0082) |
 | D-16 | 스크립트 실행 방식 (Interpreter · JIT · AOT)                      | v0.5 계획    | 결정 — Interpreter 유지 · IScriptExecutor 계약 · 프로파일 먼저, JIT/AOT v1.x (ADR-0081). 경계 · 프로파일 구현 ✅ v0.9 M6-T4 (ADR-0125 · 0127) |
 
-### 6.2 v0.3 SandboxScript — 마일스톤 · 태스크 (ADR-0056 언어 · ADR-0057 Host API)
+### 6.2 v0.3 GenesyraScript — 마일스톤 · 태스크 (ADR-0056 언어 · ADR-0057 Host API)
 
 초안 roadmap/v0_3: 언어 부분집합 규범 동결, defineComponent · defineSystem · .d.ts SDK, 동적 Component 스키마 · 풀 (Inspector ·
 세이브 · 복제), IServerContext · IClientContext · Host 함수 표 · 권한, 라이프사이클 콜백, ScriptSystemAdapter → SystemScheduler
@@ -338,7 +338,7 @@ v1.0 GA                호환성 표 · 마이그레이션 가이드 · 보안 �
 
 ```text
 M1 언어 앞단 (실행 없음)
-  T1 ✅ 규범 문서 19-SANDBOXSCRIPT (낱말 · 문법 · 부분집합 S3xx · 진단), 모듈 script/ = SandboxScript (Foundation 만 — 링크 ·
+  T1 ✅ 규범 문서 19-SANDBOXSCRIPT (낱말 · 문법 · 부분집합 S3xx · 진단), 모듈 script/ = GenesyraScript (Foundation 만 — 링크 ·
         include 경계 검사), 렉서 · 파서 → AST (ASI = JS 규칙, 회복, 깊이 · 오류 상한), 진단 "파일:줄:열: 오류 Sxxx — …"
   T2 ✅ 타입 검사 · 이름 해석 (script/lang/Checker → Program — 마디마다 타입 · 가리키는 것 · 상수값): import 그래프 (같은 팩 ·
         "sandbox", 없는 파일 · 순환 S416), 최상위 = 기본 타입 상수식, number · i32 · enum 규칙과 상수 접기, null 좁히기 (대입 없는
@@ -352,8 +352,8 @@ M2 VM · Host API
         문자열) · 트랩 10 종, JS 수 규칙 (script/vm/Numbers — ToInt32 · Number#toString · round · pow · min/max · UTF-16 길이,
         검사기 접기와 공용), IHost (가짜 Host 로 시험)
   T2 ✅ 바인딩 core/script (hostBindings 명시 목록 + checkHostBindings 계약 검사 · ScriptHost — 호출마다 ctx 핸들, 지난 ·
-        위조한 ctx 는 HostError), sandbox.d.ts 생성기 (script/sdk · sbx sdk) · sdk/sandbox.d.ts 골든 시험. SandboxCore 가
-        SandboxScript 를 링크한다. 호출 단위 쓰기 버퍼는 쓰기 항목이 처음 생기는 M3 로 옮겼다 (지금 항목은 읽기 · 로그뿐)
+        위조한 ctx 는 HostError), sandbox.d.ts 생성기 (script/sdk · sbx sdk) · sdk/sandbox.d.ts 골든 시험. GenesyraCore 가
+        GenesyraScript 를 링크한다. 호출 단위 쓰기 버퍼는 쓰기 항목이 처음 생기는 M3 로 옮겼다 (지금 항목은 읽기 · 로그뿐)
   → M2 완료 (2026-10-26): 소스 → 바이트코드 → 검증 → VM 실행 ↔ 엔진 Host (계약 검사), IDE 용 sandbox.d.ts
 M3 사용자 Component (D-03 — 태스크 넷으로 나눴다: 정의 · 로드 · Host · 마이그레이션)
   T1 ✅ ADR-0059 (D-03): defineComponent → 상수 스키마 (검사기 — 필드 종류 i32 · f32 · f64 · bool · vec2 · entity · enumOf, 기본값 ·
@@ -533,7 +533,7 @@ removed   따로 된 sbx init (→ new · new --pack), 여러 버전 공존 (→
 
 ```text
 M1 진단 · 채널
-  T1 ✅ 충돌 처리 (새 타깃 SandboxCrash — SEH 미니덤프 · terminate · SIGABRT, POSIX 시그널) · 로그 고리 (256 줄) · 보고 묶음 ·
+  T1 ✅ 충돌 처리 (새 타깃 GenesyraCrash — SEH 미니덤프 · terminate · SIGABRT, POSIX 시그널) · 로그 고리 (256 줄) · 보고 묶음 ·
         민감정보 제거 (foundation/diag), --crash-test · SBX_REPORTS_DIR, CTest crash_report_server · client (20 7.1)
   T2 ✅ sbx doctor (진단 — 영역마다 문장 · 고치는 법: 엔진 범위 · 패키지 · 의존 · 설치 · 콘텐츠 · 환경) · sbx report (묶음 목록 ·
         보기 — 덤프 알림), 충돌 콜스택 · 문맥 (setContext), CTest project_doctor (20 7.2 · 7.3). GPU · 오류 화면은 [계획]
@@ -562,7 +562,7 @@ M2 게임플레이 API
   T6 ✅ client 입력 (keyDown · keyPressed · keyReleased · pointerX · pointerY) · send (PlayerSignal) · playSound (이벤트) — D-14 정함
         (ADR-0095: v0.5 이벤트 · Null, 출력 v0.6) → M2 끝
 M3 게임 UI
-  T1 [계획] ui/ 타깃 (SandboxGameUI) · 문서 모델 · 검사 U1~U8 · sbx check
+  T1 [계획] ui/ 타깃 (GenesyraGameUI) · 문서 모델 · 검사 U1~U8 · sbx check
   T2 [계획] 배치 엔진 (앵커 · 크기 · 쌓기 · 목록 — 헤드리스 골든)
   T3 [계획] ImGui 그리기 목록 백엔드 · 클라이언트 층 · 입력 라우팅
   T4 [계획] 바인딩 (var · session · component@owned) · ctx.ui
@@ -573,7 +573,7 @@ M4 다국어 · 접근성 기반
   T1 [계획] 문자열 표 · 로케일 대체 · 인자 · "@키"   T2 [계획] 폰트 대체 · 글자 늘어남
   T3 [계획] 키 다시 묶기 (설정 · 패널)              T4 [계획] UI 배율
 M5 리플레이 뷰어
-  T1 [계획] SandboxClient --replay · 로컬 재생 · 결속   T2 [계획] 재생 · 멈춤 · 속도 · seek · 타임라인
+  T1 [계획] GenesyraClient --replay · 로컬 재생 · 결속   T2 [계획] 재생 · 멈춤 · 속도 · seek · 타임라인
   T3 [계획] --record (테스트 · 자동 플레이) · 보고 묶음에
 M6 제작 UX · 템플릿 · 스크립트 개선
   T1 [계획] 첫 화면 새 프로젝트 · 열기 · 최근        T2 [계획] 템플릿 3종 (노코드 미니게임 + HUD · 스크립트 보드게임 · 생존)
@@ -632,7 +632,7 @@ M5-T2 ✅  09 2 · 9장 (GamePackage · 세이브 결속), 15 7장 (sbx build ·
 M6-T1 ✅  13 5.1 (자동 플레이), 15 7장 (--script · --exit), 17 (samples/ · PlayScript), ADR-0055
 M6-T2 ✅  releases/v0.2.0 (릴리스 노트 — 요구사항 판정), 18 (0 · 1 · 2 · 4 · 5.3장), 13 5.1, 16, 17, README (문서 지도)
 v0.3 진입 ✅  ADR-0056 (D-01 언어) · ADR-0057 (D-04 Host API), 18 (0 · 1 · 3 · 6.1 · 6.2장), 03 6.4
-v0.3 M1-T1 ✅  19-SANDBOXSCRIPT (규범), 01 2장 (SandboxScript 타깃 · 경계), 04 4.6, 17, 13, README, AGENTS 4장
+v0.3 M1-T1 ✅  19-SANDBOXSCRIPT (규범), 01 2장 (GenesyraScript 타깃 · 경계), 04 4.6, 17, 13, README, AGENTS 4장
 v0.3 M1-T2 ✅  19 (1 · 5 · 7 · 8 · 9 · 10 · 11장 — 타입 규칙 · Host 표 · 검사기 · S4xx), 17, 13
 v0.3 M1-T3 ✅  19 (5 · 8 · 9 · 12장 — 바이트코드 · 검증기), 17, 13, ADR-0058
 v0.3 M2-T1 ✅  19 (0 · 6 · 9 · 13장 — 인터프리터 · 수 규칙), 17, 13
@@ -718,15 +718,15 @@ v0.3 M5-T3 뒤: Windows MSVC Debug 62/62 (render_tests_warp 제외) · unit_scri
 v0.3 M5-T4 뒤: Windows MSVC Debug 62/62 (render_tests_warp 제외) · unit_script +1 (시계 — 해시 그대로) · unit_client +1 (프로파일 세션 · 패널) · unit_network +1 (ServerStats 표 · 프로토콜 14)
 v0.3 M6-T1 뒤: Windows MSVC Debug 63/63 (render_tests_warp 제외, + sample_mana_regen) · unit_core +4 (test_mana_regen_sample) · unit_project 갱신 (요약의 client onUpdate)
 v0.3 M6-T2 뒤: Windows MSVC Debug 63/63 (render_tests_warp 제외) · unit_script +5 (test_script_protection)
-v0.3 M6-T3 뒤 (0.3.0): Windows MSVC Debug 63/63 (render_tests_warp 제외) · SandboxTests 600 케이스 — 제품 버전만 바뀌었다
-v0.4 M6-T2 뒤 (0.4.0): Windows MSVC Debug 67/67 (render_tests_warp 제외) · SandboxTests 636 케이스 — 제품 버전만 바뀌었다
+v0.3 M6-T3 뒤 (0.3.0): Windows MSVC Debug 63/63 (render_tests_warp 제외) · GenesyraTests 600 케이스 — 제품 버전만 바뀌었다
+v0.4 M6-T2 뒤 (0.4.0): Windows MSVC Debug 67/67 (render_tests_warp 제외) · GenesyraTests 636 케이스 — 제품 버전만 바뀌었다
 v0.5 M1-T1 뒤: Windows MSVC Debug 69/69 (+ crash_report_server · client) · unit_foundation +3 (test_diag)
-v0.5 M1-T2 뒤: Windows MSVC Debug 70/70 (+ project_doctor) · SandboxTests 645 케이스 (+6 test_diagnostics)
-v0.5 M1-T3 뒤: Windows MSVC Debug 71/71 (+ client_safe_mode) · SandboxTests 649 케이스 (+4 test_user_settings)
+v0.5 M1-T2 뒤: Windows MSVC Debug 70/70 (+ project_doctor) · GenesyraTests 645 케이스 (+6 test_diagnostics)
+v0.5 M1-T3 뒤: Windows MSVC Debug 71/71 (+ client_safe_mode) · GenesyraTests 649 케이스 (+4 test_user_settings)
 v0.5 M1-T4 (1) 뒤: Windows MSVC Debug 72/72 — render_tests_warp 를 다시 넣었다 (시험의 배리어 상태를 고침, v0.2 M3-T2 의
               "이 기계에서 실패" 는 시험 버그였다). CI 경고 = 오류 · Linux GCC · Clang (Docker) — 13 8장
-v0.5 M1-T4 (3) 뒤: Windows MSVC Debug 73/73 (+ release_bundle). M1-T4 (4) 뒤 SandboxTests 650 케이스
-v0.5 M2-T1 ~ T3 뒤: Windows MSVC Debug 73/73 · SandboxTests 655 → 658 → 664 케이스 (골든 해시 그대로)
+v0.5 M1-T4 (3) 뒤: Windows MSVC Debug 73/73 (+ release_bundle). M1-T4 (4) 뒤 GenesyraTests 650 케이스
+v0.5 M2-T1 ~ T3 뒤: Windows MSVC Debug 73/73 · GenesyraTests 655 → 658 → 664 케이스 (골든 해시 그대로)
 v0.5 M2-T5 (1) 뒤: Windows MSVC Debug 72/73 — det_* 골든 그대로 (kSimVersion 4 유지), 실패 하나는 net_server_probe_smoke 포트 충돌 (혼자 다시 10/10)
 v0.5 M8-T9 뒤: Windows MSVC Debug 74/74 (+ sample_stdlib_tour) — M8-T8 (2) (c651339) 뒤에도 74/74
 CI (GitHub Actions — 로컬과 따로 적는다): 다섯 잡 녹색 11e11fe (run 41420046654) · de65518 (run 41425715934). 3322110 은 GCC · Clang

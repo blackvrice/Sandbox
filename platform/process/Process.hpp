@@ -1,5 +1,5 @@
 #pragma once
-// 셸 없이 프로세스 하나를 띄우고 끝날 때까지 기다린다. 타깃 SandboxProcess — 의존 Foundation 만 (sbx 의 git ·
+// 셸 없이 프로세스 하나를 띄우고 끝날 때까지 기다린다. 타깃 GenesyraProcess — 의존 Foundation 만 (sbx 의 git ·
 // 클라이언트의 curl 이 함께 쓴다, v0.5 M1-T4 에 tools/sbx 에서 옮겼다 — v0.4 M2-T2 · ADR-0072 · ADR-0084). argv 를
 // 그대로 넘긴다 (Windows 는 CommandLineToArgvW 규칙으로 따옴표를 붙여 CreateProcessW, 그 밖은 posix_spawnp) — 인자가 셸
 // 문법으로 읽히지 않는다. stdout · stderr 를 합쳐 모은다 (maxOutputBytes 까지). 실행 파일을 찾을 수 없으면 NotFound.
@@ -59,12 +59,12 @@ private:
 [[nodiscard]] Expected<std::unique_ptr<ChildProcess>> spawnProcess(std::span<const std::string> argv,
                                                                    const SpawnOptions& options = {});
 
-// 띄우고 놓는다 (IDE-P10-01, ADR-0235 — Studio 가 SandboxIDE 를): 기다리지도 끝내지도 않는다 — 부르는 프로그램이 끝나도 남는다. 입출력은
+// 띄우고 놓는다 (IDE-P10-01, ADR-0235 — Studio 가 GenesyraIDE 를): 기다리지도 끝내지도 않는다 — 부르는 프로그램이 끝나도 남는다. 입출력은
 // 버린다 (NUL · /dev/null). Windows 는 상속 핸들 없이 · 부모의 Job 밖으로 (CREATE_BREAKAWAY_FROM_JOB — Job 이 허락하지 않으면 그 안에서),
 // POSIX 는 새 세션 (POSIX_SPAWN_SETSID 가 있으면). 돌려주는 것은 pid. [계획] POSIX 는 끝난 자식을 거두지 않는다 (부모가 끝날 때까지 좀비)
 [[nodiscard]] Expected<u64> spawnDetached(std::span<const std::string> argv, const std::filesystem::path& cwd = {});
 
-// pid 의 프로세스가 아직 도는가 (APP-E-03 — sandbox server stop · list, ADR-0245). Windows OpenProcess + GetExitCodeProcess
+// pid 의 프로세스가 아직 도는가 (APP-E-03 — genesyra server stop · list, ADR-0245). Windows OpenProcess + GetExitCodeProcess
 // (STILL_ACTIVE · 열 권한이 없으면 돈다고 본다), POSIX: 이 프로세스의 자식이면 waitpid(WNOHANG) 로 거두고 (좀비를 끝난 것으로),
 // 아니면 kill(pid, 0). pid 는 끝난 뒤 다시 쓰일 수 있다 — 짧은 기다림 (멈춤 확인) 에만 쓴다. pid 0 은 늘 false
 [[nodiscard]] bool processAlive(u64 pid);

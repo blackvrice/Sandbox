@@ -1,7 +1,7 @@
 # 패키지 데모 (v0.4 M6-T1): samples/packages/inventory 를 설치하는 samples/stash 를 저장소 그대로 다른 폴더에 복사 (설치 폴더
 # .sandbox 없이) → 빈 캐시로 sbx install (잠금 그대로) → sbx test (검사 오류 · 경고 0 + playthrough expect) → 그 다음은
 # sample_playthrough.cmake 와 같다 (헤드리스 서버 = 로컬 플레이 · 게임 패키지로도 같은 결과 줄).
-#   cmake -DSERVER=<SandboxServer> -DCLIENT=<SandboxClient> -DSBX=<sbx> -DSAMPLES=<samples> -DOUT=<작업 폴더>
+#   cmake -DSERVER=<GenesyraServer> -DCLIENT=<GenesyraClient> -DSBX=<sbx> -DSAMPLES=<samples> -DOUT=<작업 폴더>
 #         -DPLAYTHROUGH=<sample_playthrough.cmake> -P sample_package.cmake
 foreach(v SERVER CLIENT SBX SAMPLES OUT PLAYTHROUGH)
     if(NOT DEFINED ${v})

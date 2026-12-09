@@ -206,7 +206,7 @@ Expected<ServerOptions> parseServerOptions(std::span<const std::string_view> arg
 }
 
 std::string serverUsage() {
-    return "사용법: SandboxServer [옵션]\n"
+    return "사용법: GenesyraServer [옵션]\n"
            "  -h, --help               이 도움말\n"
            "      --version            버전과 빌드 정보\n"
            "      --version-json       버전 · 형식 판 (시뮬레이션 · 프로토콜 · 바이트코드 · 패키지 …) 을 JSON 한 줄로\n"
@@ -222,14 +222,14 @@ std::string serverUsage() {
            "      --max-clients <n>    최대 접속 (기본 16)\n"
            "      --default-role <r>   새 접속자 역할 observer|player|editor|admin|owner (기본 editor —\n"
            "                           일시정지 · 속도는 admin 부터, docs/10-EDITOR.md 7장)\n"
-           "      --owner-key <k>      이 열쇠로 접속한 사람이 owner (SandboxClient --owner-key, 12C)\n"
+           "      --owner-key <k>      이 열쇠로 접속한 사람이 owner (GenesyraClient --owner-key, 12C)\n"
            "      --saves <dir>        세이브 · 리플레이 폴더 (기본 saves — 월드 창의 저장 · 불러오기 · 기록, 12D)\n"
            "      --threads <n>        시뮬레이션 Worker 수 (기본: 코어 수 - 2, 1 ~ 4)\n"
            "      --snapshot-kbps <n>  클라이언트당 복제 예산 KB/s (기본 256, 0 = 제한 없음)\n"
            "      --record <이름>    첫 틱부터 세이브 폴더의 <이름> 에 기록 (끝나면 replay.sbxr — v0.8)\n"
            "      --net-sim <글>     보내는 쪽 지연 · 손실 흉내 — latency=80,jitter=10,loss=0.05,kbps=512 (v0.8)\n"
-           "      --ready-file <파일>  듣기 시작하면 {\"port\", \"world\"} 를 쓴다 (sandbox server start — 실제 포트)\n"
-           "      --stop-file <파일>   그 파일이 생기면 깨끗이 멈추고 지운다 (sandbox server stop)\n"
+           "      --ready-file <파일>  듣기 시작하면 {\"port\", \"world\"} 를 쓴다 (genesyra server start — 실제 포트)\n"
+           "      --stop-file <파일>   그 파일이 생기면 깨끗이 멈추고 지운다 (genesyra server stop)\n"
            "      --ticks <n> --exit   그 틱에 도달하면 (또는 게임이 끝나면 — 자동 재시작 모드 말고) 접속자를 끊고\n"
            "                           끝낸다 (CI)\n"
            "      --script <파일>      자동 플레이 스크립트 (v0.2 M6-T1) — 정한 단계에 명령을 넣고, 게임이 끝나거나\n"

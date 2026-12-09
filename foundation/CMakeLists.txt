@@ -1,5 +1,5 @@
-# SandboxFoundation — 의존 없음. docs/01-ARCHITECTURE.md 2장.
-add_library(SandboxFoundation STATIC
+# GenesyraFoundation — 의존 없음. docs/01-ARCHITECTURE.md 2장.
+add_library(GenesyraFoundation STATIC
     audio/WavDecoder.hpp
     audio/WavDecoder.cpp
     types/Types.hpp
@@ -34,21 +34,21 @@ add_library(SandboxFoundation STATIC
     text/TextPosition.hpp
     text/TextPosition.cpp
 )
-add_library(Sandbox::Foundation ALIAS SandboxFoundation)
+add_library(Genesyra::Foundation ALIAS GenesyraFoundation)
 
 # include 루트는 저장소 루트다: #include "foundation/hash/Fnv1a.hpp"
 # 모듈 간 include 방향은 tools/check_includes.py 가 검사한다.
-target_include_directories(SandboxFoundation PUBLIC
+target_include_directories(GenesyraFoundation PUBLIC
     "${PROJECT_SOURCE_DIR}"
     "${SBX_GENERATED_DIR}")
-target_compile_features(SandboxFoundation PUBLIC cxx_std_23)
-target_link_libraries(SandboxFoundation PRIVATE sbx_warnings sbx_strict_conversions)
+target_compile_features(GenesyraFoundation PUBLIC cxx_std_23)
+target_link_libraries(GenesyraFoundation PRIVATE sbx_warnings sbx_strict_conversions)
 # JobSystem (std::thread)
 find_package(Threads REQUIRED)
-target_link_libraries(SandboxFoundation PUBLIC Threads::Threads)
+target_link_libraries(GenesyraFoundation PUBLIC Threads::Threads)
 # io/Console 의 utf8Arguments (CommandLineToArgvW)
 if(WIN32)
-    target_link_libraries(SandboxFoundation PUBLIC shell32)
+    target_link_libraries(GenesyraFoundation PUBLIC shell32)
 endif()
 
 # --- Axiontela 이전 (feature/axiontela-integration) ------------------------------------------------------------
@@ -78,10 +78,10 @@ if(SBX_USE_AXIONTELA)
         types/Error.cpp assert/Assert.cpp log/Log.cpp hash/Sha256.cpp version/SemVer.cpp text/TextPosition.cpp
         io/FileIo.cpp io/Console.cpp io/AppPaths.cpp job/JobSystem.cpp
         PROPERTIES HEADER_FILE_ONLY ON)
-    target_link_libraries(SandboxFoundation PUBLIC
+    target_link_libraries(GenesyraFoundation PUBLIC
         Axiontela::Base Axiontela::Diagnostics Axiontela::Utility Axiontela::Text Axiontela::Math
         Axiontela::Collections Axiontela::IO Axiontela::Platform Axiontela::Task)
-    target_compile_definitions(SandboxFoundation PUBLIC SBX_USE_AXIONTELA=1)
+    target_compile_definitions(GenesyraFoundation PUBLIC SBX_USE_AXIONTELA=1)
 else()
-    target_compile_definitions(SandboxFoundation PUBLIC SBX_USE_AXIONTELA=0)
+    target_compile_definitions(GenesyraFoundation PUBLIC SBX_USE_AXIONTELA=0)
 endif()

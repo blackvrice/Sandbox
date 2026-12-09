@@ -753,7 +753,7 @@ private:
 
     // CullMode 흉내 (Graphics SDK 에 cull 상태가 없다 — SDK-REQ-004, ADR-0172 3). 비인덱스 TriangleList · 인스턴스 1 · CPU 에서
     // 읽히는 정점 버퍼 (Upload) 만. 감기는 정점 버퍼의 POSITION (RG32Float) 그대로 — 정점 셰이더를 보지 않으므로 셰이더가
-    // 뒤집는 (음수 scale) 파이프라인은 컬링에 기대지 않는다 (Sandbox 렌더러의 파이프라인은 모두 CullMode::None)
+    // 뒤집는 (음수 scale) 파이프라인은 컬링에 기대지 않는다 (Genesyra 렌더러의 파이프라인은 모두 CullMode::None)
     enum class CpuCull : u8 { Handled, DrawAll, Unsupported };
     CpuCull tryDrawWithCpuCulling(const GraphicsSdkPipeline& pl, u32 vertexCount, u32 firstVertex, u32 firstInstance) {
         if (vertexCount < 3 || pl.vertexStrides.size() != 1 || pl.desc.attributes.empty()) {

@@ -1,6 +1,6 @@
 #pragma once
-// SandboxIDE Git 상태 (IDE-P11-01, ADR-0237) — 읽기만. `git status --porcelain=v2 --branch -z` 를 읽어 가지 · 앞뒤 · 바뀐 파일을 프로젝트
-// 기준 '/' 경로로. 프로세스를 띄우는 것은 앱이 넘긴 함수 (IdeGitRun — SandboxProcess 의 runProcess) — 이 서비스는 플랫폼을 모른다.
+// GenesyraIDE Git 상태 (IDE-P11-01, ADR-0237) — 읽기만. `git status --porcelain=v2 --branch -z` 를 읽어 가지 · 앞뒤 · 바뀐 파일을 프로젝트
+// 기준 '/' 경로로. 프로세스를 띄우는 것은 앱이 넘긴 함수 (IdeGitRun — GenesyraProcess 의 runProcess) — 이 서비스는 플랫폼을 모른다.
 //
 //   두 번 부른다  git -C <프로젝트> rev-parse --show-prefix    (저장소 뿌리에서 프로젝트까지 — 저장소가 아니면 실패 = repo false)
 //                 git -C <프로젝트> status --porcelain=v2 --branch -z --untracked-files=all -- .

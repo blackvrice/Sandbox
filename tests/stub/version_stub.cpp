@@ -1,4 +1,4 @@
-// 시험용 가짜 프로그램 (APP-F-02, ADR-0265 — CTest version_compat). 다른 이름 (SandboxServer 등) 으로 복사해 섞인 설치를 흉내 낸다:
+// 시험용 가짜 프로그램 (APP-F-02, ADR-0265 — CTest version_compat). 다른 이름 (GenesyraServer 등) 으로 복사해 섞인 설치를 흉내 낸다:
 //   --version-json  옆의 <이름>.json 을 그대로 낸다 (없으면 옛 빌드처럼 종료 코드 2 — 그 옵션을 모른다)
 //   --version       "<이름> 0.0.1 (stub)"
 // 엔진을 링크하지 않는다 (표준 라이브러리만).

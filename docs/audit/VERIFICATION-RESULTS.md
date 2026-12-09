@@ -16,7 +16,7 @@ CI          GitHub Actions 다섯 잡 (Linux GCC 13 · Clang 19 · Clang 19 ASan
 
 | 경로 | 확인한 것 | 근거 |
 |------|-----------|------|
-| CMake 타깃 | SandboxFoundation · Script · Core · Network · Platform · Render · Crash · Process · Editor (라이브러리), SandboxClient · SandboxServer · sbx · sbx_bench · sbx_sim_check · sbx_net_probe · sbx_render_tests · sbx_msl · SandboxTests (실행 파일). SandboxClient 가 SandboxEditor 를 링크 | */CMakeLists.txt, apps/client/CMakeLists.txt:43 |
+| CMake 타깃 | GenesyraFoundation · Script · Core · Network · Platform · Render · Crash · Process · Editor (라이브러리), GenesyraClient · GenesyraServer · sbx · sbx_bench · sbx_sim_check · sbx_net_probe · sbx_render_tests · sbx_msl · GenesyraTests (실행 파일). GenesyraClient 가 GenesyraEditor 를 링크 | */CMakeLists.txt, apps/client/CMakeLists.txt:43 |
 | 에디터 기능 | 툴 5 · EditPreview · Undo (월드 명령) · 권한 · Inspector · 목록 · 콘텐츠 창 (Prefab · Rule · Behavior · 트리거 폼 · 스크립트) · 월드 패널 (세이브 · 리플레이) | editor/Editor.hpp · editor/ui/* · apps/client/ui/* |
 | 스크립트 편집 → 컴파일 → Hot Reload | 콘텐츠 창 여러 줄 입력 → 팩 다시 컴파일 (진단 = 팩 파일 자리) → EditContent 오버레이 → 다음 틱 어댑터 다시 만들기 | editor/ui/ContentPanel.cpp:291 · :310 · :584, ADR-0066 |
 | 에셋 로딩 · 참조 | requestSprite(경로) → FNV id → Worker 디코드 → 아틀라스. 에셋 루트 = --assets 또는 저장소 assets/ (전역 하나) | render/asset/*, apps/client/main.cpp:189 |

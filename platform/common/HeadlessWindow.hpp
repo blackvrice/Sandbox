@@ -1,6 +1,6 @@
 #pragma once
 // OS 창 없이 IWindow 를 흉내 낸다 (ADR-0017).
-//   - SandboxClient --headless : CI·서버 PC 에서 앱 루프·상태기계를 돌린다
+//   - GenesyraClient --headless : CI·서버 PC 에서 앱 루프·상태기계를 돌린다
 //   - 테스트 : inject() 로 이벤트 순서를 정확히 재현한다
 // inject 한 이벤트는 다음 pollEvents 에서 나온다. 크기·포커스·닫기 이벤트는 창 상태에도 반영한다
 // (실제 창이 WM_SIZE 를 받으면 크기가 바뀌는 것과 같게).

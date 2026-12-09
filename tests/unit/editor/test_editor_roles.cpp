@@ -6,7 +6,7 @@
 
 #include "FakeEditorHost.hpp"
 #include "core/content/ContentLoader.hpp"
-#include "editor/ui/ContentPanel.hpp"
+#include "editor/ContentEdit.hpp"
 
 using namespace sbx;
 using namespace sbx::editor;
@@ -138,7 +138,7 @@ TEST_SUITE("editor") {
     TEST_CASE("content panel: local check reports JSON and schema problems, templates validate") {
         FakeHost host;
         host.contentDb = &eco(host.cat);
-        std::vector<ContentPanelState::Issue> issues;
+        std::vector<ContentIssue> issues;
         CHECK(checkContentEdit(host, ContentKind::Rule, "eco.rabbit_grazes", grazesWith(eco(host.cat), 22).dump(2),
                                issues));
         CHECK(issues.empty());

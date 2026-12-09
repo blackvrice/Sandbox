@@ -1,6 +1,6 @@
 # 배포 묶음 타깃 (v0.5 M1-T4): cmake --build --preset <구성> --target sbx_release → <빌드>/release/<구성>/ 에
-# sandbox-<버전>-<플랫폼>.zip · -symbols.zip · SHA256SUMS.txt (make_release.cmake). 프로그램별 묶음은 sbx_release_<종류> ·
-# sbx_release_components (APP-F-01, ADR-0264 — sandbox-<종류>-<버전>-<플랫폼>.zip)
+# genesyra-<버전>-<플랫폼>.zip · -symbols.zip · SHA256SUMS.txt (make_release.cmake). 프로그램별 묶음은 sbx_release_<종류> ·
+# sbx_release_components (APP-F-01, ADR-0264 — genesyra-<종류>-<버전>-<플랫폼>.zip)
 string(TOLOWER "${CMAKE_SYSTEM_NAME}" _sbx_os)
 if(_sbx_os STREQUAL "darwin")
     set(_sbx_os "macos")
@@ -16,27 +16,27 @@ if(APPLE AND CMAKE_OSX_ARCHITECTURES)
 endif()
 
 set(_sbx_release_client "")
-set(_sbx_release_deps SandboxServer sbx)
-if(TARGET SandboxClient)
-    set(_sbx_release_client "-DCLIENT=$<TARGET_FILE:SandboxClient>")
-    list(APPEND _sbx_release_deps SandboxClient)
+set(_sbx_release_deps GenesyraServer sbx)
+if(TARGET GenesyraClient)
+    set(_sbx_release_client "-DCLIENT=$<TARGET_FILE:GenesyraClient>")
+    list(APPEND _sbx_release_deps GenesyraClient)
 endif()
 set(_sbx_release_ide "")
-if(TARGET SandboxIDE) # IDE-P15-01 (ADR-0240)
-    set(_sbx_release_ide "-DIDE=$<TARGET_FILE:SandboxIDE>")
-    list(APPEND _sbx_release_deps SandboxIDE)
+if(TARGET GenesyraIDE) # IDE-P15-01 (ADR-0240)
+    set(_sbx_release_ide "-DIDE=$<TARGET_FILE:GenesyraIDE>")
+    list(APPEND _sbx_release_deps GenesyraIDE)
 endif()
-if(TARGET SandboxHub) # APP-E-01 (ADR-0246)
-    list(APPEND _sbx_release_ide "-DHUB=$<TARGET_FILE:SandboxHub>")
-    list(APPEND _sbx_release_deps SandboxHub)
+if(TARGET GenesyraHub) # APP-E-01 (ADR-0246)
+    list(APPEND _sbx_release_ide "-DHUB=$<TARGET_FILE:GenesyraHub>")
+    list(APPEND _sbx_release_deps GenesyraHub)
 endif()
-if(TARGET SandboxStudio) # IDE-P13-01 (ADR-0241)
-    list(APPEND _sbx_release_ide "-DSTUDIO=$<TARGET_FILE:SandboxStudio>")
-    list(APPEND _sbx_release_deps SandboxStudio)
+if(TARGET GenesyraStudio) # IDE-P13-01 (ADR-0241)
+    list(APPEND _sbx_release_ide "-DSTUDIO=$<TARGET_FILE:GenesyraStudio>")
+    list(APPEND _sbx_release_deps GenesyraStudio)
 endif()
-if(TARGET sandbox) # 플랫폼 명령줄 (APP-E-03, ADR-0245)
-    list(APPEND _sbx_release_ide "-DCLI=$<TARGET_FILE:sandbox>")
-    list(APPEND _sbx_release_deps sandbox)
+if(TARGET genesyra) # 플랫폼 명령줄 (APP-E-03, ADR-0245)
+    list(APPEND _sbx_release_ide "-DCLI=$<TARGET_FILE:genesyra>")
+    list(APPEND _sbx_release_deps genesyra)
 endif()
 
 set(_sbx_release_common "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_BINARY_DIR}/release/$<CONFIG>"
@@ -44,7 +44,7 @@ set(_sbx_release_common "-DSOURCE=${PROJECT_SOURCE_DIR}" "-DOUT=${CMAKE_BINARY_D
     "-DCOMMIT=${SBX_GIT_COMMIT}" "-DTOOLCHAIN=${SBX_TOOLCHAIN_KEY}" "-DTEST_HOOKS=${SBX_ENABLE_TEST_HOOKS}")
 add_custom_target(sbx_release
     COMMAND "${CMAKE_COMMAND}" ${_sbx_release_common} -DCOMPONENT=full
-            "-DSERVER=$<TARGET_FILE:SandboxServer>" "-DSBX=$<TARGET_FILE:sbx>" ${_sbx_release_client} ${_sbx_release_ide}
+            "-DSERVER=$<TARGET_FILE:GenesyraServer>" "-DSBX=$<TARGET_FILE:sbx>" ${_sbx_release_client} ${_sbx_release_ide}
             -P "${CMAKE_CURRENT_SOURCE_DIR}/make_release.cmake"
     DEPENDS ${_sbx_release_deps}
     COMMENT "배포 묶음 (zip · 기호 · SHA-256)"
@@ -73,12 +73,12 @@ function(_sbx_release_component component)
     set(_sbx_component_commands ${_sbx_component_commands} COMMAND ${cmd} PARENT_SCOPE)
     set(_sbx_component_deps ${_sbx_component_deps} ${deps} PARENT_SCOPE)
 endfunction()
-_sbx_release_component(hub HUB=SandboxHub)
-_sbx_release_component(client CLIENT=SandboxClient)
-_sbx_release_component(server SERVER=SandboxServer)
-_sbx_release_component(studio STUDIO=SandboxStudio CLIENT=SandboxClient SERVER=SandboxServer)
-_sbx_release_component(ide IDE=SandboxIDE)
-_sbx_release_component(sdk SBX=sbx CLI=sandbox)
+_sbx_release_component(hub HUB=GenesyraHub)
+_sbx_release_component(client CLIENT=GenesyraClient)
+_sbx_release_component(server SERVER=GenesyraServer)
+_sbx_release_component(studio STUDIO=GenesyraStudio CLIENT=GenesyraClient SERVER=GenesyraServer)
+_sbx_release_component(ide IDE=GenesyraIDE)
+_sbx_release_component(sdk SBX=sbx CLI=genesyra)
 # 한 타깃의 명령들은 차례대로 돈다 (같은 SHA256SUMS.txt 를 고친다 — 병렬이면 줄을 잃는다)
 list(REMOVE_DUPLICATES _sbx_component_deps)
 add_custom_target(sbx_release_components ${_sbx_component_commands} DEPENDS ${_sbx_component_deps}

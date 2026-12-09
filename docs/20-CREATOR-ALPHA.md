@@ -30,7 +30,7 @@ v0.5 는 **처음으로 외부 제작자가 쓰는 릴리스** 다 (초안 roadm
 |-------|------------------------------------------------------------------|----------------|
 | R1    | Editor 온보딩 · 템플릿 3종 (미니게임 · RTS · 생존 등)              | 8장 · M6 |
 | R2    | GamePackage 빌드 · 패키징 · 검증 · 설치 UX, 예제 · 튜토리얼       | 8장 · M6 |
-| R3    | SandboxScript 샘플 · 디버깅 · 오류 메시지 개선                    | 9장 · M6 |
+| R3    | GenesyraScript 샘플 · 디버깅 · 오류 메시지 개선                    | 9장 · M6 |
 | R4    | 버그 리포트 · 충돌 로그 · 에러 대시보드 (민감정보 제거)           | 7장 · M1 |
 | R5    | 샘플 프로젝트 · 공개 Alpha 배포 채널                              | 7 · 11장 · M7 |
 | R6    | 외부 테스트 피드백 · 릴리스 차단 기준                              | 13장 · M7 |
@@ -63,13 +63,13 @@ UI 의 끌어 놓는 시각 편집 · 애니메이션 · 서명. v0.3 에서 v0.
 게임 UI          제작자가 만든 화면 (HUD · 메뉴 · 버튼) — 플레이어가 본다. 팩의 presentation/ui/*.json (contentHash 밖 — 서버는 읽지 않는다)
 에디터 · 도구 UI  ImGui 그대로 (editor/ · apps/client/ui 의 패널) — 게임 UI 와 코드 · 데이터를 나눈다. 게임 UI 를 ImGui 위젯으로 만들지 않는다
 렌더 백엔드      IUiRenderer (사각형 · 이미지 · 글자 · 자르기) — v0.5 구현은 ImGui 그리기 목록 (도형 · 글자만 쓰고 위젯 · 상태는 안 쓴다).
-                 SandboxRender 직접 백엔드 · GraphicsUI 백엔드는 같은 인터페이스로 나중에 (GraphicsUI 는 연구 단계 — 21 1장, 기다리지 않는다)
+                 GenesyraRender 직접 백엔드 · GraphicsUI 백엔드는 같은 인터페이스로 나중에 (GraphicsUI 는 연구 단계 — 21 1장, 기다리지 않는다)
 ```
 
 ### 2.2 모듈
 
 ```text
-ui/  (새 타깃 SandboxGameUI — 의존 Foundation 만. core · render · ImGui 를 모른다 → check_includes 규칙 추가)
+ui/  (새 타깃 GenesyraGameUI — 의존 Foundation 만. core · render · ImGui 를 모른다 → check_includes 규칙 추가)
   ui/model     UiDocument · UiNode · UiStyle (읽기 · 검사 — U1~U8)
   ui/layout    배치: 앵커 · 크기 · 여백 · 쌓기 (세로 · 가로) · 목록 — 글자 크기는 ITextMeasure 로 받는다 (결정적, 헤드리스 시험)
   ui/binding   바인딩 식 평가 (소스 → 문자열 · 수 · 참거짓) — UiDataSource 인터페이스
@@ -322,7 +322,7 @@ ctx.read 의 대상에 엔진 컴포넌트 (접근 표의 client 읽기)
 ## 4. 리플레이 뷰어 (X3)
 
 ```text
-열기        ✅ v0.8 M5-T1 (ADR-0116) SandboxClient --replay <기록 폴더> (start/ + replay.sbxr — 09 4장 그대로) — 로컬 서버를 만들어 재생
+열기        ✅ v0.8 M5-T1 (ADR-0116) GenesyraClient --replay <기록 폴더> (start/ + replay.sbxr — 09 4장 그대로) — 로컬 서버를 만들어 재생
             (WorldOp 의 길). 헤드리스면 끝 줄 ("리플레이 끝: … 해시 N개 일치") · 다르면 종료 코드 1. 결속은 지금 콘텐츠 해시 (서버의 Play 검사).
             sbx 와 패키지: 기록 폴더에 게임 패키지 digest 를 적는다 (09 9장 결속과 같다 — 다른 게임이면 거절)
 조작        재생 · 멈춤 · 속도 (×0.5 ~ ×8) · seek(tick): 앞으로는 빠르게 돌리기, 뒤로는 처음 세이브에서 다시 (결정적이라 같은 자리) —
@@ -400,7 +400,7 @@ v1.x        JIT (client onUpdate 먼저) · AOT 검토 — 조건: 프로파일�
 ## 7. 진단 · 오류 보고 · 배포 (R4 · R5 · C2 · 12번 기능의 v0.5 몫)
 
 ```text
-7.1 충돌 보고   ✅ M1-T1. 처리기 = 새 타깃 SandboxCrash (platform/crash — 의존 Foundation 만, 서버도 링크: Windows SEH 처리기 ·
+7.1 충돌 보고   ✅ M1-T1. 처리기 = 새 타깃 GenesyraCrash (platform/crash — 의존 Foundation 만, 서버도 링크: Windows SEH 처리기 ·
                 미니덤프 (dbghelp MiniDumpNormal) · std::terminate · SIGABRT, POSIX 시그널 (대체 스택)). 로그 고리 (foundation/log — 마지막
                 256 줄), 보고 묶음 (foundation/diag — <보고 폴더>/<UTC 시각>-<앱>/ report.json · log.txt · crash.dmp), 보고 폴더 =
                 SBX_REPORTS_DIR · %LOCALAPPDATA%\sandbox\reports · $XDG_STATE_HOME/sandbox/reports. 민감정보 제거 (diag::scrub): 비밀
@@ -428,20 +428,20 @@ v1.x        JIT (client onUpdate 먼저) · AOT 검토 — 조건: 프로파일�
                 macOS ~/Library/Application Support/sandbox · XDG — 07 8장) 의 client.json (schemaVersion 1 — uiScale 0.5~3 ·
                 updateCheck · updateFeed, 모르는 키는 경고) · input.json (키 바인딩 — 기본 위 · --input 아래). 깨진 파일 (JSON ·
                 타입 · 범위) 은 "<이름>.broken-<UTC>" 로 옮기고 알림 · 기본값으로 시작 (안전 모드가 아니어도 — 깨진 설정이 시작을 막지
-                않는다), 더 새 schemaVersion 은 옮기지 않고 읽지도 않는다. SandboxClient --safe-mode: 두 파일을 읽지도 옮기지도
+                않는다), 더 새 schemaVersion 은 옮기지 않고 읽지도 않는다. GenesyraClient --safe-mode: 두 파일을 읽지도 옮기지도
                 않고 UI 배율 1, 패키지 캐시는 매번 빈 임시 폴더 (sbx-packages-safe). 알림은 로그 "알림: …" 과 ImGui "알림" 창 (F1 과
                 무관). 명시한 --input · --font 는 안전 모드에서도 따른다 (사람이 지금 고른 것)
 7.6 새 버전     ✅ M1-T3 (피드 파일까지). 피드 = GitHub REST "List releases" 응답 형식 (tag_name · html_url · draft · prerelease 만 읽음
                 — draft 빼고 "v" 뗀 SemVer, 프리릴리스 포함: Alpha 채널) → 지금보다 높은 것 중 가장 높은 것이면 알림만. 읽는 곳 =
                 --update-feed <파일> · client.json updateFeed (updateCheck false 면 설정의 피드는 읽지 않는다). 없는 파일 · 깨진
                 피드는 조용히 (로그만). ReleaseFeed 는 apps/client 에 (JSON 이 필요해 foundation/version 이 아니라 — 10장 표의 자리를
-                고침). M1-T4 (ADR-0084): https:// URL 도 — 시스템 curl 을 셸 없이 (SandboxProcess, https 만 · 리디렉트도 ·
+                고침). M1-T4 (ADR-0084): https:// URL 도 — 시스템 curl 을 셸 없이 (GenesyraProcess, https 만 · 리디렉트도 ·
                 5 초 · 1 MiB), 클라이언트 백그라운드 스레드 → 프레임에서 알림 창 · 로그. 기본 피드 URL 은 아직 없다 (사용자가 줄
                 때만) — 공개 Alpha 채널이 생기는 M7-T4 에서 정한다. 받기 · 설치는 사용자
 7.7 채널        GitHub Releases: Windows x64 zip (실행 파일 · samples · 문서), SHA-256 목록. CI (GitHub Actions — Windows 빌드 · ctest)
                 결과를 릴리스의 조건으로 (v0.1 열린 항목을 이 마일스톤에서 닫는다)
                 M1-T4 구현: CI 녹색 (13 8장 — 첫 실행부터 실패이던 것을 고침). 배포 묶음 = 타깃 sbx_release
-                (tools/release/make_release.cmake) → sandbox-<버전>-<플랫폼>.zip (실행 파일 · content · assets · samples · sdk ·
+                (tools/release/make_release.cmake) → genesyra-<버전>-<플랫폼>.zip (실행 파일 · content · assets · samples · sdk ·
                 docs · BUILD.txt, .sandbox 설치 폴더 빼고) · -symbols.zip (PDB — 콜스택 기호, M1-T2) · SHA256SUMS.txt. 실행 파일은
                 옆의 content/ · assets/ 를 먼저 찾는다 (foundation/io/AppPaths dataDir — 그전엔 빌드한 저장소의 절대 경로만 알아서
                 zip 을 옮기면 콘텐츠를 못 찾았다). CI windows 잡이 시험을 통과한 RelWithDebInfo 로 묶어 아티팩트로 올린다 (14 일).
@@ -508,10 +508,10 @@ M8 → M7-T1   오목 판정 (보드 Map · 줄 세기) 은 M8-T2 ~ T4 를 쓴�
 
 | 태스크 | 내용 | 변경 모듈 · 파일 | 새 인터페이스 | 선행 | 시험 | 완료 |
 |--------|------|------------------|---------------|------|------|------|
-| M1-T1 ✅ | 충돌 처리 · 로그 고리 · 보고 묶음 · 민감정보 제거 | platform/crash (새 타깃 SandboxCrash — platform/common 은 OS 헤더 금지 · 서버는 SandboxPlatform 을 링크하지 않으므로 따로), foundation/log (고리), foundation/diag (Scrub · Report), apps/client · server main (--crash-test) | crash::install · CrashConfig, diag::scrub · ScrubRules, createReportDir · writeReport | — | test_diag (scrub 고정 문자열 · 고리 · 묶음), CTest crash_report_server · client (일부러 충돌 → 묶음 · 덤프 · 열쇠 없음) | 서버 · 클라이언트가 충돌하면 묶음이 남고 민감정보 시험 통과 |
+| M1-T1 ✅ | 충돌 처리 · 로그 고리 · 보고 묶음 · 민감정보 제거 | platform/crash (새 타깃 GenesyraCrash — platform/common 은 OS 헤더 금지 · 서버는 GenesyraPlatform 을 링크하지 않으므로 따로), foundation/log (고리), foundation/diag (Scrub · Report), apps/client · server main (--crash-test) | crash::install · CrashConfig, diag::scrub · ScrubRules, createReportDir · writeReport | — | test_diag (scrub 고정 문자열 · 고리 · 묶음), CTest crash_report_server · client (일부러 충돌 → 묶음 · 덤프 · 열쇠 없음) | 서버 · 클라이언트가 충돌하면 묶음이 남고 민감정보 시험 통과 |
 | M1-T2 ✅ | sbx report · sbx doctor (진단 묶음) · 콜스택 · 문맥 | tools/sbx, core/project/Diagnostics, platform/crash (StackWalk64 · backtrace · setContext) | DiagnosticReport · diagnose · readReportBundle · formatReportBundle, crash::setContext | M1-T1 | test_diagnostics (영역 · 엔진 범위 새 · 옛 · P8 · 깨진 패키지 · 묶음 읽기 · 보기), CTest project_doctor, crash_report (콜스택 · 문맥 · sbx report) | 다른 엔진 · 빠진 설치 · 깨진 패키지를 문장으로 |
 | M1-T3 ✅ | 안전 모드 · 새 버전 알림 | apps/client (ClientOptions · UserSettings · ReleaseFeed · 알림 창), core/scenarios WorldSource · network LocalServerHost (패키지 캐시 자리) | UserSettings · ClientSettings · loadUserSettings · moveAside, ReleaseInfo · parseReleaseFeed · newestRelease · checkReleaseFeed | — | test_user_settings (client.json · 옮김 · 더 새 판 · 피드 · 명령줄), CTest client_safe_mode (배율 적용 · 안전 모드 · 깨진 파일 옮김 · 피드 알림 · updateCheck false) | --safe-mode 로 깨진 설정에서도 시작 |
-| M1-T4 ✅ | CI · 지원 매트릭스 · 배포 묶음 스크립트 · 피드 URL (7.6) | .github/workflows (경고 = 오류 고침 · -k 0 · 아티팩트), tools/release (sbx_release — zip · 기호 · SHA-256), foundation/io/AppPaths (실행 파일 옆 데이터), platform/process (SandboxProcess — ADR-0084), docs (13 8장 · 15 · 20 7.7 · 7.8) | io::dataDir, proc::runProcess, curlArguments · FeedCheck | — | CI 녹색 (다섯 잡 — render_tests_warp 포함, 첫 녹색), CTest release_bundle, test_user_settings (URL 인자 · 거절) | 릴리스 zip 을 만들고 CI 결과를 남긴다 |
+| M1-T4 ✅ | CI · 지원 매트릭스 · 배포 묶음 스크립트 · 피드 URL (7.6) | .github/workflows (경고 = 오류 고침 · -k 0 · 아티팩트), tools/release (sbx_release — zip · 기호 · SHA-256), foundation/io/AppPaths (실행 파일 옆 데이터), platform/process (GenesyraProcess — ADR-0084), docs (13 8장 · 15 · 20 7.7 · 7.8) | io::dataDir, proc::runProcess, curlArguments · FeedCheck | — | CI 녹색 (다섯 잡 — render_tests_warp 포함, 첫 녹색), CTest release_bundle, test_user_settings (URL 인자 · 거절) | 릴리스 zip 을 만들고 CI 결과를 남긴다 |
 
 ### Phase 2 — 게임플레이 API (M2)
 
@@ -554,7 +554,7 @@ M8 → M7-T1   오목 판정 (보드 Map · 줄 세기) 은 M8-T2 ~ T4 를 쓴�
 
 | 태스크 | 내용 | 변경 모듈 · 파일 | 새 인터페이스 | 선행 | 시험 | 완료 |
 |--------|------|------------------|---------------|------|------|------|
-| M5-T1 | SandboxClient --replay · 로컬 재생 · 결속 (패키지 digest) | apps/client (ClientOptions · WorldSource), core/replay | ReplayViewer | M1-T1 | 헤드리스 재생 끝 줄 · 해시 일치 (CTest) | 기록 폴더 하나로 다시 본다 |
+| M5-T1 | GenesyraClient --replay · 로컬 재생 · 결속 (패키지 digest) | apps/client (ClientOptions · WorldSource), core/replay | ReplayViewer | M1-T1 | 헤드리스 재생 끝 줄 · 해시 일치 (CTest) | 기록 폴더 하나로 다시 본다 |
 | M5-T2 | 재생 · 멈춤 · 속도 · seek · 타임라인 · (체크포인트 결정) | core/replay, apps/client/ui (타임라인) | ReplayViewer::seek | M5-T1 | seek 후 해시 = 처음부터, seek 시간 측정 (14) | 뒤로 가기가 같은 자리 |
 | M5-T3 | --record (테스트 · 자동 플레이) · 보고 묶음에 넣기 | apps/server · client, M1-T1 묶음 | — | M5-T1, M1-T1 | 기록 → 재생 = 같은 해시 (자동 플레이 데모) | 버그 보고에 리플레이가 붙는다 |
 
@@ -609,7 +609,7 @@ M8 은 Phase 번호와 달리 M2 바로 뒤에 한다 (위 진행 차례). 태�
 | 4 | 테스트 플레이 (편집 ↔ 플레이 — v0.2 ADR-0053) · 자동 플레이 | sbx test (ADR-0076) |
 | 5 | GamePackage 빌드 · 검증 (라이선스 요약) | M6-T3 · project_package |
 | 6 | 다른 PC 에 전달 — 파일 하나 (.sbpkg) | M7-T3 (다른 폴더 · 빈 캐시 — 같은 PC 에서 흉내) + 수동 QA (실제 다른 PC) |
-| 7 | B 가 실행 (SandboxClient --world <패키지>) | M7-T3 |
+| 7 | B 가 실행 (GenesyraClient --world <패키지>) | M7-T3 |
 | 8 | 오류 진단 — 일부러 다른 엔진 범위 · 깨진 패키지 · 빠진 설치 → doctor 문장 · 오류 화면 | M1-T2 · M7-T3 |
 | 9 | 규칙 · UI · 세이브 확인 — 중간 판 세이브 → 로드 → 같은 해시 · 같은 HUD 값 | M7-T1 |
 
@@ -687,7 +687,7 @@ R1~R6  템플릿 3종 · 패키지 UX · 스크립트 개선 · 보고 · 채널
 | 위험 | 영향 | 대응 |
 |------|------|------|
 | 범위 과다 (초안 + 확장 넷) | v0.5 지연 | 마일스톤마다 완료 칸이 독립. 늦으면 M4-T2 · M5-T2 체크포인트 · M3-T7 편집 · 소리 출력 순으로 v0.6 으로 (ADR-0078 — 미룰 순서) |
-| ImGui 그리기 목록 백엔드의 한계 (글자 품질 · 성능) | 게임 UI 품질 | IUiRenderer 경계로 백엔드 교체 가능, 12.3 측정, SandboxRender 직접 백엔드를 v0.6 후보로 |
+| ImGui 그리기 목록 백엔드의 한계 (글자 품질 · 성능) | 게임 UI 품질 | IUiRenderer 경계로 백엔드 교체 가능, 12.3 측정, GenesyraRender 직접 백엔드를 v0.6 후보로 |
 | GraphicsUI 미완 | 게임 UI 대기 | 의존하지 않는다 (ADR-0079) — 나중 백엔드 후보일 뿐 |
 | 구조 변경 · random 의 결정성 | 골든 · 리플레이 | ECB 적용 차례 고정 · 시스템 흐름 seed, 두 월드 · 세이브 · 리플레이 시험, 새 엔진 컴포넌트의 골든 영향 측정 (3.6) |
 | 스크립트 DoS (spawn 폭주 · UI 노드) | 서버 · 클라이언트 멈춤 | 호출 · 틱 상한 · 버리고 셈, UI 예산 |

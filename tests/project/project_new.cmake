@@ -1,5 +1,5 @@
-# sbx new → sbx check → (SERVER 가 있으면) SandboxServer --world 로 몇 틱 (v0.2 M1-T4, ADR-0043).
-#   cmake -DSBX=<sbx> -DOUT=<새 프로젝트 폴더> [-DFROM=<시나리오>] [-DSERVER=<SandboxServer> -DTICKS=<n>] -P project_new.cmake
+# sbx new → sbx check → (SERVER 가 있으면) GenesyraServer --world 로 몇 틱 (v0.2 M1-T4, ADR-0043).
+#   cmake -DSBX=<sbx> -DOUT=<새 프로젝트 폴더> [-DFROM=<시나리오>] [-DSERVER=<GenesyraServer> -DTICKS=<n>] -P project_new.cmake
 # 같은 폴더에 다시 new 하면 실패해야 한다 (덮어쓰지 않는다).
 foreach(v SBX OUT)
     if(NOT DEFINED ${v})

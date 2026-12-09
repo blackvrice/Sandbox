@@ -9,7 +9,7 @@
 ### `R0.1` — 기존 그래픽 시스템 분석 및 호환성 매트릭스 (2026-11-22)
 - **상태**: ✅ 완료
 - **변경 요약**:
-  - Sandbox `render/rhi/`, `render/dx12/`, `render/vulkan/`, `render/metal/`, `render/renderer/`, `render/imgui/` 전체 인터페이스 및 수명 규칙 분석
+  - Genesyra `render/rhi/`, `render/dx12/`, `render/vulkan/`, `render/metal/`, `render/renderer/`, `render/imgui/` 전체 인터페이스 및 수명 규칙 분석
   - `GraphicsSDK::Core` 공개 헤더 13종 및 `examples/sandbox_adapter/` 대조 분석
   - `API_COMPATIBILITY.md` 및 `SDK_REQUIREMENTS.md`(`SDK-REQ-001`~`008`) 작성
 
@@ -17,14 +17,14 @@
 - **상태**: ✅ 완료
 - **변경 요약**:
   - Windows 11 + NVIDIA GeForce GTX 1660 SUPER + WARP 환경에서 Legacy D3D12 / Vulkan 기준선 실측
-  - `sbx_render_tests` 31/31 통과(D3D12 WARP, D3D12 HW, Vulkan HW), `sbx_bench --only render`(10k: 0.235 ms, 50k: 1.218 ms), `SandboxClient` 1920×1080 `--vsync off` (`ecosystem_small`: D3D12 2843.8 FPS / Vulkan 3631.9 FPS, `ecosystem_10k`: D3D12 604.3 FPS / Vulkan 623.7 FPS) 측정값을 `BENCHMARK_BASELINE.md`에 기록
+  - `sbx_render_tests` 31/31 통과(D3D12 WARP, D3D12 HW, Vulkan HW), `sbx_bench --only render`(10k: 0.235 ms, 50k: 1.218 ms), `GenesyraClient` 1920×1080 `--vsync off` (`ecosystem_small`: D3D12 2843.8 FPS / Vulkan 3631.9 FPS, `ecosystem_10k`: D3D12 604.3 FPS / Vulkan 623.7 FPS) 측정값을 `BENCHMARK_BASELINE.md`에 기록
 
 ### `R0.3` ~ `R0.4` — 리팩토링 Worktree, CMake 옵션 및 패키지 연결 (2026-11-22)
 - **상태**: ✅ 완료
 - **변경 파일**: `cmake/SbxOptions.cmake`, `render/CMakeLists.txt`, `tools/check_includes.py`
 - **변경 요약**:
   - `SBX_USE_GRAPHICS_SDK` 옵션(기본값 `OFF`) 추가
-  - `SBX_USE_GRAPHICS_SDK=ON`일 때 `find_package(GraphicsSDK CONFIG REQUIRED)` 및 `SandboxRender` `PRIVATE` 링크 구성
+  - `SBX_USE_GRAPHICS_SDK=ON`일 때 `find_package(GraphicsSDK CONFIG REQUIRED)` 및 `GenesyraRender` `PRIVATE` 링크 구성
   - `tools/check_includes.py`에 `("render/graphics_sdk/", set())` 경계 규칙 등록
 
 ### `R0.5` — RHI Type 및 Error Mapping 구현 (2026-11-22)
@@ -86,8 +86,8 @@
   - `prepareAndReplay()`의 렌더 패스 진입 전 Vertex/Index/Constant 버퍼 상태 사전 전이 스캔 구현
   - 1-layer 스프라이트 아틀라스(`"sprite atlas"`)의 `TextureDimension::Texture2DArray` 생성 및 Vulkan 부분 업로드 전 1회 `fullSlice` 제로 초기화 구현
   - GraphicsSDK D3D12/Vulkan의 `DestBlendAlpha = ZERO` 불일치(`SDK-REQ-009`)에 대한 불투명 RT Readback 알파 불변량 보정(`applyOpaqueAlphaFixup`) 구현
-  - 정적 매핑 Upload 버퍼의 `lastUploadedShadow` 변경 감지 도입으로 `SandboxClient`의 `Cannot overwrite a buffer in flight` 제거
-  - `tests/render/CMakeLists.txt`에서 `SBX_RENDER_TEST_FILTER` 완전 제거 → D3D12 WARP, D3D12 HW, Vulkan HW(+VVL) 모두 **31/31 PASS (527 assertions)**, `SandboxClient` Debug Layer 0경고/0오류 검증 완료
+  - 정적 매핑 Upload 버퍼의 `lastUploadedShadow` 변경 감지 도입으로 `GenesyraClient`의 `Cannot overwrite a buffer in flight` 제거
+  - `tests/render/CMakeLists.txt`에서 `SBX_RENDER_TEST_FILTER` 완전 제거 → D3D12 WARP, D3D12 HW, Vulkan HW(+VVL) 모두 **31/31 PASS (527 assertions)**, `GenesyraClient` Debug Layer 0경고/0오류 검증 완료
 
 ### `R0.25` ~ `R0.27` — Phase 6 멀티스레드 기록, 다중 Queue, 핫 패스 CPU/Upload 최적화 및 1%/0.1% Low 계측 (2026-11-23)
 - **상태**: ✅ 완료
@@ -127,7 +127,7 @@
   - `render/CMakeLists.txt`
   - `tests/render/CMakeLists.txt`, `tests/render/test_imgui.cpp`
 - **변경 요약**:
-  - 순환 의존성 없이 Sandbox RHI에서 `gfx::Device*`, `GraphicsSdkUiTarget`, `recordNativeUiPass()`를 노출하는 `GraphicsSdkUiBridge` 구현
+  - 순환 의존성 없이 Genesyra RHI에서 `gfx::Device*`, `GraphicsSdkUiTarget`, `recordNativeUiPass()`를 노출하는 `GraphicsSdkUiBridge` 구현
   - `GraphicsSdkCommandList`의 `Stage-Before-Record` 파이프라인에 `CmdNativeCallback`을 통합하여 단일 커맨드 리스트 내에서 `World Pass → Native GraphicsSDK UI Pass → Dear ImGui` 순차 합성 지원
   - `tests/render/test_imgui.cpp`에 픽셀 단위 공존 검증 GPU 테스트 추가 → D3D12 WARP / D3D12 HW / Vulkan HW+VVL 모두 **35/35 PASS (591 assertions)** 통과
 
@@ -151,4 +151,4 @@
 - **변경 요약**:
   - 자체 D3D12 · Vulkan · Metal 백엔드(19개 파일) 및 `d3d12`/`dxgi`/`sbx_volk`/Metal 프레임워크 직접 링크 제거
   - `SBX_USE_GRAPHICS_SDK` 기본값을 `ON`으로 전환하고 `GraphicsSDK::Core` 단일 백엔드 체제로 통합 (`ADR-0168`)
-  - 전체 빌드, 35/35 GPU 테스트(D3D12 WARP/HW, Vulkan HW+VVL), `SandboxTests --test-suite=render` 33/33, `check_includes`/`check_docs`/`gen_roadmap` 0건 통과
+  - 전체 빌드, 35/35 GPU 테스트(D3D12 WARP/HW, Vulkan HW+VVL), `GenesyraTests --test-suite=render` 33/33, `check_includes`/`check_docs`/`gen_roadmap` 0건 통과

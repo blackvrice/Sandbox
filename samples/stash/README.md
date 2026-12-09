@@ -25,7 +25,7 @@ sbx new --pack samples/packages/inventory --id inventory --license MIT   (틀을
 sbx new samples/stash --id sandbox.stash --name "보관함"                 (빈 월드)
   content/stash 를 더하고 매니페스트 content.packs 에 stash
 sbx add samples/stash inventory --path ../packages/inventory --version ^1
-SandboxClient --world samples/stash → Ctrl+S                             (시작 월드를 지금 콘텐츠로 저장 — 검사 경고 0)
+GenesyraClient --world samples/stash → Ctrl+S                             (시작 월드를 지금 콘텐츠로 저장 — 검사 경고 0)
 ```
 
 ## 해 보기
@@ -36,7 +36,7 @@ SandboxClient --world samples/stash → Ctrl+S                             (시�
 sbx install samples/stash                     잠금 그대로 설치 (캐시 → 없으면 ../packages/inventory 에서, digest 확인)
 sbx check samples/stash                       의존 줄 "inventory ^1 → 1.0.0 · MIT · … (.sandbox/packages/inventory)"
 sbx test samples/stash                        검사 + playthrough.json 을 끝까지 · expect
-SandboxClient --world samples/stash           싱글플레이 — 편집 패널 배치 (3): "stash · 프로젝트" · "inventory 1.0.0 · MIT ·
+GenesyraClient --world samples/stash           싱글플레이 — 편집 패널 배치 (3): "stash · 프로젝트" · "inventory 1.0.0 · MIT ·
                                               설치한 패키지" 묶음, 인스펙터의 inventory.bag, F1 의 스크립트 프로파일
 sbx build samples/stash                       게임 패키지 — "팩 2 — MIT 2", sbx check <패키지> 가 팩마다 라이선스 · digest
 ```
@@ -44,8 +44,8 @@ sbx build samples/stash                       게임 패키지 — "팩 2 — MI
 ## 자동 플레이
 
 ```text
-SandboxServer --world samples/stash --script samples/stash/playthrough.json --port 0
-SandboxClient --headless --world samples/stash --script samples/stash/playthrough.json
+GenesyraServer --world samples/stash --script samples/stash/playthrough.json --port 0
+GenesyraClient --headless --world samples/stash --script samples/stash/playthrough.json
 ```
 
 둘 다 같은 한 줄 (헤드리스 서버 = 로컬 플레이 · 게임 패키지도 — CTest `sample_stash` 가 빈 캐시 설치부터 본다):

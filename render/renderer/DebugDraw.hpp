@@ -4,7 +4,7 @@
 //
 // 선 하나 = GPU 인스턴스 하나 (shaders/lines.hlsl): 두 끝점(월드) · 색 · 두께(화면 픽셀). 셰이더가 화면에서 두께만큼
 // 사각형으로 넓히고 가장자리를 1 픽셀 부드럽게 한다 — 줌과 무관하게 같은 두께. 원 · 사각형 · 화살표는 선 여럿.
-// 프레임마다 다시 채운다 (RenderWorld::reset). 순수 CPU — SandboxTests 가 본다.
+// 프레임마다 다시 채운다 (RenderWorld::reset). 순수 CPU — GenesyraTests 가 본다.
 
 #include <span>
 #include <vector>

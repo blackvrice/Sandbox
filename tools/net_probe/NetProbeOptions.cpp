@@ -133,7 +133,7 @@ Expected<NetProbeOptions> parseNetProbeOptions(std::span<const std::string_view>
 
 std::string netProbeUsage() {
     return "사용법: sbx_net_probe [옵션]\n"
-           "  SandboxServer 에 접속해 핸드셰이크 · 명령 · 서버 통계를 확인한다 (화면 없음 — Phase 9).\n"
+           "  GenesyraServer 에 접속해 핸드셰이크 · 명령 · 서버 통계를 확인한다 (화면 없음 — Phase 9).\n"
            "  -h, --help              이 도움말\n"
            "      --connect <h:p>     서버 주소 (기본 127.0.0.1:7777)\n"
            "      --name <이름>        표시 이름 (기본 probe, 32 글자까지)\n"

@@ -1,4 +1,4 @@
-// 창 구현이 없는 빌드 (X11 · Wayland 를 모두 끈 Linux 등). SandboxClient 는 --headless 로만 돈다.
+// 창 구현이 없는 빌드 (X11 · Wayland 를 모두 끈 Linux 등). GenesyraClient 는 --headless 로만 돈다.
 #include <thread>
 
 #include "platform/common/Platform.hpp"

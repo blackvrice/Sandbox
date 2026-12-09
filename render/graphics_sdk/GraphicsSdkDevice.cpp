@@ -64,7 +64,7 @@ Expected<void> GraphicsSdkDevice::init() {
 
     auto created = gfx::createDevice(sdkDesc);
     if (!created && sdkDesc.validation) {
-        // Validation Layer 가 설치되지 않은 환경에서는 경고 후 일반 디바이스로 폴백한다 (Sandbox 기존 규칙과 동일).
+        // Validation Layer 가 설치되지 않은 환경에서는 경고 후 일반 디바이스로 폴백한다 (Genesyra 기존 규칙과 동일).
         log::warn("render", "GraphicsSDK validation 활성화 실패 ({}) — 검증 없이 계속합니다", created.error().message);
         sdkDesc.validation = false;
         sdkDesc.gpuAssistedValidation = false;
@@ -108,7 +108,7 @@ Expected<void> GraphicsSdkDevice::init() {
         m_frameSlots[i].pool = std::move(*pool);
     }
 
-    // 업로드 링: Sandbox UploadRing 오프셋 관리 + FrameSlot 마다 GraphicsSDK Upload 버퍼 하나
+    // 업로드 링: Genesyra UploadRing 오프셋 관리 + FrameSlot 마다 GraphicsSDK Upload 버퍼 하나
     // (Vulkan 백엔드의 buffer-wide executionFence 추적과 멀티 프레임 링 래핑이 충돌하지 않게 슬롯별로 둔다)
     m_ring = UploadRing(m_desc.uploadRingBytes);
     m_ringCpuShadow.resize(static_cast<usize>(m_desc.uploadRingBytes));
@@ -603,7 +603,7 @@ RhiPipeline GraphicsSdkDevice::createGraphicsPipeline(const GraphicsPipelineDesc
         }
     }
     if (desc.pushConstantBytes > 0) {
-        // Sandbox HLSL 에서 push constant 는 register(b0, space7) cbuffer 로 컴파일된다.
+        // Genesyra HLSL 에서 push constant 는 register(b0, space7) cbuffer 로 컴파일된다.
         // Graphics SDK 의 D3D12 백엔드는 리플렉션된 b0, space7 을 BindingLayout 의 ConstantBuffer 로 매핑할 수 있다.
         p.hasPushConstantSlot = true;
         p.pushConstantSdkIndex = static_cast<u32>(sdkDesc.bindingLayout.entries.size());
@@ -976,7 +976,7 @@ void GraphicsSdkDevice::collectSlotTimestamps(u32 slotIdx) {
         return;
     }
 
-    // GraphicsSDK 의 beginTimestampScope / endTimestampScope 결과를 Sandbox 의 TimestampReadback 배열로 변환한다.
+    // GraphicsSDK 의 beginTimestampScope / endTimestampScope 결과를 Genesyra 의 TimestampReadback 배열로 변환한다.
     // 주파수는 1,000,000,000 Hz (1 ns = 1 tick) 기준으로 환산하여 millis(a, b) 가 정확한 GPU ms 를 돌려주게 한다.
     if (auto scopes = slot.timestampCmd->timestampScopes(); scopes && !scopes->empty()) {
         m_timestamps = {};

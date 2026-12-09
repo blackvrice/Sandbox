@@ -1,6 +1,6 @@
 # 마나 재생 (mana_regen) — v0.3 스크립트 데모
 
-SandboxScript 로 만든 컴포넌트 · 시스템을 쓰는 게임 프로젝트 하나 ([docs/19-SANDBOXSCRIPT.md](../../docs/19-SANDBOXSCRIPT.md) —
+GenesyraScript 로 만든 컴포넌트 · 시스템을 쓰는 게임 프로젝트 하나 ([docs/19-SANDBOXSCRIPT.md](../../docs/19-SANDBOXSCRIPT.md) —
 v0.3 M6-T1, ADR-0069). 생태계 (풀 · 토끼 · 늑대) 위에 토끼마다 마나를 둔다.
 
 ```text
@@ -19,9 +19,9 @@ v0.3 M6-T1, ADR-0069). 생태계 (풀 · 토끼 · 늑대) 위에 토끼마다 �
 ## 해 보기
 
 ```text
-SandboxClient --world samples/mana_regen      싱글플레이 — 토끼 위 숫자 · "스크립트" 칸, R 로 기운 주기, F1 패널의 "스크립트
+GenesyraClient --world samples/mana_regen      싱글플레이 — 토끼 위 숫자 · "스크립트" 칸, R 로 기운 주기, F1 패널의 "스크립트
                                               프로파일" (서버 · 클라이언트 시스템의 호출 · 연료 · ms), 인스펙터의 eco.mana
-SandboxServer --world samples/mana_regen      서버 (끝날 때 스크립트 시스템마다 호출 · 연료 · 시간 한 줄)
+GenesyraServer --world samples/mana_regen      서버 (끝날 때 스크립트 시스템마다 호출 · 연료 · 시간 한 줄)
 sbx check samples/mana_regen                  검사 — 스크립트 요약 (컴포넌트 1 · 시스템 3)
 code samples/mana_regen                       sdk/sandbox.d.ts · tsconfig.json — IDE 자동 완성 · tsc --noEmit 검사
 ```
@@ -29,8 +29,8 @@ code samples/mana_regen                       sdk/sandbox.d.ts · tsconfig.json 
 ## 자동 플레이 (사람 없이 끝까지)
 
 ```text
-SandboxServer --world samples/mana_regen --script samples/mana_regen/playthrough.json --port 0
-SandboxClient --headless --world samples/mana_regen --script samples/mana_regen/playthrough.json
+GenesyraServer --world samples/mana_regen --script samples/mana_regen/playthrough.json --port 0
+GenesyraClient --headless --world samples/mana_regen --script samples/mana_regen/playthrough.json
 ```
 
 8 배속으로 처음 자리의 토끼 열 마리에 기운 주기, 30 초 뒤 다음 열 마리 (빗나가면 거절 — 결정적), 60 초 (1800 틱) 에서 끝.

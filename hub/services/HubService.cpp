@@ -25,7 +25,7 @@ fs::path folderKey(const fs::path& dir) {
 }
 
 bool isGuiProgram(std::string_view name) {
-    return name == "SandboxClient" || name == "SandboxStudio" || name == "SandboxIDE";
+    return name == "GenesyraClient" || name == "GenesyraStudio" || name == "GenesyraIDE";
 }
 
 } // namespace
@@ -185,7 +185,7 @@ HubResult HubService::launchProgram(usize program) {
     if (!p.present) {
         return {std::format("{} 가 설치되지 않았다 ({})", p.name, io::displayPath(p.path)), true};
     }
-    if (p.name == "SandboxHub") {
+    if (p.name == "GenesyraHub") {
         return {"이미 Hub 다", true};
     }
     if (!isGuiProgram(p.name)) {
@@ -203,13 +203,13 @@ HubResult HubService::openProject(usize project, bool inIde) {
         return {std::format("폴더가 없다: {}", io::displayPath(p.dir)), true};
     }
     if (!inIde && !p.sandbox) {
-        return {"Sandbox 프로젝트가 아니다 (sandbox.project.json 없음) — IDE 로 연다", true};
+        return {"Genesyra 프로젝트가 아니다 (sandbox.project.json 없음) — IDE 로 연다", true};
     }
     return launch(inIde ? apps::openInIde(p.dir) : apps::openInStudio(p.dir));
 }
 
 HubResult HubService::newProject() {
-    return launch({"SandboxStudio", {}});
+    return launch({"GenesyraStudio", {}});
 }
 
 HubResult HubService::playGame(usize game) {

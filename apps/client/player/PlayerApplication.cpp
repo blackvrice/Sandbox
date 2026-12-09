@@ -3,12 +3,8 @@
 #include <format>
 #include <utility>
 
-#include <imgui.h>
-
-#include "apps/client/ui/NoticesPanel.hpp"
 #include "foundation/diag/Report.hpp"
 #include "foundation/log/Log.hpp"
-#include "theme/imgui/ImGuiTheme.hpp"
 
 namespace sbx::client {
 
@@ -17,43 +13,124 @@ using namespace sbx::platform;
 PlayerApplication::PlayerApplication(IWindow& window, ActionMap actions, IAudioBackend& audio, PlayerConfig config)
     : m_window(window), m_config(std::move(config)), m_app(window, std::move(actions), audio, m_config) {
     log::info("client", "Player 모드");
-    if (m_config.ui != nullptr) { // Studio 와 같은 위젯 테마 (어두움 · 보통 간격 — 받는 사람은 테마를 고르지 않는다)
-        ImGuiStyle& style = ImGui::GetStyle();
-        theme::applyStudioTheme(style, theme::Density::Comfortable, style.FontScaleDpi > 0.f ? style.FontScaleDpi : 1.f,
-                                theme::Theme::Dark);
+}
+
+IGameAppHost::Capture PlayerApplication::uiCapture(const InputState& raw) {
+    // 지난 frame 의 화면 — 홈 · 오류는 창 전체, 월드 안은 알림 카드 위만. 경로 칸에 쓰는 중이면 키도
+    Capture c;
+    if (!m_mounted || m_config.ui == nullptr) {
+        return c;
     }
+    const f32 s = m_config.ui->frame().scale;
+    c.mouse = m_screen->covers(raw.mousePosition.x / s, raw.mousePosition.y / s);
+    c.keys = m_uiHost->textFocused();
+    return c;
 }
 
 void PlayerApplication::afterKeys() {
-    if (takeLateFeed(m_config.lateFeed, m_config.notices)) { // v0.5 M1-T4 — 새 버전이면 "알림" 창을 연다
+    if (takeLateFeed(m_config.lateFeed, m_config.notices)) { // v0.5 M1-T4 — 새 버전이면 "알림" 카드를 연다
         m_noticesOpen = true;
     }
 }
 
+PlayerScreenModel PlayerApplication::screenModel() const {
+    PlayerScreenModel m;
+    const bool home = m_app.state() == AppState::MainMenu && m_config.world == nullptr;
+    m.mode = !home ? PlayerScreenMode::World : m_config.playError ? PlayerScreenMode::Error : PlayerScreenMode::Home;
+    m.version = m_config.engineVersion;
+    if (m.mode == PlayerScreenMode::Home && m_config.library != nullptr) {
+        m.recent = m_config.library->recent();
+    }
+    if (m.mode == PlayerScreenMode::Error) {
+        m.error = m_config.playError;
+        m.reportPath = m_home.reportPath;
+    }
+    m.message = m_home.message;
+    m.failed = m_home.failed;
+    m.notices = m_config.notices;
+    m.noticesOpen = m_noticesOpen;
+    return m;
+}
+
 void PlayerApplication::drawUi(const UiPass& /*pass*/) {
-    drawNotices(m_config.notices, m_noticesOpen);
-    if (m_app.state() == AppState::MainMenu && m_config.world == nullptr) {
-        homeFrame();
+    if (m_config.ui == nullptr || m_uiFailed) {
+        return;
+    }
+    PlayerScreenModel model = screenModel();
+    if (model.mode == PlayerScreenMode::World && (model.notices.empty() || !model.noticesOpen)) {
+        // 게임 안 · 알림 없음 — 그릴 것이 없다 (게임 UI · 스크립트 글자는 GameApp)
+        if (m_mounted) {
+            (void)m_uiHost->setScreen(nullptr);
+            m_mounted = false;
+        }
+        syncTextInput({});
+        return;
+    }
+    if (!m_uiHost) {
+        auto host = uihost::UiHost::create(m_config.ui->textMeasure());
+        if (!host) {
+            log::error("client", "Player 화면의 GraphicsUI 호스트를 만들지 못했다: {}", host.error().describe());
+            m_uiFailed = true;
+            return;
+        }
+        m_uiHost = std::move(*host);
+        // 경로 칸의 복사 · 붙여넣기 = 창의 클립보드 (탐색기의 "경로로 복사")
+        m_uiHost->setClipboard({[this] { return m_window.clipboardText(); },
+                                [this](std::string_view t) { m_window.setClipboardText(t); }});
+        m_screen = std::make_unique<PlayerScreen>();
+    }
+    const PlayerScreenMode mode = model.mode;
+    if (m_screen->setModel(std::move(model)) || !m_mounted) {
+        if (auto r = m_uiHost->setScreen(m_screen.get()); !r) {
+            log::error("client", "Player 화면을 열지 못했다: {}", r.error().describe());
+            m_uiFailed = true;
+            return;
+        }
+        m_mounted = true;
+    }
+    const appshell::GuiWindowFrame& frame = m_config.ui->frame();
+    m_uiHost->setScale(frame.scale);
+    m_uiHost->feed(m_app.events().events());
+    auto display = m_uiHost->frame(frame.logical);
+    if (!display) {
+        log::error("client", "Player 화면을 그리지 못했다 — 이 실행은 UI 없이: {}", display.error().describe());
+        m_uiFailed = true;
+        return;
+    }
+    m_config.ui->add(**display);
+    m_config.ui->markShown(mode == PlayerScreenMode::World ? "알림" : "Genesyra Player");
+    syncTextInput(m_uiHost->textInput());
+    if (m_screen->takeCloseNotices()) {
+        m_noticesOpen = false;
+    }
+    if (const std::optional<PlayerAction> a = m_screen->takeAction()) {
+        apply(*a);
     }
 }
 
-void PlayerApplication::homeFrame() {
-    std::optional<PlayerAction> a;
-    if (m_config.playError) {
-        a = drawPlayError(m_home, *m_config.playError);
-    } else if (m_config.library != nullptr) {
-        a = drawPlayerHome(m_home, *m_config.library, m_config.engineVersion);
+// 글자 칸에 포커스가 있으면 창의 글자 입력 (IME) 을 켜고 후보 창을 캐럿에 — 우리가 켠 것만 끈다 (Studio · 게임 UI 와 같은 규칙)
+void PlayerApplication::syncTextInput(const uihost::TextInputState& ti) {
+    if (ti.active && !m_window.textInputActive()) {
+        m_window.setTextInputActive(true);
+        m_textInput = true;
+    } else if (!ti.active && m_textInput) {
+        m_window.setTextInputActive(false);
+        m_textInput = false;
     }
-    if (!a) {
-        return;
+    if (ti.active && ti.caret) {
+        m_window.setTextInputArea(static_cast<f32>(ti.caret->x), static_cast<f32>(ti.caret->y),
+                                  static_cast<f32>(ti.caret->height));
     }
-    switch (a->kind) {
+}
+
+void PlayerApplication::apply(const PlayerAction& a) {
+    switch (a.kind) {
     case PlayerAction::Kind::OpenGame:
-        openGame(a->path);
+        openGame(a.path);
         break;
     case PlayerAction::Kind::Forget:
         if (m_config.library != nullptr) {
-            m_config.library->forget(a->path);
+            m_config.library->forget(a.path);
         }
         break;
     case PlayerAction::Kind::MakeReport:
@@ -120,7 +197,7 @@ std::optional<std::string> PlayerApplication::title() {
 }
 
 std::string PlayerApplication::playerTitle() const {
-    constexpr const char* kApp = "Sandbox Player";
+    constexpr const char* kApp = "Genesyra Player";
     if (m_app.state() != AppState::InWorld || m_config.world == nullptr) {
         return kApp;
     }

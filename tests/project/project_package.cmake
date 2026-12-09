@@ -1,6 +1,6 @@
-# 게임 패키지 (v0.2 M5-T2, ADR-0054): sbx new (데모) → sbx build 두 번 (같은 바이트) → sbx check <패키지> → SandboxServer
+# 게임 패키지 (v0.2 M5-T2, ADR-0054): sbx new (데모) → sbx build 두 번 (같은 바이트) → sbx check <패키지> → GenesyraServer
 # --world <패키지> --start-game 이 --ticks 까지, 세이브 폴더는 패키지 옆 → 한 바이트를 고친 패키지는 check · 서버 모두 거절.
-#   cmake -DSBX=<sbx> -DSERVER=<SandboxServer> -DOUT=<작업 폴더> -DTICKS=<n> -P project_package.cmake
+#   cmake -DSBX=<sbx> -DSERVER=<GenesyraServer> -DOUT=<작업 폴더> -DTICKS=<n> -P project_package.cmake
 foreach(v SBX SERVER OUT TICKS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} 가 필요합니다")

@@ -1,5 +1,5 @@
 #pragma once
-// Studio ↔ SandboxIDE 연결 (IDE-P10-01, ADR-0235) — 사용자 설정 폴더의 우편함. 소켓 · 파이프 없이 (플랫폼 구현 하나), 원자적 파일로.
+// Studio ↔ GenesyraIDE 연결 (IDE-P10-01, ADR-0235) — 사용자 설정 폴더의 우편함. 소켓 · 파이프 없이 (플랫폼 구현 하나), 원자적 파일로.
 //
 //   <dir> = <사용자 설정 폴더>/ipc (defaultIdeLinkDir)
 //     ide-<id>.json   살아 있는 IDE 하나의 기록 {"format": "sandbox.ipc.ide", "version": 1, "id", "project" (절대 · 빈 = 프로젝트 없음),
@@ -34,7 +34,7 @@ struct IdeOpenRequest {
     std::string path;              // 프로젝트 기준 '/' 경로
     u32 line = 0;                  // 1 부터 (0 = 줄 없음)
     u32 column = 0;                // 1 부터 (0 = 줄 처음)
-    std::string from;              // 보낸 프로그램 ("SandboxStudio") — 출력에 보인다
+    std::string from;              // 보낸 프로그램 ("GenesyraStudio") — 출력에 보인다
     bool operator==(const IdeOpenRequest&) const = default;
 };
 
@@ -72,7 +72,7 @@ using IdeLauncher = std::function<Expected<void>(const std::vector<std::string>&
 [[nodiscard]] std::string formatOpenRequest(const IdeOpenRequest& request);
 [[nodiscard]] Expected<IdeOpenRequest> parseOpenRequest(std::string_view json);
 
-// ---- 받는 쪽 (SandboxIDE) ----
+// ---- 받는 쪽 (GenesyraIDE) ----
 class IdeLinkEndpoint {
 public:
     struct Received {

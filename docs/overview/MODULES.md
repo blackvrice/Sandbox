@@ -14,7 +14,7 @@
 
 - [전체 구조](#전체-구조)
 - [ECS](#ecs) · [시뮬레이션 · 결정론](#시뮬레이션--결정론) · [월드 · 세이브](#월드--세이브) · [콘텐츠 · 게임 규칙](#콘텐츠--게임-규칙)
-- [SandboxScript](#sandboxscript) · [네트워크](#네트워크) · [렌더링](#렌더링) · [플랫폼](#플랫폼)
+- [GenesyraScript](#genesyrascript) · [네트워크](#네트워크) · [렌더링](#렌더링) · [플랫폼](#플랫폼)
 - [게임 UI 런타임](#게임-ui-런타임) · [에디터 · Studio](#에디터--studio) · [프로젝트 · 패키지](#프로젝트--패키지)
 
 ## 전체 구조
@@ -23,19 +23,19 @@
 
 ```mermaid
 graph TD
-  Client[SandboxClient<br/>Studio · Player · 게임 화면] --> Editor[SandboxEditor<br/>ImGui 패널 · 툴]
-  Client --> Network[SandboxNetwork]
-  Client --> Render[SandboxRender<br/>RHI · D3D12 · Vulkan · Metal]
-  Client --> GameUI[SandboxGameUI]
-  Editor --> Services[SandboxEditorServices<br/>Studio 서비스 — ImGui 없음]
+  Client[GenesyraClient<br/>Studio · Player · 게임 화면] --> Editor[GenesyraEditor<br/>ImGui 패널 · 툴]
+  Client --> Network[GenesyraNetwork]
+  Client --> Render[GenesyraRender<br/>RHI · D3D12 · Vulkan · Metal]
+  Client --> GameUI[GenesyraGameUI]
+  Editor --> Services[GenesyraEditorServices<br/>Studio 서비스 — ImGui 없음]
   Editor --> Render
   Services --> Core
-  Server[SandboxServer<br/>헤드리스] --> Network
-  Network --> Core[SandboxCore<br/>ECS · 시뮬레이션 · 콘텐츠 · 프로젝트]
-  Core --> Script[SandboxScript<br/>컴파일러 · VM]
+  Server[GenesyraServer<br/>헤드리스] --> Network
+  Network --> Core[GenesyraCore<br/>ECS · 시뮬레이션 · 콘텐츠 · 프로젝트]
+  Core --> Script[GenesyraScript<br/>컴파일러 · VM]
   Core --> GameUI
-  Render --> Platform[SandboxPlatform<br/>창 · 입력 · 오디오]
-  Script --> Foundation[SandboxFoundation]
+  Render --> Platform[GenesyraPlatform<br/>창 · 입력 · 오디오]
+  Script --> Foundation[GenesyraFoundation]
   GameUI --> Foundation
   Platform --> Foundation
   Core --> Foundation
@@ -48,7 +48,7 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-  participant C as SandboxClient (편집 · 입력)
+  participant C as GenesyraClient (편집 · 입력)
   participant T as Transport (ENet · Loopback)
   participant S as 서버 SimulationWorld (30 TPS)
   C->>T: SimCommand (편집 · 플레이어 행동 · 신호)
@@ -104,7 +104,7 @@ sequenceDiagram
 | 향후 | 데이터 폼 · 트리거 그래프 캔버스 (ST-06-10, v0.12) |
 | 관련 문서 | [11-CONTENT-SCHEMA](../11-CONTENT-SCHEMA.md) · 03 · 시험 `content_eco_validate` · `sample_playthrough` |
 
-## SandboxScript
+## GenesyraScript
 
 ```mermaid
 graph LR
@@ -144,7 +144,7 @@ graph LR
 | 개요 | 얇은 자체 RHI 위의 D3D12 (Windows) · Vulkan (Linux · Windows) · Metal (macOS). HLSL → DXIL / SPIR-V / MSL. 스프라이트 아틀라스 · 지형 · ImGui |
 | 현재 상태 | 자동 시험 ✅ (WARP · lavapipe · Metal 기준 이미지). 실기는 ⚠️ — Windows 일부만 확인, Linux · macOS 는 창 · GPU 로 돌려 보지 않았다 |
 | 구성 | `render/rhi` · 백엔드 셋 · `render/asset` (AssetManager) · `shaders/` · ECS → RenderWorld 변환은 `apps/client/presentation` |
-| 제약 | SandboxRender 는 ECS 를 모른다. 에셋 해제 · Hot Reload 없음. 2D 만 |
+| 제약 | GenesyraRender 는 ECS 를 모른다. 에셋 해제 · Hot Reload 없음. 2D 만 |
 | 향후 | onRender Draw API (RT-06-9, v0.11) · 스트리밍 (RT-08-4) · 실기 매트릭스 (RH-23-7) |
 | 관련 문서 | [06-RENDERING](../06-RENDERING.md) · [26-ASSET-PIPELINE](../26-ASSET-PIPELINE.md) · 시험 `render_tests_*` |
 
@@ -165,7 +165,7 @@ graph LR
 |---|---|
 | 개요 | 게임이 띄우는 HUD · 메뉴 — 선언 문서 (JSON) → 검사 → 배치 → 그리기 목록, 바인딩 · 버튼 → 서버가 판정하는 신호, 입력 컨트롤, 문자열 표 · 폰트 대체 · 배율 |
 | 현재 상태 | ✅ 완료 (0.7.0). 화면 확인은 🟡 (MANUAL-QA v0.7 줄 7 / 19) |
-| 구성 | `ui/` (SandboxGameUI — 문서 · 배치 · 바인딩) · `apps/client/ui/GameUiImGui` (그리기 백엔드) |
+| 구성 | `ui/` (GenesyraGameUI — 문서 · 배치 · 바인딩) · `apps/client/ui/GameUiGraphics` (그리기 백엔드 — GraphicsUI 명령, ADR-0288) |
 | 제약 | `ui/` 는 Foundation 만 안다 (core · render · ImGui 를 모른다 — ADR-0079 · 0101). UI 는 표시뿐 — 서버가 UI 문서를 읽지 않는다 |
 | 향후 | Game UI Designer (ST-06-4, v0.10) |
 | 관련 문서 | [20-CREATOR-ALPHA](../20-CREATOR-ALPHA.md) 2 · 6장 · ADR-0101 ~ 0107 · 시험 `unit_ui` |

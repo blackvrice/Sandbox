@@ -20,18 +20,18 @@
 1. 실행 파일은 한 제품 판으로 함께 빌드되고, 프로그램별 묶음 (ADR-0264) 으로 따로 받을 수 있다 — 같은 곳에 풀면 합쳐진다. 판이 다른 묶음이 섞일
    수 있어 아래 "기계가 읽는 판" 절의 검사로 알린다. 프로그램별 독립 판의 설치 · 업데이트는 APP-F-03 (묶음의 `components/<종류>.json` 을 읽는다).
 2. 호환되지 않는 조합은 **실행 전에 거절**한다: 접속 (프로토콜), 패키지 열기 (형식 · engine 범위 · 바이트코드 · Host API 지문), IPC (판).
-3. ✅ 기계가 읽는 판 — `--version-json` (APP-F-02, ADR-0265). Hub · `sandbox version` 이 읽는다.
+3. ✅ 기계가 읽는 판 — `--version-json` (APP-F-02, ADR-0265). Hub · `genesyra version` 이 읽는다.
 
 ## 기계가 읽는 판 · 섞인 설치 검사 (APP-F-02 ✅, ADR-0265)
 
 ```text
-<프로그램> --version-json   (SandboxHub · SandboxClient · SandboxStudio · SandboxIDE · SandboxServer · sbx · sandbox — 한 줄, 종료 0)
-  {"schema":1,"program":"SandboxServer","version":"0.7.0","commit":"…","system":"Windows","compiler":"MSVC …","toolchain":"…",
+<프로그램> --version-json   (GenesyraHub · GenesyraClient · GenesyraStudio · GenesyraIDE · GenesyraServer · sbx · genesyra — 한 줄, 종료 0)
+  {"schema":1,"program":"GenesyraServer","version":"0.7.0","commit":"…","system":"Windows","compiler":"MSVC …","toolchain":"…",
    "formats":{"sim":4,"bytecode":16,"hostApi":1,"package":{"min":1,"max":3},"manifest":{"min":1,"max":3},"world":1,"worldSchema":1,
               "replay":1,"lock":1,"protocol":22}}            protocol 은 Client · Studio · Server 만 (서버와 이야기하는 프로그램)
-sandbox version [--json]   옆의 프로그램마다 --version-json (없으면 --version 첫 줄) → "호환: 형식 판이 같다" | "호환 안 됨: 형식 판이 다르다 — <키>: …"
+genesyra version [--json]   옆의 프로그램마다 --version-json (없으면 --version 첫 줄) → "호환: 형식 판이 같다" | "호환 안 됨: 형식 판이 다르다 — <키>: …"
                            · "참고: 판이 섞였다 …" · "참고: <프로그램> 의 형식 판을 알 수 없다". 호환이 아니면 종료 1
-SandboxHub                 프로그램을 다시 읽을 때 같은 검사 → 경고 "프로그램 호환 안 됨: …"
+GenesyraHub                 프로그램을 다시 읽을 때 같은 검사 → 경고 "프로그램 호환 안 됨: …"
 묶음 components/<종류>.json  bundle · version · platform · commit · config · data · programs[] (file · sha256 · size · info = 그 파일의 --version-json)
 ```
 

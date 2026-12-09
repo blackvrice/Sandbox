@@ -1,7 +1,7 @@
 // Studio 설정 · 레이아웃 (v0.8 M6-T6 — editor/services/StudioSettings · LayoutService, ADR-0114): studio.json 은 여러
 // 서비스의 키를 같이 든다 (쓰기는 자기 키만 — 다른 키 그대로), 깨진 파일 옮기기, 틀린 키 하나는 그 키만 무시, 더 새
-// 판은 쓰지 않음. 레이아웃 = studio/layouts/<이름>.ini — 이름 규칙, 저장 · 고르기 · 기억, 깨진 ini 옮기기, 안전 모드
-// (폴더 없음) 는 파일을 쓰지 않는다
+// 판은 쓰지 않음, 예전 키 "windows" 지우기 (UI-R10-04). 레이아웃 = studio/layouts/<이름>.guidock — 이름 규칙, 고르기 · 기억,
+// 깨진 배치 옮기기, 예전 ImGui 배치 (.ini) 를 .ini.old 로 옮기기 (UI-R10-04, ADR-0290), 안전 모드 (폴더 없음) 는 파일을 쓰지 않는다
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -49,6 +49,7 @@ nlohmann::json readJson(const fs::path& p) {
     return nlohmann::json::parse(io::readFile(p).value());
 }
 
+// 예전 ImGui 셸의 배치 텍스트 (ADR-0289 전) — 읽지 않고 옮기기만 한다
 constexpr std::string_view kIni = "[Window][편집]\nPos=123,45\nSize=390,330\nCollapsed=0\n\n"
                                   "[Docking][Data]\n";
 
@@ -97,20 +98,28 @@ TEST_CASE("Studio 설정: 키마다 쓰기 · 다른 키 그대로 · 깨진 파
     CHECK(l.settings.theme.empty());
     CHECK(l.warnings.size() == 1);
 
-    // 켜진 창 (v0.13 ST-08-2) — 문자열 배열만. 없으면 nullopt (기본 배치의 창), 빈 배열 = 모두 닫음
-    write(file, R"({"windows": ["hierarchy", "console"]})");
+    // 예전 키 "windows" (ImGui 셸의 켜진 창 — UI-R10-04) — 값은 보지 않고 (틀린 모양도 경고 없음) 있다는 것만, 지우기는 그 키만
+    write(file, R"({"windows": ["hierarchy", 3], "layout": "scene", "future": 1})");
     l = loadStudioSettings(file);
-    REQUIRE(l.settings.windows.has_value());
-    CHECK(*l.settings.windows == std::vector<std::string>{"hierarchy", "console"});
+    CHECK(l.settings.legacyWindows);
     CHECK(l.warnings.empty());
-    write(file, R"({"windows": []})");
-    CHECK(loadStudioSettings(file).settings.windows == std::vector<std::string>{});
-    write(file, R"({"windows": ["hierarchy", 3]})");
-    l = loadStudioSettings(file);
-    CHECK_FALSE(l.settings.windows.has_value());
-    CHECK(l.warnings.size() == 1);
-    REQUIRE(writeStudioSetting(file, "windows", R"(["assets"])").has_value());
-    CHECK(loadStudioSettings(file).settings.windows == std::vector<std::string>{"assets"});
+    REQUIRE(removeStudioSetting(file, "windows").has_value());
+    nlohmann::json r = readJson(file);
+    CHECK_FALSE(r.contains("windows"));
+    CHECK(r["layout"] == "scene");
+    CHECK(r["future"] == 1);
+    CHECK_FALSE(loadStudioSettings(file).settings.legacyWindows);
+    // 없는 키 · 없는 파일 · 빈 이름 (안전 모드) — 쓰지 않는다
+    const auto before = fs::last_write_time(file);
+    REQUIRE(removeStudioSetting(file, "windows").has_value());
+    CHECK(fs::last_write_time(file) == before);
+    REQUIRE(removeStudioSetting(t.path / "none.json", "windows").has_value());
+    CHECK_FALSE(fs::exists(t.path / "none.json"));
+    REQUIRE(removeStudioSetting({}, "windows").has_value());
+    // 더 새 판 — 지우지 않는다
+    write(file, R"({"schemaVersion": 2, "windows": []})");
+    CHECK(removeStudioSetting(file, "windows").error().code == ErrorCode::Unsupported);
+    CHECK(readJson(file).contains("windows"));
 
     // 깨진 파일 — studio.json.broken 으로 옮기고 기본값
     write(file, "{ broken");
@@ -154,13 +163,13 @@ TEST_CASE("Studio 설정: 최근 프로젝트와 레이아웃이 한 파일 — 
     REQUIRE(j["recentProjects"].size() == 1);
 
     LayoutService layouts(t.path / "layouts", file, "scene");
-    REQUIRE(layouts.saveAs("test", kIni).has_value());
+    REQUIRE(layouts.select("test").has_value());
     const nlohmann::json k = readJson(file);
     CHECK(k["layout"] == "test");
     CHECK(k["recentProjects"].size() == 1); // 레이아웃을 쓰며 최근 목록을 지우지 않았다
 }
 
-TEST_CASE("레이아웃: 이름 · ini 모양 (v0.8 M6-T6)") {
+TEST_CASE("레이아웃: 이름 (v0.8 M6-T6)") {
     CHECK(LayoutService::isName("default"));
     CHECK(LayoutService::isName("scene-2_a"));
     CHECK_FALSE(LayoutService::isName(""));
@@ -169,93 +178,76 @@ TEST_CASE("레이아웃: 이름 · ini 모양 (v0.8 M6-T6)") {
     CHECK_FALSE(LayoutService::isName("a.b"));
     CHECK_FALSE(LayoutService::isName(std::string(33, 'a')));
     CHECK(LayoutService::isName(std::string(32, 'a')));
-
-    CHECK(LayoutService::isLayoutText(""));
-    CHECK(LayoutService::isLayoutText(kIni));
-    CHECK(LayoutService::isLayoutText("; 주석\r\n[Window][a]\r\nPos=1,2\r\n"));
-    CHECK(LayoutService::isLayoutText("[Window][x\xEF\xBF\xBD]\n")); // 진짜 U+FFFD 는 괜찮다
-    CHECK_FALSE(LayoutService::isLayoutText("hello world\n"));
-    CHECK_FALSE(LayoutService::isLayoutText("[Window]\n"));
-    CHECK_FALSE(LayoutService::isLayoutText(std::string_view("[a][b]\n\0", 8)));
-    CHECK_FALSE(LayoutService::isLayoutText("[Window][\xFF]\n")); // UTF-8 아님
-    CHECK_FALSE(LayoutService::isLayoutText(std::string(LayoutService::kMaxBytes + 1, '=')));
 }
 
-TEST_CASE("레이아웃: 저장 · 고르기 · 기억 · 깨진 파일 · 안전 모드 (v0.8 M6-T6)") {
+TEST_CASE("레이아웃: 고르기 · 기억 · 목록 · 안전 모드 (v0.8 M6-T6 · UI-R10-04)") {
     TempDir t("service");
     const fs::path folder = t.path / "studio" / "layouts";
     const fs::path settings = t.path / "studio.json";
 
     LayoutService l(folder, settings, "");
     CHECK(l.active() == "default");
-    CHECK(l.loadActive().empty()); // 파일이 없다 = 기본 배치
     CHECK(l.names() == std::vector<std::string>{"default"});
 
-    // 지금 것 (default) 에 저장 — 같은 텍스트면 다시 쓰지 않는다
-    REQUIRE(l.save(kIni).has_value());
-    CHECK(io::readFile(l.fileFor("default")).value() == kIni);
-    fs::remove(l.fileFor("default"));
-    REQUIRE(l.save(kIni).has_value());
-    CHECK_FALSE(fs::exists(l.fileFor("default")));
-    CHECK_FALSE(l.save("not an ini line").has_value());
-
-    // 다른 이름으로 저장 → 지금 것 · 기억 · 목록
-    REQUIRE(l.saveAs("scene", kIni).has_value());
+    // 고르기 — 지금 것 · 기억. 파일이 없어도 된다 (그 이름의 프리셋에서 시작해 그 이름으로 저장된다)
+    REQUIRE(l.select("scene").has_value());
     CHECK(l.active() == "scene");
     CHECK(readJson(settings)["layout"] == "scene");
-    CHECK(io::readFile(folder / "scene.ini").value() == kIni);
-    CHECK_FALSE(l.saveAs("Bad Name", kIni).has_value());
-    CHECK(l.active() == "scene");
-    write(folder / "zz.ini", "[Window][a]\nPos=1,1\n");
-    write(folder / "Not-A-Name.ini", "");
-    write(folder / "notes.txt", "");
-    CHECK(l.names() == std::vector<std::string>{"default", "scene", "zz"});
-
-    // 고르기 — 그 텍스트 · 기억. 없는 이름은 기본 배치에서 시작 (그 이름으로 저장된다)
-    const Expected<std::string> zz = l.select("zz");
-    REQUIRE(zz.has_value());
-    CHECK(*zz == "[Window][a]\nPos=1,1\n");
-    CHECK(readJson(settings)["layout"] == "zz");
-    const Expected<std::string> fresh = l.select("fresh");
-    REQUIRE(fresh.has_value());
-    CHECK(fresh->empty());
-    CHECK(l.active() == "fresh");
     CHECK_FALSE(l.select("../escape").has_value());
+    CHECK_FALSE(l.select("Bad Name").has_value());
+    CHECK(l.active() == "scene");
+
+    // 목록 — .guidock 이 있는 이름만 (예전 .ini · 틀린 이름 · 다른 파일은 아니다)
+    write(folder / "zz.guidock", "GUIDOCK\x01");
+    write(folder / "aa.guidock", "GUIDOCK\x01");
+    write(folder / "old.ini", kIni);
+    write(folder / "Not-A-Name.guidock", "GUIDOCK");
+    write(folder / "notes.txt", "");
+    CHECK(l.names() == std::vector<std::string>{"default", "aa", "zz"});
 
     // 다시 시작 — 기억한 것을 읽는다
     LayoutService again(folder, settings, loadStudioSettings(settings).settings.layout);
-    CHECK(again.active() == "fresh");
-
-    // 깨진 ini — <이름>.ini.broken 으로 옮기고 기본 배치 + 경고 (한 번)
-    write(folder / "scene.ini", "garbage that is not ini\n");
-    REQUIRE(again.select("scene").has_value());
-    CHECK(again.select("scene")->empty());
-    CHECK(fs::exists(folder / "scene.ini.broken"));
-    CHECK_FALSE(fs::exists(folder / "scene.ini"));
-    const std::vector<std::string> w = again.takeWarnings();
-    REQUIRE(w.size() == 1);
-    CHECK(w.front().find("깨졌다") != std::string::npos);
-    CHECK(again.takeWarnings().empty());
-    // 너무 큰 파일도 깨짐
-    write(folder / "big.ini", std::string(LayoutService::kMaxBytes + 10, '='));
-    CHECK(again.select("big")->empty());
-    CHECK(fs::exists(folder / "big.ini.broken"));
+    CHECK(again.active() == "scene");
 
     // studio.json 의 틀린 이름 — 기본 + 경고
     LayoutService wrong(folder, settings, "../x");
     CHECK(wrong.active() == "default");
     CHECK(wrong.takeWarnings().size() == 1);
 
-    // 안전 모드 (폴더 · 설정 파일 없음) — 고르기 · 저장은 되지만 아무 파일도 쓰지 않는다
+    // 안전 모드 (폴더 · 설정 파일 없음) — 고르기는 되지만 아무 파일도 쓰지 않는다
     TempDir s("safe");
     LayoutService safe({}, {}, "scene");
     CHECK_FALSE(safe.enabled());
-    CHECK(safe.loadActive().empty());
-    REQUIRE(safe.save(kIni).has_value());
-    REQUIRE(safe.saveAs("other", kIni).has_value());
     REQUIRE(safe.select("zz").has_value());
+    CHECK(safe.active() == "zz");
     CHECK(safe.names() == std::vector<std::string>{"default"});
+    CHECK(safe.retireLegacyLayouts().empty());
     CHECK(fs::is_empty(s.path));
+}
+
+TEST_CASE("레이아웃: 예전 ImGui 배치 (.ini) 를 .ini.old 로 한 번 옮긴다 (UI-R10-04, ADR-0290)") {
+    TempDir t("legacy");
+    const fs::path folder = t.path / "studio" / "layouts";
+    LayoutService none(t.path / "missing", {}, "");
+    CHECK(none.retireLegacyLayouts().empty()); // 없는 폴더 — 아무 것도
+    CHECK(none.takeWarnings().empty());
+
+    write(folder / "scene.ini", kIni);
+    write(folder / "default.ini", "[Window][a]\nPos=1,1\n");
+    write(folder / "default.ini.old", "older"); // 전에 옮긴 것 — 바꾼다
+    write(folder / "scene.guidock", "GUIDOCK\x01");
+    LayoutService l(folder, {}, "scene");
+    const std::vector<fs::path> moved = l.retireLegacyLayouts();
+    CHECK(moved == std::vector<fs::path>{folder / "default.ini.old", folder / "scene.ini.old"});
+    CHECK_FALSE(fs::exists(folder / "scene.ini"));
+    CHECK_FALSE(fs::exists(folder / "default.ini"));
+    CHECK(io::readFile(folder / "scene.ini.old").value() == kIni); // 지우지 않는다 — 그대로
+    CHECK(io::readFile(folder / "default.ini.old").value() == "[Window][a]\nPos=1,1\n");
+    CHECK(fs::exists(folder / "scene.guidock")); // GraphicsUI 배치는 그대로
+    CHECK(l.takeWarnings().empty());
+    // 한 번 옮기면 끝 — 다시 불러도 아무 것도
+    CHECK(l.retireLegacyLayouts().empty());
+    CHECK(l.names() == std::vector<std::string>{"default", "scene"});
 }
 
 TEST_CASE("레이아웃: GraphicsUI 작업 공간 배치 (.guidock) — 이름별 저장 · 같으면 쓰지 않기 · 깨짐 · 거절 옮기기 · 안전 모드 (UI-R2-07)") {
@@ -284,7 +276,6 @@ TEST_CASE("레이아웃: GraphicsUI 작업 공간 배치 (.guidock) — 이름�
     REQUIRE(l.saveDock(dockA).has_value());
     CHECK(l.dockFileFor("default") == folder / "default.guidock");
     CHECK(io::readFile(folder / "default.guidock").value() == "GUIDOCK\x01\x02payload-a");
-    CHECK_FALSE(fs::exists(l.fileFor("default"))); // ini 와 따로
     // 같은 바이트면 다시 쓰지 않는다
     fs::remove(folder / "default.guidock");
     REQUIRE(l.saveDock(dockA).has_value());
@@ -293,7 +284,7 @@ TEST_CASE("레이아웃: GraphicsUI 작업 공간 배치 (.guidock) — 이름�
     CHECK(fs::exists(folder / "default.guidock"));
     CHECK_FALSE(l.saveDock(bytesOf("garbage")).has_value());
 
-    // 이름마다 — .guidock 만 있는 이름도 목록에, 두 형식이 다 있으면 한 번
+    // 이름마다 — .guidock 이 있는 이름이 목록에 (예전 .ini 는 보지 않는다)
     REQUIRE(l.select("play").has_value());
     CHECK_FALSE(l.loadDock());
     REQUIRE(l.saveDock(dockA).has_value()); // 다른 이름 — default 에 쓴 바이트와 같아도 쓴다

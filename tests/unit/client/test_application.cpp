@@ -1,4 +1,4 @@
-// SandboxClient: 앱 상태기계 · 프레임 루프(HeadlessWindow) · 기본 바인딩 · 명령줄. docs/16-ROADMAP.md 6.5.
+// GenesyraClient: 앱 상태기계 · 프레임 루프(HeadlessWindow) · 기본 바인딩 · 명령줄. docs/16-ROADMAP.md 6.5.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -56,7 +56,7 @@ struct FakeRenderer final : IFrameRenderer {
     int renders = 0;
     std::vector<std::pair<u32, u32>> resizes;
     void resize(u32 w, u32 h) override { resizes.emplace_back(w, h); }
-    void render(f64, const render::RenderWorld*, ImDrawData*) override { ++renders; }
+    void render(f64, const render::RenderWorld*, const appshell::GpuLayerFrame*) override { ++renders; }
     [[nodiscard]] std::string status() const override { return "Fake 60 fps"; }
 };
 
@@ -110,7 +110,7 @@ TEST_SUITE("client") {
         CHECK_FALSE(r.app.request(AppState::InWorld).has_value());
         REQUIRE(r.app.frame());
         CHECK(r.app.state() == AppState::MainMenu);
-        CHECK(r.window.title().starts_with("Sandbox — MainMenu"));
+        CHECK(r.window.title().starts_with("Genesyra — MainMenu"));
 
         REQUIRE(r.app.request(AppState::Connecting).has_value());
         CHECK(r.app.state() == AppState::MainMenu); // 아직 적용 전
@@ -122,7 +122,7 @@ TEST_SUITE("client") {
         CHECK(r.app.state() == AppState::InWorld);
         REQUIRE(r.app.setWorldMode(WorldMode::Edit).has_value());
         REQUIRE(r.app.frame());
-        CHECK(r.window.title().starts_with("Sandbox — InWorld (Edit)"));
+        CHECK(r.window.title().starts_with("Genesyra — InWorld (Edit)"));
 
         // Shutdown 은 다른 요청보다 우선하고, 그 뒤 요청은 거절된다
         REQUIRE(r.app.request(AppState::Shutdown).has_value());
@@ -255,6 +255,20 @@ TEST_SUITE("client") {
             CAPTURE(name);
             CHECK_FALSE(m.find(name).has_value()); // ADR-0216 — Phase 6 시험 액션은 기본 바인딩에 없다
         }
+    }
+
+    TEST_CASE("client options: UI 는 GraphicsUI 만 — --ui graphicsui 는 예전 명령줄 호환, --ui imgui 는 거절 (UI-R10-01, ADR-0287)") {
+        const std::vector<std::string_view> none{};
+        const std::vector<std::string_view> imgui{"--ui", "imgui"};
+        const std::vector<std::string_view> gui{"--ui", "graphicsui"};
+        const std::vector<std::string_view> bad{"--ui", "qt"};
+        CHECK(parseClientOptions(none).has_value());
+        CHECK(parseClientOptions(gui).has_value());
+        const auto old = parseClientOptions(imgui);
+        REQUIRE_FALSE(old.has_value());
+        CHECK(old.error().message.find("ADR-0287") != std::string::npos);
+        CHECK_FALSE(parseClientOptions(bad).has_value());
+        CHECK(clientUsage().find("--ui graphicsui") != std::string::npos);
     }
 
     TEST_CASE("client options: --crash-test · --abort-after-autosaves 는 시험 훅 구성에만 (ADR-0216)") {

@@ -6,7 +6,7 @@
 // (ContentOverlay 를 모아 overlay() — 바뀔 때마다 overlayRevision 이 오른다).
 // Phase 12D: 세이브 · 로드 · 리플레이 요청 (requestWorldOp → WorldOpResult · WorldList). 서버 월드가 바뀌면
 // (WorldChanged) 복제 월드를 새 경계로 다시 만들고 generation 을 따라간다 — 새 generation 의 Snapshot 이 WorldChanged
-// 보다 먼저 오면 (채널이 다르다) 쥐고 있다가 그 뒤에 적용한다. 옛 generation 의 것은 버린다. SandboxClient 의
+// 보다 먼저 오면 (채널이 다르다) 쥐고 있다가 그 뒤에 적용한다. 옛 generation 의 것은 버린다. GenesyraClient 의
 // NetworkSession 이 쓴다.
 //
 // 한 스레드에서 쓴다 (Transport 계약). 시간은 호출자가 준다 (초) — 핸드셰이크 시간 초과에만 쓴다.

@@ -4,7 +4,7 @@
 //
 //   Prefab   폼 (DataForm prefabForm — 인스펙터와 같은 "이름 | 값" 줄 + 편집 줄) 으로 고친다: 값 칸 → parseFieldText → setFormField
 //            (범위 · 반올림 · 검증), 기본값으로 (resetFormField), 컴포넌트 빼기 · 더하기 (removePrefabComponent · addPrefabComponent)
-//   그 밖    내용 (JSON · 스크립트 소스) 을 코드 편집 컨트롤 (CodeEditor — ADR-0202 · 0203) 로 고친다: 구문 색 (스크립트 = SandboxScript
+//   그 밖    내용 (JSON · 스크립트 소스) 을 코드 편집 컨트롤 (CodeEditor — ADR-0202 · 0203) 로 고친다: 구문 색 (스크립트 = GenesyraScript
 //            렉서, 그 밖 = JSON), 고친 글이 곧 m_text (검사 · 적용 · 버리기 단추가 그대로), 보기만 역할은 readOnly. 바깥에서 m_text 가
 //            바뀌면 (불러오기 · 받아들여짐 · 버리기) 편집기 글도 바꾼다 (되돌리기 기록은 비운다)
 //   실시간 진단 (스크립트 — ADR-0204) ImGui 편집기와 같은 ScriptAssist: 입력이 300 ms 멈추면 (처음 · 다른 글이면 곧) 앱이 묻는다

@@ -31,14 +31,14 @@ Phase 6   Windows 플랫폼 (Win32 · Input · Audio)      ← 구현 완료 202
 Phase 7   DirectX 12 RHI · 셰이더 파이프라인          ← 구현 2026-10-07 (7A Clear · 프레임 자원, 7B 셰이더 · 파이프라인 · Triangle · Texture), 사용자 PC 확인 대기
 Phase 8   Renderer · Asset · ImGui                  ← 구현 완료 2026-10-07 (8A 스프라이트 · --direct-sim, 8B 지형 · 오버레이 · GPU 시간, 8C ImGui 패널), 사용자 PC 확인 대기
 Phase 9   Network Foundation · Dedicated Server        ← 구현 2026-10-08 (ENet · 핸드셰이크 · 명령 · ServerHost · sbx_net_probe)
-Phase 10  Replication · LocalServerHost             ← 단일 코드 경로 완성 (2026-10-08): 10A 복제 (ReplicationWriter · ClientWorld · net_convergence), 10B SandboxClient 가 로컬 · 원격 서버의 복제본을 그린다 (--direct-sim 삭제)
+Phase 10  Replication · LocalServerHost             ← 단일 코드 경로 완성 (2026-10-08): 10A 복제 (ReplicationWriter · ClientWorld · net_convergence), 10B GenesyraClient 가 로컬 · 원격 서버의 복제본을 그린다 (--direct-sim 삭제)
 Phase 11  Interest Management                       ← 완료 (2026-10-08): 화면 근처만 받기 · 예산 우선순위 · 세션 토큰 다시 접속
 Phase 12  Multiplayer Editor                        ← 1차 목표선. 12A 에디터 툴 · 12B 인스펙터 · 되돌리기 (2026-10-09 · 12) · 12C 역할 · 콘텐츠 · 12D 세이브 · 리플레이 (2026-10-12) — Phase 12 완료
 Phase 13  Linux (X11 → Vulkan → Wayland)               ← 13A Vulkan 백엔드 · lavapipe 기준 이미지 · Windows --rhi vulkan, 13B X11 창 · Linux 클라이언트, 13C Wayland · --platform · Linux CI (2026-10-13) — Phase 13 구현 완료, CI 첫 실행 · 사용자 PC QA 대기
 Phase 14  macOS (Cocoa → Metal)                       ← 14A 셰이더 MSL 경로 · Metal 번호 규칙 (2026-10-14), 14B Cocoa 창 · 14C Metal 백엔드 (2026-10-19) — Phase 14 구현 완료 · macOS 검증 대기 (CI macOS 잡 · Mac QA)
 Phase 15  Optimization (측정 기반)                     ← 15A 시뮬레이션 50k · 15B 스냅숏 (2026-10-19, ADR-0038) — 결과가 같은 최적화, 50k 완료 판정은 사용자 PC 측정 대기
 ──────── Phase 0~15 = v0.1 Engine Foundation. 이후 (ADR-0039, 18-PLATFORM):
-v0.2 Game Creator → v0.3 SandboxScript → v0.4 Package Manager → v0.5 Creator Alpha → v0.6 Hub → v0.7 Multiplayer Platform
+v0.2 Game Creator → v0.3 GenesyraScript → v0.4 Package Manager → v0.5 Creator Alpha → v0.6 Hub → v0.7 Multiplayer Platform
 → v0.8 Marketplace & Hosting → v0.9 Business → v1.0 GA          ← v0.2 ✅ 0.2.0 (2026-10-21, releases/v0.2.0) · v0.3 ✅ 0.3.0 (2026-10-27, releases/v0.3.0)
 ```
 
@@ -71,8 +71,8 @@ v0.2 Game Creator → v0.3 SandboxScript → v0.4 Package Manager → v0.5 Creat
 | 1.1b | `git init` + 첫 커밋 + 원격 저장소                                                                                                                                     | ⏳ 사용자 작업 (이 세션은 사용자 PC 에서 git 을 실행할 수 없음)                                                             |
 | 1.1c | `LICENSE`                                                                                                                                                              | ⏸ 열린 질문 Q1 결정 후                                                                                                      |
 | 1.2  | 루트 `CMakeLists.txt`, `CMakePresets.json`(windows-msvc · windows-clangcl · linux-clang · linux-gcc · linux-clang-asan · linux-clang-tsan · macos), `cmake/Sbx*.cmake` | ✅                                                                                                                          |
-| 1.3  | `SandboxFoundation`: `Types`, `Error`/`Expected`, `SBX_ASSERT`/`SBX_VERIFY`, `log`, `Fnv1a64`(동결), `Handle<Tag>`, `BuildInfo`(생성)                                  | ✅ — `SmallVector`는 첫 사용처인 Phase 2로 이동                                                                             |
-| 1.4  | `SandboxCore`(시뮬레이션 상수), `SandboxServer`(`--help`/`--version`/`--log-level`), `SandboxTests`(doctest v2.5.0)                                                    | ✅                                                                                                                          |
+| 1.3  | `GenesyraFoundation`: `Types`, `Error`/`Expected`, `SBX_ASSERT`/`SBX_VERIFY`, `log`, `Fnv1a64`(동결), `Handle<Tag>`, `BuildInfo`(생성)                                  | ✅ — `SmallVector`는 첫 사용처인 Phase 2로 이동                                                                             |
+| 1.4  | `GenesyraCore`(시뮬레이션 상수), `GenesyraServer`(`--help`/`--version`/`--log-level`), `GenesyraTests`(doctest v2.5.0)                                                    | ✅                                                                                                                          |
 | 1.5  | `sbx_check_link_boundaries()`(전이 검사) + `tools/check_includes.py` + 각각의 자체 시험, CTest 라벨 `arch`                                                             | ✅                                                                                                                          |
 | 1.6  | `sbx_simulation_flags` (Core 가 PUBLIC 으로 전파)                                                                                                                      | ✅                                                                                                                          |
 | 1.7  | CI: `.github/workflows/ci.yml` (Windows MSVC · Linux clang/gcc/asan · macOS)                                                                                           | ✅ 작성 — `.github/` 는 원격 도구로 쓸 수 없어 **사용자가 직접 배치** (채팅으로 전달), 원격 저장소 생성 후 첫 실행으로 확인 |
@@ -121,7 +121,7 @@ v0.2 Game Creator → v0.3 SandboxScript → v0.4 Package Manager → v0.5 Creat
 | 3.5 | `LifecycleSystem`(Lifetime, Age), `MovementSystem`(직선 적분), `EventStream`                                 | ✅ + 진단용 `debug.random_walk`                                                               |
 | 3.6 | `WorldHash` (리플렉션 기반, saveId 순서) + `kSimVersion = 1` + 정체성(`persist.persistence`, `net.identity`) | ✅                                                                                            |
 | 3.7 | `sbx_sim_check --repeat --hash-at --hash-every --print-hash --golden --record-golden` + 불일치 진단          | ✅ — `--threads` 는 Phase 5 (아래)                                                            |
-| 3.8 | 시나리오 `random_walk_1k` (+ `random_walk_10k`), 골든(툴체인별, ADR-0012), `SandboxServer --scenario`        | ✅                                                                                            |
+| 3.8 | 시나리오 `random_walk_1k` (+ `random_walk_10k`), 골든(툴체인별, ADR-0012), `GenesyraServer --scenario`        | ✅                                                                                            |
 
 ```text
 완료 기준  random_walk_1k 에서 D1, D5 통과. 1k 엔티티 평균 tick < 2 ms.
@@ -219,7 +219,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 | 6.2 | Win32Window (DPI v2, Raw Input, IME, 클립보드, 커서) + FramePacer · attachConsole                | ✅ (Wine 시험 통과, 사용자 PC QA 대기) |
 | 6.3 | InputSystem (I1·I3·I4) + ActionMap (settings/input.json, 정확 수정자, 충돌) + Gamepad 인터페이스 | ✅                                     |
 | 6.4 | IAudioBackend + NullAudioBackend                                                                 | ✅                                     |
-| 6.5 | SandboxClient 빈 창 + 앱 상태기계 골격 (`--headless`, 제목 줄 입력 모니터)                       | ✅                                     |
+| 6.5 | GenesyraClient 빈 창 + 앱 상태기계 골격 (`--headless`, 제목 줄 입력 모니터)                       | ✅                                     |
 
 ```text
 완료  입력 단위 테스트 + qa/MANUAL-QA 의 Phase 6 항목
@@ -229,7 +229,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
   단위    tests/unit/platform · tests/unit/client (doctest), CTest client_version · client_headless_smoke (모든 OS)
   Win32   MinGW 교차 빌드 → Wine 9 + Xvfb + xdotool 로 실제 Win32Window 구동: 키(스캔 코드 → Key)·Shift·F2 글자 입력·
           클릭·더블클릭(×2)·휠·가운데 버튼·F3 캡처 중 Raw Input 상대 이동 Δ(30,10)·창 크기 변경·제목 줄(한국어)·Ctrl+Q 종료.
-          SandboxTests.exe 전체 통과. Wine 은 Per-Monitor DPI 를 지원하지 않는다 → DPI·IME 조합·Alt+Tab 은 사용자 PC QA
+          GenesyraTests.exe 전체 통과. Wine 은 Per-Monitor DPI 를 지원하지 않는다 → DPI·IME 조합·Alt+Tab 은 사용자 PC QA
   남음    MSVC 빌드와 qa/MANUAL-QA Phase 6 체크리스트 (사용자 PC)
 ```
 
@@ -254,15 +254,15 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 7A 검증 (2026-10-06)
   Linux    RHI 순수 로직(핸들 풀 · 지연 해제 · 업로드 링 참조 모델 2,000프레임 · 이미지 PNG 왕복·비교)과 클라이언트(가짜 렌더러)
   Wine     MinGW 교차 빌드 → Wine 9 d3d12(vkd3d) → lavapipe: sbx_render_tests 8케이스 통과 (누수 0, 경고 0),
-           SandboxClient 실제 창: 스왑체인 생성 · Clear · 크기 변경 · Ctrl+Q. vkd3d 는 FL 11_1 까지라 --fl11 · --rhi-fl11
-  남음     사용자 PC: MSVC 빌드, ctest -L render (WARP + Debug Layer), SandboxClient 수동 QA (DPI·최소화·VSync·--rhi-debug)
+           GenesyraClient 실제 창: 스왑체인 생성 · Clear · 크기 변경 · Ctrl+Q. vkd3d 는 FL 11_1 까지라 --fl11 · --rhi-fl11
+  남음     사용자 PC: MSVC 빌드, ctest -L render (WARP + Debug Layer), GenesyraClient 수동 QA (DPI·최소화·VSync·--rhi-debug)
            → 2026-10-06 사용자 PC 에서 render_tests_warp 8/8 (Debug Layer 성능 안내 ID 820·821 제외 후)
 
 7B 검증 (2026-10-07)
   Linux    clang · gcc Debug/RelWithDebInfo · ASan: RangeAllocator 참조 모델 · 파이프라인 검사 · 생성기 self-test (셰이더는 OFF)
   Wine     MinGW + tools/wine/dxc.sh(Windows dxc.exe) 로 셰이더까지 교차 빌드 → Wine 11.19(WineHQ devel) d3d12(vkd3d) →
-           lavapipe: sbx_render_tests 16케이스 · 222 단언 통과 (누수 0 · 디스크립터 0 · 예상 오류 6), SandboxTests render 16케이스,
-           SandboxClient 실제 창에 도는 삼각형. Ubuntu 의 Wine 9 (vkd3d 1.10)은 DXIL 을 못 받는다
+           lavapipe: sbx_render_tests 16케이스 · 222 단언 통과 (누수 0 · 디스크립터 0 · 예상 오류 6), GenesyraTests render 16케이스,
+           GenesyraClient 실제 창에 도는 삼각형. Ubuntu 의 Wine 9 (vkd3d 1.10)은 DXIL 을 못 받는다
   남음     사용자 PC: 첫 구성의 DXC 내려받기, ctest -L render (WARP + Debug Layer — 기준 이미지 4장 재확인),
            MANUAL-QA Phase 7B (삼각형 · --rhi-debug 경고 0 · 리사이즈 · 최소화)
 ```
@@ -276,7 +276,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 |-----|-----------------------------------------------------------------|------|---------------------------------------------------------------------|
 | 8.1 | AssetManager (Texture · Material), Worker 디코드 → Upload Queue | 8A   | ✅ 2026-10-07 (스프라이트 아틀라스 · materials.json. Font 는 8C)    |
 | 8.2 | Camera2D, SpriteBatcher(인스턴싱 · 정렬 키 · Texture2DArray)    | 8A   | ✅ (sprite · batch_1k 기준 이미지)                                  |
-| 8.5 | SandboxClient --direct-sim 으로 Ecosystem 관찰 (임시)           | 8A   | ✅ (카메라 팬 · 줌 · 일시정지 · 속도, 보간)                         |
+| 8.5 | GenesyraClient --direct-sim 으로 Ecosystem 관찰 (임시)           | 8A   | ✅ (카메라 팬 · 줌 · 일시정지 · 속도, 보간)                         |
 | 8.3 | TerrainPass · DebugDraw · GridPass · SelectionPass              | 8B   | ✅ 2026-10-07 (타일 텍스처 지형 · 화면 픽셀 선 · 선택, ADR-0022)    |
 | 8.6 | Graphics 오버레이 지표, 타임스탬프 쿼리                         | 8B   | ✅ (패스별 GPU ms 를 제목 줄에 — 화면 글자는 8C)                    |
 | 8.4 | ImGuiRenderer(RHI) + InputState→ImGuiIO, 기본 패널              | 8C   | ✅ 2026-10-07 (1.92 동적 텍스처 · 한글 · 시뮬레이션/통계, ADR-0023) |
@@ -286,7 +286,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 8.2 Camera2D, SpriteBatcher(인스턴싱, 정렬 키, Texture2DArray 아틀라스)
 8.3 TerrainPass(청크 메시 캐시), DebugDraw, GridPass, SelectionPass
 8.4 ImGuiRenderer(RHI) + InputState→ImGuiIO, 기본 패널(Simulation, Stats)
-8.5 SandboxClient --direct-sim 으로 Ecosystem 관찰 (임시)
+8.5 GenesyraClient --direct-sim 으로 Ecosystem 관찰 (임시)
 8.6 Graphics 오버레이 지표, 타임스탬프 쿼리
 완료  10k 스프라이트 60 FPS, Draw ≤ 16, sprite/batch_1k/imgui_basic 기준 이미지 (coord_convention 은 7B 에서)
 
@@ -294,7 +294,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
   Linux    clang · gcc Debug/RWD · ASan: 카메라 · 정렬 · 배치 · 패킹 · 추출 · DirectSim · 앱 InWorld 단위 테스트,
            client_direct_sim_headless (28 틱), render.sprite_batch 벤치
   Wine     11.19 + lavapipe: sbx_render_tests 22 케이스 (sprite · camera · order · batch_1k · assets · materials 추가),
-           SandboxClient --direct-sim: ecosystem_small 스크린숏, ecosystem_10k 12,877 스프라이트 · Draw 1 (소프트웨어 54 fps)
+           GenesyraClient --direct-sim: ecosystem_small 스크린숏, ecosystem_10k 12,877 스프라이트 · Draw 1 (소프트웨어 54 fps)
   후속     사용자 PC Debug 에서 ecosystem_10k 3 ~ 6 fps (렌더 스레드의 틱 × 4 따라잡기) → 창은 Simulation 스레드 +
            불변 스냅숏 (ADR-0021). Wine Debug 4 → 52 fps (시뮬레이션은 9.3/30 TPS 로 표시), TSan 단위 테스트 (14 7.7)
   남음     사용자 PC: ctest -L render (sprite · batch_1k 를 WARP 로), MANUAL-QA Phase 8A (실제 GPU 의 10k 60 FPS 확인)
@@ -303,15 +303,15 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
   Linux    clang · gcc Debug/RWD: DebugDrawList · 선 컬링 · TerrainCache · 지형 capture · 고르기 · 박스 · 앱 입력 단위 테스트,
            TSan client (Simulation 스레드 다시 capture)
   Wine     sbx_render_tests 26 케이스 (terrain · overlay 기준 이미지, timestamps, gpu timings — vkd3d 도 타임스탬프를 준다),
-           SandboxClient: 지형(호수 · 흙) · 격자 · 박스 선택 21개 · 감지 반경 · 속도 화살표 스크린숏, 패스별 GPU ms (소프트웨어)
+           GenesyraClient: 지형(호수 · 흙) · 격자 · 박스 선택 21개 · 감지 반경 · 속도 화살표 스크린숏, 패스별 GPU ms (소프트웨어)
   사용자 PC  Release ecosystem_10k --vsync off: 1,628 fps, 렌더 CPU 0.4 ms, GPU 0.05 ms (지형 0.04 · 스프라이트 0.01), 30/30 TPS ·
            틱 5.2 ms — "10k 스프라이트 60 FPS" 완료 기준 충족 (14 7.8)
   남음     사용자 PC: ctest -L render (terrain · overlay 를 WARP 로), MANUAL-QA Phase 8B 나머지 (선택 · 격자 · --rhi-debug)
 
 8C 검증 (2026-10-07)
   Linux    clang · gcc Debug/RWD: ImGui 키 · 커서 표, 이벤트 → ImGuiIO, 가로채기(I1) · IME 켜고 끄기, 앱(패널 위 클릭 · F1),
-           패널 액션, 헤드리스 SandboxClient (텍스처 요청을 레이어가 받는다 — client_direct_sim_headless 28 틱 그대로)
-  Wine     sbx_render_tests 28 케이스 (imgui_basic 기준 이미지, 동적 폰트 갱신, UI 텍스처 해제), SandboxClient 패널 스크린숏
+           패널 액션, 헤드리스 GenesyraClient (텍스처 요청을 레이어가 받는다 — client_direct_sim_headless 28 틱 그대로)
+  Wine     sbx_render_tests 28 케이스 (imgui_basic 기준 이미지, 동적 폰트 갱신, UI 텍스처 해제), GenesyraClient 패널 스크린숏
            (Noto Sans CJK 로 한글, 시뮬레이션 패널 버튼으로 일시정지)
   완료 기준 10k 스프라이트 60 FPS ✅(사용자 PC 1,628 fps) · Draw ≤ 16 ✅(월드 2 ~ 5 + UI) · sprite/batch_1k/imgui_basic ✅
   남음     사용자 PC: ctest -L render (imgui_basic 을 WARP 로), MANUAL-QA Phase 8C (맑은 고딕 한글 · 패널 · 입력 가로채기)
@@ -323,7 +323,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 9.1 INetworkTransport + Loopback + Simulated ✅          9.2 EnetTransport (vendored ENet 1.3.18) ✅
 9.3 BitWriter/Reader + 메시지 카탈로그(08 5장) ✅        9.4 핸드셰이크·버전·contentHash·Reject ✅
 9.5 ServerHost (Simulation 스레드 + Net IO 스레드), CommandValidator(순번·속도 제한·권한 표) ✅
-9.6 SandboxServer --world --ticks N --exit ✅ (+ sbx_net_probe 접속 도구)
+9.6 GenesyraServer --world --ticks N --exit ✅ (+ sbx_net_probe 접속 도구)
 완료  Loopback 핸드셰이크·명령·거절 테스트, 헤드리스 서버 CI 실행
 
 검증 (2026-10-08)
@@ -332,7 +332,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
            (핸드셰이크 · 거절 6 가지 · 시간 초과 · ProtocolError · 명령 결과 · 권한 · 속도 제한 · 종료 틱 · 나쁜 네트워크) ·
            Threaded(Loopback · ENet). CTest server_world_exit (--world random_walk_1k --ticks 60 --exit — 해시가 헤드리스
            --scenario 와 같다), net_server_probe_smoke (두 프로세스: 서버 + probe 명령 3 개 수락)
-  Windows  MinGW 빌드 + Wine: 위 단위 테스트 (winsock 경로), SandboxServer + sbx_net_probe
+  Windows  MinGW 빌드 + Wine: 위 단위 테스트 (winsock 경로), GenesyraServer + sbx_net_probe
   남음     사용자 PC (MSVC): ctest, MANUAL-QA Phase 9 (콘솔 두 개 · 방화벽 · 다른 PC 에서 접속)
   다음     Phase 10 — 복제 (NetEntityId · Snapshot · 보간), LocalServerHost, --direct-sim 삭제
 ```
@@ -353,22 +353,22 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 10A 복제 ✅ (2026-10-08)
   10.1 ✅ NetEntityId 는 Phase 9 (net.identity), NetEntityMap = ClientWorld 의 표
   10.2 ✅ ReplicationWriter — 클라이언트별 기록 32 (변경 순번 · mask), spawn/update/despawn, ack, 예산 round-robin, epoch 다시 맞추기,
-          TerrainChunk (길이 부호화). 프로토콜 2. SandboxServer --snapshot-kbps
+          TerrainChunk (길이 부호화). 프로토콜 2. GenesyraServer --snapshot-kbps
   10.3 ◐ EntityRef 변환 ✅ (NetEntityId), tombstone 은 단조 적용으로 대신 ✅, 양자화 [계획 — 측정 뒤]
   10.4 ◐ 표본만 (ClientWorld::transformTrack — 직전 · 지금) → 10B 에서 보간 ✅
   10.6 ◐ ServerStats ✅ (Phase 9), 서버 끝 줄 replication ms · probe 복제 개체 수
   완료 기준 net_convergence (100 ms ± 20 · 5 % 손실 양방향 · 64 KB/s) ✅
 
-10B SandboxClient 를 네트워크 위로 ✅ (2026-10-08, ADR-0026)
+10B GenesyraClient 를 네트워크 위로 ✅ (2026-10-08, ADR-0026)
   10.4 ✅ InterpolationClock (서버 틱 추정 · renderTick = 추정 − 0.1 초, 앞으로만, 일시정지 = 마지막 틱) + 엔티티별 표본 둘
           (SnapshotBuffer 32 대신 — 08 9장), 순간이동 8 칸, 외삽 없음
   10.5 ✅ LocalServerHost (ServerHost + Loopback, 역할 owner · 예산 없음, 창 = 서버 스레드 · 헤드리스 = 프레임 안).
-          SandboxClient --world <시나리오|세이브> · --connect host:port · --name — NetworkSession (접속 · 콘텐츠 다시 맞추기 ·
+          GenesyraClient --world <시나리오|세이브> · --connect host:port · --name — NetworkSession (접속 · 콘텐츠 다시 맞추기 ·
           Connecting 대기 · 실패하면 종료 코드 1). --direct-sim · DirectSim · 그 시험 삭제 (코드 0줄)
   10.6 ✅ Network 패널 (서버 · 역할 · RTT · 스냅숏 · 받은 KB/s · 적용 ms · 보간 지연 · 거절된 명령)
   그 밖 ✅ 그리기를 ClientWorld 에서 (SpriteExtraction · 선택 netId), 선택 상세 = Inspect · InspectResult (프로토콜 3),
           스냅숏 간격은 실제 시간 (×8 에서도 15 Hz), 일시정지 · 한 틱 · 속도 = 서버 명령, 명령줄 인자 UTF-8 (Windows 한글)
-  완료 기준 --direct-sim 코드 0줄 ✅ · SandboxClient 가 SandboxServer 에 접속해 그린다 ✅ (Wine 4.3k, 네이티브 10k 헤드리스) ·
+  완료 기준 --direct-sim 코드 0줄 ✅ · GenesyraClient 가 GenesyraServer 에 접속해 그린다 ✅ (Wine 4.3k, 네이티브 10k 헤드리스) ·
           싱글플레이 프레임 시간 회귀 없음 ◐ — 작은 월드는 같고, 10k 는 추출 1.9 ms + 15 Hz 적용 약 8 ms (Release, 14 7.10).
           Main 스레드 적용은 Interest(11) · Net 스레드 디코드 [계획 — Phase 15 에서 하지 않았다] 로 줄인다
 ```
@@ -387,8 +387,8 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
   Linux    clang · gcc Debug: ctest 43/43 — unit_network(Inspect · 보간 시계 · 표본 · 선택 상세 · LocalServerHost ×8 15 Hz),
            unit_client(NetworkSession 로컬 Inline · 서버 스레드 · 원격 Loopback 콘텐츠 다시 맞추기 · editor 거절 · 서버 종료),
            client_local_world_headless (tick 28), client_world_bad_name. TSan network · net · client
-  Windows  MinGW 빌드 경고 0 + Wine: SandboxClient --world ecosystem_small 창 (55 fps, 패널 일시정지 = 서버 명령),
-           SandboxServer + SandboxClient --connect --name 원격 두 프로세스 (콘텐츠 다시 맞추기, 한글 이름, 4.3k 개체)
+  Windows  MinGW 빌드 경고 0 + Wine: GenesyraClient --world ecosystem_small 창 (55 fps, 패널 일시정지 = 서버 명령),
+           GenesyraServer + GenesyraClient --connect --name 원격 두 프로세스 (콘텐츠 다시 맞추기, 한글 이름, 4.3k 개체)
   남음     사용자 PC (MSVC): 다시 빌드 → ctest, MANUAL-QA Phase 10B
   다음     Phase 11 — Interest (Subscribe · 화면 근처만 · 히스테리시스 · 우선순위), 재접속 토큰
 ```
@@ -408,7 +408,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
         미룬 틱 × 0.5 칸 (round-robin 삭제)
 11.3 ✅ 지형은 관심 청크만 · 가까운 것부터 · 클라이언트가 들고 있다 (같은 revision 이면 다시 안 보낸다). Late Join 은 10A 대로
         새 epoch 스냅숏 (EntityBaseline · Ready 없음 — ADR-0025)
-11.4 ✅ 세션 토큰 (60 초, ClientQuit 면 지움, 살아 있는 연결이면 옛 연결 Kicked). SandboxClient --connect 는 시간 초과면 2 초마다
+11.4 ✅ 세션 토큰 (60 초, ClientQuit 면 지움, 살아 있는 연결이면 옛 연결 Kicked). GenesyraClient --connect 는 시간 초과면 2 초마다
         다시 (60 초까지), 그동안 옛 복제본
 완료 기준 바이트 ∝ 관심 개체 ✅ (개체당 약 19.6 B — 14 7.11) · Late Join(화면, 256 KB/s) 0.33 초 ✅.
         14 1.4 의 "클라 16 · 50k 스냅숏 < 3 ms" 는 37 ms (사용자 PC MSVC 13.5 ms) — 바이트 재사용 · Net 스레드 인코딩 [계획 — Phase 15 에서 하지 않았다]
@@ -441,7 +441,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
 
 ```text
 12A 에디터 툴 ✅ (2026-10-09, ADR-0028)
-  12.1 ✅ SandboxEditor (editor/, Core + Render + imgui, Network 금지) · ICommandSink · IEditorHost(= NetworkSession) · 선택(세션) ·
+  12.1 ✅ GenesyraEditor (editor/, Core + Render + imgui, Network 금지) · ICommandSink · IEditorHost(= NetworkSession) · 선택(세션) ·
           Editor (EditorContext 몫)
   12.3 ✅ 툴 다섯 — 선택 · 이동(MoveEntity, 격자 맞춤) · 배치(CreateEntity, 끌기 간격) · 지형(프레임당 PaintTerrain{cells}, 오른쪽 =
           바탕) · 지우기(DeleteEntity, Delete 키) + EditPreview (그린 위치에 더한다 — 그린 틱이 확정 스냅숏에 닿으면 걷는다)
@@ -532,14 +532,14 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
   13.0 ✅ render/vulkan — volk + 벤더링한 Vulkan-Headers (SDK 없음), 1.3 (dynamic rendering · sync2 · timeline · hostQueryReset),
           큐 펜스 = 타임라인 세마포어, 리소스마다 할당, BindGroup = 디스크립터 세트, 정렬 · 좌표는 D3D12 에 맞춘다. 옵션 이름은
           SBX_ENABLE_VULKAN (Linux 기본 ON, Windows 는 켜서 D3D12 와 함께). 백엔드 팩토리 · --rhi auto|dx12|vulkan
-          (sbx_render_tests · SandboxClient). 스왑체인은 Win32 표면 — Windows 클라이언트 --rhi vulkan
-  13.2 ◐ Linux 에서 SandboxRender · sbx_render_tests 빌드 · 실행 (헤드리스) — CTest render_tests_lavapipe: D3D12 와 같은 기준
+          (sbx_render_tests · GenesyraClient). 스왑체인은 Win32 표면 — Windows 클라이언트 --rhi vulkan
+  13.2 ◐ Linux 에서 GenesyraRender · sbx_render_tests 빌드 · 실행 (헤드리스) — CTest render_tests_lavapipe: D3D12 와 같은 기준
           이미지 28 케이스 · Validation 0. 클라이언트 창은 13B
 13B X11 ✅ (2026-10-13, ADR-0033)
   13.1 ✅ X11Window (Xlib, platform/linux) — 키 = evdev keycode 표 (물리 위치, 한/영 · 한자), XKB detectable auto-repeat,
           XIM 텍스트 입력(ibus · fcitx), XInput2 Raw 캡처(없으면 가운데로 되돌리기), CLIPBOARD UTF-8, _NET_WM_NAME, Xft.dpi 배율,
           cursorfont 커서. 옵션 SBX_ENABLE_X11 (libx11-dev · libxi-dev)
-  13.2 ✅ Xlib 표면 스왑체인 (vkCreateXlibSurfaceKHR) → Linux SandboxClient 창 (Vulkan, 한글 UI 글꼴 Noto CJK · 나눔고딕)
+  13.2 ✅ Xlib 표면 스왑체인 (vkCreateXlibSurfaceKHR) → Linux GenesyraClient 창 (Vulkan, 한글 UI 글꼴 Noto CJK · 나눔고딕)
 13C Wayland · CI ✅ (2026-10-13, ADR-0034)
   13.3 ✅ WaylandWindow (libwayland · libdecor 틀, platform/linux) — 키 = 같은 evdev 표, xkbcommon 키맵 · 수정자 · 글자 · 데드 키
           (compose), 클라이언트 자동 반복(repeat_info), text-input-v3 입력기, pointer-constraints + relative-pointer 캡처,
@@ -558,7 +558,7 @@ kSimVersion 1 → 2 (WorldHash 에 지형, Movement 경계 자르기, 공간 색
            sbx_render_tests --rhi vulkan --warp: 28 케이스, Validation 경고 0 · 오류 = 예상 8, --gbv(동기화 검증) 0, ASan · UBSan 빌드도 0.
            unit_render 백엔드 팩토리 · unit_client --rhi
   Windows  MinGW (-D SBX_ENABLE_VULKAN=ON) 경고 0 + Wine: sbx_render_tests --rhi vulkan (winevulkan → lavapipe) · --rhi dx12
-           (vkd3d) 둘 다 28 케이스, SandboxTests 348 케이스. 창 ecosystem_small --rhi vulkan: 스왑체인 FIFO 3장 · 지형 · 스프라이트 ·
+           (vkd3d) 둘 다 28 케이스, GenesyraTests 348 케이스. 창 ecosystem_small --rhi vulkan: 스왑체인 FIFO 3장 · 지형 · 스프라이트 ·
            패널 · 창 크기 바꾸기(다시 만들기) · Ctrl+Q
   남음     사용자 PC (MSVC): 다시 빌드 → ctest (render_tests_warp), -D SBX_ENABLE_VULKAN=ON 으로 실제 GPU 의 --rhi vulkan ·
            MANUAL-QA Phase 13A. 지울 파일: render/stub/StubRenderDevice.cpp
@@ -645,7 +645,7 @@ CI 의 macOS 잡과 MANUAL-QA 14B · 14C 가 통과하면 ✅ 로 바꾼다.
            render/metal 의 .mm 넷은 GNUstep 헤더 + 검사용 Apple Metal 선언으로 clang -fsyntax-only -fobjc-arc -Wpedantic
            오류 · 경고 0 (문법 · C++ 형 · ARC 만 — Apple API 이름 · 시그니처는 확인하지 못한다)
   Windows  MinGW 경고 0
-  검증 대기 macOS 빌드 · render_tests_metal · SandboxClient 그리기 — CI 의 macOS 잡 첫 실행 (로그를 받아 고친다), Mac 이 있으면
+  검증 대기 macOS 빌드 · render_tests_metal · GenesyraClient 그리기 — CI 의 macOS 잡 첫 실행 (로그를 받아 고친다), Mac 이 있으면
            MANUAL-QA 14C. 통과하면 Phase 14 ✅
   다음     Phase 15 — Optimization (macOS 검증과 따로 간다)
 ```
@@ -714,7 +714,7 @@ macOS       Phase 14 (CI macOS 잡 · MANUAL-QA 14B · 14C)
 | R11 | macOS 하드웨어·CI 접근                   | 중     | 중   | Apple Silicon CI 러너, 실기 확인은 마일스톤만                                |
 | R12 | Wayland 복잡도                           | 높음   | 낮음 | X11 먼저, libdecor, 대안 SDL3 백엔드 (ADR-0005 대안)                         |
 | R13 | 원격 편집 체감 지연                      | 중     | 중   | EditPreview, 로컬 서버는 지연 0                                              |
-| R14 | 콘텐츠 표현력 부족                       | 높음   | 중   | v0.2 Native Feature · Visual Trigger, v0.3 SandboxScript (ADR-0039)          |
+| R14 | 콘텐츠 표현력 부족                       | 높음   | 중   | v0.2 Native Feature · Visual Trigger, v0.3 GenesyraScript (ADR-0039)          |
 | R15 | ImGui 자체 렌더러 유지비                 | 낮음   | 낮음 | 폴백: 공식 dx12 백엔드 래핑 (ADR-0008)                                       |
 
 ## 6. 범위 밖 (의도적)

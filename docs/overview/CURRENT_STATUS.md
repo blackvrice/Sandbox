@@ -28,19 +28,19 @@
 | 제품 버전 (CMake `project VERSION`) | 0.7.0 |
 | 최근 완료 (출시) 버전 | [v0.7](../roadmap/versions/v0.7.md) — 게임 UI Runtime · 다국어 기반 |
 | 태스크는 끝났고 출시 판정을 기다리는 버전 | [v0.8](../roadmap/versions/v0.8.md) (16 / 17 Done, 수동 QA 1 / 13) · [v0.9](../roadmap/versions/v0.9.md) (5 / 5 Done, 수동 QA 0 / 5) · [v0.10](../roadmap/versions/v0.10.md) (6 / 8 Done, 수동 QA 0 / 3) · [v0.11](../roadmap/versions/v0.11.md) (6 / 7 Done, 수동 QA 0 / 2) · [v0.12](../roadmap/versions/v0.12.md) (10 / 10 Done, 수동 QA —) |
-| 현재 개발 버전 | [v0.13](../roadmap/versions/v0.13.md) — Closed Creator Alpha (7 / 12, 58 %) |
+| 현재 개발 버전 | [v0.13](../roadmap/versions/v0.13.md) — Closed Creator Alpha (8 / 12, 67 %) |
 | 다음 목표 버전 | [v0.14](../roadmap/versions/v0.14.md) — 계정 · 레지스트리 · 서명 |
-| 전체 진행 (v0.5 ~ v1.0 태스크) | 93 / 181 Done — 51 % |
-| Closed Creator Alpha (v0.13) 까지 남은 태스크 | 9 |
-| v1.0 (GA) 까지 남은 태스크 | 88 |
-| 수동 QA (v0.7 이후 버전 줄) | 8 / 48 확인 |
+| 전체 진행 (v0.5 ~ v1.0 태스크) | 94 / 181 Done — 52 % |
+| Closed Creator Alpha (v0.13) 까지 남은 태스크 | 8 |
+| v1.0 (GA) 까지 남은 태스크 | 87 |
+| 수동 QA (v0.7 이후 버전 줄) | 8 / 49 확인 |
 
 <!-- GENERATED:END -->
 
 | 항목 | 현재 상태 (2026-11-12 조사) |
 |---|---|
 | 전체 개발 상태 | 엔진 · 스크립트 · 패키지 · 게임 UI 런타임은 자동 시험으로 검증됨. Studio (v0.8) · Script IDE (v0.9) 는 코드 · 자동 시험이 끝났고 **창에서 사람이 확인하는 QA 가 남아** 출시 (0.8.0 · 0.9.0) 를 못 했다. v0.10 은 첫 태스크만 끝났다 |
-| 완료된 주요 기능 | ECS · 30 TPS 결정론 시뮬레이션 · 세이브 · 리플레이 · 서버 권위 네트워크 (LAN) · 월드 에디터 · 세 렌더 백엔드 · 게임 프로젝트 · .sbpkg · SandboxScript (컴파일러 · VM · 표준 라이브러리) · 패키지 관리자 · 충돌 보고 · 프로젝트 에셋 · 게임 UI 런타임 · 다국어 |
+| 완료된 주요 기능 | ECS · 30 TPS 결정론 시뮬레이션 · 세이브 · 리플레이 · 서버 권위 네트워크 (LAN) · 월드 에디터 · 세 렌더 백엔드 · 게임 프로젝트 · .sbpkg · GenesyraScript (컴파일러 · VM · 표준 라이브러리) · 패키지 관리자 · 충돌 보고 · 프로젝트 에셋 · 게임 UI 런타임 · 다국어 |
 | 진행 중인 기능 | Studio 기본 환경 (창 QA 대기) · Script IDE (창 QA 대기) · Creator Foundation v0.10 (RT-06-1 ✅, 나머지 7 태스크 미착수) |
 | 주요 미구현 기능 | Prefab 오버라이드 · 애니메이션 · 계정 · 레지스트리 · 보안 전송 · 예측 · 호스팅 · 결제 — [기능 매트릭스](FEATURE_MATRIX.md) |
 | 현재 차단 요인 | ① v0.8 · v0.9 창 QA (사람이 창을 봐야 한다) ② v0.1 의 Linux · macOS 실기 검증 (Windows 개발 완료 · 장비 확보 뒤로 미룸 — ADR-0278) · 50k 성능 판정 ③ 트랙 C 전체가 저장소 경계 결정 D-06 (PS-12-1) 을 기다림 — 4장 |
@@ -73,13 +73,13 @@
 | 월드 · 세이브 | ✅ [05](../05-WORLD.md) · [09](../09-SERIALIZATION.md) | ✅ `core/world` · `core/persist` | ✅ `det_world_save_load` · `unit_persist` | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#월드--세이브) |
 | 콘텐츠 · 게임 규칙 | ✅ [11](../11-CONTENT-SCHEMA.md) | ✅ `core/content` · `core/trigger` · `core/game` | ✅ `content_eco_validate` · `sample_playthrough` | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#콘텐츠--게임-규칙) |
 | 물리 · 충돌 | 🟡 [03](../03-SIMULATION.md) 2장 · [22](../22-RUNTIME-V2.md) 5장 (다음 단계는 설계만) | 🟡 원 분리 충돌 · 이동 · raycast · overlap 질의만 | ✅ (있는 범위) | 해당 없음 | 🟡 진행 중 — layer · mask · Enter/Exit 이벤트 · PhysicsCommand 는 v0.11 | [v0.11](../roadmap/versions/v0.11.md) |
-| Script 컴파일러 · VM | ✅ [19](../19-SANDBOXSCRIPT.md) | ✅ `script/lang` · `script/vm` · `script/api` | ✅ `unit_script` (퍼즈 · 보호 시험 포함) | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#sandboxscript) |
+| Script 컴파일러 · VM | ✅ [19](../19-SANDBOXSCRIPT.md) | ✅ `script/lang` · `script/vm` · `script/api` | ✅ `unit_script` (퍼즈 · 보호 시험 포함) | 해당 없음 | ✅ 완료 | [모듈](MODULES.md#genesyrascript) |
 | Script Runtime (Host API · 시스템 · 콜백) | ✅ 19 · [22](../22-RUNTIME-V2.md) | 🟡 `core/script` — server onStart · onPrePhysics · onTick · onEvent · onStop · onMigrate, client onStart · onEvent · onAction · onUpdate · onLateUpdate · onStop, 호출 토큰 | ✅ (있는 범위) | 해당 없음 | ✅ v0.11 의 Runtime 몫 — onPrePhysics · 물리 명령 · 충돌 · 트리거 이벤트 · onRender (RT-06-2 ~ 5 · 9), 다음은 예측 (v0.17) | [v0.11](../roadmap/versions/v0.11.md) |
 | 네트워크 · 복제 | ✅ [08](../08-NETWORK.md) | ✅ `network/` (ENet · 차분 스냅숏 · Interest · 역할) | ✅ `net_convergence` · `unit_network` | ⚠️ LAN 만 | ✅ 완료 (LAN 한정) — 암호화 · 인증 없음, 보안 전송은 v0.16 | [모듈](MODULES.md#네트워크) |
 | 렌더링 | ✅ [06](../06-RENDERING.md) | ✅ `render/` (RHI · D3D12 · Vulkan · Metal) | ✅ `render_tests_warp` · `_lavapipe` · `_metal` | ⚠️ Windows 일부만, Linux · macOS 실기 없음 | ⚠️ 확인 필요 — 자동 시험은 통과, 실기 매트릭스는 RH-23-7 | [모듈](MODULES.md#렌더링) |
 | 플랫폼 (창 · 입력) | ✅ [07](../07-PLATFORM.md) | ✅ `platform/` (Win32 · X11 · Wayland · Cocoa) | ✅ `unit_platform` · `platform_x11` · `platform_wayland` · `platform_cocoa` | ⚠️ macOS · Linux 실기 없음 | ⚠️ 확인 필요 | [모듈](MODULES.md#플랫폼) |
 | 오디오 | ✅ 07 7장 · ADR-0095 · 0153 | 🟡 `platform/audio` — 믹서 · waveOut · AudioQueue · ALSA (dlopen) · Null, WAV, 팩 sounds.json | ✅ test_audio_output | 해당 없음 | 🟡 구현 — 세 OS 출력 수동 QA 남음 (NG-17) | [v0.11](../roadmap/versions/v0.11.md) |
-| 게임 UI 런타임 · 다국어 | ✅ [20](../20-CREATOR-ALPHA.md) 2 · 6장 | ✅ `ui/` (SandboxGameUI) | ✅ `unit_ui` | 🟡 7 / 19 줄 | ✅ 완료 (0.7.0) | [모듈](MODULES.md#게임-ui-런타임) |
+| 게임 UI 런타임 · 다국어 | ✅ [20](../20-CREATOR-ALPHA.md) 2 · 6장 | ✅ `ui/` (GenesyraGameUI) | ✅ `unit_ui` | 🟡 7 / 19 줄 | ✅ 완료 (0.7.0) | [모듈](MODULES.md#게임-ui-런타임) |
 | 월드 에디터 | ✅ [10](../10-EDITOR.md) | ✅ `editor/` (툴 5 · Inspector · 목록 · Undo · 콘텐츠 창) | ✅ `unit_editor` · `det_edit_session` | ⚠️ Phase 12 줄 미확인 | ✅ 완료 (자동) — 회전 · 크기 전용 툴은 없다 | [모듈](MODULES.md#에디터--studio) |
 | Studio 셸 · 서비스 | ✅ [25](../25-STUDIO-ARCHITECTURE.md) · [29](../29-STUDIO-UI.md) | ✅ `editor/services` · `apps/client/studio` | ✅ `studio_*` 7 개 (`studio_gui_smoke` 는 창이 없으면 SKIP) | 🟡 1 / 13 줄 | 🟡 진행 중 — 창 QA (UI-4) 뒤 0.8.0 | [v0.8](../roadmap/versions/v0.8.md) |
 | Script IDE | ✅ [27](../27-SCRIPT-IDE.md) | ✅ `script/tools/LanguageService` · `editor/ui/ScriptEditor` · `ScriptDebugPanel` | ✅ `unit_script` · `unit_editor` | ⬜ 0 / 5 줄 | 🟡 진행 중 — 창 QA 뒤 0.9.0 | [v0.9](../roadmap/versions/v0.9.md) |

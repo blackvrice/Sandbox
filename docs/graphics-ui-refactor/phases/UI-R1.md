@@ -4,7 +4,7 @@
 
 ## 1. 목적
 
-GraphicsUI Core 를 Sandbox 에 들여와 한 화면을 실제로 돌린다 — 기존 UI 를 지우지 않고, 실행 옵션으로 고른다.
+GraphicsUI Core 를 Genesyra 에 들여와 한 화면을 실제로 돌린다 — 기존 UI 를 지우지 않고, 실행 옵션으로 고른다.
 
 ## 2. 한 것 (2026-11-26)
 
@@ -25,12 +25,12 @@ GraphicsUI Core 를 Sandbox 에 들여와 한 화면을 실제로 돌린다 — 
 
 | 작업 | 상태 | 남은 일 |
 |---|---|---|
-| R1-10 렌더러 공유 | 🟡 1 단계 (ADR-0256 — SdkRenderer 를 Sandbox 의 D3D12 장치 위에서 텍스처까지, 시험 sbx_render_tests). 남음: 창 합성 · 글꼴 등록 · 선택 실행 · 사람 QA | GraphicsUI 렌더러가 Sandbox 의 gfx::Device 로 |
+| R1-10 렌더러 공유 | 🟡 1 단계 (ADR-0256 — SdkRenderer 를 Genesyra 의 D3D12 장치 위에서 텍스처까지, 시험 sbx_render_tests). 남음: 창 합성 · 글꼴 등록 · 선택 실행 · 사람 QA | GraphicsUI 렌더러가 Genesyra 의 gfx::Device 로 |
 | R1-11 장치 손실 | Blocked (R1-10) | 과도기 경로는 ImGui 렌더러의 복구를 따른다 |
 | R1-12 창 실행 | Partial | `client_x11_graphicsui_home` (CI — lavapipe 스왑체인) 등록. Windows · macOS 창은 사람 (QA Q-01) |
 
 ## 4. 완료 조건 (단계)
 
-R1-01 ~ 09 Done ✅ + R1-12 의 세 OS 창 실행 기록 (남음). 조합 중 미리보기를 글자 칸 안에 그리려면 Sandbox 플랫폼의 조합 이벤트가
+R1-01 ~ 09 Done ✅ + R1-12 의 세 OS 창 실행 기록 (남음). 조합 중 미리보기를 글자 칸 안에 그리려면 Genesyra 플랫폼의 조합 이벤트가
 필요하다 (S-04) — 그때까지 OS 입력기 창이 캐럿 자리에 그린다 (ImGui 와 같다). R1-10 · 11 은 upstream 이 풀리면 이 단계로 돌아온다 (UI-R2 착수는 막지 않는다 —
 화면 단위 이전은 과도기 경로로 할 수 있다).
