@@ -13,12 +13,32 @@
 #include <bit>
 #include <cstring>
 #include <limits>
+#include <span>
 #include <string_view>
 #include <type_traits>
 #include <vector>
 
 #include "core/ecs/Reflection.hpp"
 #include "core/serialization/FieldCodec.hpp"
+
+#if SBX_USE_SERIVEXA
+#include <serivexa/binary/LegacyCodec.hpp>
+
+// Sandbox 와이어 규칙: Vec2 = f32 둘 · Vec2i = 부호 정수 둘 (SBX_USE_AXIONTELA 에서 sbx::Vec2 = axiontela::Vec2)
+template <>
+struct serivexa::TypeAdapter<axiontela::Vec2> {
+    using Surrogate = std::array<serivexa::f32, 2>;
+    static Surrogate toSurrogate(const axiontela::Vec2& v) { return {v.x, v.y}; }
+    static axiontela::Vec2 fromSurrogate(Surrogate&& s) { return {s[0], s[1]}; }
+};
+
+template <>
+struct serivexa::TypeAdapter<axiontela::Vec2i> {
+    using Surrogate = std::array<serivexa::i32, 2>;
+    static Surrogate toSurrogate(const axiontela::Vec2i& v) { return {v.x, v.y}; }
+    static axiontela::Vec2i fromSurrogate(Surrogate&& s) { return {s[0], s[1]}; }
+};
+#endif
 
 namespace sbx::ecs {
 
@@ -265,20 +285,103 @@ private:
     const EntityRefCodec* m_refs;
 };
 
-template <Reflectable T>
-void componentToBinary(const T& c, std::vector<u8>& out, const EntityRefCodec* refs) {
+#if SBX_USE_SERIVEXA
+// --- Serivexa 경로 (SBX_USE_SERIVEXA=1) ------------------------------------------------------------------------
+// reflect 의 field(name, value, Hint, FieldMeta) 를 Serivexa legacy Archive 의 field(name, value) 로 넘긴다.
+// EntityId 는 여기서 EntityRefCodec 으로 와이어 u64 로 바꾼다 (Serivexa 는 게임 데이터 모델을 모른다).
+namespace serivexa_bridge {
+
+template <class Archive>
+class FieldBridge {
+public:
+    FieldBridge(Archive& ar, const EntityRefCodec* refs) noexcept : m_ar(ar), m_refs(refs) {}
+
+    template <class F>
+    void field(std::string_view name, F& value, Hint = Hint::None, const FieldMeta& = {}) {
+        static_assert(codec::Supported<F>, "Binary: 지원하지 않는 필드 타입 (core/serialization/FieldCodec.hpp)");
+        if constexpr (std::is_same_v<F, EntityId>) {
+            if constexpr (kWrites) {
+                const u64 wire = m_refs != nullptr ? m_refs->toWire(value) : value.raw;
+                m_ar.field(name, wire);
+            } else {
+                u64 wire = 0;
+                m_ar.field(name, wire);
+                if (m_ar.ok()) {
+                    value = m_refs != nullptr ? m_refs->fromWire(wire) : EntityId{wire};
+                }
+            }
+        } else {
+            m_ar.field(name, value);
+        }
+    }
+
+private:
+    static constexpr bool kWrites = std::is_same_v<Archive, serivexa::binary::legacy::OutputArchive>;
+    Archive& m_ar;
+    const EntityRefCodec* m_refs;
+};
+
+// visit(bridge) 를 Serivexa 의 멤버 serialize 로 감싼다 (내장 컴포넌트의 reflect · 동적 컴포넌트의 reflectDynamic 둘 다)
+template <class Visit>
+struct VisitWith {
+    Visit& visit;
+    const EntityRefCodec* refs;
+
+    template <class Archive>
+    void serialize(Archive& ar) {
+        FieldBridge<Archive> bridge(ar, refs);
+        visit(bridge);
+    }
+};
+
+inline serivexa::binary::legacy::Options options() {
+    serivexa::binary::legacy::Options o;
+    o.maxSmallVectorElements = kMaxBinarySequence;
+    return o;
+}
+
+} // namespace serivexa_bridge
+#endif
+
+// 컴포넌트 값 → out 끝에 덧붙인다. visit(visitor) 는 쓰기 전용 방문자로 필드를 돈다 (visitConst · reflectDynamicConst).
+template <class Visit>
+void binaryWrite(std::vector<u8>& out, const EntityRefCodec* refs, Visit&& visit) {
+#if SBX_USE_SERIVEXA
+    const serivexa_bridge::VisitWith<std::remove_reference_t<Visit>> object{visit, refs};
+    // 쓰기는 깊이 상한 밖에 실패할 곳이 없다 — 실패하면 out 은 원래 길이 그대로
+    (void)serivexa::binary::legacy::serializeTo(object, out, serivexa_bridge::options());
+#else
     ByteWriter w(out);
     BinaryWriteVisitor v(w, refs);
-    visitConst(v, c);
+    visit(v);
+#endif
+}
+
+// bytes → 컴포넌트. 정확히 다 써야 성공 (남거나 모자라면 false). 실패하면 값이 일부만 바뀌었을 수 있다.
+template <class Visit>
+[[nodiscard]] bool binaryRead(const u8* data, usize size, const EntityRefCodec* refs, Visit&& visit) {
+#if SBX_USE_SERIVEXA
+    serivexa_bridge::VisitWith<std::remove_reference_t<Visit>> object{visit, refs};
+    return serivexa::binary::legacy::deserializeInto(std::span<const u8>(data, size), object,
+                                                     serivexa_bridge::options())
+        .has_value();
+#else
+    ByteReader r(data, size);
+    BinaryReadVisitor v(r, refs);
+    visit(v);
+    return r.atEnd();
+#endif
+}
+
+template <Reflectable T>
+void componentToBinary(const T& c, std::vector<u8>& out, const EntityRefCodec* refs) {
+    binaryWrite(out, refs, [&c](auto& v) { visitConst(v, c); });
 }
 
 // bytes 를 정확히 다 써야 성공 (남거나 모자라면 false)
 template <Reflectable T>
 [[nodiscard]] bool componentFromBinary(T& c, const u8* data, usize size, const EntityRefCodec* refs) {
-    ByteReader r(data, size);
-    BinaryReadVisitor v(r, refs);
-    reflect(v, c);
-    return r.atEnd();
+    return binaryRead(data, size, refs, [&c](auto& v) { reflect(v, c); });
 }
 
 } // namespace sbx::ecs

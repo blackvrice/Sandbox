@@ -204,3 +204,30 @@ target_link_libraries(SandboxCore
             sbx_simulation_flags      # 헤더 템플릿을 쓰는 소비자에게도 FP 규칙이 걸려야 한다
     PRIVATE sbx_warnings
             sbx_strict_conversions)
+
+# --- Serivexa 이전 (feature/serivexa-integration) --------------------------------------------------------------
+# SBX_USE_SERIVEXA=ON: 컴포넌트 바이너리 와이어 (core/serialization/BinaryCodec.hpp 의 binaryWrite · binaryRead) 를
+# Serivexa (https://github.com/blackvrice/Serivexa) 의 Genesyra legacy 코덱으로 처리한다 — 바이트 · 수용/거절이 같다
+# (Serivexa 오라클 테스트 + tests/unit/network/test_serivexa_binary.cpp). 옛 ByteWriter/ByteReader 는 OFF 경로와 비교
+# 테스트를 위해 남겨 둔다. Serivexa 는 Axiontela 0.1.0 위에 있으므로 SBX_USE_AXIONTELA=ON 이 필요하다.
+option(SBX_USE_SERIVEXA "컴포넌트 바이너리 직렬화를 Serivexa 로" OFF)
+set(SBX_SERIVEXA_MODE "PACKAGE" CACHE STRING "Serivexa 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_SERIVEXA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_SERIVEXA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Serivexa" CACHE PATH "Serivexa 체크아웃 (SOURCE 모드)")
+
+if(SBX_USE_SERIVEXA)
+    if(NOT SBX_USE_AXIONTELA)
+        message(FATAL_ERROR "SBX_USE_SERIVEXA=ON needs SBX_USE_AXIONTELA=ON (Serivexa is built on Axiontela 0.1.0)")
+    endif()
+    include("${PROJECT_SOURCE_DIR}/cmake/SerivexaDependency.cmake")
+    # 같은 잠금 파일 (sdks.Axiontela · sdks.Serivexa) — Axiontela 는 foundation 에서 이미 연결됐다
+    serivexa_dependency(
+        MODE ${SBX_SERIVEXA_MODE}
+        LOCKFILE "${PROJECT_SOURCE_DIR}/axiontela.lock.json"
+        SOURCE_DIR "${SBX_SERIVEXA_SOURCE_DIR}"
+        COMPONENTS Binary)
+    target_link_libraries(SandboxCore PUBLIC Serivexa::Binary) # BinaryCodec 이 헤더 템플릿이라 소비자도 필요
+    target_compile_definitions(SandboxCore PUBLIC SBX_USE_SERIVEXA=1)
+else()
+    target_compile_definitions(SandboxCore PUBLIC SBX_USE_SERIVEXA=0)
+endif()
