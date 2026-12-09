@@ -89,6 +89,9 @@ public:
 | `SimulatedTransport`    | 테스트 · Studio   | 다른 Transport를 감싸 지연·지터·손실·재정렬·대역폭 제한 주입. 시드 고정. v0.8 ST-06-9: `--net-sim` (클라이언트 --connect · 서버) 이 ENet 을 감싼다 (wrapSimulated · ADR-0115) |
 | `GnsTransport` `[후속]` | 암호화·NAT·릴레이 | ADR로 도입                                                                                                                                                   |
 
+세 구현은 [Nexoryta](https://github.com/blackvrice/Nexoryta) 네트워크 SDK 바이너리 패키지 (v0.1.0) 의 것을 감싼 어댑터다 — 공개 헤더 ·
+동작 · 와이어는 그대로, 옛 구현 · `external/enet` 은 지웠다 ([ADR-0293](adr/0293-nexoryta-network-package.md)).
+
 ENet은 암호화가 없습니다. 공개 인터넷 서버를 운영하기 전에 GNS로 교체하거나 DTLS 계층을 추가해야 합니다 ([16-ROADMAP](16-ROADMAP.md) 위험 R6).
 
 ---
@@ -582,7 +585,8 @@ Simulation 30 TPS ≠ Snapshot 15 Hz (2틱마다, 틱 경계 정렬) ≠ Render 
 
 ```text
 network/transport/   Transport.hpp (INetworkTransport · Endpoint · DisconnectReason) · LoopbackTransport(+ LoopbackNetwork 허브,
-                     시험용 severAll — 모든 연결을 시간 초과로 끊는다, 11) · SimulatedTransport · EnetTransport (enet.h 는 이 .cpp 에만)
+                     시험용 severAll — 모든 연결을 시간 초과로 끊는다, 11) · SimulatedTransport · EnetTransport — 구현은 Nexoryta 패키지 (pimpl, 변환은
+                     NexorytaInterop — <nexoryta/…> 는 이 폴더의 .cpp 에만, ADR-0293)
 network/protocol/    BitStream · Messages (카탈로그 · encode/decode · Role · RejectReason) · CommandCodec (5.1)
 network/server/      ServerHost (Net 절반 + Sim 절반, Inline | Threaded — 12D: 월드 요청 · 월드 바꾸기 · 리플레이 기록 · 재생) ·
                      CommandValidator · LocalServerHost (싱글플레이 — ServerHost + Loopback, 역할 Owner · 예산 없음, 10B ·

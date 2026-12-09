@@ -128,7 +128,7 @@ include 루트가 저장소 루트라 링크하지 않은 모듈의 헤더도 �
 | 플랫폼 소스가 다른 OS에서 컴파일되지 않음                                   | CMake `if(WIN32)/APPLE/UNIX` + 백엔드 헤더 `#error` 가드 | 컴파일 에러   |
 
 금지 헤더 목록: `d3d12.h dxgi*.h d3dcompiler.h vulkan/*.h Metal/*.h QuartzCore/*.h Cocoa/*.h AppKit/*.h
-windows.h X11/*.h wayland-*.h xcb/*.h imgui*.h miniaudio.h enet/*.h`(enet은 network/transport만 허용).
+windows.h X11/*.h wayland-*.h xcb/*.h imgui*.h miniaudio.h enet/*.h nexoryta/*`(nexoryta 는 network/transport 만 허용 — ADR-0293. enet 은 어디서도).
 
 ---
 
