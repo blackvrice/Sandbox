@@ -1,6 +1,7 @@
 #pragma once
 // 같은 프로세스 안의 Transport. 싱글플레이(LocalServerHost, Phase 10)와 테스트가 쓴다 — 바이트는 그대로 복사되므로
 // 직렬화 경로는 실제 네트워크와 같다 (08 2장). docs/08-NETWORK.md, ADR-0024.
+// 구현은 Nexoryta 의 LoopbackTransport (바이너리 패키지 — ADR-0293). 이 헤더는 Genesyra 이름만 보인다.
 //
 //   LoopbackNetwork hub;                       // 이름 → 받는 쪽. 모든 Loopback 보다 오래 살아야 한다
 //   LoopbackTransport server(hub), client(hub);
@@ -10,10 +11,7 @@
 // 스레드: 서로 다른 스레드에서 각자의 Transport 를 써도 된다 (허브의 뮤텍스 하나로 잇는다). 한 Transport 를 두
 // 스레드가 쓰는 것은 안 된다 (Transport.hpp 계약). 모든 채널이 신뢰 + 순서다 (Snapshot 도 잃지 않는다).
 
-#include <condition_variable>
-#include <map>
-#include <mutex>
-#include <string>
+#include <memory>
 
 #include "network/transport/Transport.hpp"
 
@@ -23,18 +21,17 @@ class LoopbackTransport;
 
 class LoopbackNetwork {
 public:
-    LoopbackNetwork() = default;
+    LoopbackNetwork();
     LoopbackNetwork(const LoopbackNetwork&) = delete;
     LoopbackNetwork& operator=(const LoopbackNetwork&) = delete;
     LoopbackNetwork(LoopbackNetwork&&) = delete;
     LoopbackNetwork& operator=(LoopbackNetwork&&) = delete;
-    ~LoopbackNetwork(); // 남은 Transport 가 있으면 단언
+    ~LoopbackNetwork(); // 남은 Transport 가 있으면 단언 (Nexoryta)
 
 private:
     friend class LoopbackTransport;
-    std::mutex m_mutex;
-    std::map<std::string, LoopbackTransport*, std::less<>> m_listeners;
-    usize m_transports = 0;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 class LoopbackTransport final : public INetworkTransport {
@@ -43,7 +40,7 @@ public:
     ~LoopbackTransport() override; // 열린 연결의 상대에게 Disconnected{Timeout} (프로세스가 사라진 것처럼)
 
     [[nodiscard]] Expected<void> listen(const Endpoint& at, u32 maxConnections) override;
-    [[nodiscard]] u16 boundPort() const noexcept override { return m_listening ? m_port : 0; }
+    [[nodiscard]] u16 boundPort() const noexcept override;
     [[nodiscard]] Expected<ConnectionId> connect(const Endpoint& to) override;
     void send(ConnectionId to, Channel channel, std::span<const std::byte> data) override;
     void flush() override {}
@@ -60,25 +57,8 @@ public:
     [[nodiscard]] usize openConnections() const;
 
 private:
-    struct Link {
-        LoopbackTransport* peer = nullptr;
-        ConnectionId peerConnection = kInvalidConnection;
-        TransportStats stats;
-    };
-
-    // 허브 뮤텍스를 잡은 채로 부른다
-    void pushLocked(TransportEvent event);
-    ConnectionId allocateLocked() { return ++m_nextConnection; }
-
-    LoopbackNetwork& m_network;
-    std::string m_listenName;
-    bool m_listening = false;
-    u16 m_port = 0; // 이름이 주소다 — 포트는 받은 값을 돌려줄 뿐
-    u32 m_maxConnections = 0;
-    ConnectionId m_nextConnection = 0;
-    std::map<ConnectionId, Link> m_links; // 허브 뮤텍스로 보호
-    std::vector<TransportEvent> m_inbox;  // 허브 뮤텍스로 보호
-    std::condition_variable m_inboxReady;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace sbx::net

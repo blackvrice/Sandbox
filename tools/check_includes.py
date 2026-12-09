@@ -105,7 +105,7 @@ PLATFORM_HEADERS = [
     r"d3d12", r"d3dx12", r"dxgi", r"d3dcompiler", r"dxcapi", r"pix3", r"vulkan/", r"vk_mem_alloc", r"volk\.h",
     r"metal/", r"quartzcore/", r"cocoa/", r"appkit/", r"foundation/foundation\.h",
     r"windows\.h", r"x11/", r"xcb/", r"wayland-", r"xkbcommon",
-    r"miniaudio", r"enet/",
+    r"miniaudio", r"^enet/", r"^nexoryta/",  # 앞에 붙여 둔다 — <nexoryta/enet/…> 가 enet 패턴에 걸리지 않게
 ]
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
 # ImGui (UI-R10-03, ADR-0289) — 라이브러리 · 렌더러 · 테마 · 앱 셸 층을 지웠다. 어디서도 include 하지 않는다 (<imgui.h> · "…/ImGuiLayer.hpp" …)
@@ -122,7 +122,7 @@ RESTRICTED = [
     ("ui/", set()),
     ("core/", set()),
     ("network/", set()),
-    ("network/transport/", {r"enet/"}),
+    ("network/transport/", {r"^nexoryta/"}),  # Nexoryta 네트워크 SDK 는 전송 구현 안에서만 (ADR-0293). ENet 은 어디서도
     ("render/rhi/", set()),
     ("render/graphics_sdk/", set()),
     ("render/renderer/", set()),

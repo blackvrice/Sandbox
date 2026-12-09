@@ -10,10 +10,10 @@
 //   끊기      disconnect 는 그 연결에 쌓인 패킷이 다 나간 뒤에 안쪽 Transport 로 간다
 // 시간은 now() 함수가 준다 (기본 steady_clock). 테스트는 손으로 움직이는 시계를 넘겨 결정적으로 돌린다.
 // 난수는 seed 로 정해진다 (splitmix64 — 툴체인과 무관).
+// 흉내 엔진은 Nexoryta 의 SimulatedTransport (바이너리 패키지 — ADR-0293, 같은 난수 흐름 · 같은 도착 시각 — Nexoryta 의
+// 오라클 시험). --net-sim 해석 · 설명 글 · wrapSimulated 는 Genesyra 의 것.
 
-#include <deque>
 #include <functional>
-#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -42,12 +42,11 @@ public:
     using Clock = std::function<f64()>; // 밀리초
 
     SimulatedTransport(INetworkTransport& inner, SimulatedLinkDesc desc, Clock now = {});
+    ~SimulatedTransport() override;
 
-    [[nodiscard]] Expected<void> listen(const Endpoint& at, u32 maxConnections) override {
-        return m_inner.listen(at, maxConnections);
-    }
-    [[nodiscard]] u16 boundPort() const noexcept override { return m_inner.boundPort(); }
-    [[nodiscard]] Expected<ConnectionId> connect(const Endpoint& to) override { return m_inner.connect(to); }
+    [[nodiscard]] Expected<void> listen(const Endpoint& at, u32 maxConnections) override;
+    [[nodiscard]] u16 boundPort() const noexcept override;
+    [[nodiscard]] Expected<ConnectionId> connect(const Endpoint& to) override;
     void send(ConnectionId to, Channel channel, std::span<const std::byte> data) override;
     void flush() override;
     void poll(std::vector<TransportEvent>& out) override;
@@ -60,44 +59,15 @@ public:
     [[nodiscard]] TransportStats stats(ConnectionId connection) const override;
     [[nodiscard]] std::string_view name() const noexcept override { return "Simulated"; }
 
-    void setDesc(const SimulatedLinkDesc& desc) { m_desc = desc; }
-    [[nodiscard]] const SimulatedStats& simulatedStats() const noexcept { return m_stats; }
-    [[nodiscard]] usize inFlight() const noexcept { return m_queue.size(); }
+    void setDesc(const SimulatedLinkDesc& desc);
+    [[nodiscard]] const SimulatedStats& simulatedStats() const noexcept;
+    [[nodiscard]] usize inFlight() const noexcept;
 
 private:
-    struct Pending {
-        f64 deliverAt = 0;
-        u64 order = 0; // 같은 시각이면 보낸 순서
-        ConnectionId connection = kInvalidConnection;
-        Channel channel = Channel::Control;
-        u64 snapshotSequence = 0;
-        bool disconnect = false;
-        DisconnectReason reason = DisconnectReason::None;
-        std::vector<std::byte> data;
-    };
-    struct LinkState {
-        f64 lastReliableAt[kChannelCount]{};
-        f64 lastAnyAt = 0;
-        u64 nextSnapshotSequence = 1;
-        u64 lastForwardedSnapshot = 0;
-    };
-
-    void pump();
-    [[nodiscard]] f64 random01();
-
-    INetworkTransport& m_inner;
-    SimulatedLinkDesc m_desc;
-    Clock m_now;
-    u64 m_rng;
-    u64 m_order = 0;
-    f64 m_linkBusyUntil = 0;
-    std::deque<Pending> m_queue; // deliverAt · order 로 정렬된 채
-    std::map<ConnectionId, LinkState> m_links;
-    SimulatedStats m_stats;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-// --net-sim 글 (v0.8 ST-06-9): "latency=80,jitter=10,loss=0.05,kbps=512" — 키는 모두 선택, 순서 무관. latency ·
-// jitter 0 ~ 2000 ms, loss 0 ~ 0.5, kbps 0 ~ 1000000 (0 = 제한 없음). 빈 글 · 모르는 키 · 범위 밖은 오류
 [[nodiscard]] Expected<SimulatedLinkDesc> parseSimulatedLink(std::string_view spec);
 // 사람이 읽는 한 줄 ("지연 80±10 ms · 손실 5%") — 로그 · Studio "테스트" 창
 [[nodiscard]] std::string describeSimulatedLink(const SimulatedLinkDesc& desc);

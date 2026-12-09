@@ -8,8 +8,10 @@
 | `core/BadGraphics.hpp` | banned-header(d3d12) + module-direction(render) = 2 |
 | `foundation/BadDependency.hpp` | module-direction(core) = 1 |
 | `render/rhi/BadApi.hpp` | banned-header(vulkan) = 1 |
-| `network/transport/EnetOk.cpp` | 0 — transport 는 enet 허용 |
+| `network/transport/NexorytaOk.cpp` | 0 — transport 는 Nexoryta 허용 (ADR-0293) |
+| `network/transport/BadEnet.cpp` | banned-header(enet) = 1 — ENet 은 Nexoryta 패키지 안에만, transport 도 직접 include 하지 않는다 |
 | `network/session/BadEnet.cpp` | banned-header(enet) = 1 |
+| `network/session/BadNexoryta.cpp` | banned-header(nexoryta) = 1 — Nexoryta 는 network/transport 밖에서 모른다 |
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
