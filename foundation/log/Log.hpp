@@ -1,4 +1,11 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/diagnostics/Log.hpp>
+namespace sbx::log {
+using namespace axiontela::log; // 로그 상태는 하나 — Axiontela 의 것 (Sandbox Log.cpp 는 이 구성에서 컴파일하지 않는다)
+} // namespace sbx::log
+#else
 // 로그. 카테고리는 모듈 이름("core", "net", "render" …)을 쓴다.
 //
 //   sbx::log::info("net", "client {} connected", clientId);
@@ -74,3 +81,4 @@ void error(std::string_view c, std::format_string<Args...> f, Args&&... a) {
 }
 
 } // namespace sbx::log
+#endif // SBX_USE_AXIONTELA

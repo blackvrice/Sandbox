@@ -1,4 +1,17 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/utility/SemVer.hpp>
+#include "foundation/types/Error.hpp"
+namespace sbx {
+using axiontela::compareSemVer;
+using axiontela::parseSemVer;
+using axiontela::parseVersionRange;
+using axiontela::SemVer;
+using axiontela::VersionComparator;
+using axiontela::VersionRange;
+} // namespace sbx
+#else
 // Semantic Versioning 2.0.0 버전과 버전 범위. docs/18-PLATFORM.md 4장, ADR-0040.
 //
 //   auto v = parseSemVer("1.4.0-beta.2+build.7");          // 엄격: 세 숫자 필수, 앞자리 0 금지
@@ -63,3 +76,4 @@ struct VersionRange {
 [[nodiscard]] Expected<VersionRange> parseVersionRange(std::string_view text);
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

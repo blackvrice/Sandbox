@@ -1,4 +1,12 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/collections/SmallVector.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx {
+using axiontela::SmallVector;
+} // namespace sbx
+#else
 // N 개까지는 객체 안에 저장하고, 넘치면 힙으로 옮기는 벡터.
 // 컴포넌트 안의 짧은 가변 목록(센서 감지 목록, 경로 웨이포인트)과 핫 루프의 임시 버퍼에 쓴다.
 //
@@ -244,3 +252,4 @@ private:
 };
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

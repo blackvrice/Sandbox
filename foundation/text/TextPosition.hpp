@@ -1,4 +1,12 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/text/TextPosition.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx::text {
+using namespace axiontela::text; // text 하위 이름공간 전체 (Sandbox 쪽에 같은 이름의 선언이 없다)
+} // namespace sbx::text
+#else
 // 텍스트 위치 계약 (v0.9 NG-05 — docs/27-SCRIPT-IDE.md 9장, ADR-0128). 위치의 정본은 UTF-8 바이트 offset 이다 — 단위가
 // 다른 쪽 (컴파일러 진단 · 줄 표 = (줄, 코드 포인트 열), LSP = UTF-16 code unit, 화면 = 글리프 폭) 은 모두 이 파일의
 // 함수로 offset 과 오간다 (변환하는 곳이 하나).
@@ -44,3 +52,4 @@ enum class LineEnding : u8 { None, Lf, CrLf, Cr, Mixed };
 [[nodiscard]] std::string applyLineEnding(std::string_view text, LineEnding ending);
 
 } // namespace sbx::text
+#endif // SBX_USE_AXIONTELA

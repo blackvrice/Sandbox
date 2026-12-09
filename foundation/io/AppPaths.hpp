@@ -1,4 +1,18 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <filesystem>
+
+#include <axiontela/platform/AppPaths.hpp>
+namespace sbx::io {
+using axiontela::platform::dataDir;
+using axiontela::platform::executablePath;
+// Sandbox 의 설정 폴더: SBX_CONFIG_DIR 이 있으면 그것, 아니면 플랫폼 기본 아래 "sandbox" (옛 구현과 같은 결과)
+[[nodiscard]] inline std::filesystem::path userConfigDir() {
+    return axiontela::platform::userConfigDir("sandbox", "SBX_CONFIG_DIR");
+}
+} // namespace sbx::io
+#else
 // 실행 파일 기준 데이터 폴더 (v0.5 M1-T4 — 배포 묶음, docs/20-CREATOR-ALPHA.md 7.7). 빌드는 저장소의 content/ · assets/
 // 절대 경로를 실행 파일에 넣는다 (SBX_DEFAULT_*_DIR) — 그대로 zip 으로 옮기면 다른 PC 에서 찾지 못한다. 배포 묶음은
 // 실행 파일 옆에 content/ · assets/ 를 둔다:
@@ -23,3 +37,4 @@ namespace sbx::io {
 [[nodiscard]] std::filesystem::path userConfigDir();
 
 } // namespace sbx::io
+#endif // SBX_USE_AXIONTELA

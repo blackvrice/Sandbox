@@ -37,9 +37,14 @@ namespace sbx::path {
 class PathfindingService;
 }
 
+#if SBX_USE_AXIONTELA
+// sbx::JobSystem 은 axiontela::JobSystem 의 using 선언이라 전방 선언할 수 없다
+#include "foundation/job/JobSystem.hpp"
+#else
 namespace sbx {
 class JobSystem;
 }
+#endif
 
 namespace sbx::sim {
 

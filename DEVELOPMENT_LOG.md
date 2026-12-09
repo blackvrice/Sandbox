@@ -7,6 +7,52 @@
 
 ---
 
+## 2026-12-09 — Axiontela 를 바이너리 패키지로 (v0.1.0, PACKAGE 모드 기본)
+
+**무엇을**
+- `axiontela.lock.json`: Axiontela v0.1.0 GitHub Release 의 플랫폼별 패키지 URL · SHA-256 (windows-x64-msvc · linux-x64-gnu · macos-arm64-appleclang).
+- `SBX_AXIONTELA_MODE` 기본값 SOURCE → PACKAGE. `SBX_USE_AXIONTELA` 는 여전히 기본 OFF.
+
+**왜**: Axiontela 를 소스로 함께 빌드하지 않고 고정한 버전의 바이너리를 쓴다 (최신을 자동으로 받지 않는다 — 잠금 파일의 버전 · 체크섬만).
+
+**어떻게 검증했나** (Windows MSVC 19.44, Debug, `E:\axiontela-verify\sandbox-pkg`, `SBX_USE_AXIONTELA=ON`)
+- 릴리스 아카이브 4 개를 `gh release download` 로 받아 `.sha256` 과 일치 확인.
+- 아직 draft 라 https 로 받을 수 없어서, 같은 아카이브를 `AXIONTELA_CACHE_DIR` 캐시 자리에 두고 구성 → 체크섬 확인 · 압축 풀기 · `find_package(Axiontela 0.1.0 EXACT)` 통과,
+  패키지의 `lib/Axiontela*d.lib` 를 링크 (소스 빌드 `_deps` 없음).
+- CTest 139/140 — OFF 기준선과 테스트별 결과 동일 (결정론 골든 · 리플레이 포함), 경고 수 같음. 실패 1 은 기존의 환경 문제 `project_doctor`.
+
+**남은 일**
+- 릴리스를 공개 (publish) 한 뒤 깨끗한 캐시에서 https 다운로드 검증.
+- ON 을 기본으로 바꾸는 것은 별도 결정 (그 전에 Sandbox CI 에 ON 잡).
+
+---
+
+
+## 2026-12-09 — foundation: Axiontela 전달 헤더 (SBX_USE_AXIONTELA, 기본 OFF)
+
+**무엇을**
+- foundation 범용 헤더 17 개 (types · assert · log · hash · handle · version · container · math · text · io · job) 를
+  `#if SBX_USE_AXIONTELA` 로 감싸 Axiontela (https://github.com/blackvrice/Axiontela) 로 전달한다. 원래 구현은 `#else` 에 그대로.
+- ON 일 때 해당 .cpp 10 개를 `HEADER_FILE_ONLY` 로 빌드에서 뺀다 (파일은 남는다). Axiontela 는 `cmake/AxiontelaDependency.cmake` (SOURCE 모드 기본).
+- Sandbox 고유 값 유지: `sbx::kLastErrorCode = RateLimited` (Axiontela 가 끝에 추가한 ErrorCode 를 와이어 검사가 받지 않게), `sbx::io::userConfigDir()`, `sbx::ContentId`.
+- `core/simulation/System.hpp`: ON 일 때 JobSystem 전방 선언 대신 include.
+
+**왜**: 범용 기반 코드를 독립 SDK 로 옮기는 단계 5 (Axiontela docs/MIGRATION.md). 기본 OFF 라 이 브랜치를 그냥 빌드하면 master 와 같은 코드다.
+
+**어떻게 검증했나** (Windows MSVC 19.44, Debug, 빌드 폴더 E:)
+- OFF: 빌드 통과, CTest 139/140.
+- ON: 빌드 통과 (Axiontela 정적 라이브러리 링크), CTest 139/140 — 테스트별 결과가 OFF 와 완전히 같다. 결정론 골든 · 리플레이 (`det_*`) 전부 통과. 컴파일 경고 수 같음 (3).
+- 두 구성 모두 실패한 `project_doctor` 는 이 PC 환경 문제: 패키지 캐시가 `C:\…\Packages\Claude_…\LocalCache` 로 리디렉션되어
+  `sbx install` 이 상대 경로 '..' 검사에 걸린다. 변경과 무관 (OFF 에서도 같다).
+
+**남은 일**
+- core/random/CounterRng · ByteWriter/Reader · platform/process 전달.
+- CI 에서 ON 구성 잡 추가, Release 구성 · 성능 비교 (sbx_bench).
+- ON 을 기본으로 바꾸고 옛 구현을 지우는 것은 위가 끝난 뒤, 별도 결정으로.
+
+---
+
+
 ## 2026-12-07 — tests: CI 에서만 깨지던 IDE 시험 둘 — 8.3 짧은 TEMP 경로 · 저장소에 설치해 둔 패키지
 
 **무엇을**
