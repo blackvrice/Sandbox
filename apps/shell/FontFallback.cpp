@@ -141,9 +141,8 @@ std::optional<u32> be(std::span<const std::byte> b, usize at, usize n) {
     return v;
 }
 
-} // namespace
-
-std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::byte> file) {
+// 첫 글꼴 (모음 'ttcf' 면 그 첫째) 의 표 하나의 자리
+std::optional<u32> tableOffset(std::span<const std::byte> file, u32 wanted) {
     usize font = 0; // 표 목록 (offset table) 의 자리
     const auto tag = be(file, 0, 4);
     if (!tag) {
@@ -160,8 +159,6 @@ std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::
     if (!count) {
         return std::nullopt;
     }
-    std::optional<u32> head;
-    std::optional<u32> hhea;
     for (u32 i = 0; i < *count; ++i) {
         const usize record = font + 12 + static_cast<usize>(i) * 16;
         const auto t = be(file, record, 4);
@@ -169,12 +166,26 @@ std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::
         if (!t || !offset) {
             return std::nullopt;
         }
-        if (*t == 0x68656164u) { // 'head'
-            head = offset;
-        } else if (*t == 0x68686561u) { // 'hhea'
-            hhea = offset;
+        if (*t == wanted) {
+            return offset;
         }
     }
+    return std::nullopt;
+}
+
+std::vector<char> readAll(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return {};
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+} // namespace
+
+std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::byte> file) {
+    const auto head = tableOffset(file, 0x68656164u); // 'head'
+    const auto hhea = tableOffset(file, 0x68686561u); // 'hhea'
     if (!head || !hhea) {
         return std::nullopt;
     }
@@ -188,12 +199,82 @@ std::optional<FontVerticalMetrics> readFontVerticalMetrics(std::span<const std::
 }
 
 std::optional<FontVerticalMetrics> readFontVerticalMetrics(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    const std::vector<char> bytes = readAll(file);
+    return readFontVerticalMetrics(std::as_bytes(std::span(bytes)));
+}
+
+std::optional<std::string> readFontFamilyName(std::span<const std::byte> file) {
+    const auto table = tableOffset(file, 0x6E616D65u); // 'name'
+    if (!table) {
         return std::nullopt;
     }
-    std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return readFontVerticalMetrics(std::as_bytes(std::span(bytes)));
+    const auto count = be(file, *table + 2, 2);
+    const auto storage = be(file, *table + 4, 2);
+    if (!count || !storage) {
+        return std::nullopt;
+    }
+    // 점수: 이름 16 > 1, Windows 영어 > Windows 다른 말 > Mac Roman. 같은 점수면 앞의 것
+    std::optional<std::string> best;
+    int bestScore = 0;
+    for (u32 i = 0; i < *count; ++i) {
+        const usize r = *table + 6 + static_cast<usize>(i) * 12;
+        const auto platform = be(file, r, 2);
+        const auto encoding = be(file, r + 2, 2);
+        const auto language = be(file, r + 4, 2);
+        const auto nameId = be(file, r + 6, 2);
+        const auto length = be(file, r + 8, 2);
+        const auto offset = be(file, r + 10, 2);
+        if (!platform || !encoding || !language || !nameId || !length || !offset) {
+            return best;
+        }
+        if (*nameId != 16 && *nameId != 1) {
+            continue;
+        }
+        const bool windows = *platform == 3 && (*encoding == 1 || *encoding == 10);
+        const bool mac = *platform == 1 && *encoding == 0;
+        if (!windows && !mac) {
+            continue;
+        }
+        const int score = (*nameId == 16 ? 10 : 0) + (windows ? (*language == 0x0409 ? 3 : 2) : 1);
+        if (score <= bestScore) {
+            continue;
+        }
+        const usize at = *table + *storage + *offset;
+        if (at > file.size() || *length > file.size() - at) {
+            continue;
+        }
+        std::string name;
+        if (windows) { // UTF-16BE (대리 쌍 포함)
+            for (usize k = 0; k + 1 < *length; k += 2) {
+                u32 cp = *be(file, at + k, 2);
+                if (cp >= 0xD800 && cp < 0xDC00 && k + 3 < *length) {
+                    const u32 lo = *be(file, at + k + 2, 2);
+                    if (lo >= 0xDC00 && lo < 0xE000) {
+                        cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                        k += 2;
+                    }
+                }
+                utf8::append(name, static_cast<char32_t>(cp));
+            }
+        } else {
+            for (usize k = 0; k < *length; ++k) {
+                const u8 c = std::to_integer<u8>(file[at + k]);
+                if (c < 0x80) {
+                    name.push_back(static_cast<char>(c));
+                }
+            }
+        }
+        if (!name.empty()) {
+            best = std::move(name);
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+std::optional<std::string> readFontFamilyName(const std::filesystem::path& file) {
+    const std::vector<char> bytes = readAll(file);
+    return readFontFamilyName(std::as_bytes(std::span(bytes)));
 }
 
 UiTextFonts loadUiTextFonts(const std::filesystem::path& font, std::span<const std::filesystem::path> settingsFonts) {
@@ -209,6 +290,7 @@ UiTextFonts loadUiTextFonts(const std::filesystem::path& font, std::span<const s
             out.warnings.push_back(std::format("UI 폰트 '{}' 을 읽지 못했다 — 건너뛴다 ({})", p.generic_string(), r.error().message));
             continue;
         }
+        out.files.push_back(p);
         out.name += (out.name.empty() ? "" : " + ") + p.filename().generic_string();
     }
     if (out.name.empty()) {

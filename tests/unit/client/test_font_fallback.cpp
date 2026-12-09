@@ -221,4 +221,84 @@ TEST_SUITE("client") {
             }
         }
     }
+
+    TEST_CASE("font family name (PR #6 리뷰): name 표 — 16 이 1 보다, Windows 영어가 먼저, Mac Roman, 대리 쌍 · 잘린 표 · 실제 글꼴") {
+        // 표 목록 (표 하나 'name') + name 표 (format 0 — 기록 · 문자열) — 큰 끝
+        struct Rec {
+            u16 platform, encoding, language, id;
+            std::u16string utf16; // Windows (플랫폼 3)
+            std::string ascii;    // Mac (플랫폼 1)
+        };
+        const auto build = [](const std::vector<Rec>& recs) {
+            std::vector<u8> b;
+            const auto put = [&b](usize i, u32 v, int n) {
+                if (b.size() < i + static_cast<usize>(n)) {
+                    b.resize(i + static_cast<usize>(n));
+                }
+                for (int k = 0; k < n; ++k) {
+                    b[i + static_cast<usize>(k)] = static_cast<u8>(v >> (8 * (n - 1 - k)));
+                }
+            };
+            const usize table = 12 + 16;
+            put(0, 0x00010000u, 4);
+            put(4, 1, 2);
+            put(12, 0x6E616D65u, 4); // 'name'
+            put(20, static_cast<u32>(table), 4);
+            const usize storage = 6 + recs.size() * 12;
+            put(table, 0, 2);
+            put(table + 2, static_cast<u32>(recs.size()), 2);
+            put(table + 4, static_cast<u32>(storage), 2);
+            usize at = 0;
+            for (usize i = 0; i < recs.size(); ++i) {
+                const Rec& r = recs[i];
+                const usize rec = table + 6 + i * 12;
+                const usize len = r.platform == 3 ? r.utf16.size() * 2 : r.ascii.size();
+                put(rec, r.platform, 2);
+                put(rec + 2, r.encoding, 2);
+                put(rec + 4, r.language, 2);
+                put(rec + 6, r.id, 2);
+                put(rec + 8, static_cast<u32>(len), 2);
+                put(rec + 10, static_cast<u32>(at), 2);
+                for (usize k = 0; k < len; ++k) {
+                    const u32 v = r.platform == 3 ? (static_cast<u32>(r.utf16[k / 2]) >> (k % 2 == 0 ? 8u : 0u)) & 0xFFu
+                                                  : static_cast<u32>(static_cast<u8>(r.ascii[k]));
+                    put(table + storage + at + k, v, 1);
+                }
+                at += len;
+            }
+            return b;
+        };
+        const auto name = [](const std::vector<u8>& b) { return readFontFamilyName(std::as_bytes(std::span(b))); };
+
+        // 1 (Family) 과 16 (Typographic) — 16 이 이긴다 (Segoe UI Semibold 파일의 가족 = Segoe UI)
+        CHECK(name(build({{3, 1, 0x0409, 1, u"Segoe UI Semibold", ""}, {3, 1, 0x0409, 16, u"Segoe UI", ""}})) == "Segoe UI");
+        // 영어 이름이 다른 말보다, Windows 가 Mac 보다
+        CHECK(name(build({{3, 1, 0x0412, 1, u"맑은 고딕", ""}, {3, 1, 0x0409, 1, u"Malgun Gothic", ""}})) == "Malgun Gothic");
+        CHECK(name(build({{1, 0, 0, 1, u"", "Mac Only"}})) == "Mac Only");
+        CHECK(name(build({{1, 0, 0, 1, u"", "Mac"}, {3, 1, 0x0412, 1, u"윈도", ""}})) == "윈도");
+        // 대리 쌍 (U+1F600) — UTF-8 4 바이트
+        CHECK(name(build({{3, 1, 0x0409, 1, u"A\U0001F600", ""}})) == "A\xF0\x9F\x98\x80");
+        // 이름 2 (Subfamily) 만 · 다른 플랫폼 (0 — Unicode) 만 · 표 없음 · 잘린 파일
+        CHECK_FALSE(name(build({{3, 1, 0x0409, 2, u"Regular", ""}})));
+        CHECK_FALSE(name(build({{0, 3, 0, 1, u"Unicode", ""}})));
+        CHECK_FALSE(readFontFamilyName(std::span<const std::byte>{}));
+        std::vector<u8> cut = build({{3, 1, 0x0409, 1, u"Cut Family", ""}});
+        cut.resize(cut.size() - 4);
+        CHECK_FALSE(name(cut)); // 문자열이 파일 밖
+        CHECK_FALSE(readFontFamilyName(fs::path("no/such/font.ttf")));
+
+        // 이 기계의 UI 글꼴 후보 — 파일의 가족 이름 = 후보의 가족 이름 (GPU 층이 등록하는 이름)
+        for (const SystemUiFont& f : systemUiFonts()) {
+            for (const fs::path& file : f.files) {
+                std::error_code ec;
+                if (fs::exists(file, ec)) {
+                    const auto real = readFontFamilyName(file);
+                    REQUIRE(real);
+                    MESSAGE(file.string(), " — 가족 ", *real);
+                    CHECK(*real == f.family);
+                    break;
+                }
+            }
+        }
+    }
 }

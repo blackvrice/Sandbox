@@ -1,11 +1,14 @@
 #include "apps/shell/GraphicsUiGpuLayer.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <format>
 #include <optional>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "apps/shell/FontFallback.hpp"
 #include "apps/shell/GraphicsUiSdkRenderer.hpp"
@@ -17,11 +20,23 @@ namespace sbx::appshell {
 
 namespace gui = graphics_ui::core;
 
+namespace {
+
+// 가족 이름 비교 (DirectWrite 는 대소문자를 가리지 않는다 — ASCII 만 낮춘다)
+std::string lowerAscii(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+} // namespace
+
 struct GraphicsUiGpuLayer::Impl {
     rhi::IRenderDevice& device;
     std::unique_ptr<GraphicsUiSdkRenderer> sdk;
-    std::string family;
-    double textEmScale = 1.0;
+    GpuLayerFont fallback; // FontId 1 — 기본 글꼴
+    GpuLayerFont active;   // 지금 그리는 글꼴 (useFont)
+    std::vector<std::pair<std::string, gui::FontId>> registered; // 가족 (작은 글자) → FontId — 1 은 기본
+    gui::FontId nextId = 2;
     rhi::RhiTexture target;
     u32 width = 0;
     u32 height = 0;
@@ -51,19 +66,64 @@ Expected<std::unique_ptr<GraphicsUiGpuLayer>> GraphicsUiGpuLayer::create(rhi::IR
     if (!font) {
         return std::unexpected(lastError);
     }
-    double em = 1.0;
+    GpuLayerFont fallback;
+    fallback.family = std::move(font->family);
     for (const std::filesystem::path& file : font->files) {
         std::error_code ec;
         if (!std::filesystem::exists(file, ec)) {
             continue;
         }
+        fallback.file = file;
         if (const auto metrics = readFontVerticalMetrics(file)) {
-            em = pixelHeightToEm(*metrics);
+            fallback.emScale = pixelHeightToEm(*metrics);
         }
         break;
     }
-    auto impl = std::make_unique<Impl>(Impl{device, std::move(*sdk), std::move(font->family), em, {}, 0, 0, {}, 0, 0, false});
+    auto impl = std::unique_ptr<Impl>(new Impl{device, std::move(*sdk), fallback, fallback, {}, 2, {}, 0, 0, {}, 0, 0, false});
+    impl->registered.emplace_back(lowerAscii(fallback.family), gui::FontId{1});
     return std::unique_ptr<GraphicsUiGpuLayer>(new GraphicsUiGpuLayer(std::move(impl)));
+}
+
+GpuLayerFont GraphicsUiGpuLayer::useFont(const std::filesystem::path& primary) {
+    Impl& m = *m_impl;
+    m.active = m.fallback;
+    if (primary.empty()) {
+        return m.active;
+    }
+    std::error_code ec;
+    if (m.fallback.file == primary || std::filesystem::equivalent(m.fallback.file, primary, ec)) {
+        m.active.requested = true; // 기본 글꼴의 파일 그대로
+        return m.active;
+    }
+    const std::optional<std::string> family = readFontFamilyName(primary);
+    if (!family) {
+        log::warn("ui", "GraphicsUI GPU 층: 글꼴 '{}' 의 가족 이름을 읽지 못했다 — {} 로 그리고 잰다", primary.generic_string(),
+                  m.fallback.family);
+        return m.active;
+    }
+    const std::string key = lowerAscii(*family);
+    auto it = std::find_if(m.registered.begin(), m.registered.end(), [&](const auto& e) { return e.first == key; });
+    if (it == m.registered.end()) {
+        if (auto r = m.sdk->registerFont(m.nextId, *family); !r) {
+            log::warn("ui", "GraphicsUI GPU 층: 글꼴 '{}' (가족 {}) 을 그릴 수 없다 — 설치된 글꼴만 된다. {} 로 그리고 잰다 ({})",
+                      primary.generic_string(), *family, m.fallback.family, r.error().describe());
+            return m.active;
+        }
+        it = m.registered.insert(m.registered.end(), {key, m.nextId++});
+    }
+    m.active.id = it->second;
+    m.active.family = *family;
+    m.active.file = primary;
+    m.active.emScale = 1.0;
+    if (const auto metrics = readFontVerticalMetrics(primary)) {
+        m.active.emScale = pixelHeightToEm(*metrics);
+    }
+    m.active.requested = true;
+    return m.active;
+}
+
+const GpuLayerFont& GraphicsUiGpuLayer::font() const noexcept {
+    return m_impl->active;
 }
 
 GraphicsUiGpuLayer::GraphicsUiGpuLayer(std::unique_ptr<Impl> impl) noexcept : m_impl(std::move(impl)) {}
@@ -163,11 +223,11 @@ usize GraphicsUiGpuLayer::images() const noexcept {
 }
 
 double GraphicsUiGpuLayer::textEmScale() const noexcept {
-    return m_impl->textEmScale;
+    return m_impl->active.emScale;
 }
 
 std::string GraphicsUiGpuLayer::status() const {
-    return std::format("{} · {} (글자 em × {:.3f})", m_impl->sdk->status(), m_impl->family, m_impl->textEmScale);
+    return std::format("{} · {} (글자 em × {:.3f})", m_impl->sdk->status(), m_impl->active.family, m_impl->active.emScale);
 }
 
 } // namespace sbx::appshell

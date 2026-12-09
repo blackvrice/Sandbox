@@ -7,6 +7,28 @@
 
 ---
 
+## 2026-12-09 — apps · uihost · tests · docs: GPU 층이 설정 폰트로 그린다 · 가득 찬 그림 저장소는 썸네일을 읽지 않는다 (PR #6 리뷰)
+
+**무엇을**
+- 글꼴 (리뷰 P2): `--font` · client.json fonts 로 다른 글꼴을 주면 글자는 그 사슬로 재고 GPU 층은 OS 기본 가족 (FontId 1) 으로 그려 캐럿 ·
+  선택 · 누르기 위치가 어긋났다. `readFontFamilyName` ('name' 표 — nameID 16 > 1, Windows UTF-16BE 영어 > 다른 언어 > Mac Roman, ttcf 는
+  첫 글꼴) 으로 사슬 첫 파일의 가족을 읽어 `GraphicsUiGpuLayer::useFont` 가 새 FontId 로 등록하고 (같은 가족은 다시 쓴다 — FontId 는 한 번
+  등록하면 바뀌지 않는다), `DisplayListComposer::setTextFont` 가 DrawText 의 글꼴 1 을 그 id 로 바꾼다. 가족을 못 읽거나 설치되지 않아
+  등록이 실패하면 기본 글꼴로 그리고 GuiWindowHost 가 잼도 기본 글꼴 파일로 다시 맞춘다 (경고 로그) — 재는 글꼴과 그리는 글꼴이 늘 같다.
+- 썸네일 (리뷰 P2): 그림이 `kMaxImages` (1024) 개 차면 `thumbnail()` 이 새 키를 매 frame 읽고 줄인 뒤 버렸다. 이제 가득 찼고 없는 키면
+  읽지 않고 빈 핸들 (실패로 기억하지 않는다 — 자리가 나면 다시 읽는다). 있는 키 · 새 판은 그대로.
+
+**왜** — PR #6 Codex 리뷰 두 건 (apps/shell/GraphicsUiGpuLayer.cpp · uihost/GuiImageStore.cpp).
+
+**검증** (Windows MSVC 19.44, ci-werror /WX Debug)
+- 새 시험: 'name' 표 합성 (16 우선 · 언어 · 플랫폼 · 서로게이트 · 잘린 표 · 없는 파일) · 시스템 글꼴 가족 = systemUiFonts 가족,
+  합성기 setTextFont (글꼴 1 만 · frame 을 넘어 유지), 저장소 가득 참 (새 키 3 frame 읽기 0 · 있는 키 · 새 판 · remove 뒤 다시 읽음),
+  render.gpu useFont (기본 id 1 · 빈 경로 · 없는 파일 · 설치 안 된 가족 → 기본 · 다른 설치 가족 (Segoe UI) → 새 id, 다시 같은 id, 그리기 성공).
+- CTest 142/142 (project_doctor 제외 — 이 PC 환경 문제, 전과 같음) · sbx_render_tests 699 단언 · Debug Layer 경고 0.
+  check_includes 0 · check_docs 0. 시뮬레이션은 건드리지 않았다 (골든 그대로).
+
+**남은 일** — 설치되지 않은 글꼴 파일 (사슬 첫 파일이 앱 동봉 글꼴) 은 SdkRenderer 가 파일 등록을 지원할 때까지 기본 글꼴로 그리고 잰다.
+
 ## 2026-12-09 — foundation · cmake · docs: Axiontela 를 유일한 구현으로 — 옛 foundation 구현 삭제 (ADR-0292)
 
 **무엇을**

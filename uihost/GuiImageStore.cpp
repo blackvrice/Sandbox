@@ -83,6 +83,11 @@ gui::ImageHandle GuiImageStore::thumbnail(const std::filesystem::path& file, std
     if (!m_loader) {
         return {};
     }
+    // 가득 찼고 새 열쇠면 put 이 받지 않는다 — 읽고 줄이기 전에 멈춘다 (실패로 기억하지 않는다 — 자리가 나면 다음에 읽는다). 보기가
+    // 줄마다 frame 마다 부르므로, 이것이 없으면 상한을 넘은 그림마다 frame 마다 PNG 를 읽고 풀었다 (PR #6 리뷰)
+    if (m_images.size() >= kMaxImages && !m_images.contains(key)) {
+        return {};
+    }
     ++m_loads;
     auto loaded = m_loader(file);
     if (!loaded || !loaded->valid()) {

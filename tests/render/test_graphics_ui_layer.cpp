@@ -5,8 +5,15 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <vector>
 
+#include "apps/shell/FontFallback.hpp"
 #include "apps/shell/GraphicsUiGpuLayer.hpp"
 #include "render/renderer/TextureOverlayPass.hpp"
 #include "tests/render/RenderTestEnv.hpp"
@@ -146,5 +153,104 @@ TEST_SUITE("render.gpu") {
         CHECK(layer.images() == 0);
         CHECK_FALSE(layer.mapImage(logical).has_value());
         dev.destroy(target);
+    }
+
+    TEST_CASE("graphics-ui layer (PR #6 리뷰): useFont — 설치된 가족은 새 FontId 로 그린다, 그리지 못하는 파일은 기본 글꼴 (재기 파일 = 그리는 파일)") {
+        rhi::IRenderDevice& dev = device();
+        auto made = appshell::GraphicsUiGpuLayer::create(dev);
+        if (dev.caps().backend != rhi::BackendType::D3D12 || !made) {
+            MESSAGE("GraphicsUI GPU 층 없음 — 건너뛴다");
+            return;
+        }
+        appshell::GraphicsUiGpuLayer& layer = **made;
+        const appshell::GpuLayerFont fallback = layer.font();
+        CHECK(fallback.id == gui::FontId{1});
+        CHECK_FALSE(fallback.family.empty());
+
+        // 빈 경로 · 없는 파일 — 기본 글꼴 그대로 (requested 는 빈 경로만 거짓이 아니다 — 둘 다 요청한 파일로 그리지 않는다)
+        CHECK(layer.useFont({}).id == gui::FontId{1});
+        const appshell::GpuLayerFont missing = layer.useFont("no/such/font.ttf");
+        CHECK_FALSE(missing.requested);
+        CHECK(missing.id == gui::FontId{1});
+        CHECK(missing.file == fallback.file);
+
+        // 설치되지 않은 가족 (이름 표만 있는 파일) — 등록하지 못한다 → 기본 글꼴, 재기는 기본 글꼴의 파일로
+        const std::filesystem::path fake = std::filesystem::temp_directory_path() / "sbx_gpu_layer_fake_font.ttf";
+        {
+            const std::u16string family = u"Genesyra Not Installed Font";
+            std::vector<u8> b(12 + 16 + 6 + 12 + family.size() * 2, 0);
+            const auto put = [&b](usize i, u32 v, int n) {
+                for (int k = 0; k < n; ++k) {
+                    b[i + static_cast<usize>(k)] = static_cast<u8>(v >> (8 * (n - 1 - k)));
+                }
+            };
+            put(0, 0x00010000u, 4);
+            put(4, 1, 2);
+            put(12, 0x6E616D65u, 4);
+            put(20, 28, 4);
+            put(30, 1, 2);
+            put(32, 18, 2);
+            put(34, 3, 2);
+            put(36, 1, 2);
+            put(38, 0x0409, 2);
+            put(40, 1, 2);
+            put(42, static_cast<u32>(family.size() * 2), 2);
+            for (usize k = 0; k < family.size(); ++k) {
+                put(46 + k * 2, static_cast<u32>(family[k]), 2);
+            }
+            std::ofstream(fake, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size()));
+        }
+        REQUIRE(appshell::readFontFamilyName(fake) == std::optional<std::string>("Genesyra Not Installed Font"));
+        const appshell::GpuLayerFont notInstalled = layer.useFont(fake);
+        MESSAGE("설치 안 된 가족: requested=", notInstalled.requested, " id=", notInstalled.id, " ", notInstalled.family);
+        CHECK_FALSE(notInstalled.requested);
+        CHECK(notInstalled.id == gui::FontId{1});
+        CHECK(notInstalled.file == fallback.file);
+        std::error_code ec;
+        std::filesystem::remove(fake, ec);
+
+        // 설치된 다른 가족 (기본이 아닌 후보 — Windows 의 Segoe UI) — 새 FontId, 같은 가족은 한 번만 등록
+        for (const appshell::SystemUiFont& candidate : appshell::systemUiFonts()) {
+            if (candidate.family == fallback.family) {
+                continue;
+            }
+            for (const std::filesystem::path& file : candidate.files) {
+                if (!std::filesystem::exists(file, ec)) {
+                    continue;
+                }
+                const appshell::GpuLayerFont other = layer.useFont(file);
+                CHECK(other.requested);
+                CHECK(other.id != gui::FontId{1});
+                CHECK(other.family == candidate.family);
+                CHECK(other.file == file);
+                CHECK(layer.font().id == other.id);
+                CHECK(layer.useFont(file).id == other.id); // 다시 — 같은 FontId
+                // 그 FontId 로 그린다
+                uihost::DisplayListComposer composer;
+                composer.setTextEmScale(layer.textEmScale());
+                composer.setTextFont(layer.font().id);
+                composer.begin({kW, kH});
+                gui::DrawText text;
+                text.bounds = {10, 10, 200, 30};
+                text.font = 1;
+                text.em_size = 18;
+                text.utf8 = "Aa";
+                text.color = {255, 255, 255, 255};
+                const std::array<gui::RenderCommand, 1> cmds{text};
+                composer.add(cmds);
+                auto list = composer.finish();
+                REQUIRE(list);
+                auto frame = layer.render(*list, kW, kH, 1.f);
+                CHECK_MESSAGE(frame, (frame ? std::string() : frame.error().describe()));
+                break;
+            }
+            break;
+        }
+        // 기본 글꼴의 파일 — 요청한 그대로 (FontId 1)
+        if (!fallback.file.empty()) {
+            const appshell::GpuLayerFont same = layer.useFont(fallback.file);
+            CHECK(same.requested);
+            CHECK(same.id == gui::FontId{1});
+        }
     }
 }

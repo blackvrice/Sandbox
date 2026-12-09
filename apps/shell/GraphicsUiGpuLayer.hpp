@@ -7,14 +7,17 @@
 // 작업 공간의 통과 영역 (월드가 비치는 곳) 이 그대로 비친다.
 // 순서: SdkRenderer 는 render 안에서 같은 그래픽 큐에 제출한다 → 그 뒤 창 렌더러의 프레임 (이 텍스처를 읽는 패스) 이 같은 큐에 —
 // 큐 순서 · 렌더러의 배리어가 쓰기 → 읽기를 잇는다. 다음 frame 의 쓰기도 앞 프레임의 읽기 뒤 (같은 큐).
-// 글꼴: FontId 1 = 이 OS 의 UI 글꼴 후보 가운데 처음 등록되는 것 (systemUiFonts — 글자 재기 사슬의 바탕과 같은 글꼴). 크기 기준이 달라
-// (Genesyra 의 글자 크기 = 줄 높이 — FontTextMeasure, SdkRenderer = em) textEmScale 을 합성기에 건다.
+// 글꼴: FontId 1 = 이 OS 의 UI 글꼴 후보 가운데 처음 등록되는 것 (systemUiFonts). 창 호스트가 재기 사슬의 바탕 (--font · client.json
+// fonts 의 첫째) 을 useFont 로 알리면 그 파일의 가족 이름으로 등록해 (2 부터) 그것으로 그린다 — SdkRenderer 는 설치된 가족 이름만
+// 받으므로, 등록하지 못하면 (설치 안 된 파일 · 이름 표 없음) FontId 1 로 그리고 호스트가 그 파일로 다시 잰다 (재기 = 그리기 — PR #6 리뷰).
+// 크기 기준이 달라 (Genesyra 의 글자 크기 = 줄 높이 — FontTextMeasure, SdkRenderer = em) 그 글꼴의 textEmScale 을 합성기에 건다.
 //
 // 어디서 되나: SdkRenderer 가 장치의 백엔드를 받는 곳 (D3D12 · Vulkan · Metal — ADR-0286) + 글리프 공급자가 있는 OS (Windows —
 // DirectWrite, macOS — CoreText). 그 밖 (Linux 글자) 은 create 가 Unsupported → 그 창은 UI 없이 (ADR-0289 — 대체 길 없음). D3D12 밖은
 // 미검증 (사용자 결정 — 업스트림이 Vulkan · macOS 를 검증한 뒤 확인한다).
 // 스레드: UI 스레드 (만든 스레드 — SdkRenderer 계약).
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +44,15 @@ struct GpuLayerFrame {
     u32 drawCalls = 0;
 };
 
+// 층이 그리는 글꼴 (useFont 의 결과)
+struct GpuLayerFont {
+    graphics_ui::core::FontId id = 1;
+    std::string family;
+    std::filesystem::path file; // 재기에 쓸 파일 — 비면 모른다 (그 OS 의 기본 파일이 없다)
+    double emScale = 1.0;
+    bool requested = false; // 요청한 파일로 그린다 (false = 기본 글꼴로 — 호스트가 file 로 다시 잰다)
+};
+
 class GraphicsUiGpuLayer {
 public:
     // device = 그 창 렌더러의 것 (층보다 오래 산다 — 렌더러가 파괴 때 층을 먼저 지운다)
@@ -60,6 +72,10 @@ public:
     [[nodiscard]] std::optional<graphics_ui::core::ImageHandle> mapImage(const graphics_ui::core::ImageHandle& logical) const;
     [[nodiscard]] usize images() const noexcept;
 
+    // 글자를 이 파일 (재기 사슬의 바탕) 의 가족으로 그린다 — 등록하지 못하면 기본 글꼴 (FontId 1). 빈 경로 = 기본. 같은 가족은 한 번만
+    // 등록한다 (FontId 는 등록 뒤 바꿀 수 없다 — 업스트림 계약). 다음 render 부터
+    GpuLayerFont useFont(const std::filesystem::path& primary);
+    [[nodiscard]] const GpuLayerFont& font() const noexcept;
     // DrawText em_size 에 곱할 값 (줄 높이 크기 → em) — DisplayListComposer::setTextEmScale
     [[nodiscard]] double textEmScale() const noexcept;
     [[nodiscard]] std::string status() const; // "GraphicsUI SdkRenderer · D3D12 · <어댑터> · Malgun Gothic"
