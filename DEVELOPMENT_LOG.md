@@ -7,6 +7,37 @@
 
 ---
 
+## 2026-12-09 — cmake · external · tools · tests · docs: GraphicsSDK · GraphicsUI 를 바이너리 패키지로 (ADR-0291)
+
+**무엇을**
+- 새 `cmake/SbxGraphicsPackage.cmake` (루트에서, GUI 구성만): 고정 ZIP `GraphicsUI-1.0.0-windows-x64-60f65b7e7d06-sdk-0.0.1-9df433f55b25`
+  (이 저장소의 GitHub Release, SHA-256 `eeae523c…3601f`) 을 받아 `.cache/graphics/` 에 푼다 (임시 이름 → 이름 바꾸기 — 동시 구성에 안전).
+  `find_package(GraphicsSDK 0.0.1 EXACT)` · `find_package(GraphicsUI 1.0.0 EXACT COMPONENTS SdkRenderer)` (그 prefix 만), RelWithDebInfo ·
+  MinSizeRel → Release, 렌더러에 `SBX_HAS_GRAPHICS_UI_SDK=1`. 선택 `SBX_GRAPHICS_PACKAGE_ZIP` · `SBX_GRAPHICS_PACKAGE_DIR` · `SBX_GRAPHICS_CACHE`.
+  Windows x64 MSVC 밖의 GUI 구성은 prefix 를 주지 않으면 멈춘다.
+- `SbxGxml` 은 패키지의 `share/GraphicsUI/compilers` 를 쓴다. 경계 규칙 · 서버 전용 검사 · 앱 셸 · render 시험은 가져온 타깃 이름
+  (`GraphicsUI::Core` · `GraphicsSDK::Core` · `GraphicsUI::SdkRenderer`). 중첩 구성 시험 (arch_*) 은 바깥 prefix 를 `SBX_GRAPHICS_PACKAGE_DIR` 로.
+- 지움: `external/graphics-sdk` · `external/graphics-ui` · `external/vulkan-headers` (241 파일), `tools/vendor_graphics_{sdk,ui}.py`,
+  `cmake/SbxGraphics{Sdk,Ui,UiSdk}.cmake`, 옵션 `SBX_SYSTEM_GRAPHICS_SDK`.
+- 업스트림 (사용자 결정 — 패키지는 업스트림에서): GraphicsSDK `9df433f5` (`tools/windows_combined_package.py` — D3D12 + Vulkan · Debug `d` +
+  Release 한 prefix), GraphicsUI `60f65b7e` · `d7ba56b9` (`tools/package_windows_sdk_renderer.py` — 그 SDK ZIP 위에 EXTERNAL 로 Core · SdkRenderer ·
+  컴파일러, `GraphicsUI::SdkRenderer` export). GraphicsUI 소스는 `6a74c49` → `31d5e932`+ (공개 헤더는 더하기뿐 — Genesyra 코드 그대로).
+- 문서: ADR-0291 (새) · ADR-0169 Superseded · ADR-0174 · 0256 공급 부분 대체 · adr/README · 15-BUILD (옵션 · 타깃 · 5 장 · 5.1 갱신 절차) ·
+  17-SOURCE-MAP · 01-ARCHITECTURE · 06-RENDERING · AGENTS.md (타깃 이름) · graphics-ui-refactor/DEPENDENCY_CONTRACT · external/README · CI 주석.
+
+**왜** — 사용자 결정 (2026-12-09): "바이너리로 바꾸도록 Graphics UI 와 SDK 같이 … 일단 Window 만". 업스트림의 빌드 정의를 따라 하는 소스 목록
+(CORE_SOURCES · SDK_RENDERER_SOURCES) 과 수백 파일의 사본 갱신을 없애고, 새 빌드 폴더가 두 라이브러리를 다시 컴파일하지 않게.
+
+**검증** — 업스트림: SDK 패키지 · UI 패키지 모두 공백 경로로 옮긴 소비자 Debug · Release PASS (UI 1.0.0 · SDK 0.0.1 · d3d12+vulkan, 설치된 gxmlc 로
+만든 헤더 컴파일). Genesyra: 빈 빌드 폴더 `build/ci-werror` (windows-msvc · /WX, `SBX_GRAPHICS_PACKAGE_ZIP` — Release 가 올라가기 전) 구성 ·
+Debug 빌드 · CTest 142/142 · RelWithDebInfo 빌드 · CTest 145/145 (project_doctor 제외 · studio_gui_smoke 는 창이 있어야 — Skipped), 서버 전용 구성 · 빌드 · 실행 (패키지를 받지 않는다 — headless 검사 통과), 빈 캐시 구성이 Release URL 에서 받아 해시 확인 · 풀기, check_includes ·
+check_docs.
+
+**남은 일** — Vulkan · Linux · macOS 패키지 없음 (Windows 의 Vulkan 경로는 패키지에 있으나 미검증, ADR-0279). 실제 창 QA. 업스트림 패키지 갱신은
+15-BUILD 5.1.
+
+---
+
 ## 2026-12-09 — editor · apps · tests · docs: 예전 ImGui 설정 옮기기 (UI-R10-04, ADR-0290)
 
 **무엇을**

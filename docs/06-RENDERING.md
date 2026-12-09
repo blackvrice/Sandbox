@@ -2,7 +2,7 @@
 
 > **2026-11-23 — 렌더 백엔드는 Graphics SDK 하나 ([ADR-0168](adr/0168-graphics-sdk-rhi-backend.md)).** 아래의 자체 D3D12 · Vulkan ·
 > Metal 백엔드 절 (render/dx12 · render/vulkan · render/metal, volk) 은 **지워진 구현의 이력** 이다. 지금: render/graphics_sdk 어댑터 ·
-> external/graphics-sdk (ADR-0169), Linux 표면 XCB (ADR-0170), 셰이더 원본 하나 (ADR-0171), 어댑터 계약 (ADR-0172), 큐 동기 ·
+> Graphics 패키지 (ADR-0169 → 0291), Linux 표면 XCB (ADR-0170), 셰이더 원본 하나 (ADR-0171), 어댑터 계약 (ADR-0172), 큐 동기 ·
 > 실패 처리 (ADR-0173). RHI 계약 (3장) · 렌더러 (8장) · 셰이더 규칙 (6.2) 은 그대로다.
 
 > **규범 문서.** RHI, 세 백엔드, 셰이더 파이프라인, 에셋, Renderer 프레임을 정합니다.

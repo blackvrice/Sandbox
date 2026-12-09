@@ -1094,9 +1094,9 @@ if(SBX_BUILD_SERVER)
     if(CMAKE_TOOLCHAIN_FILE)
         list(APPEND _selftest_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
     endif()
-    # Graphics SDK (ADR-0169): 바깥 구성과 같은 공급 — 기본은 external/graphics-sdk (할 일 없음), 설치본이면 그 경로를 넘긴다
-    if(SBX_SYSTEM_GRAPHICS_SDK)
-        list(APPEND _selftest_args -D SBX_SYSTEM_GRAPHICS_SDK=ON -D "GraphicsSDK_DIR=${GraphicsSDK_DIR}")
+    # Graphics 패키지 (ADR-0291): 바깥 구성이 쓴 prefix 를 그대로 — 중첩 구성이 다시 받거나 다른 패키지를 쓰지 않는다
+    if(SBX_GRAPHICS_PREFIX)
+        list(APPEND _selftest_args -D "SBX_GRAPHICS_PACKAGE_DIR=${SBX_GRAPHICS_PREFIX}")
     endif()
     add_test(NAME arch_link_boundary_selftest COMMAND "${CMAKE_COMMAND}" ${_selftest_args})
     # 종료 코드가 아니라 메시지로 판정한다 — 다른 이유(컴파일러 탐지 실패 등)로 실패해도 통과하면 안 되므로.
@@ -1164,8 +1164,8 @@ if(SBX_BUILD_SERVER AND SBX_BUILD_CLIENT)
     if(CMAKE_TOOLCHAIN_FILE)
         list(APPEND _game_only_args -D "CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
     endif()
-    if(SBX_SYSTEM_GRAPHICS_SDK) # Client 는 GUI 스택을 쓴다 — 바깥 구성과 같은 Graphics SDK 공급 (ADR-0169)
-        list(APPEND _game_only_args -D SBX_SYSTEM_GRAPHICS_SDK=ON -D "GraphicsSDK_DIR=${GraphicsSDK_DIR}")
+    if(SBX_GRAPHICS_PREFIX) # Client 는 GUI 스택을 쓴다 — 바깥 구성이 쓴 Graphics 패키지 prefix 를 그대로 (ADR-0291)
+        list(APPEND _game_only_args -D "SBX_GRAPHICS_PACKAGE_DIR=${SBX_GRAPHICS_PREFIX}")
     endif()
     add_test(NAME arch_game_only_configure COMMAND "${CMAKE_COMMAND}" ${_game_only_args})
     set_tests_properties(arch_game_only_configure PROPERTIES LABELS "arch"

@@ -16,9 +16,8 @@ concurrency:
 
 jobs:
   windows-msvc:
-    # windows-2022 (VS 2022 · MSVC 14.4x) 로 고정 — external/graphics-sdk 의 D3D12.cpp 가 VS 2026 (MSVC 14.52, windows-latest)
-    # 에서 C3779 (정의 전에 쓴 auto 반환 멤버 함수) 로 컴파일되지 않는다. SDK 자체 CI 도 windows-2022. SDK 가 고쳐지면
-    # 다시 windows-latest (docs/graphics-sdk-refactor/KNOWN_ISSUES.md OPEN-005)
+    # windows-2022 (VS 2022 · MSVC 14.4x) 로 고정 — Graphics 패키지 (cmake/SbxGraphicsPackage.cmake, ADR-0291) 의 정적 라이브러리를
+    # VS 2022 로 만들었다 (링커는 그보다 새것이어야 한다). 구성이 고정 ZIP 을 GitHub Release 에서 받는다 (.cache/graphics — 실행마다 새로)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +79,7 @@ jobs:
           # 창 (Phase 13B · 13C, ADR-0033 · 0034): X11 · Wayland 개발 파일, 화면 없는 서버 (Xvfb · weston)
           sudo apt-get install -y libx11-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev \
                                   xvfb xauth weston
-          # Graphics SDK (ADR-0169 — external/graphics-sdk 를 함께 빌드): Linux Vulkan 표면은 XCB (GFX_VULKAN_XCB · pkg-config),
+          # Graphics 패키지 (ADR-0291) 는 Windows 만 — 이 잡을 켜려면 Linux 패키지 (SBX_GRAPHICS_PACKAGE_DIR) 가 먼저 있어야 한다.
           # X11 창은 Xlib 연결의 XCB 를 넘긴다 (libX11-xcb)
           sudo apt-get install -y libxcb1-dev libx11-xcb-dev pkg-config
       - name: Configure

@@ -99,7 +99,9 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_BUILD_AUTHORING_GUI`| (내부 — 옵션 아님) | GUI 스택이 있고 (CLIENT 와 STUDIO) · IDE · HUB · TESTS · BENCH 중 하나라도 ON 이면 ON. OFF (게임만 구성) 면 GenesyraEditor · GuiKit · StudioGui · IdeGui · HubGui 를 만들지 않고, 생기면 구성이 멈춘다 (`SBX game-only build violation`). 서비스 (EditorServices · IdeServices · HubServices) 는 그대로. CTest `arch_game_only_configure` (APP-G-01, ADR-0266) | 구현 |
 | `SBX_ENABLE_VULKAN`      | ON(Linux)   | Graphics SDK 의 Vulkan 백엔드 (GFX_ENABLE_VULKAN). Windows 는 켜면 D3D12 와 함께 — `--rhi vulkan` | 구현 (ADR-0168) |
 | `SBX_ENABLE_METAL`       | ON(macOS)   | Graphics SDK 의 Metal 백엔드 (GFX_ENABLE_METAL). macOS 만 — 다른 OS 는 늘 OFF      | 구현 (ADR-0168, 검증 대기) |
-| `SBX_SYSTEM_GRAPHICS_SDK`| OFF         | 설치된 Graphics SDK (CMAKE_PREFIX_PATH · GraphicsSDK_DIR) 를 쓴다. 기본은 external/graphics-sdk 를 함께 빌드 | 구현 (ADR-0169) |
+| `SBX_GRAPHICS_PACKAGE_DIR` | (빈 값)   | 풀린 GraphicsUI + GraphicsSDK 설치 prefix 를 그대로 쓴다 (업스트림을 고치며 시험 · Windows 밖). 비우면 고정 Graphics 패키지를 받는다 (5.1) | 구현 (ADR-0291) |
+| `SBX_GRAPHICS_PACKAGE_ZIP` | (빈 값)   | 받지 않고 풀 고정 패키지 ZIP (오프라인 · 릴리스 전 시험 — SHA-256 이 같아야 한다) | 구현 (ADR-0291) |
+| `SBX_GRAPHICS_CACHE`     | `.cache/graphics` | 받은 패키지를 푸는 곳 (프리셋끼리 같이 쓴다, .gitignore)               | 구현 (ADR-0291) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -135,22 +137,23 @@ GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_js
                                      CoreGraphics, PUBLIC SBX_HAS_COCOA. 그 밖(Linux 에서 둘 다 끔): platform/stub
                                      platform/linux/X11KeyMap 은 순수 표라 모든 OS 에서 컴파일한다 (Win32KeyMap 과 같다)
 GenesyraRender             STATIC     PUBLIC Platform, PRIVATE sbx_stb. 항상 빌드 (RHI 순수 로직·이미지 비교 단위 테스트). Core 를 모른다
-                                     render/graphics_sdk/* + PRIVATE GraphicsSDK::Core (ADR-0168 · 0169 — 기본 external/graphics-sdk 를 함께
-                                     빌드). PUBLIC SBX_HAS_D3D12 (WIN32) · SBX_HAS_VULKAN (SBX_ENABLE_VULKAN) · SBX_HAS_METAL
+                                     render/graphics_sdk/* + PRIVATE GraphicsSDK::Core (ADR-0168 — Graphics 패키지, ADR-0291).
+                                     PUBLIC SBX_HAS_D3D12 (WIN32) · SBX_HAS_VULKAN (SBX_ENABLE_VULKAN) · SBX_HAS_METAL
                                      (SBX_ENABLE_METAL) — 백엔드는 rhi/RenderDeviceFactory 가 고르고 SDK 가 연다. 구성 때 shaders/*.hlsl 를
                                      generated/render/generated/GraphicsSdkHlslSources.hpp 로 (D3D12 런타임 FXC — ADR-0171)
                                      SBX_BUILD_SHADERS: sbx_add_shader 가 만든 generated/render/generated/*Shader.cpp 를 소스에 더하고
                                      PUBLIC SBX_HAS_SHADERS=1 (7B, cmake/SbxShaders.cmake). SBX_SHADER_MSL: + PUBLIC SBX_HAS_MSL=1 (14A)
 sbx_stb_impl              OBJECT     render/asset/StbImpl.cpp — stb 구현 TU (sbx_warnings 밖)
-GraphicsSDKCore           STATIC     external/graphics-sdk (EXCLUDE_FROM_ALL · SYSTEM — SDK 의 경고 설정, ADR-0169). D3D12 · Vulkan
-                                     (헤더 = external/vulkan-headers, Linux XCB) · Metal 을 Genesyra 옵션대로
+GraphicsSDK::Core         IMPORTED   Graphics 패키지 (cmake/SbxGraphicsPackage.cmake — ADR-0291) 의 정적 라이브러리. D3D12 + Vulkan,
+                                     Debug (GraphicsSDKCored.lib, /MDd) · Release (/MD — RelWithDebInfo · MinSizeRel 도). include 는 SYSTEM
 sbx_gxml_core(<타깃> …)    함수       (THEMES — 테마마다 dark · light · high-contrast 변형: theme/design_tokens.json 의 GCSS 변수를 앞에 붙여
-                                     document_<이름>_<테마>(), ADR-0176) GXML · GCSS → C++ 헤더 (빌드 때 external/graphics-ui/tools/gxmlc.py --compile-core — UI-R2-02,
+                                     document_<이름>_<테마>(), ADR-0176) GXML · GCSS → C++ 헤더 (빌드 때 패키지의 share/GraphicsUI/compilers/gxmlc.py --compile-core — UI-R2-02,
                                      ADR-0175, cmake/SbxGxml.cmake). Python ≥ 3.11 이 필요 (없으면 SBX_GXML_AVAILABLE=OFF — GXML 화면 없이 빌드,
                                      SBX_HAS_GXML 정의 없음). 생성물은 <빌드>/generated/gxml (커밋하지 않는다)
-GraphicsUICore            STATIC     external/graphics-ui 의 Core 만 (UI-R1, ADR-0174 — cmake/SbxGraphicsUi.cmake, 별칭 GraphicsUI::Core).
-                                     소스 = CORE_SOURCES.txt (그 커밋의 GraphicsUI CMakeLists 목록), C++23 · SYSTEM include · MSVC /permissive-
-                                     /utf-8 (sbx_warnings 밖). 생성 헤더 graphics-ui/core/version.hpp (VERSION). 항상 구성, 링크는 아래 둘만
+GraphicsUI::Core          IMPORTED   Graphics 패키지의 GraphicsUI Core (UI-R1, ADR-0174 · 0291) — C++23, include 는 SYSTEM (sbx_warnings 밖).
+                                     GUI 구성에 늘 있다, 링크는 아래 둘 · 앱 · 시험만
+GraphicsUI::SdkRenderer   IMPORTED   Graphics 패키지의 GPU UI 렌더러 (ADR-0256 · 0291) — 패키지의 GraphicsSDK::Core 로 빌드 (한 SDK), DirectWrite.
+                                     INTERFACE SBX_HAS_GRAPHICS_UI_SDK=1 (구성이 붙인다). GenesyraAppShell · sbx_render_tests 만
 GenesyraStudioGui          STATIC     PUBLIC EditorServices UiHost (UI-R2-01 — editor/gui, GraphicsUI Studio 화면). Network · Render · Editor ·
                                      ImGui 를 모른다 (ADR-0175)
 GenesyraUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Core (UI-R1 — uihost/). Core · Network · Render · Editor · ImGui 를
@@ -218,8 +221,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
 | D3D12 Memory Allocator                 | D3D12 메모리         | Render/dx12                 | vendored                                                                         |
-| Graphics SDK (`GraphicsSDK::Core`)     | 그래픽 백엔드 (D3D12 · Vulkan · Metal) | Render/graphics_sdk | vendored — 고정 커밋 `external/graphics-sdk/VENDORED_COMMIT` (코어만, ADR-0169). 설치본은 `SBX_SYSTEM_GRAPHICS_SDK` |
-| Vulkan-Headers                         | Vulkan (SDK 의 헤더) | Graphics SDK                | vendored — **1.4.309** (13A). volk 는 더 쓰지 않는다 (ADR-0168)                   |
+| Graphics 패키지 (`GraphicsSDK::Core` · `GraphicsUI::Core` · `GraphicsUI::SdkRenderer` · GXML 컴파일러) | 그래픽 백엔드 (D3D12 · Vulkan) · UI 코어 · GPU UI 렌더러 | Render/graphics_sdk · uihost · 앱 셸 | 바이너리 — 고정 ZIP (이름 · URL · SHA-256 은 `cmake/SbxGraphicsPackage.cmake`, 5.1, ADR-0291). Vulkan-Headers 는 SDK 안에 컴파일됐다 (volk 는 더 쓰지 않는다 — ADR-0168) |
 | DXC                                    | 셰이더 컴파일러      | 빌드 타임                   | NuGet Microsoft.Direct3D.DXC **1.9.2609.5** (SHA256 고정, 구성 때 `.cache/dxc/`) |
 | SPIRV-Cross                            | MSL 변환 (Metal)     | 빌드 타임 (sbx_msl)         | vendored — **1.4.304.1** (`external/spirv-cross/`, 14A, ADR-0035)                |
 | WinPixEventRuntime                     | PIX 마커             | Render/dx12                 | NuGet 패키지 버전 고정                                                           |
@@ -227,6 +229,30 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | EnTT                                   | 벤치 기준선만        | sbx_bench                   | FetchContent, `SBX_BUILD_BENCH`                                                  |
 
 현재 vendored 목록과 버전: [external/README.md](../external/README.md).
+
+### 5.1 Graphics 패키지 (ADR-0291)
+
+GraphicsSDK · GraphicsUI 는 소스 사본 없이 업스트림이 만든 **Windows x64 바이너리 패키지 하나** (ZIP — 설치 prefix) 로 들어온다. GUI 구성이
+처음 한 번 받아 (약 76 MB — 측정값) `.cache/graphics/<이름>/` 에 풀고 `find_package(GraphicsSDK 0.0.1 EXACT)` ·
+`find_package(GraphicsUI 1.0.0 EXACT COMPONENTS SdkRenderer)` 로 그 prefix 만 본다. 서버 · 도구 전용 구성은 받지 않는다.
+
+```text
+안에 든 것   lib/GraphicsSDKCore{,d}.lib · GraphicsUICore{,d}.lib · GraphicsUISdkRenderer{,d}.lib  (d = Debug /MDd /Z7 — PDB 없음, 그 밖 /MD)
+             include/graphics · include/graphics-ui/{core,c_api,sdk}, lib/cmake/{GraphicsSDK,GraphicsUI}
+             share/GraphicsUI/compilers (gxmlc.py 와 모듈 — sbx_gxml_core 가 쓴다), 라이선스 · 출처 (share/*/package.json)
+실행 전제    D3D12 · DXGI · DirectWrite, Vulkan 은 vulkan-1.dll 을 실행 중에 연다 (없으면 Vulkan 장치만 없다)
+오프라인     -D SBX_GRAPHICS_PACKAGE_ZIP=<받아 둔 ZIP>     (해시가 같아야 한다)
+업스트림 시험 -D SBX_GRAPHICS_PACKAGE_DIR=<풀린 prefix>   (고정과 다를 수 있다 — 결과에 그 prefix 의 package.json 을 적는다)
+
+갱신
+1. GraphicsSDK:  python tools/windows_combined_package.py build --output <폴더> --vulkan-headers <체크아웃>   (커밋한 소스만)
+2. GraphicsUI:   python tools/package_windows_sdk_renderer.py build --sdk-zip <1 의 ZIP> --sdk-sha256 <값> --output <폴더>
+                 → GraphicsUI-<판>-windows-x64-<UI 12자>-sdk-<SDK 판>-<SDK 12자>.zip · .sha256 · .manifest.json (두 소비자 Debug · Release PASS)
+3. 두 업스트림 커밋을 push 한 뒤, 2 의 ZIP 을 이 저장소의 GitHub Release (태그 graphics-<UI 12자>-<SDK 12자>) 에 올린다 (사용자 확인 뒤)
+4. cmake/SbxGraphicsPackage.cmake 의 이름 · URL · SHA-256 (판이 바뀌면 버전 두 줄도) — 공개 API 차이는
+   graphics-ui-refactor/DEPENDENCY_CONTRACT.md 2장과 대조
+5. 새 빌드 폴더로 전체 빌드 (ci-werror 포함) · ctest — 단독 커밋 "cmake: Graphics 패키지 <UI 12자> · <SDK 12자>"
+```
 
 ```text
 규칙: 의존성 추가 = ADR 또는 이 표 갱신 + 라이선스 확인(external/<lib>/LICENSE 보존).

@@ -1,6 +1,6 @@
 # ADR-0256. GraphicsUI SDK 렌더러를 Sandbox 의 GraphicsSDK 장치 위에서 (EXTERNAL 모드) — 1 단계: 가져오기 · 빌드 · 텍스처까지
 
-- 상태: **Accepted** · 날짜: 2026-12-03
+- 상태: **Accepted** (공급 — Genesyra 가 렌더러 소스를 빌드 — 은 [ADR-0291](0291-graphics-binary-package.md) 이 대체: 패키지의 같은 SDK 로 빌드된 렌더러. EXTERNAL · 한 SDK 결정은 그대로) · 날짜: 2026-12-03
 - 관련: [ADR-0174](0174-graphics-ui-integration.md) (결정 2 — SdkRenderer 보류, 과도기 ImGui 브리지), [ADR-0253](0253-graphics-ui-core-1-0-0-revendor.md)
   (GraphicsUI 1.0.0), [ADR-0254](0254-graphics-sdk-0-5-0-revendor.md) (GraphicsSDK 0.5.0 — 같은 SDK 고정), [ADR-0168](0168-graphics-sdk-rhi-backend.md)
   (GraphicsSdkUiBridge), UPSTREAM GUI-UP-01 · UI-R1-10

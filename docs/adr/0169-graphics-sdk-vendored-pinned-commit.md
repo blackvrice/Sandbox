@@ -1,6 +1,6 @@
 # ADR-0169. Graphics SDK 공급 — external/graphics-sdk 에 고정 커밋의 코어를 함께 빌드 (설치본은 선택)
 
-- 상태: **Accepted** (고정 커밋은 [ADR-0254](0254-graphics-sdk-0-5-0-revendor.md) 가 95967d2e → 681f0b33 (0.5.0) 으로 옮겼다) · 날짜: 2026-11-23
+- 상태: **Superseded by [ADR-0291](0291-graphics-binary-package.md)** (소스 사본 → 업스트림 바이너리 패키지) · 앞서 **Accepted** (고정 커밋은 [ADR-0254](0254-graphics-sdk-0-5-0-revendor.md) 가 95967d2e → 681f0b33 (0.5.0) 으로 옮겼다) · 날짜: 2026-11-23
 - 관련: [ADR-0168](0168-graphics-sdk-rhi-backend.md) (Graphics SDK 단일 백엔드), [external/README.md](../../external/README.md),
   [15-BUILD](../15-BUILD.md) 5장
 

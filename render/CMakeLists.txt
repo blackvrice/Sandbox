@@ -45,8 +45,8 @@ add_library(sbx_stb_impl OBJECT asset/StbImpl.cpp)
 target_link_libraries(sbx_stb_impl PRIVATE sbx_stb)
 target_sources(GenesyraRender PRIVATE $<TARGET_OBJECTS:sbx_stb_impl>)
 
-# Graphics SDK 단일 백엔드 (Phase 10: R0.35 — 자체 dx12/vulkan/metal 백엔드 제거, ADR-0168). 설치본 또는 고정 커밋 (ADR-0169)
-include(SbxGraphicsSdk)
+# Graphics SDK 단일 백엔드 (Phase 10: R0.35 — 자체 dx12/vulkan/metal 백엔드 제거, ADR-0168). GraphicsSDK::Core 는 루트가 찾은
+# Graphics 패키지 (cmake/SbxGraphicsPackage.cmake — ADR-0291)
 # 내장 셰이더 원본 (shaders/*.hlsl — include 를 푼 글 · SHA-256): D3D12 런타임 컴파일 (FXC SM 5.1) 과 Vulkan 생성 SPIR-V 의
 # 출처 검사 (ADR-0171). 원본이 바뀌면 다시 구성된다
 include(SbxEmbedHlsl)

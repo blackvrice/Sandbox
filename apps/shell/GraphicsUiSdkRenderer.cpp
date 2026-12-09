@@ -231,12 +231,12 @@ std::string GraphicsUiSdkRenderer::status() const {
     return std::format("GraphicsUI SdkRenderer · {} · {}", m_impl->backend, m_impl->adapter);
 }
 
-#else // SDK 렌더러가 없는 빌드 (설치본 SDK — cmake/SbxGraphicsUiSdk.cmake)
+#else // SDK 렌더러가 없는 빌드 (SBX_GRAPHICS_PACKAGE_DIR 의 prefix 에 SdkRenderer 가 없다 — cmake/SbxGraphicsPackage.cmake)
 
 struct GraphicsUiSdkRenderer::Impl {};
 
 Expected<std::unique_ptr<GraphicsUiSdkRenderer>> GraphicsUiSdkRenderer::create(rhi::IRenderDevice&) {
-    return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer 가 이 빌드에 없다 (함께 빌드한 GraphicsSDK 만 — ADR-0256 · ADR-0282)");
+    return makeError(ErrorCode::Unsupported, "GraphicsUI SdkRenderer 가 이 빌드에 없다 (Graphics 패키지에 SdkRenderer 가 없다 — ADR-0291 · ADR-0282)");
 }
 
 Expected<void> GraphicsUiSdkRenderer::registerFont(gui::FontId, std::string_view) {

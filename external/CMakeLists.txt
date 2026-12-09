@@ -66,8 +66,8 @@ else()
     target_compile_options(sbx_enet PRIVATE -w)
 endif()
 
-# Vulkan-Headers 1.4.309 (Apache-2.0 또는 MIT) — 타깃 없음: Graphics SDK 의 Vulkan 백엔드가 GFX_VULKAN_HEADERS 로 이 폴더를 쓴다
-# (cmake/SbxGraphicsSdk.cmake, ADR-0169). volk 는 자체 Vulkan 백엔드 (ADR-0168 로 제거) 만 썼다 — 지웠다.
+# Vulkan-Headers · Graphics SDK · GraphicsUI 소스 사본은 지웠다 — 업스트림이 만든 바이너리 패키지를 받는다 (cmake/SbxGraphicsPackage.cmake,
+# ADR-0291). volk 는 자체 Vulkan 백엔드 (ADR-0168 로 제거) 만 썼다 — 지웠다.
 
 # SPIRV-Cross 1.4.304.1 (Apache-2.0 또는 MIT) — 빌드 때만 쓰는 호스트 도구 sbx_msl (SPIR-V → MSL, tools/shader/sbx_msl.cpp)
 # 에 링크한다. 실행 파일 · 엔진 라이브러리에는 들어가지 않는다 (ADR-0035). 코어 · GLSL · MSL 컴파일러만 넣었다.

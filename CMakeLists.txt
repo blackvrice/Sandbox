@@ -58,15 +58,14 @@ add_subdirectory(network)
 if(SBX_BUILD_GUI)
     # Platform: 클라이언트가 없어도 입력·오디오 단위 테스트가 쓴다 (창 구현은 OS 별, 없으면 stub).
     add_subdirectory(platform)
-    # GraphicsUI 통합 (UI-R1 — ADR-0174): GraphicsUI Core (external/graphics-ui) 와 응용 호스트 GenesyraUiHost.
-    # GPU · OS 창 의존이 없어 단위 테스트가 헤드리스로 돈다. 쓰는 곳은 클라이언트 · 시험뿐 (Server 는 링크하지 않는다)
-    include(SbxGraphicsUi)
-    include(SbxGxml) # GXML · GCSS → C++ (UI-R2-02, ADR-0175)
+    # GraphicsSDK · GraphicsUI 바이너리 패키지 (ADR-0291): GraphicsSDK::Core (render/) · GraphicsUI::Core (uihost/ · 앱 · 시험) ·
+    # GraphicsUI::SdkRenderer (앱 셸) · GXML 컴파일러. 루트에서 찾아야 가져온 타깃이 모든 하위 디렉터리에서 보인다 (Server 는 링크하지 않는다)
+    include(SbxGraphicsPackage)
+    include(SbxGxml) # GXML · GCSS → C++ (UI-R2-02, ADR-0175) — 패키지의 컴파일러
     add_subdirectory(uihost)
     # Render: RHI 의 순수 로직(핸들 풀·지연 해제·업로드 링)과 이미지 비교를 단위 테스트가 쓴다.
     # 백엔드가 없는 OS 는 createRenderDevice 가 Unsupported.
     add_subdirectory(render)
-    include(SbxGraphicsUiSdk) # GraphicsUI SDK 렌더러 — render/ 의 GraphicsSDK::Core 와 (EXTERNAL, Windows — ADR-0256)
 else()
     add_subdirectory(platform/crash)
     add_subdirectory(platform/process)
@@ -138,13 +137,13 @@ sbx_forbid_link(GenesyraProcess    GenesyraCore GenesyraNetwork GenesyraPlatform
 sbx_forbid_link(GenesyraRender     GenesyraCore GenesyraNetwork GenesyraEditor)
 sbx_forbid_link(GenesyraEditor     GenesyraNetwork)
 sbx_forbid_link(GenesyraEditorServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor)
-sbx_forbid_link(GenesyraServer     GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraStudioGui
+sbx_forbid_link(GenesyraServer     GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUI::Core GenesyraStudioGui
                                   GenesyraGuiKit GenesyraAppShell GenesyraIdeServices GenesyraIdeGui)
 # GraphicsUI (UI-R1 — ADR-0174): 통합 계층 (GenesyraUiHost) · 클라이언트 · 시험만. 아래 계층 · 서비스 · 렌더는 GraphicsUI 를 모른다
 foreach(_sbx_lower GenesyraFoundation GenesyraScript GenesyraGameUI GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender
                    GenesyraEditorServices GenesyraCrash GenesyraProcess sbx_net_probe sbx GenesyraCliCore genesyra GenesyraAppServices
                    GenesyraHubServices)
-    sbx_forbid_link(${_sbx_lower} GenesyraUiHost GraphicsUICore)
+    sbx_forbid_link(${_sbx_lower} GenesyraUiHost GraphicsUI::Core)
 endforeach()
 sbx_forbid_link(GenesyraUiHost     GenesyraCore GenesyraNetwork GenesyraRender GenesyraEditor GenesyraEditorServices)
 sbx_forbid_link(GenesyraStudioGui  GenesyraNetwork GenesyraRender GenesyraEditor)  # UI-R2-01 (ADR-0175)
@@ -153,7 +152,7 @@ sbx_forbid_link(GenesyraGuiKit     GenesyraNetwork GenesyraRender GenesyraEditor
 sbx_forbid_link(GenesyraAppShell   GenesyraCore GenesyraNetwork GenesyraEditor GenesyraEditorServices GenesyraStudioGui GenesyraGuiKit)
 # GenesyraIDE (ADR-0217) — 게임 월드 · 세션 · 편집기 · Studio 화면을 링크하지 않는다. 서비스는 UI 를, 화면은 Studio 를 모른다
 sbx_forbid_link(GenesyraIDE         GenesyraNetwork GenesyraEditor GenesyraStudioGui)
-sbx_forbid_link(GenesyraIdeServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraGuiKit
+sbx_forbid_link(GenesyraIdeServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUI::Core GenesyraGuiKit
                                    GenesyraAppShell)
 sbx_forbid_link(GenesyraIdeGui      GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraAppShell)
 sbx_forbid_link(sbx_net_probe     GenesyraPlatform GenesyraRender GenesyraEditor)
@@ -165,7 +164,7 @@ sbx_forbid_link(GenesyraAppServices GenesyraNetwork GenesyraPlatform GenesyraRen
 # GenesyraHub (APP-E-01, ADR-0246) — 런처. 다른 프로그램은 따로 띄운다 (링크하지 않는다): 게임 세션 · 편집기 · Studio · IDE 화면 ·
 # 클라이언트 앱 없음. 서비스는 UI · 창 · 렌더를, 화면은 Studio · IDE 화면 · 렌더를 모른다
 sbx_forbid_link(GenesyraHub         GenesyraNetwork GenesyraEditor GenesyraStudioGui GenesyraIdeGui GenesyraStudioApp GenesyraClientGame)
-sbx_forbid_link(GenesyraHubServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUICore GenesyraGuiKit
+sbx_forbid_link(GenesyraHubServices GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraUiHost GraphicsUI::Core GenesyraGuiKit
                                    GenesyraStudioGui GenesyraIdeGui GenesyraAppShell GenesyraStudioApp)
 sbx_forbid_link(GenesyraHubGui      GenesyraNetwork GenesyraRender GenesyraEditor GenesyraStudioGui GenesyraIdeGui GenesyraAppShell
                                    GenesyraStudioApp)
@@ -175,7 +174,7 @@ sbx_forbid_link(genesyra           GenesyraNetwork GenesyraPlatform GenesyraRend
                                   GenesyraIdeGui GenesyraAppShell GenesyraStudioApp)
 # 프로그램들이 같이 쓰는 모양 (APP-B-02, ADR-0249) — 토큰은 Foundation 만 (ImGui 테마는 지웠다 — ADR-0289)
 sbx_forbid_link(GenesyraDesignTokens GenesyraCore GenesyraNetwork GenesyraPlatform GenesyraRender GenesyraEditor GenesyraEditorServices
-                                    GenesyraUiHost GraphicsUICore)
+                                    GenesyraUiHost GraphicsUI::Core)
 # 게임 앱 층 (APP-B-02, ADR-0250) — 런타임 위의 게임 화면 (Player · 게임 UI 그리기 · 키 창 · 프레임 렌더러 · GameApp). 앱 셸 · 토큰 · uihost 는 되고 (ImGui 는 없다 — ADR-0288 · 0289)
 # 제작 코드 · IDE · Studio 앱 (ADR-0260) 은 링크하지 않는다
 sbx_forbid_link(GenesyraClientGame  GenesyraEditor GenesyraEditorServices GenesyraStudioGui GenesyraGuiKit GenesyraIdeGui GenesyraIdeServices
@@ -197,7 +196,7 @@ endforeach()
 # 서버 · 도구 전용 구성 (APP-C-03, ADR-0244): GUI 스택 타깃이 하나라도 생겼으면 구성을 멈춘다 (실수로 다시 들어오는 의존을 막는다).
 # 아래 줄은 CTest arch_headless_configure 가 판정에 쓴다
 if(NOT SBX_BUILD_GUI)
-    foreach(_sbx_gui_target GenesyraPlatform GenesyraRender GraphicsSDKCore GenesyraUiHost GraphicsUICore GraphicsUISdkRenderer GenesyraAppShell
+    foreach(_sbx_gui_target GenesyraPlatform GenesyraRender GraphicsSDK::Core GenesyraUiHost GraphicsUI::Core GraphicsUI::SdkRenderer GenesyraAppShell
                             GenesyraGuiKit GenesyraStudioGui GenesyraEditor GenesyraIdeGui GenesyraClientRuntime GenesyraClientGame GenesyraStudioApp GenesyraClient GenesyraStudio GenesyraIDE
                             GenesyraHubGui GenesyraHub)
         if(TARGET ${_sbx_gui_target})

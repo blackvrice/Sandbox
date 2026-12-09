@@ -50,7 +50,7 @@ Simulation 코드 docs/04-DETERMINISM.md  ★ 다른 모든 문서보다 우선�
 - ui/ (GenesyraGameUI — 게임 UI) 도 Foundation 만 — core · render · ImGui 를 모른다. (ADR-0079 · 0101)
 - editor/services/ (GenesyraEditorServices — Studio 서비스) 는 Foundation · Script · ui (게임 UI 모델 — ADR-0145) · Core 만 — render · platform · ImGui ·
   나머지 editor/ 를 모른다. (ADR-0089 · 0108)
-- GraphicsUI (<graphics-ui/…> · GenesyraUiHost · GraphicsUICore) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만. uihost/ 는
+- GraphicsUI (<graphics-ui/…> · GenesyraUiHost · GraphicsUI::Core) 는 uihost/ · editor/gui/ · apps/ · tests/ · bench/ · tools/ 만. uihost/ 는
   Foundation · Platform (common) · GraphicsUI Core 만 — Render · ImGui · Core (ECS) 를 모른다. editor/gui/ (Studio 의 GraphicsUI 화면) 는
   Editor Services · uihost 만 — ImGui · Render · 나머지 editor/ 를 모른다. Server 는 링크하지 않는다. (ADR-0174 · 0175)
 - ide/services/ (GenesyraIdeServices) 는 Foundation · Script · Core · Editor Services 만 — GraphicsUI · platform · render · ImGui 를 모른다.

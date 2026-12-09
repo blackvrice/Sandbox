@@ -21,7 +21,7 @@ add_library(GenesyraAppShell STATIC
 )
 add_library(Genesyra::AppShell ALIAS GenesyraAppShell)
 target_link_libraries(GenesyraAppShell PUBLIC GenesyraPlatform GenesyraUiHost GraphicsUI::Core PRIVATE GenesyraRender sbx_warnings) # Render — UiRenderer (바탕 + 층 덮기)
-if(TARGET GraphicsUISdkRenderer)
+if(TARGET GraphicsUI::SdkRenderer) # Graphics 패키지 (ADR-0291) — 고정 패키지에는 늘 있다
     # GraphicsSDK::Core — 어댑터가 SDK 장치 · 텍스처 (gfx::) 를 렌더러에 넘긴다 (render/ 의 GraphicsSdkUiBridge 로 얻는다)
     target_link_libraries(GenesyraAppShell PRIVATE GraphicsUI::SdkRenderer GraphicsSDK::Core)
 endif()
