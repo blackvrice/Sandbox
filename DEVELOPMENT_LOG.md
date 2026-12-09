@@ -7,6 +7,17 @@
 
 ---
 
+## 2026-12-09 — tests · docs: studio_gui_smoke 가 ImGui 배치 파일 대신 GraphicsUI 작업 공간을 본다 (CI 빨강)
+
+**무엇을** — `tests/project/studio_gui_smoke.cmake` 의 마지막 검사가 ImGui 셸의 `studio/layouts/*.ini` 와 그 안의 `[Window][목록]` 같은
+줄을 찾았다. ImGui 는 지웠고 (ADR-0289) 배치는 `.guidock` 이며 사용자가 배치를 바꿨을 때만 쓴다 (열기만 해서는 만들지 않는다 —
+`StudioApplication::saveGuiWorkspaceLayout`, ADR-0290). 그래서 CI (CI=true 라 창을 띄운다) 에서만 "끝날 때 배치를 저장하지 않았다" 로
+실패했다 — d0de84d 부터 PR #5 · #6 · master 24e755f. 이제 워크스페이스 실행 로그의 "GraphicsUI 작업 공간 (… 그룹 N · 패널 M)" 에서 N · M ≥ 1
+을 본다. 저장 · 복원은 test_layout_service · CTest studio_layout 이 맡는다. 13-TESTING · 28-CREATOR-UX-GATES 의 설명도 고쳤다.
+
+**검증** — 정규식을 `cmake -P` 로: CI 로그의 실제 줄 (그룹 4 · 패널 22) 은 맞고, Dock 줄 · 그룹 0 · 패널 0 은 아니다. 로컬 ctest 는 CI 가 아니라
+건너뜀 (창을 띄우지 않는다 — 스크립트 구문은 통과). 실제 창 실행은 이 PR 의 CI 가 본다.
+
 ## 2026-12-09 — apps · uihost · tests · docs: GPU 층이 설정 폰트로 그린다 · 가득 찬 그림 저장소는 썸네일을 읽지 않는다 (PR #6 리뷰)
 
 **무엇을**
