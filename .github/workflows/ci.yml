@@ -17,7 +17,8 @@ concurrency:
 jobs:
   windows-msvc:
     # windows-2022 (VS 2022 · MSVC 14.4x) 로 고정 — Graphics 패키지 (cmake/SbxGraphicsPackage.cmake, ADR-0291) 의 정적 라이브러리를
-    # VS 2022 로 만들었다 (링커는 그보다 새것이어야 한다). 구성이 고정 ZIP 을 GitHub Release 에서 받는다 (.cache/graphics — 실행마다 새로)
+    # VS 2022 로 만들었다 (링커는 그보다 새것이어야 한다). 구성이 고정 ZIP 을 GitHub Release 에서 받는다 (.cache/graphics — 실행마다 새로).
+    # Axiontela 패키지 (axiontela.lock.json — MSVC 19.44, ADR-0292) 도 구성마다 받는다 (%LOCALAPPDATA%/axiontela/cache)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4

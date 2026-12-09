@@ -79,7 +79,7 @@ A3. 아래 계층은 위 계층을 모른다. 의존은 2장의 방향으로만.
 
 | 타깃              | 종류   | 책임                                                                           | 의존 (PUBLIC)                           | 절대 의존 금지                                    |
 |-------------------|--------|--------------------------------------------------------------------------------|-----------------------------------------|---------------------------------------------------|
-| GenesyraFoundation | static | 기본 타입, 수학, 핸들, 컨테이너, 로그, 해시, 파일 IO, Job System, UTF-8, SemVer | 없음                                    | 그 외 전부                                        |
+| GenesyraFoundation | static | 기본 타입, 수학, 핸들, 컨테이너, 로그, 해시, 파일 IO, Job System, UTF-8, SemVer — 구현은 Axiontela 바이너리 패키지, 여기는 sbx:: 전달 헤더 + WAV · 보고 묶음 (ADR-0292) | Axiontela (외부 패키지)                 | 그 외 전부                                        |
 | GenesyraScript     | static | GenesyraScript 컴파일러 (렉서 · 파서 · 검사기 · 코드 생성) · 바이트코드 검증기 · VM · Host 표 · SDK 생성 (v0.3) | Foundation                              | Core, Network, Platform, Render, Editor, 그래픽/OS 헤더 |
 | GenesyraGameUI     | static | 게임 UI (HUD · 메뉴 · 버튼) 문서 모델 · 검사 U1 ~ U8 · 배치 · 그리기 명령 · 포인터 라우팅 (v0.7 M3-T1 ~ T3 — ADR-0079 · 0101). 바인딩 · 문자열은 [계획] M3-T4 ~ M4 | Foundation                              | Core, Network, Platform, Render, Editor, ImGui, 그래픽/OS 헤더 |
 | GenesyraDesignTokens | static | 디자인 토큰 — 색의 정본 (theme/ — UI 기술과 무관, Studio · IDE · Hub · Client 가 같이 — APP-B-02, ADR-0249) | Foundation | Core 이상, Platform, Render, ImGui, GraphicsUI |
