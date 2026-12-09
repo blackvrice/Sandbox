@@ -1,4 +1,19 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/base/Error.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx {
+using axiontela::Error;
+using axiontela::ErrorCode;
+using axiontela::errorCodeName;
+using axiontela::Expected;
+using axiontela::makeError;
+// Sandbox 의 와이어 · 세이브 범위 검사 상한 — Axiontela 가 끝에 추가한 코드 (Timeout · Cancelled · OutOfMemory · SystemError)
+// 를 받아들이지 않도록 Sandbox 자신의 값으로 고정한다 (axiontela::kLastErrorCode 를 쓰지 않는다).
+inline constexpr ErrorCode kLastErrorCode = ErrorCode::RateLimited;
+} // namespace sbx
+#else
 // 복구 가능한 실패의 표현. docs/12-CODING-STANDARDS.md 5장.
 //
 // - 프로그래머 오류(불변식 위반)는 SBX_ASSERT 로.
@@ -49,3 +64,4 @@ using Expected = std::expected<T, Error>;
 }
 
 } // namespace sbx
+#endif // SBX_USE_AXIONTELA

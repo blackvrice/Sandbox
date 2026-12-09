@@ -1,4 +1,25 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+// Sandbox 빌드가 SBX_ENABLE_ASSERTS 를 정했으면 그 값을 Axiontela 에도 준다
+#if defined(SBX_ENABLE_ASSERTS) && !defined(AXIONTELA_ENABLE_ASSERTS)
+#define AXIONTELA_ENABLE_ASSERTS SBX_ENABLE_ASSERTS
+#endif
+#include <axiontela/diagnostics/Assert.hpp>
+#ifndef SBX_ENABLE_ASSERTS
+#define SBX_ENABLE_ASSERTS AXIONTELA_ENABLE_ASSERTS
+#endif
+#define SBX_ASSERT(cond, msg) AXIONTELA_ASSERT(cond, msg)
+#define SBX_VERIFY(cond, msg) AXIONTELA_VERIFY(cond, msg)
+namespace sbx {
+using axiontela::AssertHandler;
+using axiontela::AssertInfo;
+using axiontela::setAssertHandler;
+namespace detail {
+using axiontela::detail::assertFailed;
+} // namespace detail
+} // namespace sbx
+#else
 // 불변식 검사. docs/12-CODING-STANDARDS.md 5장.
 //
 //   SBX_ASSERT(cond, "msg")  Debug(또는 SBX_ENABLE_ASSERTS=1)에서만 평가. Release 에서는 cond 를 평가하지 않는다.
@@ -59,3 +80,4 @@ void assertFailed(const char* expression, const char* message, std::source_locat
             ::sbx::detail::assertFailed(#cond, (msg), ::std::source_location::current(), true);                        \
         }                                                                                                              \
     } while (false)
+#endif // SBX_USE_AXIONTELA

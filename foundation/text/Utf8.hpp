@@ -1,4 +1,12 @@
 #pragma once
+// [Axiontela 이전] SBX_USE_AXIONTELA=1 이면 Axiontela 로 전달하고, 0 이면 아래의 원래 구현을 쓴다 (feature/axiontela-integration).
+#if SBX_USE_AXIONTELA
+#include <axiontela/text/Utf8.hpp>
+#include "foundation/types/Types.hpp"
+namespace sbx::utf8 {
+using namespace axiontela::utf8; // utf8 하위 이름공간 전체 (Sandbox 쪽에 같은 이름의 선언이 없다)
+} // namespace sbx::utf8
+#else
 // UTF-8 인코딩·디코딩. 엔진의 문자열은 UTF-8 이다 (docs/12-CODING-STANDARDS.md).
 // 잘못된 코드 포인트(서로게이트 영역, 0x10FFFF 초과)는 U+FFFD 로 바꾼다.
 
@@ -104,3 +112,4 @@ inline void append(std::string& out, char32_t cp) {
 }
 
 } // namespace sbx::utf8
+#endif // SBX_USE_AXIONTELA
