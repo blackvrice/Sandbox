@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **38건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **39건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -17,6 +17,8 @@
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
+| `platform/audio/SonorytaOk.cpp` | 0 — platform/audio 는 Sonoryta 허용 (IAudioBackend 어댑터 — ADR-0295) |
+| `platform/common/BadSonoryta.hpp` | banned-header(sonoryta) = 1 — Sonoryta 는 platform/audio 밖에서 include 하지 않는다 |
 | `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — GenesyraScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
 | `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — GenesyraGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
 | `editor/services/BadService.hpp` | banned-header(imgui) + subpath-direction(editor/Editor.hpp · render) = 3 — Studio 서비스는 UI · render 를 모른다 (v0.8 ST-06-1) |
@@ -35,4 +37,4 @@
 | `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
 | `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
 | `apps/ide/BadIdeMain.cpp` | banned-header(imgui) = 1 — GenesyraIDE · GenesyraHub 의 main 은 ImGui 를 모른다 (GuiWindowHost, ADR-0285) |
-| **합계** | **38** |
+| **합계** | **39** |

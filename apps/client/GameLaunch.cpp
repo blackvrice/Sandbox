@@ -18,8 +18,8 @@
 #include "network/protocol/Messages.hpp"
 #include "network/transport/EnetTransport.hpp"
 #include "network/transport/SimulatedTransport.hpp"
-#include "platform/audio/MixerAudioBackend.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
+#include "platform/audio/SonorytaAudioBackend.hpp"
 #include "platform/common/HeadlessWindow.hpp"
 #include "platform/crash/CrashHandler.hpp"
 #include "render/rhi/RenderDevice.hpp"
@@ -239,18 +239,16 @@ std::optional<int> GameLaunch::start() {
     m_saveDefaults = worldSaveDefaults(opts);
     m_contentRoot = opts.contentRoot.empty() ? io::dataDir("content", SBX_DEFAULT_CONTENT_DIR)
                                              : std::filesystem::path(opts.contentRoot);
-    // 오디오 (v0.11 NG-17, ADR-0153): 헤드리스 · --no-audio 면 Null (소리 없음 — 이벤트는 센다), 아니면 OS 장치 위의 믹서 — 장치가
-    // 없거나 열지 못하면 Null 로 (경고)
+    // 오디오 (v0.11 NG-17 · ADR-0295): 헤드리스 · --no-audio 면 Null (소리 없음 — 이벤트는 센다), 아니면 Sonoryta 엔진 (OS 기본 출력
+    // 장치) — 장치가 없거나 열지 못하면 Null 로 (경고)
     if (!opts.headless && !opts.noAudio) {
-        if (auto device = platform::createSystemAudioDevice()) {
-            auto mixer = std::make_unique<platform::MixerAudioBackend>(std::move(device));
-            if (mixer->init({})) {
-                log::info("client", "오디오: {} · {} Hz · {} 채널", mixer->deviceName(), mixer->desc().sampleRate,
-                          mixer->desc().channels);
-                m_audio = std::move(mixer);
-            } else {
-                log::warn("client", "오디오 장치를 열지 못했다 — 소리 없이 계속");
-            }
+        auto sonoryta = std::make_unique<platform::SonorytaAudioBackend>();
+        if (sonoryta->init({})) {
+            log::info("client", "오디오: {} · {} Hz · {} 채널", sonoryta->deviceName(), sonoryta->desc().sampleRate,
+                      sonoryta->desc().channels);
+            m_audio = std::move(sonoryta);
+        } else {
+            log::warn("client", "오디오 장치를 열지 못했다 — 소리 없이 계속");
         }
     }
     if (!m_audio) {
@@ -420,7 +418,8 @@ platform::FramePacer* GameLaunch::beginRun() {
         m_pacer = std::make_unique<platform::FramePacer>(m_fps);
         log::info("client", "프레임 페이싱 {} Hz ({})", m_fps, m_pacer->highResolution() ? "고해상도 타이머" : "sleep_until");
     }
-    log::info("client", "창 {}, 렌더러 {}, 오디오 null", m_window->backendName(), m_renderer ? kRendererName : "없음");
+    log::info("client", "창 {}, 렌더러 {}, 오디오 {}", m_window->backendName(), m_renderer ? kRendererName : "없음",
+              dynamic_cast<const platform::NullAudioBackend*>(m_audio.get()) != nullptr ? "null" : "Sonoryta");
     return m_pacer.get();
 }
 

@@ -1,6 +1,6 @@
 // 오디오 출력 (v0.11 NG-17, ADR-0153): WAV 디코더 (PCM 8 · 16 · 24 · 32 · float · EXTENSIBLE · 홀수 덩어리 · 잘린 data,
 // 거절 — 머리 · 채널 · 표본율 · 비트 · blockAlign), 소프트웨어 믹서 (표본 · 볼륨 · 버스 · 마스터 · 패닝 · 거리 · pitch
-// 리샘플 · 반복 · 끝 → update 가 거둔다 · 목소리 상한 · unload · 자르기), 팩 sounds.json (asset: · assets/ · 경고),
+// 리샘플 · 반복 · 끝 → update 가 거둔다 · 목소리 상한 · unload · 마스터 리미터 — Sonoryta, ADR-0295), 팩 sounds.json (asset: · assets/ · 경고),
 // client.playSound → 재생 (이벤트 → 소리), 장치 없는 앱은 Null. 실제 장치 출력은 수동 QA (세 OS).
 #include <doctest/doctest.h>
 
@@ -19,9 +19,8 @@
 #include "core/components/RegisterCoreComponents.hpp"
 #include "core/content/ContentLoader.hpp"
 #include "core/script/ClientScriptSystems.hpp"
-#include "foundation/audio/WavDecoder.hpp"
-#include "platform/audio/MixerAudioBackend.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
+#include "platform/audio/SonorytaAudioBackend.hpp"
 #include "script/lang/Codegen.hpp"
 
 using namespace sbx;
@@ -83,9 +82,27 @@ std::vector<u8> pcm16(const std::vector<i16>& v) {
     return b;
 }
 
-// 장치 없는 믹서 (48 kHz 스테레오) 와 소리 하나
+// 디코드 결과 (decodeSoundAsset → 표본 · 길이)
+struct Decoded {
+    u32 sampleRate = 0;
+    u16 channels = 0;
+    std::vector<f32> samples;
+    [[nodiscard]] u64 frames() const noexcept { return channels == 0 ? 0 : samples.size() / channels; }
+    [[nodiscard]] f64 seconds() const noexcept { return static_cast<f64>(frames()) / static_cast<f64>(sampleRate); }
+};
+Expected<Decoded> decodeWav(const std::vector<u8>& bytes) {
+    auto a = platform::decodeSoundAsset(bytes);
+    if (!a) {
+        return std::unexpected(a.error());
+    }
+    REQUIRE(a->samples);
+    REQUIRE(a->samples->size() == a->frameCount * a->channels);
+    return Decoded{a->sampleRate, a->channels, *a->samples};
+}
+
+// 장치 없는 Sonoryta 엔진 (오프라인 — 48 kHz 스테레오) 과 소리 하나
 struct Mix {
-    platform::MixerAudioBackend mixer;
+    platform::SonorytaAudioBackend mixer{platform::SonorytaAudioBackend::Output::Offline};
     Mix() { REQUIRE(mixer.init({48000, 2, 4})); }
     platform::SoundHandle load(std::vector<f32> samples, u16 channels = 1, u32 rate = 48000) {
         platform::SoundAsset a;
@@ -106,7 +123,7 @@ struct Mix {
 
 TEST_SUITE("platform") {
     TEST_CASE("WAV (v0.11 NG-17): PCM 8 · 16 · 24 · 32 · float · EXTENSIBLE · 홀수 덩어리 · 잘린 data") {
-        auto m16 = audio::decodeWav(wav(1, 1, 22050, 16, pcm16({0, 16384, -32768, 32767})));
+        auto m16 = decodeWav(wav(1, 1, 22050, 16, pcm16({0, 16384, -32768, 32767})));
         REQUIRE_MESSAGE(m16.has_value(), m16.error().describe());
         CHECK(m16->sampleRate == 22050);
         CHECK(m16->channels == 1);
@@ -115,13 +132,13 @@ TEST_SUITE("platform") {
         CHECK(m16->samples[2] == doctest::Approx(-1.f));
         CHECK(m16->seconds() == doctest::Approx(4.0 / 22050.0));
 
-        auto s8 = audio::decodeWav(wav(1, 2, 8000, 8, {128, 255, 0, 128}, false, true));
+        auto s8 = decodeWav(wav(1, 2, 8000, 8, {128, 255, 0, 128}, false, true));
         REQUIRE(s8.has_value());
         CHECK(s8->frames() == 2);
         CHECK(s8->samples[0] == doctest::Approx(0.f));
         CHECK(s8->samples[2] == doctest::Approx(-1.f));
 
-        auto s24 = audio::decodeWav(wav(1, 1, 48000, 24, {0x00, 0x00, 0x40, 0x00, 0x00, 0xC0}));
+        auto s24 = decodeWav(wav(1, 1, 48000, 24, {0x00, 0x00, 0x40, 0x00, 0x00, 0xC0}));
         REQUIRE(s24.has_value());
         CHECK(s24->samples[0] == doctest::Approx(0.5f));
         CHECK(s24->samples[1] == doctest::Approx(-0.5f));
@@ -131,30 +148,30 @@ TEST_SUITE("platform") {
         const f32 nan = std::nanf("");
         std::memcpy(f32data.data(), &a, 4);
         std::memcpy(f32data.data() + 4, &nan, 4);
-        auto fl = audio::decodeWav(wav(3, 1, 44100, 32, f32data, true));
+        auto fl = decodeWav(wav(3, 1, 44100, 32, f32data, true));
         REQUIRE_MESSAGE(fl.has_value(), fl.error().describe());
         CHECK(fl->samples[0] == doctest::Approx(0.25f));
         CHECK(fl->samples[1] == 0.f); // NaN → 0
 
         std::vector<u8> cut = wav(1, 1, 48000, 16, pcm16({100, 200, 300}));
         cut.resize(cut.size() - 3); // 마지막 표본 하나 반 — 온전한 프레임만
-        auto c = audio::decodeWav(cut);
+        auto c = decodeWav(cut);
         REQUIRE(c.has_value());
         CHECK(c->frames() == 1);
     }
 
     TEST_CASE("WAV (v0.11 NG-17): 거절 — 머리 · fmt · data · 채널 · 표본율 · 비트 · 형식 · blockAlign") {
-        CHECK_FALSE(audio::decodeWav(std::vector<u8>{1, 2, 3}).has_value());
-        CHECK_FALSE(audio::decodeWav(wav(1, 3, 48000, 16, pcm16({0, 0, 0}))).has_value());
-        CHECK_FALSE(audio::decodeWav(wav(1, 1, 4000, 16, pcm16({0}))).has_value());
-        CHECK_FALSE(audio::decodeWav(wav(1, 1, 48000, 12, pcm16({0}))).has_value());
-        CHECK_FALSE(audio::decodeWav(wav(2, 1, 48000, 16, pcm16({0}))).has_value()); // ADPCM
+        CHECK_FALSE(decodeWav(std::vector<u8>{1, 2, 3}).has_value());
+        CHECK_FALSE(decodeWav(wav(1, 3, 48000, 16, pcm16({0, 0, 0}))).has_value());
+        CHECK_FALSE(decodeWav(wav(1, 1, 4000, 16, pcm16({0}))).has_value());
+        CHECK_FALSE(decodeWav(wav(1, 1, 48000, 12, pcm16({0}))).has_value());
+        CHECK_FALSE(decodeWav(wav(2, 1, 48000, 16, pcm16({0}))).has_value()); // ADPCM
         std::vector<u8> noData = wav(1, 1, 48000, 16, {});
         noData.resize(noData.size() - 8); // data 덩어리 머리를 뺀다
-        CHECK_FALSE(audio::decodeWav(noData).has_value());
+        CHECK_FALSE(decodeWav(noData).has_value());
         std::vector<u8> badAlign = wav(1, 2, 48000, 16, pcm16({0, 0}));
         badAlign[32] = 3; // blockAlign
-        CHECK_FALSE(audio::decodeWav(badAlign).has_value());
+        CHECK_FALSE(decodeWav(badAlign).has_value());
     }
 
     TEST_CASE("믹서 (v0.11 NG-17): 표본 · 볼륨 · 버스 · 마스터 · 반복 · 끝 → update · 목소리 상한 · unload · 자르기") {
@@ -179,21 +196,29 @@ TEST_SUITE("platform") {
         m.mixer.setBusVolume(platform::AudioBus::Ui, 0.5f);
         m.mixer.setBusVolume(platform::AudioBus::Master, 0.5f);
         const platform::VoiceId loop = m.mixer.play(s, p);
+        (void)m.render(10); // 버스 볼륨 바꿈은 한 블록에 걸쳐 이어진다 (딸깍 소리 없음 — Sonoryta)
         out = m.render(10);
         CHECK(out[18] == doctest::Approx(0.0625f)); // 0.5 × 0.5 × 0.5 × 0.5, 반복이라 끝나지 않는다
         CHECK(m.mixer.playing(loop));
         m.mixer.stop(loop);
         CHECK_FALSE(m.mixer.playing(loop));
+        out = m.render(512); // stop 은 끊지 않고 4 ms (192 프레임) 감쇠 — 딸깍 소리 없음 (ADR-0295)
+        CHECK(out[0] > 0.05f);
+        CHECK(out[0] <= 0.0625f + 1e-4f);
+        CHECK(out[2 * 100] < out[0]);
+        CHECK(out[2 * 511] == 0.f);
         m.mixer.setBusVolume(platform::AudioBus::Master, 1.f);
 
-        // 자르기 · 목소리 상한 (4)
+        // 마스터 리미터 (−0.3 dBFS — 옛 [-1, 1] 자르기 대신, ADR-0295) · 목소리 상한 (4)
         const platform::SoundHandle loud = m.load({1.f, 1.f});
         for (int i = 0; i < 4; ++i) {
             CHECK(m.mixer.play(loud, {}).valid());
         }
         CHECK_FALSE(m.mixer.play(loud, {}).valid());
         out = m.render(1);
-        CHECK(out[0] == 1.f);
+        const f32 ceiling = std::pow(10.f, -0.3f / 20.f);
+        CHECK(out[0] > 0.9f);
+        CHECK(out[0] <= ceiling + 1e-4f); // 1 × 4 목소리 — 넘지 않는다
         // unload 는 그 소리의 목소리를 멈춘다
         m.mixer.unload(loud);
         CHECK(m.mixer.activeVoiceCount() == 0);
@@ -214,14 +239,14 @@ TEST_SUITE("platform") {
         const f32 far = 1.f / (1.f + 100.f / platform::kAudioFalloff);
         CHECK(out[1] == doctest::Approx(std::sqrt(2.f) * far));
 
-        // 24 kHz 소리 → 48 kHz: 한 표본이 두 프레임 (선형 보간) — 0, 0.5, 1
+        // 24 kHz 소리 → 48 kHz: 한 표본이 두 프레임 (선형 보간) — 0, 0.25, 0.5 (리미터 아래 크기)
         Mix r;
-        const platform::SoundHandle ramp = r.load({0.f, 1.f}, 1, 24000);
+        const platform::SoundHandle ramp = r.load({0.f, 0.5f}, 1, 24000);
         (void)r.mixer.play(ramp, {});
         out = r.render(4);
         CHECK(out[0] == doctest::Approx(0.f));
-        CHECK(out[2] == doctest::Approx(0.5f));
-        CHECK(out[4] == doctest::Approx(1.f));
+        CHECK(out[2] == doctest::Approx(0.25f));
+        CHECK(out[4] == doctest::Approx(0.5f));
         // pitch 2 — 같은 소리가 두 배 빠르다
         Mix q;
         const platform::SoundHandle steps = q.load({0.f, 0.25f, 0.5f, 0.75f});
@@ -400,14 +425,18 @@ TEST_SUITE("platform") {
         client::applyScriptSounds(lib, m.mixer, sys.host().sounds(), stats);
         CHECK(m.mixer.busVolume(platform::AudioBus::Sfx) == doctest::Approx(0.5f));
         CHECK(m.mixer.busVolume(platform::AudioBus::Ui) == doctest::Approx(1.f)); // 7 → 1 로 자름
+        (void)m.render(8);                        // 버스 볼륨 바꿈은 한 블록에 걸쳐 이어진다 (Sonoryta)
         out = m.render(8);                        // pitch 2 · 3 표본 — 반복이라 계속 소리
         CHECK(out[14] == doctest::Approx(0.25f)); // 0.5 × sfx 0.5
         CHECK(m.mixer.activeVoiceCount() == 1);
 
         sys.run({});
         client::applyScriptSounds(lib, m.mixer, sys.host().sounds(), stats);
-        out = m.render(2);
-        CHECK(out[0] == doctest::Approx(0.f));
+        CHECK(m.mixer.activeVoiceCount() == 0); // stopSound — 목소리는 바로 끝난다
+        out = m.render(1024);                   // 소리는 4 ms 감쇠 뒤 (딸깍 소리 없음)
+        CHECK(std::abs(out[0]) < 0.3f);
+        CHECK(out[2 * 1023] == doctest::Approx(0.f));
+        CHECK(out[2 * 1023 + 1] == doctest::Approx(0.f));
         m.mixer.update(0.f);
         CHECK(m.mixer.activeVoiceCount() == 0);
         CHECK(stats.played == 2);

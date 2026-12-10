@@ -7,8 +7,8 @@
 
 #include "core/asset/AssetDatabase.hpp"
 #include "core/project/GameProject.hpp"
-#include "foundation/audio/WavDecoder.hpp"
 #include "foundation/io/FileIo.hpp"
+#include "platform/audio/SonorytaAudioBackend.hpp"
 
 namespace sbx::client {
 
@@ -160,18 +160,12 @@ PackSoundsResult loadPackSounds(SoundLibrary& library, platform::IAudioBackend& 
                 warn(bytes.error().describe());
                 continue;
             }
-            auto decoded = audio::decodeWav(std::span(reinterpret_cast<const u8*>(bytes->data()), bytes->size()));
-            if (!decoded) {
-                warn(decoded.error().describe());
+            auto sa = platform::decodeSoundAsset(std::span(reinterpret_cast<const u8*>(bytes->data()), bytes->size()), id);
+            if (!sa) {
+                warn(sa.error().describe());
                 continue;
             }
-            platform::SoundAsset sa;
-            sa.name = id;
-            sa.sampleRate = decoded->sampleRate;
-            sa.channels = decoded->channels;
-            sa.frameCount = decoded->frames();
-            sa.samples = std::make_shared<const std::vector<f32>>(std::move(decoded->samples));
-            e.handle = audio.load(sa);
+            e.handle = audio.load(*sa);
             if (!e.handle.valid()) {
                 warn("오디오 백엔드가 받지 않았다");
                 continue;
