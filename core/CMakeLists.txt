@@ -196,8 +196,45 @@ add_library(GenesyraCore STATIC
 )
 add_library(Genesyra::Core ALIAS GenesyraCore)
 
+# 컴포넌트 바이너리 와이어 (core/serialization/BinaryCodec.hpp — 복제 · 세이브의 컴포넌트 값) 는 Serivexa 직렬화 SDK 바이너리
+# 패키지의 Genesyra legacy 코덱 (ADR-0294). BinaryCodec 이 헤더 템플릿이라 Serivexa::Binary 는 PUBLIC (소비자도 헤더가 필요하다) —
+# <serivexa/…> 를 include 하는 곳은 core/serialization 뿐 (check_includes.py).
+#   SBX_SERIVEXA_MODE  PACKAGE (기본 — serivexa.lock.json 의 판 · SHA-256 으로 GitHub Release 를 받는다, 캐시 SERIVEXA_CACHE_DIR)
+#                      SYSTEM (설치된 SDK — Serivexa_DIR · CMAKE_PREFIX_PATH) · SOURCE (Serivexa 체크아웃 — SDK 를 고치며 시험할 때만)
+# 잠금 파일에는 Windows x64 패키지만 둔다 — Linux · macOS 는 SOURCE 로 (ADR-0279 · 0294).
+set(SBX_SERIVEXA_MODE "PACKAGE" CACHE STRING "Serivexa 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_SERIVEXA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_SERIVEXA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Serivexa" CACHE PATH "Serivexa 체크아웃 (SOURCE 모드)")
+
+# 두 잠금 파일의 Axiontela 는 같아야 한다 — Serivexa 패키지는 그 판으로 빌드됐고 (manifest dependencies — EXACT), 한 프로세스에
+# Axiontela 는 하나다 (network/CMakeLists.txt 의 Nexoryta 와 같은 규칙)
+file(READ "${PROJECT_SOURCE_DIR}/axiontela.lock.json" _sbx_ax_lock)
+file(READ "${PROJECT_SOURCE_DIR}/serivexa.lock.json" _sbx_sx_lock)
+string(JSON _sbx_ax_a GET "${_sbx_ax_lock}" sdks Axiontela)
+string(JSON _sbx_ax_b GET "${_sbx_sx_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_b}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "serivexa.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0294)")
+endif()
+
+include("${PROJECT_SOURCE_DIR}/cmake/SerivexaDependency.cmake")
+serivexa_dependency(
+    MODE ${SBX_SERIVEXA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/serivexa.lock.json"
+    SOURCE_DIR "${SBX_SERIVEXA_SOURCE_DIR}"
+    COMPONENTS Binary)
+
+# 패키지에는 Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release lib (/MD) 로 (foundation/CMakeLists.txt 와 같은 이유)
+get_property(_sbx_serivexa_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_serivexa_targets)
+    if(_t MATCHES "^(Serivexa|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 target_link_libraries(GenesyraCore
     PUBLIC  GenesyraFoundation
+            Serivexa::Binary           # BinaryCodec.hpp 가 헤더 템플릿 — 소비자도 serivexa 헤더가 필요하다 (ADR-0294)
             GenesyraScript             # 스크립트 컴파일러 · VM (v0.3 — core/script 가 Host 바인딩, ADR-0056 9)
             GenesyraGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
             sbx_nlohmann_json         # JsonVisitor 가 헤더 템플릿이라 소비자도 json 헤더가 필요하다
