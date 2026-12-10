@@ -149,8 +149,15 @@ ComponentTypeId dynamicComponentTypeId(std::string_view name) {
     return id;
 }
 
+namespace {
+ComponentPoolInfo poolInfoOf(const DynamicComponentLayout& l) noexcept {
+    // name 은 레이아웃의 문자열을 가리킨다 — 풀이 레이아웃 (shared_ptr) 을 쥐고 있어 수명이 같다
+    return ComponentPoolInfo{l.name(), l.stableId(), l.typeId(), l.flags(), l.version(), l.stride(), alignof(std::max_align_t), false};
+}
+} // namespace
+
 DynamicComponentPool::DynamicComponentPool(std::shared_ptr<const DynamicComponentLayout> layout)
-    : m_layout(std::move(layout)) {}
+    : ComponentPoolBase(poolInfoOf(*layout)), m_layout(std::move(layout)) {}
 
 bool DynamicComponentPool::remove(EntityId e) {
     const u32 i = indexOf(e);
@@ -186,6 +193,9 @@ void* DynamicComponentPool::emplaceDefaultRaw(EntityId e, Tick tick) {
     if (void* existing = getRawForWrite(e, tick)) {
         return existing;
     }
+    // 할당할 수 있는 것을 모두 먼저 (Cytoryta 풀과 같은 강한 보장)
+    ensureSparsePage(e);
+    reserveIndexArraysForOneMore();
     const auto i = static_cast<u32>(m_dense.size());
     const usize stride = m_layout->stride();
     m_data.insert(m_data.end(), m_layout->defaults(), m_layout->defaults() + stride);
@@ -198,7 +208,7 @@ void* DynamicComponentPool::emplaceDefaultRaw(EntityId e, Tick tick) {
 
 const void* DynamicComponentPool::getRaw(EntityId e) const noexcept {
     const u32 i = indexOf(e);
-    return i == kNone ? nullptr : m_data.data() + static_cast<usize>(i) * m_layout->stride();
+    return i == kNone ? nullptr : valueAtRaw(i);
 }
 
 void* DynamicComponentPool::getRawForWrite(EntityId e, Tick tick) noexcept {
@@ -210,12 +220,36 @@ void* DynamicComponentPool::getRawForWrite(EntityId e, Tick tick) noexcept {
     return m_data.data() + static_cast<usize>(i) * m_layout->stride();
 }
 
-Expected<void> DynamicComponentPool::validate() const {
-    if (m_data.size() != m_dense.size() * m_layout->stride()) {
-        return makeError(ErrorCode::ValidationFailed, "P2: dense/data 크기 불일치 (바이트 ≠ 개수 × stride)",
-                         std::string(name()));
+const void* DynamicComponentPool::valueAtRaw(usize denseIndex) const noexcept {
+    return m_data.data() + denseIndex * m_layout->stride();
+}
+
+std::unique_ptr<ComponentPoolBase> DynamicComponentPool::clone() const {
+    auto copy = std::make_unique<DynamicComponentPool>(m_layout);
+    copy->copyIndexFrom(*this);
+    copy->m_data = m_data;
+    return copy;
+}
+
+bool DynamicComponentPool::copyValue(EntityId src, EntityId dst, Tick tick) {
+    const void* from = getRaw(src);
+    if (from == nullptr) {
+        return false;
     }
-    return validateIndex(m_dense.size());
+    const usize stride = m_layout->stride();
+    std::vector<std::byte> value(static_cast<const std::byte*>(from), static_cast<const std::byte*>(from) + stride);
+    void* to = emplaceDefaultRaw(dst, tick); // 배열이 재배치될 수 있어 값을 먼저 복사해 둔다
+    std::memcpy(to, value.data(), stride);
+    return true;
+}
+
+void DynamicComponentPool::reserve(usize count) {
+    reserveIndexArrays(count);
+    m_data.reserve(count * m_layout->stride());
+}
+
+usize DynamicComponentPool::memoryBytes() const noexcept {
+    return indexMemoryBytes() + m_data.capacity();
 }
 
 } // namespace sbx::ecs

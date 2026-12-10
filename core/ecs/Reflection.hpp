@@ -16,6 +16,7 @@
 #include <limits>
 #include <string_view>
 
+#include <cytoryta/component/Reflection.hpp>
 #include "foundation/types/Types.hpp"
 
 namespace sbx::ecs {
@@ -31,37 +32,12 @@ enum class Hint : u8 {
     BehaviorRef, // ContentId — 콘텐츠의 BehaviorGraph id
 };
 
-struct FieldMeta {
-    f64 min = -std::numeric_limits<f64>::infinity();
-    f64 max = std::numeric_limits<f64>::infinity();
-    bool hasRange = false;
-    u8 quantizeBits = 0;        // 0 = 양자화 없음 (네트워크, Phase 10)
-    std::string_view unit = {}; // 에디터 표시용 ("m/s", "tick")
-
-    static constexpr FieldMeta range(f64 lo, f64 hi) noexcept {
-        FieldMeta m;
-        m.min = lo;
-        m.max = hi;
-        m.hasRange = true;
-        return m;
-    }
-};
+using cytoryta::FieldMeta;    // 범위 · 양자화 비트 · 단위 — Cytoryta 와 같은 구조
+using cytoryta::Reflectable;  // reflect(v, c) 가 있거나 빈 타입 (태그)
+using cytoryta::visitConst;
 
 namespace detail {
-// Reflectable 개념 검사용. 어떤 필드 타입이든 받아서 버린다.
-struct NullVisitor {
-    template <class F>
-    void field(std::string_view, F&, Hint = Hint::None, const FieldMeta& = {}) {}
-};
+using cytoryta::detail::NullVisitor;
 } // namespace detail
-
-template <class T>
-concept Reflectable = requires(detail::NullVisitor& v, T& t) { reflect(v, t); };
-
-// 쓰기 전용 Visitor 로 const 객체를 순회한다. Visitor 는 값을 바꾸지 않아야 한다.
-template <class V, Reflectable T>
-void visitConst(V& visitor, const T& object) {
-    reflect(visitor, const_cast<T&>(object)); // NOLINT(cppcoreguidelines-pro-type-const-cast)
-}
 
 } // namespace sbx::ecs
