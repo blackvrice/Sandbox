@@ -343,7 +343,7 @@ ECS 의 엔티티 · 컴포넌트 풀 · Registry (= `cytoryta::World` + Genesyr
              Simulation · Diagnostics — Debug · Release 만), include/cytoryta, lib/cmake/Cytoryta, docs, LICENSE · THIRD_PARTY_NOTICES.md
 플랫폼       잠금 파일에는 Windows x64 만. Linux · macOS 는 -D SBX_CYTORYTA_MODE=SOURCE -D SBX_CYTORYTA_SOURCE_DIR=<체크아웃>
 연결 도구    cmake/CytorytaDependency.cmake — Cytoryta 패키지 lib/cmake/Cytoryta/consumer/ 의 사본 (고치려면 그쪽에서)
-릴리스 전    v0.1.0 은 아직 GitHub 에 게시되지 않았다 — 캐시 폴더에 같은 SHA-256 의 ZIP 을 두면 받지 않고 쓴다
+오프라인     캐시 폴더에 같은 SHA-256 의 ZIP 을 두면 받지 않고 쓴다
 
 갱신
 1. Cytoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)

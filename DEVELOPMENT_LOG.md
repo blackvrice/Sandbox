@@ -29,9 +29,9 @@
 - WorldHash: 표본 · 리플레이 9 실행 (campfire t2701 · dungeon t134 · mana_regen t1801 · omok t53 · orbs t118 · tictactoe t39 ·
   playthrough · replay_record t3691 · client_replay t120) 의 tick · hash 가 origin/master 빌드와 같다.
 - RelWithDebInfo (패키지의 Release lib) 전체 빌드 통과 · unit_ecs · property_ecs · unit_core · unit_persist · unit_network · unit_script · unit_content 7/7.
+- Cytoryta v0.1.0 릴리스 (https://github.com/blackvrice/Cytoryta/releases/tag/v0.1.0) 게시 뒤, 빈 캐시 (CYTORYTA_CACHE_DIR) 의 새 구성이 잠금 파일 URL 에서 받아 SHA-256 을 확인하고 find_package 한다.
 
 **남은 것**
-- Cytoryta v0.1.0 GitHub 릴리스 게시 (잠금 파일 URL 의 자리). 그 전에는 캐시에 같은 ZIP 을 두거나 SOURCE · SYSTEM.
 - Linux · macOS Cytoryta 패키지.
 - `view.each` 가 구조를 잠그는 차이 — 지금 시험에서 걸린 곳은 없지만 새 코드는 each 안 구조 변경을 ECB 로.
 

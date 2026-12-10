@@ -33,8 +33,7 @@ WorldHash 루프 (옵션으로 Genesyra 배치), RandomService, stableId — 7 �
   origin/master 빌드와 같다 — 15-BUILD 5.5).
 - **동작 차이 하나**: `view.each(...)` 는 도는 동안 구조를 잠근다 (옛 View::each 는 잠그지 않았다). 그 안에서 create · destroy · emplace · remove 를
   하면 Debug 에서 단언한다 — EntityCommandBuffer 로. range-for 는 잠그지 않는다 (옛 것과 같다). 현재 시험에서 걸린 곳은 없다.
-- **Cytoryta v0.1.0 릴리스가 아직 게시되지 않았다** — 잠금 파일의 URL 은 게시될 자리다. 그때까지 PACKAGE 구성은 캐시
-  (`CYTORYTA_CACHE_DIR/Cytoryta/0.1.0/windows-x64-msvc/`) 에 같은 SHA-256 의 아카이브를 두거나 SOURCE · SYSTEM 으로.
+- 새 구성은 처음 한 번 Cytoryta 패키지를 받는다 (Windows 약 6.6 MB — v0.1.0 릴리스 2026-12-10). 오프라인이면 캐시에 같은 아카이브를 두거나 SYSTEM.
 - Linux · macOS 패키지는 없다 — `-D SBX_CYTORYTA_MODE=SOURCE`. 이 저장소의 CI 는 Windows 만 (ADR-0279).
 - 대안: (가) 옛 구현을 선택 옵션으로 남김 — 두 구현을 같이 고쳐야 해 하지 않았다. (나) Cytoryta 형을 직접 노출하고 호출하는 코드를 모두 바꿈 —
   변경이 커서 하지 않았다 (전달 층은 이후 지워도 된다).
