@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **38건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **39건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -14,6 +14,8 @@
 | `network/session/BadNexoryta.cpp` | banned-header(nexoryta) = 1 — Nexoryta 는 network/transport 밖에서 모른다 |
 | `core/serialization/SerivexaOk.hpp` | 0 — core/serialization 은 Serivexa 허용 (BinaryCodec — ADR-0294) |
 | `core/BadSerivexa.hpp` | banned-header(serivexa) = 1 — Serivexa 는 core/serialization 밖에서 include 하지 않는다 |
+| `core/asset/ThesorytaOk.cpp` | 0 — core/asset 은 Thesoryta 허용 (에셋 DB 훑기 — ADR-0295) |
+| `core/BadThesoryta.hpp` | banned-header(thesoryta) = 1 — Thesoryta 는 core/asset 밖에서 include 하지 않는다 |
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
@@ -35,4 +37,4 @@
 | `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
 | `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
 | `apps/ide/BadIdeMain.cpp` | banned-header(imgui) = 1 — GenesyraIDE · GenesyraHub 의 main 은 ImGui 를 모른다 (GuiWindowHost, ADR-0285) |
-| **합계** | **38** |
+| **합계** | **39** |

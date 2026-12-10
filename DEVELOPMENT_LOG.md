@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-10 — core · cmake · tests · docs: 에셋 DB 훑기 엔진을 Thesoryta 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제 (ADR-0295)
+
+**무엇을**
+- `core/asset/AssetDatabase.cpp` 의 훑기 (`scanImpl`) 를 Thesoryta v0.1.0 `thesoryta::scanDirectory` 로: 옛 폴더 걷기 · 링크/크기 검사 ·
+  SHA-256 · .meta 짝짓기 · 같은 id 사본/충돌 판정 · 짝 없는 .meta 코드를 지웠다. 남은 것 (Genesyra 규칙): .meta JSON 을 읽는 외부 사이드카 훅,
+  S1 ~ S6 → A1 ~ A5 · 사본 옮기기 (글은 예전 그대로, A5 는 Thesoryta 의 이유를 덧붙임), 프로젝트 경로 규칙 · 대소문자 겹침, 사본 라벨 합치기,
+  groups.json 제외, 새 id 겹침 검사 · .meta 쓰기. `randomAssetId` = `thesoryta::AssetId::generate`. 공개 헤더 · .meta 형식은 그대로.
+  파일 길이는 351 → 411 줄 — 엔진은 빠졌지만 S → A 변환 · 프로젝트 규칙을 맞추는 코드가 그만큼 든다.
+- `thesoryta.lock.json` (Thesoryta 0.1.0 Windows x64 · SHA-256 = 릴리스 .sha256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/ThesorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Thesoryta::Registry PRIVATE.
+- check_includes: `<thesoryta/…>` 는 core/asset 만 (자체 시험 38 → 39 — 픽스처 2 개, README 합계).
+- 문서: ADR-0295 (+ README 표), 15-BUILD (Core 줄 · 5장 표 · 5.5), 17-SOURCE-MAP (AssetDatabase · 연결 도구 줄), 26 A2, CI 주석.
+
+**왜** — 사용자 요청: Thesoryta 바이너리 패키지로 바꾸고 옛 소스를 지운다. render/asset (아틀라스 · PNG 디코드 · GPU 업로드) 과 .sbpkg 는 범위
+밖 — Thesoryta v0.1 에 디코더 · GPU 업로드가 없고 .sbpkg → .tpack 은 패키지 형식 변경이라 따로 (ADR-0295 결과) [계획].
+
+**검증** (Windows MSVC 19.44, windows-msvc Debug)
+- 빌드 성공. unit · arch 26/26 (첫 실행에서 unit_core 가 한 번 실패, 단독 · 재실행 모두 통과 — 재현 안 됨).
+- 전체 ctest (render_tests_warp 제외): 두 번 모두 142 중 141 통과. 실패 1 = `project_doctor` — 이 PC 의 데스크톱 앱이 %LOCALAPPDATA% 를 옮겨 둔 팩 캐시 경로를 프로젝트 밖으로 거절 (master 에서도 같은 실패 — 54 행 기록, 에셋과 무관).
+- 실행 확인: samples/dungeon 사본에 `sbx asset scan` (id 3 · 문제 없음) · 새 PNG 를 넣고 `sbx asset import` — 정규형 .meta (id 128 비트) 를
+  쓰고 다시 훑으면 id 4 · id 없음 0.
+
+**남은 일** — Thesoryta 저장소가 비공개라 CI · 새 PC 는 패키지를 받지 못한다 (이 PC 는 캐시에 같은 아카이브를 넣어 구성) — 공개하거나 다른
+배포 위치가 필요하다. render/asset · .sbpkg 이전은 새 ADR 로.
+
+---
+
 ## 2026-12-10 — core · cmake · tests · docs: 컴포넌트 바이너리 와이어를 Serivexa 패키지로 — 옛 코덱 삭제 (ADR-0294)
 
 **무엇을**

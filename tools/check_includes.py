@@ -107,6 +107,7 @@ PLATFORM_HEADERS = [
     r"windows\.h", r"x11/", r"xcb/", r"wayland-", r"xkbcommon",
     r"miniaudio", r"^enet/", r"^nexoryta/",  # 앞에 붙여 둔다 — <nexoryta/enet/…> 가 enet 패턴에 걸리지 않게
     r"^serivexa/",  # Serivexa 직렬화 SDK — 컴포넌트 바이너리 와이어 구현 (core/serialization) 만 (ADR-0294)
+    r"^thesoryta/",  # Thesoryta 에셋 SDK — 에셋 DB 훑기 엔진 (core/asset) 만 (ADR-0295)
 ]
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
 # ImGui (UI-R10-03, ADR-0289) — 라이브러리 · 렌더러 · 테마 · 앱 셸 층을 지웠다. 어디서도 include 하지 않는다 (<imgui.h> · "…/ImGuiLayer.hpp" …)
@@ -123,6 +124,7 @@ RESTRICTED = [
     ("ui/", set()),
     ("core/", set()),
     ("core/serialization/", {r"^serivexa/"}),  # Serivexa 는 BinaryCodec (컴포넌트 바이너리 와이어) 안에서만 (ADR-0294)
+    ("core/asset/", {r"^thesoryta/"}),  # Thesoryta 는 에셋 DB 훑기 (AssetDatabase.cpp) 안에서만 (ADR-0295)
     ("network/", set()),
     ("network/transport/", {r"^nexoryta/"}),  # Nexoryta 네트워크 SDK 는 전송 구현 안에서만 (ADR-0293). ENet 은 어디서도
     ("render/rhi/", set()),
