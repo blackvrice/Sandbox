@@ -7,6 +7,34 @@
 
 ---
 
+## 2026-12-10 — core · cmake · docs: ECS 구현을 Cytoryta 패키지로 — 옛 구현 삭제 (ADR-0295)
+
+**무엇을**
+- `core/ecs/` 의 EntityManager · Component · ComponentPool · Registry · EntityCommandBuffer 의 .cpp 를 지우고, 헤더를 `sbx::ecs` 이름만
+  잇는 전달 층으로: `using cytoryta::…` · `SBX_COMPONENT` → `CYTORYTA_COMPONENT` · `Registry` = `cytoryta::World` + `tryRead` · `read` ·
+  `adoptPool` · `accessGuard` · `EntityCommandBuffer` = `cytoryta::CommandBuffer` 감싸기 (`EcbApplyStats` 그대로). 남은 구현: `Hint` (게임 값),
+  ComponentCatalog, DynamicComponent (풀을 `cytoryta::ComponentPoolBase` 위로 — clone · copyValue · reserve · memoryBytes 더함).
+- `ComponentFlags::WorldState` → `Singleton` (같은 비트) — 5 곳.
+- `cytoryta.lock.json` (Cytoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/CytorytaDependency.cmake` (패키지 consumer/ 사본 — 바이트 같음), core/CMakeLists 가 PACKAGE 로 연결 · Cytoryta::World · Command PUBLIC ·
+  RelWithDebInfo/MinSizeRel → Release.
+- 문서: ADR-0295 (+ README 표), 15-BUILD (옵션 · Core 줄 · 5장 표 · 5.5), 01-ARCHITECTURE (Core 줄), 17-SOURCE-MAP (core/ecs · 연결 도구 줄).
+
+**왜** — 사용자 요청: Cytoryta 를 바이너리 패키지로 만들어 Sandbox 가 쓰게 하고, 기존 소스는 지운다 (ADR-0292 · 0293 · 0294 와 같은 방식).
+
+**검증** (Windows MSVC 19.44, windows-msvc 프리셋)
+- Debug 전체 빌드 통과. CTest 143 개 중 100 통과 — 같은 기계에서 origin/master (7c81b5e) 빌드는 99 통과. 실패 43 개는 둘이 같은 이름이다
+  (표본 · 프로젝트 · 스튜디오 e2e — 이 기계의 콘솔 코드 페이지로 서버 출력이 깨져 CMake 정규식이 맞지 않는 것 등, ECS 와 무관).
+  unit_ecs · property_ecs · unit_core · unit_persist · unit_network · unit_script 통과.
+- WorldHash: 표본 · 리플레이 9 실행 (campfire t2701 · dungeon t134 · mana_regen t1801 · omok t53 · orbs t118 · tictactoe t39 ·
+  playthrough · replay_record t3691 · client_replay t120) 의 tick · hash 가 origin/master 빌드와 같다.
+- RelWithDebInfo (패키지의 Release lib) 전체 빌드 통과 · unit_ecs · property_ecs · unit_core · unit_persist · unit_network · unit_script · unit_content 7/7.
+- Cytoryta v0.1.0 릴리스 (https://github.com/blackvrice/Cytoryta/releases/tag/v0.1.0) 게시 뒤, 빈 캐시 (CYTORYTA_CACHE_DIR) 의 새 구성이 잠금 파일 URL 에서 받아 SHA-256 을 확인하고 find_package 한다.
+
+**남은 것**
+- Linux · macOS Cytoryta 패키지.
+- `view.each` 가 구조를 잠그는 차이 — 지금 시험에서 걸린 곳은 없지만 새 코드는 each 안 구조 변경을 ECB 로.
+
 ## 2026-12-10 — core · cmake · tests · docs: 컴포넌트 바이너리 와이어를 Serivexa 패키지로 — 옛 코덱 삭제 (ADR-0294)
 
 **무엇을**

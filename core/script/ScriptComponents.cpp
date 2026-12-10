@@ -47,7 +47,7 @@ ecs::DynamicComponentDesc toDynamicDesc(const api::ComponentSchema& schema) {
         flags = flags | F::ServerOnly;
     }
     if (schema.state) {
-        flags = flags | F::WorldState;
+        flags = flags | F::Singleton;
     }
     d.flags = flags;
     for (const api::ComponentFieldSchema& f : schema.fields) {

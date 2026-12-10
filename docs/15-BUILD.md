@@ -105,6 +105,8 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_AXIONTELA_MODE`     | PACKAGE     | Axiontela (범용 기반) 를 잇는 방식 — PACKAGE = `axiontela.lock.json` 의 판 · SHA-256 으로 받는다, SYSTEM = 설치된 SDK (`Axiontela_DIR`), SOURCE = 체크아웃을 함께 빌드 (SDK 를 고치며 시험할 때만) (5.2) | 구현 (ADR-0292) |
 | `SBX_AXIONTELA_SOURCE_DIR` | `../Axiontela` | SOURCE 모드의 Axiontela 체크아웃                                             | 구현 (ADR-0292) |
 | `AXIONTELA_CACHE_DIR`    | %LOCALAPPDATA%/axiontela/cache | 받은 Axiontela 패키지 (캐시 변수 또는 환경 변수 — 프로젝트 · 빌드 폴더끼리 같이 쓴다) | 구현 (ADR-0292) |
+| `SBX_CYTORYTA_MODE`      | PACKAGE     | Cytoryta (ECS) 를 잇는 방식 — PACKAGE = `cytoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Cytoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.5) | 구현 (ADR-0295) |
+| `SBX_CYTORYTA_SOURCE_DIR` | `../Cytoryta` | SOURCE 모드의 Cytoryta 체크아웃                                             | 구현 (ADR-0295) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -131,7 +133,8 @@ GenesyraScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_f
 GenesyraScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
                                      PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · GenesyraClient 는 링크하지 않는다
 GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags,
-                                     PUBLIC Serivexa::Binary (컴포넌트 바이너리 와이어 — 헤더 템플릿, ADR-0294)
+                                     PUBLIC Serivexa::Binary (컴포넌트 바이너리 와이어 — 헤더 템플릿, ADR-0294),
+                                     PUBLIC Cytoryta::World · Cytoryta::Command (ECS — 헤더 템플릿, ADR-0295)
 GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
                                      SBX_ENABLE_X11 (Linux, 13B): platform/linux/* + X11::X11 (+ X11::Xi → SBX_HAS_XINPUT2),
@@ -222,6 +225,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
 | Nexoryta (ENet 1.3.18 포함)            | Transport            | Network (PRIVATE)           | 바이너리 패키지 — **v0.1.0** (`nexoryta.lock.json`, 5.3, ADR-0293)               |
 | Serivexa                               | 컴포넌트 바이너리 와이어 | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`serivexa.lock.json`, 5.4, ADR-0294)               |
+| Cytoryta                               | ECS                  | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`cytoryta.lock.json`, 5.5, ADR-0295)               |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -325,6 +329,26 @@ EntityId 변환 · Vec2 어댑터만 갖는다. 헤더 템플릿이라 GenesyraC
 1. Serivexa 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
 2. serivexa.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 세 잠금 파일을 함께)
 3. 새 빌드 폴더로 전체 빌드 · ctest (test_serivexa_binary — 옛 코덱 기준과 같은 바이트 · det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Serivexa <판>"
+```
+
+### 5.5 Cytoryta 패키지 (ADR-0295)
+
+ECS 의 엔티티 · 컴포넌트 풀 · Registry (= `cytoryta::World` + Genesyra 이름) · 쿼리 · 명령 버퍼는 [Cytoryta](https://github.com/blackvrice/Cytoryta)
+바이너리 패키지다. `core/ecs/` 의 헤더는 `sbx::ecs` 이름으로 전달만 하고, 남은 구현은 게임 전용 (ComponentCatalog · DynamicComponent) 이다.
+
+```text
+잠금         cytoryta.lock.json — Cytoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         CYTORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/cytoryta/cache/Cytoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Cytoryta<모듈>{,d}.lib (Base · Entity · Component · Storage · Query · World · Command · System · Scheduler · Determinism ·
+             Simulation · Diagnostics — Debug · Release 만), include/cytoryta, lib/cmake/Cytoryta, docs, LICENSE · THIRD_PARTY_NOTICES.md
+플랫폼       잠금 파일에는 Windows x64 만. Linux · macOS 는 -D SBX_CYTORYTA_MODE=SOURCE -D SBX_CYTORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/CytorytaDependency.cmake — Cytoryta 패키지 lib/cmake/Cytoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+오프라인     캐시 폴더에 같은 SHA-256 의 ZIP 을 두면 받지 않고 쓴다
+
+갱신
+1. Cytoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. cytoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (unit_ecs · property_ecs · det_*_golden · det_replay_* · 표본 WorldHash 같음) — 단독 커밋 "core: Cytoryta <판>"
 ```
 
 ## 6. 셰이더 빌드

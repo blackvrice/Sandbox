@@ -5,7 +5,7 @@
 //   덮어쓰기   개체의 Inspector 컴포넌트 값 (EditorVisible — 복제 · 서버 선택 상세). 개체에만 뜻이 있는 것은 뺀다:
 //              core.prefab (이을 Prefab) · persist.persistence (saveId) · core.contacts · core.velocity (실행 상태) · core.tags
 //              (엔진이 관리 — 태그는 바탕 Prefab 의 "tags", V3) ·
-//              WorldState (월드에 하나), core.transform 의 position (놓을 때 정한다), 개체 참조 필드 (EntityRef — 다른 월드에서 뜻 없음)
+//              Singleton (월드에 하나), core.transform 의 position (놓을 때 정한다), 개체 참조 필드 (EntityRef — 다른 월드에서 뜻 없음)
 //   잇기       새 Prefab 을 오버레이에 넣고 (EditContent) 그 개체의 core.prefab 을 새 id 로 (ChangeComponent) — 한 되돌리기
 //              단위 (Editor::prefabFromEntity). 그 뒤 오버라이드는 없다 (같은 값)
 

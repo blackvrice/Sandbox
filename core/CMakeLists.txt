@@ -19,19 +19,14 @@ add_library(GenesyraCore STATIC
 
     ecs/EntityId.hpp
     ecs/EntityManager.hpp
-    ecs/EntityManager.cpp
     ecs/Component.hpp
-    ecs/Component.cpp
     ecs/Reflection.hpp
     ecs/ComponentPool.hpp
-    ecs/ComponentPool.cpp
     ecs/DynamicComponent.hpp
     ecs/DynamicComponent.cpp
     ecs/View.hpp
     ecs/Registry.hpp
-    ecs/Registry.cpp
     ecs/EntityCommandBuffer.hpp
-    ecs/EntityCommandBuffer.cpp
     ecs/ComponentCatalog.hpp
     ecs/ComponentCatalog.cpp
 
@@ -232,8 +227,45 @@ foreach(_t IN LISTS _sbx_serivexa_targets)
     endif()
 endforeach()
 
+# ECS 는 Cytoryta ECS SDK 바이너리 패키지 (ADR-0295). core/ecs 의 헤더는 sbx::ecs 이름만 잇는 전달 층이고, 구현 (엔티티 ·
+# 풀 · World · 쿼리 · 명령 버퍼) 은 Cytoryta 안에 있다. 게임 전용 (ComponentCatalog · DynamicComponent · SystemScheduler ·
+# WorldHash) 만 여기 남는다.
+#   SBX_CYTORYTA_MODE  PACKAGE (기본 — cytoryta.lock.json 의 판 · SHA-256, 캐시 CYTORYTA_CACHE_DIR)
+#                      SYSTEM (설치된 SDK — Cytoryta_DIR · CMAKE_PREFIX_PATH) · SOURCE (Cytoryta 체크아웃 — SDK 를 고치며 시험할 때만)
+# Cytoryta 패키지는 Windows x64 만 나와 있다 — Linux · macOS 는 SOURCE 로.
+set(SBX_CYTORYTA_MODE "PACKAGE" CACHE STRING "Cytoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_CYTORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_CYTORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Cytoryta" CACHE PATH "Cytoryta 체크아웃 (SOURCE 모드)")
+
+# 두 잠금 파일의 Axiontela 는 같아야 한다 — Cytoryta 패키지는 그 판으로 빌드됐고, 한 프로세스에 Axiontela 는 하나다
+file(READ "${PROJECT_SOURCE_DIR}/axiontela.lock.json" _sbx_ax_lock)
+file(READ "${PROJECT_SOURCE_DIR}/cytoryta.lock.json" _sbx_cy_lock)
+string(JSON _sbx_ax_a GET "${_sbx_ax_lock}" sdks Axiontela)
+string(JSON _sbx_ax_b GET "${_sbx_cy_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_b}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "cytoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0295)")
+endif()
+
+include("${PROJECT_SOURCE_DIR}/cmake/CytorytaDependency.cmake")
+cytoryta_dependency(
+    MODE ${SBX_CYTORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/cytoryta.lock.json"
+    SOURCE_DIR "${SBX_CYTORYTA_SOURCE_DIR}"
+    COMPONENTS World Command)
+
+# 패키지에는 Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release lib (/MD) 로 (foundation/CMakeLists.txt 와 같은 이유)
+get_property(_sbx_cytoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_cytoryta_targets)
+    if(_t MATCHES "^(Cytoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 target_link_libraries(GenesyraCore
     PUBLIC  GenesyraFoundation
+            Cytoryta::World            # ECS (ADR-0295) — 헤더 템플릿을 쓰는 소비자도 Cytoryta 헤더가 필요하다
+            Cytoryta::Command
             Serivexa::Binary           # BinaryCodec.hpp 가 헤더 템플릿 — 소비자도 serivexa 헤더가 필요하다 (ADR-0294)
             GenesyraScript             # 스크립트 컴파일러 · VM (v0.3 — core/script 가 Host 바인딩, ADR-0056 9)
             GenesyraGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
