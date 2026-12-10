@@ -1,4 +1,4 @@
-# ADR-0295. 에셋 DB 훑기 엔진을 Thesoryta 바이너리 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제
+# ADR-0296. 에셋 DB 훑기 엔진을 Thesoryta 바이너리 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제
 
 - 상태: **Accepted** · 날짜: 2026-12-10
 - 관련: [ADR-0090](0090-asset-database-stable-id-sidecar-meta.md) (에셋 DB · .meta), [ADR-0292](0292-axiontela-foundation-package.md) ·

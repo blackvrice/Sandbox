@@ -38,7 +38,7 @@ struct Scanned {
     std::set<std::string> usedIds;
 };
 
-// 폴더 걷기 · 내용 해시 · 사이드카 짝짓기 · id 충돌 판정은 Thesoryta (thesoryta::scanDirectory — ADR-0295) 가 한다.
+// 폴더 걷기 · 내용 해시 · 사이드카 짝짓기 · id 충돌 판정은 Thesoryta (thesoryta::scanDirectory — ADR-0296) 가 한다.
 // 여기에 남은 것은 Genesyra 의 규칙: .meta JSON 읽기 (외부 사이드카 훅), 문제 코드 A1 ~ A5 · 글, 프로젝트 경로 규칙 ·
 // 대소문자 겹침, 사본의 라벨 합치기, groups.json 제외.
 //   S1 사이드카 깨짐 → A1 (.meta 경로)   S2 사이드카 없음 → A2   S3 같은 id 다른 내용 → A3 (id 마다 하나)

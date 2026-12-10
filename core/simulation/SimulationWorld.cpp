@@ -289,14 +289,14 @@ ecs::EntityId SimulationWorld::scriptStateEntity() const {
     return pool != nullptr && !pool->empty() ? pool->entityAt(0) : ecs::kNullEntity; // 월드에 하나 (엔진만 만든다)
 }
 
-// 콘텐츠의 상태 컴포넌트 (defineState — ComponentFlags::WorldState) 마다 상태 개체에 하나. 카탈로그 차례 (등록 순 —
+// 콘텐츠의 상태 컴포넌트 (defineState — ComponentFlags::Singleton) 마다 상태 개체에 하나. 카탈로그 차례 (등록 순 —
 // 결정적) 로 붙이고, 개체는 처음 필요할 때 만든다. 세이브에서 온 개체 · 값은 그대로 두고 빠진 것만 기본값으로
 // (ADR-0139)
 void SimulationWorld::ensureScriptState(Tick now) {
     ecs::EntityId holder = scriptStateEntity();
     bool changed = false;
     for (const ecs::ComponentInfo& info : m_catalog.all()) {
-        if (!ecs::hasFlag(info.flags, ecs::ComponentFlags::WorldState)) {
+        if (!ecs::hasFlag(info.flags, ecs::ComponentFlags::Singleton)) {
             continue;
         }
         if (!holder.valid()) {

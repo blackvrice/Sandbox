@@ -707,7 +707,7 @@ const ecs::ComponentInfo* ScriptHost::stateOf(vm::Value ref, ecs::EntityId& hold
     if (info == nullptr) {
         return nullptr;
     }
-    if (!ecs::hasFlag(info->flags, ecs::ComponentFlags::WorldState)) {
+    if (!ecs::hasFlag(info->flags, ecs::ComponentFlags::Singleton)) {
         error = std::format("'{}' 는 월드 상태 (defineState) 가 아니다", info->name);
         return nullptr;
     }
