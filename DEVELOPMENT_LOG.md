@@ -7,6 +7,27 @@
 
 ---
 
+## 2026-12-09 — network · external · tools · docs: 전송 구현을 Nexoryta 패키지로 — 옛 구현 · external/enet 삭제 (ADR-0293)
+
+**무엇을** — `network/transport/` 의 LoopbackTransport · SimulatedTransport · EnetTransport 를 Nexoryta v0.1.0 바이너리 패키지
+(`nexoryta.lock.json` — GitHub Release 의 Windows x64 ZIP · SHA-256) 를 감싼 pimpl 어댑터로 바꾸고 옛 구현 · `external/enet` · `sbx_enet` 을
+지웠다. 공개 헤더 (`sbx::net`) 는 그대로라 ServerHost · ClientSession · 앱 · 시험은 바뀌지 않는다. 변환은 `NexorytaInterop` 한 곳
+(DisconnectReason · 채널 값 static_assert, 오류 → kLastErrorCode 밖은 IoError). `--net-sim` 은 Genesyra 의 해석 · 글을 그대로 두고 흉내만
+Nexoryta (`LegacyTransportBridge` 로 아무 Genesyra 전송이나 감싼다). `cmake/NexorytaDependency.cmake` 는 Nexoryta 패키지의 사본, 잠금 파일의
+Axiontela 판이 `axiontela.lock.json` 과 다르면 구성이 멈춘다. check_includes: `<nexoryta/…>` 는 network/transport 만, `<enet/…>` 는 어디서도
+(패턴 앞에 `^` — `<nexoryta/enet/…>` 가 enet 패턴에 걸리던 것), 자체 시험 35 → 37 (NexorytaOk · BadEnet(transport) · BadNexoryta).
+
+**고친 것 (시험이 잡음)** — 포트를 이미 쓰면 ENet 어댑터가 Nexoryta 의 영어 글만 내 `tests/net/net_smoke.cmake` 의 다른 포트 재시도
+("UDP 포트를 열지 못했습니다") 가 걸리지 않았다 — 옛 글 · 코드 (IoError) 로 되돌리고, `--net-sim` 으로 감싸도 안쪽 오류를 그대로 돌려준다
+(서버를 같은 포트로 두 번 띄워 두 경로 모두 같은 줄인 것을 봤다).
+
+**검증** (Windows 11 · MSVC 19.44 · windows-msvc Debug, 새 빌드 폴더 — 패키지를 GitHub Release 에서 받음)
+- 전체 ctest 단독 실행: 143 중 142 통과. 실패 1 = `project_doctor` — master (90043c9) 의 같은 실행에서도 실패 (이 기계의 Claude 데스크톱
+  앱이 MSIX 가상화한 %LOCALAPPDATA% 경로가 팩 경로 검사에 걸린다 — 이 변경과 무관). 고친 뒤 `-L "net|arch"` 16 개 통과.
+- unit_network · net_convergence · net_server_probe_smoke · _project · studio_test_session · platform_e2e · replay_record · server_* 통과.
+- 확인하지 않음: Linux · macOS (Nexoryta 패키지가 아직 없다 — SBX_NEXORYTA_MODE=SOURCE 로 가능해야 하나 빌드하지 않았다), RelWithDebInfo ·
+  Release 구성, CI (이 PR 의 실행이 본다).
+
 ## 2026-12-09 — tests · docs: studio_gui_smoke 가 ImGui 배치 파일 대신 GraphicsUI 작업 공간을 본다 (CI 빨강)
 
 **무엇을** — `tests/project/studio_gui_smoke.cmake` 의 마지막 검사가 ImGui 셸의 `studio/layouts/*.ini` 와 그 안의 `[Window][목록]` 같은

@@ -163,9 +163,9 @@ GenesyraUiHost             STATIC     PUBLIC Foundation Platform GraphicsUI::Cor
                                      모른다 (sbx_forbid_link · check_includes.py). Server 는 링크하지 않는다
 sbx_spirv_cross           STATIC     external/spirv-cross (코어 · GLSL · MSL, 경고 끔). SBX_SHADER_MSL 일 때만 (14A)
 sbx_msl                   EXECUTABLE tools/shader/sbx_msl.cpp — 빌드 때 SPIR-V → MSL 호스트 도구. 셰이더 생성이 의존한다 (14A)
-GenesyraNetwork            STATIC     PUBLIC Core, PRIVATE sbx_enet (Phase 9). Transport · Protocol · ServerHost · ClientSession
+GenesyraNetwork            STATIC     PUBLIC Core, PRIVATE Nexoryta::Transport · Simulation · Enet (Phase 9 · ADR-0293). Transport · Protocol ·
+                                     ServerHost · ClientSession
 GenesyraEditor             STATIC     PUBLIC Core Render (Phase 12A — ImGui 는 지웠다, ADR-0289). 항상 빌드 (툴 단위 테스트). Network 를 모른다
-sbx_enet                  STATIC     external/enet (C — 루트가 C 언어를 켠다). WIN32: ws2_32 winmm. 그 밖: 업스트림과 같은 configure 검사
 GenesyraServer             EXE        Network Core Crash (v0.5 M1-T1 — 충돌 처리기)
 GenesyraIDE                EXE        IdeGui IdeServices AppShell Platform Render Process (SBX_BUILD_IDE=ON — ADR-0217 · 0222. Network · Editor · StudioGui 를 링크하지
                                      않는다). WIN32: GUI 서브시스템 · GenesyraIDE.manifest
@@ -219,7 +219,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 |----------------------------------------|----------------------|-----------------------------|----------------------------------------------------------------------------------|
 | nlohmann/json                          | 콘텐츠·세이브        | Core (PUBLIC — 헤더 템플릿) | vendored — **v3.12.0** (`external/nlohmann_json/`)                               |
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
-| ENet                                   | Transport            | Network                     | vendored — **v1.3.18** (`external/enet/`, C, ADR-0024)                           |
+| Nexoryta (ENet 1.3.18 포함)            | Transport            | Network (PRIVATE)           | 바이너리 패키지 — **v0.1.0** (`nexoryta.lock.json`, 5.3, ADR-0293)               |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -278,6 +278,26 @@ SDK 시험     -D SBX_AXIONTELA_MODE=SOURCE -D SBX_AXIONTELA_SOURCE_DIR=<체크�
 1. Axiontela 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
 2. axiontela.lock.json 의 version · url · sha256 — ErrorCode 를 끝에 더했으면 sbx::kLastErrorCode 는 그대로 (와이어 · 세이브 검사)
 3. 새 빌드 폴더로 전체 빌드 (ci-werror 포함) · ctest · 골든 WorldHash 같음 — 단독 커밋 "foundation: Axiontela <판>"
+```
+
+### 5.3 Nexoryta 패키지 (ADR-0293)
+
+네트워크 전송 구현 (Loopback · Simulated · ENet — ENet 1.3.18 포함) 은 [Nexoryta](https://github.com/blackvrice/Nexoryta) 바이너리 패키지다.
+`network/transport/` 의 헤더는 `sbx::net` 이름 그대로이고 세 클래스는 Nexoryta 객체를 감싼 어댑터 (pimpl) 다. GenesyraNetwork 의 PRIVATE
+의존이라 다른 모듈 · 앱 · 시험은 Nexoryta 를 모른다.
+
+```text
+잠금         nexoryta.lock.json — Nexoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         NEXORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/nexoryta/cache/Nexoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Nexoryta<모듈>{,d}.lib (Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release 로), include/nexoryta, lib/cmake/Nexoryta,
+             LICENSE · THIRD_PARTY_NOTICES.md (ENet MIT). 배포 묶음에는 들어가지 않는다 (정적 링크 · NEXORYTA_INSTALL OFF)
+플랫폼       Windows x64 만 패키지가 있다. Linux · macOS 는 -D SBX_NEXORYTA_MODE=SOURCE -D SBX_NEXORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/NexorytaDependency.cmake — Nexoryta 패키지 lib/cmake/Nexoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Nexoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. nexoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 두 잠금 파일을 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (unit_network · net_* · 골든 WorldHash 같음) — 단독 커밋 "network: Nexoryta <판>"
 ```
 
 ```text
