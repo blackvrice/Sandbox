@@ -7,6 +7,36 @@
 
 ---
 
+## 2026-12-10 — core · cmake · tests · docs: 원 충돌 · 스윕 · 속도 명령 계산을 Dynamoryta 패키지로 — 옛 식 삭제 (ADR-0296)
+
+**무엇을**
+- 계산을 Dynamoryta v0.1.0 (`dynamoryta/collision/Circle2D.hpp` · `dynamoryta/dynamics/VelocityCommand2D.hpp`) 으로:
+  CollisionSystem 의 원-원 밀어내기 식 (`circleOverlapPush`) · `resolveTerrain` 본문 (`resolveCircleTiles` — 통행 불가 판단만 콜백으로 남김),
+  ScriptHost `sweep` 의 이차방정식 (`sweepCircle`) · `overlap` 판정 (`circlesTouch`), SimulationWorld `applyPhysicsCommands` 의 Force ·
+  Impulse · SetVelocity 식 (`applyVelocityCommand`). 옛 식은 지웠다 — 비교 오라클은 Dynamoryta 저장소의 호환 시험에 있다.
+- `dynamoryta.lock.json` (Dynamoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/DynamorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Dynamoryta::Physics PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<dynamoryta/…>` 는 세 .cpp 만 (자체 시험 38 → 39 — 픽스처 2 개, README 합계도 맞춤).
+- 문서: ADR-0296 (+ README 표), 15-BUILD (Core 줄 · 옵션 · 5장 표 · 5.6), 01-ARCHITECTURE, 05-WORLD 4.3, 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: 물리를 Dynamoryta 바이너리 패키지로 바꾸고 기존 소스 삭제. Dynamoryta 의 강체 월드는 아직 없어, 지금 엔진이 쓰는 계산을
+결과가 같게 옮기는 것부터 (골든을 바꾸지 않는다).
+
+**검증** (Windows MSVC 19.44, SBX_WARNINGS_AS_ERRORS=ON)
+- Dynamoryta: 호환 시험 753,114 단언 — 옛 식과 비트 단위 같음 (Debug · Release). 패키지 소비자 시험 (FIND_PACKAGE · LOCKFILE) 통과.
+- 이 저장소 Debug CTest 141/143, RelWithDebInfo 145/146 (studio_gui_smoke 는 건너뜀 — 전과 같음). `det_*_golden` · `det_replay_*` ·
+  replay_record · client_replay · arch_* 통과 — WorldHash 같음.
+- 실패: `project_doctor` — 같은 커밋 master (7c81b5e) 빌드에서도 실패한다 (이 변경과 무관). `sample_playthrough` (Debug) 는 한 번
+  클라이언트 실행 시간 초과로 실패했고 (게임 결과 · hash 는 같았다), 단독으로 다시 돌리면 통과 (126 s — master 117 s).
+
+**남은 것**
+- Dynamoryta GitHub 저장소 · v0.1.0 릴리스가 아직 없다 — 잠금 파일의 URL 에서 받을 수 없어, 새 PC · CI 는 PACKAGE 구성에서 멈춘다
+  (지금은 로컬 캐시에 같은 아카이브를 둬서 빌드). 릴리스를 올린 뒤 CI 로 확인.
+- Linux · macOS 는 SOURCE 모드만 (확인하지 않음).
+
+---
+
 ## 2026-12-10 — core · cmake · docs: ECS 구현을 Cytoryta 패키지로 — 옛 구현 삭제 (ADR-0295)
 
 **무엇을**

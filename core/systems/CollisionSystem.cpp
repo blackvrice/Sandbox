@@ -16,10 +16,14 @@
 // (v0.11 RT-06-5) ctx.contacts 가 있으면 겹친 쌍 (작은 saveId, 큰) 을 모은다 — 항목마다 자기 목록에 (Worker 안전), 끝에
 // 항목 차례로 합치고 (a, b) 로 정렬. 단계 16a (SimulationWorld) 가 지난 틱의 쌍과 비교해 Enter · Exit 를 낸다
 // (ADR-0151).
+// (ADR-0296) 원-원 · 원-타일 계산은 Dynamoryta 물리 SDK 바이너리 패키지 (dynamoryta/collision/Circle2D.hpp) — 식 · 연산
+// 순서가 옮기기 전과 같아 결과가 비트 단위로 같다. 이웃 찾기 · layer/mask · 트리거 · 접촉 쌍 · Jacobi 순서는 여기 남는다.
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
+
+#include <dynamoryta/collision/Circle2D.hpp>
 
 #include "core/components/core/Identity.hpp"
 #include "core/components/core/Movement.hpp"
@@ -44,47 +48,16 @@ struct Item {
     std::vector<sim::ContactPair> contacts; // 이 항목이 작은 쪽인 겹침 (ctx.contacts 가 있을 때만)
 };
 
-// 원(pos, r)을 통행 불가 타일 밖으로. 타일은 (y, x) 오름차순으로 한 번씩.
+// 원(pos, r)을 통행 불가 타일 밖으로 — 계산은 Dynamoryta (dynamoryta::resolveCircleTiles, 타일은 (y, x) 오름차순으로 한 번씩,
+// ADR-0296). 여기서는 "통행 불가" 만 정한다: 격자 안이고 moveCost 0. 경계 밖은 clampPoint 가 맡는다
+bool solidTile(void* user, i32 x, i32 y) {
+    const auto& grid = *static_cast<const world::WorldGrid*>(user);
+    const Vec2i t{x, y};
+    return grid.containsTile(t) && grid.moveCostAt(t) == 0;
+}
+
 Vec2 resolveTerrain(const world::WorldGrid& grid, Vec2 pos, f32 r) {
-    const Vec2i t0 = path::tileOf(Vec2{pos.x - r, pos.y - r});
-    const Vec2i t1 = path::tileOf(Vec2{pos.x + r, pos.y + r});
-    for (i32 y = t0.y; y <= t1.y; ++y) {
-        for (i32 x = t0.x; x <= t1.x; ++x) {
-            const Vec2i t{x, y};
-            if (!grid.containsTile(t) || grid.moveCostAt(t) != 0) {
-                continue; // 경계 밖은 clampPoint 가 맡는다
-            }
-            const f32 x0 = static_cast<f32>(x);
-            const f32 y0 = static_cast<f32>(y);
-            const Vec2 closest{std::clamp(pos.x, x0, x0 + 1.f), std::clamp(pos.y, y0, y0 + 1.f)};
-            const Vec2 d = pos - closest;
-            const f32 d2 = d.lengthSquared();
-            if (d2 >= r * r) {
-                continue;
-            }
-            if (d2 > 1.0e-12f) {
-                const f32 dist = std::sqrt(d2);
-                pos = pos + d / dist * (r - dist);
-            } else {
-                // 중심이 타일 안: 가장 가까운 변으로 (동점은 왼·오른·아래·위 순)
-                const f32 left = pos.x - x0;
-                const f32 right = x0 + 1.f - pos.x;
-                const f32 down = pos.y - y0;
-                const f32 up = y0 + 1.f - pos.y;
-                const f32 m = std::min({left, right, down, up});
-                if (m == left) {
-                    pos.x = x0 - r;
-                } else if (m == right) {
-                    pos.x = x0 + 1.f + r;
-                } else if (m == down) {
-                    pos.y = y0 - r;
-                } else {
-                    pos.y = y0 + 1.f + r;
-                }
-            }
-        }
-    }
-    return pos;
+    return dynamoryta::resolveCircleTiles(pos, r, &solidTile, const_cast<world::WorldGrid*>(&grid));
 }
 
 } // namespace
@@ -132,10 +105,10 @@ void CollisionSystem::run(sim::SystemContext& ctx) {
             if ((it.collider.layer & o.collider.mask) == 0 || (o.collider.layer & it.collider.mask) == 0) {
                 return;
             }
-            const Vec2 d = it.position - o.position;
-            const f32 rsum = it.collider.radius + o.collider.radius;
-            const f32 d2 = d.lengthSquared();
-            if (d2 >= rsum * rsum) {
+            // 겹침 깊이의 반을 밀어낸다 (dynamoryta::circleOverlapPush — 같은 위치면 saveId 가 작은 쪽이 −x, ADR-0296)
+            const dynamoryta::CircleOverlap ov = dynamoryta::circleOverlapPush(
+                it.position, it.collider.radius, it.saveId, o.position, o.collider.radius, c.saveId);
+            if (!ov.overlapping) {
                 return;
             }
             if (ctx.contacts != nullptr && it.saveId < o.saveId) {
@@ -144,9 +117,7 @@ void CollisionSystem::run(sim::SystemContext& ctx) {
             if (it.trigger || o.trigger) {
                 return; // 트리거 — 밀어내지 않는다 (겹침만 — 16a 의 trigger 이벤트)
             }
-            const f32 dist = std::sqrt(d2);
-            const Vec2 n = dist > 1.0e-6f ? d / dist : Vec2{it.saveId < c.saveId ? -1.f : 1.f, 0.f};
-            it.push = it.push + n * ((rsum - dist) * 0.5f);
+            it.push = it.push + ov.push;
         });
     };
     parallelFor(ctx.jobs, items.size(), 256, [&](usize begin, usize end) {
