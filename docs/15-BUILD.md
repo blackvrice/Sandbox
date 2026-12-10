@@ -130,7 +130,8 @@ GenesyraScript             STATIC     PUBLIC Foundation, PUBLIC sbx_simulation_f
                                      Core · Network · Render · Platform · Editor 를 모른다 (sbx_forbid_link · check_includes.py — ADR-0056 9)
 GenesyraScriptTools        STATIC     PUBLIC Script (APP-B-03, ADR-0268 — script/tools: 언어 서비스 · 색인 · 프로그램 캐시 · 서식). Editor Services 가
                                      PUBLIC 으로 링크 (Studio · IDE · 시험). Core · Network · Server · Client 런타임 · 게임 층 · GenesyraClient 는 링크하지 않는다
-GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags
+GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), PUBLIC sbx_nlohmann_json, PUBLIC sbx_simulation_flags,
+                                     PUBLIC Serivexa::Binary (컴포넌트 바이너리 와이어 — 헤더 템플릿, ADR-0294)
 GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
                                      SBX_ENABLE_X11 (Linux, 13B): platform/linux/* + X11::X11 (+ X11::Xi → SBX_HAS_XINPUT2),
@@ -220,6 +221,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | nlohmann/json                          | 콘텐츠·세이브        | Core (PUBLIC — 헤더 템플릿) | vendored — **v3.12.0** (`external/nlohmann_json/`)                               |
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
 | Nexoryta (ENet 1.3.18 포함)            | Transport            | Network (PRIVATE)           | 바이너리 패키지 — **v0.1.0** (`nexoryta.lock.json`, 5.3, ADR-0293)               |
+| Serivexa                               | 컴포넌트 바이너리 와이어 | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`serivexa.lock.json`, 5.4, ADR-0294)               |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -303,6 +305,26 @@ SDK 시험     -D SBX_AXIONTELA_MODE=SOURCE -D SBX_AXIONTELA_SOURCE_DIR=<체크�
 ```text
 규칙: 의존성 추가 = ADR 또는 이 표 갱신 + 라이선스 확인(external/<lib>/LICENSE 보존).
       버전 업그레이드는 단독 커밋.
+```
+
+### 5.4 Serivexa 패키지 (ADR-0294)
+
+컴포넌트 값의 바이너리 와이어 (`core/serialization/BinaryCodec.hpp` — 복제 · 세이브, 09 5장) 는 [Serivexa](https://github.com/blackvrice/Serivexa)
+바이너리 패키지의 Genesyra legacy 코덱 (`serivexa::binary::legacy`) 이다. BinaryCodec.hpp 는 reflect 방문을 Serivexa Archive 로 넘기는 다리 ·
+EntityId 변환 · Vec2 어댑터만 갖는다. 헤더 템플릿이라 GenesyraCore 의 PUBLIC 의존이지만 `<serivexa/…>` 는 core/serialization 만 include 한다.
+
+```text
+잠금         serivexa.lock.json — Serivexa 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         SERIVEXA_CACHE_DIR (기본 %LOCALAPPDATA%/serivexa/cache/Serivexa/<판>/<플랫폼>/)
+안에 든 것   lib/Serivexa<모듈>{,d}.lib (Base · DataModel · Binary · Json — Debug · Release 만, RelWithDebInfo · MinSizeRel 은 Release 로),
+             include/serivexa, lib/cmake/Serivexa, LICENSE · THIRD_PARTY_NOTICES.md. 배포 묶음에는 들어가지 않는다 (정적 링크)
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_SERIVEXA_MODE=SOURCE -D SBX_SERIVEXA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/SerivexaDependency.cmake — Serivexa 패키지 lib/cmake/Serivexa/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Serivexa 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. serivexa.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 세 잠금 파일을 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (test_serivexa_binary — 옛 코덱 기준과 같은 바이트 · det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Serivexa <판>"
 ```
 
 ## 6. 셰이더 빌드

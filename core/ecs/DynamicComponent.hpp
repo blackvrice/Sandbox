@@ -106,7 +106,7 @@ void visitSlot(V& v, const DynamicComponentLayout::Field& f, std::byte* p) {
 }
 } // namespace dynamic_detail
 
-// 내장 컴포넌트의 reflect(v, c) 자리. 쓰기 전용 방문자 (JsonWriter · HashVisitor · BinaryWriteVisitor) 는 값을 바꾸지
+// 내장 컴포넌트의 reflect(v, c) 자리. 쓰기 전용 방문자 (JsonWriter · HashVisitor · 바이너리 쓰기 다리 FieldBridge) 는 값을 바꾸지
 // 않는다 — 되쓰기는 같은 바이트다 (visitConst 와 같은 계약). const 데이터는 reflectDynamicConst 로.
 template <class V>
 void reflectDynamic(V& v, const DynamicComponentLayout& layout, std::byte* data) {

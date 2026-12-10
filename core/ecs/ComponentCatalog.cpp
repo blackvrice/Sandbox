@@ -72,15 +72,10 @@ Expected<void> ComponentCatalog::addDynamic(std::shared_ptr<const DynamicCompone
         reflectDynamicConst(v, *L, static_cast<const std::byte*>(c));
     };
     info.writeBinary = [L = layout](const void* c, std::vector<u8>& out, const EntityRefCodec* refs) {
-        ByteWriter w(out);
-        BinaryWriteVisitor v(w, refs);
-        reflectDynamicConst(v, *L, static_cast<const std::byte*>(c));
+        binaryWrite(out, refs, [&](auto& v) { reflectDynamicConst(v, *L, static_cast<const std::byte*>(c)); });
     };
     info.readBinary = [L = layout](void* c, const u8* data, usize size, const EntityRefCodec* refs) {
-        ByteReader r(data, size);
-        BinaryReadVisitor v(r, refs);
-        reflectDynamic(v, *L, static_cast<std::byte*>(c));
-        return r.atEnd();
+        return binaryRead(data, size, refs, [&](auto& v) { reflectDynamic(v, *L, static_cast<std::byte*>(c)); });
     };
     info.getNumber = [L = layout](const void* c, std::string_view field) {
         NumberGetVisitor v(field);

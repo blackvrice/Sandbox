@@ -153,6 +153,7 @@ add_executable(GenesyraTests
     unit/network/test_server_host.cpp
     unit/network/test_enet.cpp
     unit/network/test_replication.cpp
+    unit/network/test_serivexa_binary.cpp
     unit/network/test_client_view.cpp
     unit/network/test_interest.cpp
     unit/network/test_roles_overlay.cpp
@@ -1049,7 +1050,7 @@ if(Python3_Interpreter_FOUND)
             -X utf8
             ${CMAKE_SOURCE_DIR}/tools/check_includes.py
             --root ${CMAKE_SOURCE_DIR}/tests/arch/fixtures
-            --expect 37
+            --expect 38
     )
     set_tests_properties(arch_include_lint arch_include_lint_selftest PROPERTIES LABELS "arch")
     # 문서 · 로드맵 일관성 (링크 · ADR · 태스크 ID · 목표 버전 · 상태 — docs/roadmap/README.md 5장, ADR-0096)

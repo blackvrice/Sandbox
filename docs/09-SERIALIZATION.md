@@ -254,7 +254,8 @@ BitWriter / BitReader
 
 **Phase 9 · 10A 구현:** 메시지 필드는 `network/protocol/BitStream` (위 규칙 — 위치 · 회전 압축은 `[계획]`). 컴포넌트 값은
 `core/serialization/BinaryCodec` (리플렉션 Visitor, S1) 이 **바이트 정렬**로 만들어 비트스트림 안에 길이 붙은 바이트열로
-넣는다 — 받는 쪽이 모르는 컴포넌트를 건너뛸 수 있게:
+넣는다 — 받는 쪽이 모르는 컴포넌트를 건너뛸 수 있게. 구현은 Serivexa 바이너리 패키지의 legacy 코덱 (아래 바이트 그대로 — 옛 Genesyra 코덱과
+같다는 것을 `tests/unit/network/test_serivexa_binary.cpp` 가 본다, [ADR-0294](adr/0294-serivexa-binary-codec-package.md)):
 
 ```text
 bool 1 바이트 · 부호 없는 정수 LEB128 · 부호 있는 정수 zigzag LEB128 · enum = 바탕 타입

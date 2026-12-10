@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-10 — core · cmake · tests · docs: 컴포넌트 바이너리 와이어를 Serivexa 패키지로 — 옛 코덱 삭제 (ADR-0294)
+
+**무엇을**
+- `core/serialization/BinaryCodec.hpp` 의 구현을 Serivexa v0.1.0 (`serivexa::binary::legacy`) 로: 옛 ByteWriter · ByteReader ·
+  BinaryWrite/ReadVisitor 를 지우고 `binaryWrite` · `binaryRead` (내장 · 동적 컴포넌트 공통 — ComponentCatalog 도) 가 Serivexa Archive 를
+  쓴다. 남은 것: EntityRefCodec · 다리 (FieldBridge — EntityId 변환) · Vec2/Vec2i TypeAdapter. 284 → 143 줄.
+- `serivexa.lock.json` (Serivexa 0.1.0 Windows x64 · SHA-256 = 릴리스 .sha256 과 확인, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/SerivexaDependency.cmake` (패키지 consumer/ 사본 — 바이트 같음), core/CMakeLists 가 PACKAGE 로 연결 · Serivexa::Binary PUBLIC ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<serivexa/…>` 는 core/serialization 만 (자체 시험 37 → 38 — 픽스처 2 개, README 합계도 맞춤).
+- 시험 `tests/unit/network/test_serivexa_binary.cpp`: 옛 코덱을 기준 (reference) 으로 안에 두고 엔진 컴포넌트 27 종 × 무작위 값 ×
+  EntityRefCodec 있음/없음 — 쓰기 바이트 · 변형 입력의 수용/거절 · 받은 값. 동적 컴포넌트 (필드 종류 전부) 도.
+- 문서: ADR-0294 (+ README 표), 15-BUILD (Core 줄 · 5장 표 · 5.4), 01-ARCHITECTURE (Core 줄 · 금지 헤더), 09 5장, 08 (폴더 표), 17-SOURCE-MAP
+  (BinaryCodec · 연결 도구 줄), CI 주석.
+
+**왜** — 사용자 요청: Serivexa 로 바이너리 완전히 전환. 첫 단계 PR #8 (`SBX_USE_SERIVEXA`, 기본 OFF) 은 master 가 아닌
+feature/axiontela-integration 에 병합돼 master 에 없었다 — 그 다리 · 시험을 master 위로 옮겨 유일한 구현으로 (ADR-0292 · 0293 과 같은 방식).
+
+**검증** (Windows MSVC 19.44)
+- ci-werror (/WX) Debug CTest 142/142 (다리 고친 뒤 다시) · RelWithDebInfo 145/145 (첫 다리 — project_doctor 제외, 전과 같음).
+  골든 · 리플레이 (`det_*_golden` · `det_replay_*` · replay_record · client_replay) 통과 — WorldHash 같음.
+- 동등성 시험: 2160 개 쓰기 바이트 같음, 변형 54000 개 중 둘 다 받음 22448 · 둘 다 거절 31552 (어긋남 0). 동적 컴포넌트도 같음.
+- 서버 전용 구성 (새 폴더, RelWithDebInfo /WX) 빌드 · `--version` · random_walk_1k 60 틱 · `sbx check` 통과. check_includes 0 · check_docs 0.
+- sbx_bench net.* (Release, 같은 PC, master 93462a8 워크트리 ↔ 이 변경, 번갈아 3 회 — 측정값): 첫 다리 (Archive::field — 필드마다 오류 경로를
+  std::string 으로 쌓는다) 는 스냅숏 만들기가 느렸다 (1 명 · 전체 중앙값 18.9 → 33.6 ms, 4 명 · 화면 8.1 → 14.1 ms). 다리를 write · read 로
+  바꾼 뒤 17.3 → 15.6 ms · 7.4 → 5.8 ms · 16 명 전체 198.9 → 160.9 ms (편차 안 — 같거나 빠름). 클라이언트당 바이트 · late_join 은 모든 경우 같다.
+
+**남은 일** — Linux · macOS 는 잠금 파일에 없다 (SOURCE 모드 — ADR-0279). JSON 직렬화 (JsonVisitor) 를 Serivexa 로 옮길지는 새 ADR.
+
 ## 2026-12-09 — network · external · tools · docs: 전송 구현을 Nexoryta 패키지로 — 옛 구현 · external/enet 삭제 (ADR-0293)
 
 **무엇을** — `network/transport/` 의 LoopbackTransport · SimulatedTransport · EnetTransport 를 Nexoryta v0.1.0 바이너리 패키지
