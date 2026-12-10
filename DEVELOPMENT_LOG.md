@@ -7,6 +7,34 @@
 
 ---
 
+## 2026-12-09 — 컴포넌트 바이너리 와이어를 Serivexa 로 (SBX_USE_SERIVEXA, 기본 OFF)
+
+**무엇을**
+- `axiontela.lock.json` 에 `sdks.Serivexa` 0.1.0 (https://github.com/blackvrice/Serivexa v0.1.0 릴리스의 플랫폼별 패키지 URL · SHA-256) 추가.
+  `cmake/SerivexaDependency.cmake` 는 Serivexa 패키지의 `lib/cmake/Serivexa/consumer/` 에서 복사 (AxiontelaDependency.cmake 는 같은 파일).
+- `core/CMakeLists.txt`: `SBX_USE_SERIVEXA` (기본 OFF, `SBX_USE_AXIONTELA=ON` 필요), `SBX_SERIVEXA_MODE` (기본 PACKAGE).
+  ON 이면 SandboxCore 가 `Serivexa::Binary` 를 PUBLIC 링크.
+- `core/serialization/BinaryCodec.hpp`: 쓰기 · 읽기를 `binaryWrite` / `binaryRead` 한 쌍으로 모았다 (`componentToBinary` ·
+  `componentFromBinary` · `ComponentCatalog` 의 동적 컴포넌트가 함께 쓴다). ON 이면 Serivexa `binary::legacy` 코덱 — reflect 의
+  `field(name, v, Hint, FieldMeta)` 를 Serivexa Archive 로 넘기는 다리, EntityId 는 다리에서 `EntityRefCodec` 으로 바꾼다,
+  Vec2 · Vec2i 는 `TypeAdapter`, 시퀀스 상한 `kMaxBinarySequence` 그대로. 옛 ByteWriter/ByteReader 방문자는 OFF 경로와 비교 테스트용으로 남긴다.
+- `tests/unit/network/test_serivexa_binary.cpp` (ON 빌드에서만): 엔진 컴포넌트 27 종 × 무작위 값 40 × (refs 없음 · 있음) — 원래 방문자와 바이트 비교,
+  변형 입력 25 개씩의 수용 / 거절 비교.
+
+**왜**: 직렬화 SDK 이전 단계 1 · 3 (Serivexa docs/MIGRATION.md). 와이어 · 세이브 · 리플레이 바이트를 바꾸지 않고, 상한 · 오류 위치가 있는 공용 코덱으로.
+
+**어떻게 검증했나** (Windows MSVC 19.44, Debug, `SBX_USE_AXIONTELA=ON SBX_USE_SERIVEXA=ON`, 빈 Serivexa 캐시)
+- 구성: 공개 릴리스에서 https 로 Serivexa 패키지를 받아 SHA-256 확인 · `find_package(Serivexa 0.1.0 EXACT)` · Axiontela 버전 일치 확인.
+- 비교 테스트: 2,160 인코딩 바이트 동일, 변형 54,000 개 수용 / 거절 전부 일치 (둘 다 수용 22,448 · 둘 다 거절 31,552), 수용한 값 동일.
+- CTest 139/140 — Axiontela 만 ON 인 기준선과 같다 (실패 1 은 기존 환경 문제 `project_doctor`). 새 경고 없음.
+- 기본 (OFF) 구성: 빌드 · CTest 139/140 (같은 `project_doctor`), 경고는 기존 서드파티 3 개 그대로 — OFF 는 refactor 만 (같은 ByteWriter/ByteReader 코드).
+
+**남은 일**
+- Sandbox CI 에 `SBX_USE_AXIONTELA=ON SBX_USE_SERIVEXA=ON` 잡 (Linux · macOS 는 아직 Sandbox 에서 돌리지 않았다 — Serivexa 자체 CI 는 세 플랫폼 통과).
+- 컴포넌트 JSON (MIGRATION 단계 4) 은 Serivexa 에 범위 검증기가 생긴 뒤 (v0.2).
+
+---
+
 ## 2026-12-09 — Axiontela 를 바이너리 패키지로 (v0.1.0, PACKAGE 모드 기본)
 
 **무엇을**

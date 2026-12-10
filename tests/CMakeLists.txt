@@ -151,6 +151,7 @@ add_executable(SandboxTests
     unit/network/test_server_host.cpp
     unit/network/test_enet.cpp
     unit/network/test_replication.cpp
+    unit/network/test_serivexa_binary.cpp
     unit/network/test_client_view.cpp
     unit/network/test_interest.cpp
     unit/network/test_roles_overlay.cpp

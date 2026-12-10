@@ -17,6 +17,23 @@
           "sha256": "6b856e2a2955aec524c79c42a4ad749cac99bb2c5e063c36bb09b2c2ba8ac05d"
         }
       }
+    },
+    "Serivexa": {
+      "version": "0.1.0",
+      "packages": {
+        "windows-x64-msvc": {
+          "url": "https://github.com/blackvrice/Serivexa/releases/download/v0.1.0/Serivexa-0.1.0-windows-x64-msvc.zip",
+          "sha256": "fc147616e59a1399f1aadf65486f4416b095e15c7c7cc83ad1c9ab9a4a33b82a"
+        },
+        "linux-x64-gnu": {
+          "url": "https://github.com/blackvrice/Serivexa/releases/download/v0.1.0/Serivexa-0.1.0-linux-x64-gnu.tar.gz",
+          "sha256": "a795fe840ad85e8368aeb739841810df50105918df63d200c460d92e5b0e1cf5"
+        },
+        "macos-arm64-appleclang": {
+          "url": "https://github.com/blackvrice/Serivexa/releases/download/v0.1.0/Serivexa-0.1.0-macos-arm64-appleclang.tar.gz",
+          "sha256": "883e8c3955fc4586ab9489f0ff76d146cdc82e36e7a1552c915ddf3ba68ecd65"
+        }
+      }
     }
   }
 }
