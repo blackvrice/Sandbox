@@ -45,7 +45,7 @@ ecs::Json prefabFromComponents(std::string_view id, const content::Prefab* base,
             continue;
         }
         const ecs::ComponentInfo* info = catalog.find(s.stableId);
-        if (info == nullptr || hasFlag(info->flags, ecs::ComponentFlags::WorldState) || !s.value.is_object()) {
+        if (info == nullptr || hasFlag(info->flags, ecs::ComponentFlags::Singleton) || !s.value.is_object()) {
             continue;
         }
         ecs::Json value = s.value;

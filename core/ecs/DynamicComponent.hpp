@@ -145,11 +145,6 @@ class DynamicComponentPool final : public ComponentPoolBase {
 public:
     explicit DynamicComponentPool(std::shared_ptr<const DynamicComponentLayout> layout);
 
-    [[nodiscard]] StableId stableId() const noexcept override { return m_layout->stableId(); }
-    [[nodiscard]] std::string_view name() const noexcept override { return m_layout->name(); }
-    [[nodiscard]] ComponentTypeId typeId() const noexcept override { return m_layout->typeId(); }
-    [[nodiscard]] ComponentFlags flags() const noexcept override { return m_layout->flags(); }
-    [[nodiscard]] u16 version() const noexcept override { return m_layout->version(); }
     [[nodiscard]] const DynamicComponentLayout& layout() const noexcept { return *m_layout; }
 
     bool remove(EntityId e) override;
@@ -157,9 +152,16 @@ public:
     void* emplaceDefaultRaw(EntityId e, Tick tick) override;
     [[nodiscard]] const void* getRaw(EntityId e) const noexcept override;
     [[nodiscard]] void* getRawForWrite(EntityId e, Tick tick) noexcept override;
-    [[nodiscard]] Expected<void> validate() const override;
+    [[nodiscard]] const void* valueAtRaw(usize denseIndex) const noexcept override;
+    [[nodiscard]] std::unique_ptr<ComponentPoolBase> clone() const override;
+    [[nodiscard]] bool copyable() const noexcept override { return true; } // 바이트 값
+    bool copyValue(EntityId src, EntityId dst, Tick tick) override;
+    void reserve(usize count) override;
+    [[nodiscard]] usize memoryBytes() const noexcept override;
 
 private:
+    [[nodiscard]] usize valueCount() const noexcept override { return m_data.size() / m_layout->stride(); }
+
     std::shared_ptr<const DynamicComponentLayout> m_layout;
     std::vector<std::byte> m_data; // size = dense.size() × stride
 };
