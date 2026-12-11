@@ -21,6 +21,7 @@ jobs:
     # Axiontela 패키지 (axiontela.lock.json — MSVC 19.44, ADR-0292) 도 구성마다 받는다 (%LOCALAPPDATA%/axiontela/cache)
     # Nexoryta 패키지 (nexoryta.lock.json — 네트워크 전송, MSVC 19.44, ADR-0293) 도 구성마다 받는다 (%LOCALAPPDATA%/nexoryta/cache)
     # Serivexa 패키지 (serivexa.lock.json — 컴포넌트 바이너리 와이어, MSVC 19.44, ADR-0294) 도 구성마다 받는다 (%LOCALAPPDATA%/serivexa/cache)
+    # Sonoryta 패키지 (sonoryta.lock.json — 오디오 엔진 · WAV · WASAPI, MSVC 19.44, ADR-0295) 도 구성마다 받는다 (%LOCALAPPDATA%/sonoryta/cache)
     # Cytoryta 패키지 (cytoryta.lock.json — ECS, MSVC 19.44, ADR-0295) 도 구성마다 받는다 (%LOCALAPPDATA%/cytoryta/cache).
     runs-on: windows-2022
     steps:

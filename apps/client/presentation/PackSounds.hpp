@@ -4,7 +4,7 @@
 //   팩마다 presentation/sounds.json (팩 로드 순 — 같은 id 는 뒤가 이긴다):
 //     { "sounds": { "<id>": { "file": "asset:<id>" | "assets/…wav", "bus": "sfx" | "ui" | "ambient", "volume": 0 ~ 1 }
 //     } }
-//   file 은 프로젝트 에셋 (머티리얼의 sprite 와 같은 규칙 — 옮겨도 id 그대로), WAV (foundation/audio/WavDecoder) 를
+//   file 은 프로젝트 에셋 (머티리얼의 sprite 와 같은 규칙 — 옮겨도 id 그대로), WAV (Sonoryta — platform::decodeSoundAsset) 를
 //   디코드해 오디오 백엔드에 올린다. 스크립트의 client.playSound(id) 가 그 id 를 부르면 재생 (playScriptSounds). 모르는
 //   id · 못 읽은 파일 · 틀린 값은 경고 (소리 없이 계속). 오디오는 표시 쪽만 — 시뮬레이션과 무관.
 

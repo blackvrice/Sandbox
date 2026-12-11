@@ -225,6 +225,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | doctest                                | 테스트               | Tests                       | vendored — **v2.5.0** (`external/doctest/`)                                      |
 | Nexoryta (ENet 1.3.18 포함)            | Transport            | Network (PRIVATE)           | 바이너리 패키지 — **v0.1.0** (`nexoryta.lock.json`, 5.3, ADR-0293)               |
 | Serivexa                               | 컴포넌트 바이너리 와이어 | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`serivexa.lock.json`, 5.4, ADR-0294)               |
+| Sonoryta                               | 오디오 (엔진 · WAV · WASAPI) | Platform (PRIVATE)    | 바이너리 패키지 — **v0.1.0** (`sonoryta.lock.json`, 5.5, ADR-0295)               |
 | Cytoryta                               | ECS                  | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`cytoryta.lock.json`, 5.5, ADR-0295)               |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
@@ -269,7 +270,7 @@ GraphicsSDK · GraphicsUI 는 소스 사본 없이 업스트림이 만든 **Wind
 범용 기반 코드 (예전 foundation/ 의 types · assert · log · hash · handle · version · container · math · text · io · job) 의 구현은
 [Axiontela](https://github.com/blackvrice/Axiontela) 바이너리 패키지다. `foundation/` 의 그 헤더는 `sbx::` 이름으로 전달만 하고 (Genesyra
 고유 값 — `sbx::kLastErrorCode = RateLimited` · `ContentId` · `io::userConfigDir()` 의 "sandbox" 폴더 — 만 여기서 정한다),
-GenesyraFoundation 에 남은 구현은 `audio/WavDecoder` · `diag/Scrub` · `diag/Report` 뿐이다. 모든 구성 (서버 전용 포함) 이 처음 한 번 받는다
+GenesyraFoundation 에 남은 구현은 `diag/Scrub` · `diag/Report` 뿐이다 (WAV 디코드는 Sonoryta — ADR-0295). 모든 구성 (서버 전용 포함) 이 처음 한 번 받는다
 (Windows 패키지 약 7.5 MB — GitHub Release 의 크기).
 
 ```text
@@ -331,6 +332,25 @@ EntityId 변환 · Vec2 어댑터만 갖는다. 헤더 템플릿이라 GenesyraC
 3. 새 빌드 폴더로 전체 빌드 · ctest (test_serivexa_binary — 옛 코덱 기준과 같은 바이트 · det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Serivexa <판>"
 ```
 
+### 5.5 Sonoryta 패키지 (ADR-0295)
+
+오디오 (믹스 · 리샘플 · 버스 · 마스터 리미터 · WAV 디코드 · Windows WASAPI 출력) 는 [Sonoryta](https://github.com/blackvrice/Sonoryta) 바이너리
+패키지다. `platform/audio/SonorytaAudioBackend` 가 IAudioBackend (07 7장) 로 감싸고, `<sonoryta/…>` 는 platform/audio 만 include 한다
+(GenesyraPlatform 의 PRIVATE 의존).
+
+```text
+잠금         sonoryta.lock.json — Sonoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         SONORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/sonoryta/cache/Sonoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Sonoryta{DSP,Core,Audio}{,d}.lib (Debug · Release 만, RelWithDebInfo · MinSizeRel 은 Release 로), include/sonoryta,
+             lib/cmake/Sonoryta, LICENSE · THIRD_PARTY_NOTICES.md. 배포 묶음에는 들어가지 않는다 (정적 링크)
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_SONORYTA_MODE=SOURCE -D SBX_SONORYTA_SOURCE_DIR=<체크아웃>
+             (Sonoryta 0.1 에는 그 OS 의 출력 장치가 없다 — 앱은 Null)
+연결 도구    cmake/SonorytaDependency.cmake — Sonoryta 저장소 cmake/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Sonoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. sonoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 모든 잠금 파일을 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (test_audio_output — 디코드 · 믹스 · 패닝 · 수명) — 단독 커밋 "platform: Sonoryta <판>"
 ### 5.5 Cytoryta 패키지 (ADR-0295)
 
 ECS 의 엔티티 · 컴포넌트 풀 · Registry (= `cytoryta::World` + Genesyra 이름) · 쿼리 · 명령 버퍼는 [Cytoryta](https://github.com/blackvrice/Cytoryta)

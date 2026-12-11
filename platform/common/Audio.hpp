@@ -1,6 +1,6 @@
 #pragma once
 // 오디오 백엔드. docs/07-PLATFORM.md 7장.
-// 구현: NullAudioBackend (Phase 6 — 소리 없음) · MixerAudioBackend (v0.11 NG-17 — 소프트웨어 믹서 + OS 장치, ADR-0153).
+// 구현: NullAudioBackend (Phase 6 — 소리 없음) · SonorytaAudioBackend (Sonoryta 오디오 SDK — 엔진 · 출력 장치, ADR-0295).
 // 경로: Server EventStream → 복제 Event → Client AudioExtraction → AudioEvent 큐 → Audio 스레드 → IAudioBackend.
 // 백엔드 메서드는 한 스레드(Audio 스레드, 지금은 메인)에서만 부른다.
 
@@ -32,7 +32,7 @@ struct SoundAsset {
     u32 sampleRate = 48000;
     u16 channels = 1;
     u64 frameCount = 0;                              // 채널당 표본 수. 길이(초) = frameCount / sampleRate
-    std::shared_ptr<const std::vector<f32>> samples; // 믹서가 쓴다 (없으면 MixerAudioBackend::load 는 무효)
+    std::shared_ptr<const std::vector<f32>> samples; // 믹서가 쓴다 (없으면 SonorytaAudioBackend::load 는 무효)
 };
 
 struct PlayParams {
