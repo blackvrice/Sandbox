@@ -29,8 +29,11 @@
 - 실행 확인: samples/dungeon 사본에 `sbx asset scan` (id 3 · 문제 없음) · 새 PNG 를 넣고 `sbx asset import` — 정규형 .meta (id 128 비트) 를
   쓰고 다시 훑으면 id 4 · id 없음 0.
 
-**남은 일** — Thesoryta 저장소가 비공개라 CI · 새 PC 는 패키지를 받지 못한다 (이 PC 는 캐시에 같은 아카이브를 넣어 구성) — 공개하거나 다른
-배포 위치가 필요하다. render/asset · .sbpkg 이전은 새 ADR 로.
+- PR #13 리뷰 반영: 모두 0 인 id (`isAssetId` 가 받는 값) 의 .meta 를 id 없는 에셋으로 보던 것 — Thesoryta 는 nil 을 "id 없음" 으로 보므로
+  그 id 에서 만든 대리 id 로 넘긴다 (결과 id 는 .meta 글자 그대로). 시험 `asset: 모두 0 인 id 도 유효한 id 다` (훑기 · 가져오기가 .meta 를
+  바꾸지 않음) — 고친 뒤 unit · arch 26/26, 전체 142 중 140 (project_doctor — 위와 같음, unit_editor 의 계층 검색 시간 측정 63.8 ms > 50 ms 가 전체 실행의 부하에서 한 번 — 단독 3 회 반복 통과, 에셋과 무관). Thesoryta 저장소를 공개해 릴리스 패키지를 인증 없이 받는다 (받은 zip 의 SHA-256 = 잠금 파일 확인).
+
+**남은 일** — render/asset · .sbpkg 이전은 새 ADR 로.
 
 ---
 

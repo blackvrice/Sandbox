@@ -83,11 +83,15 @@ Scanned scanImpl(const fs::path& projectDir) {
         if (meta) {
             if (auto parsed = thesoryta::AssetId::parse(meta->id); parsed && parsed->valid()) {
                 id = thesoryta::AssetId(*parsed);
+            } else {
+                // parseAssetMeta 가 이미 확인한 id (isAssetId) 다. 모두 0 인 id 는 Genesyra 에서 유효하지만 Thesoryta 는 nil 을 받지
+                // 않으므로 그 id 에서 결정적으로 만든 대리 id 로 넘긴다. 결과의 id 는 .meta 의 글자 그대로 (metaByRel)
+                id = thesoryta::AssetId::fromName("genesyra.asset.nil-id", meta->id);
             }
         }
         const std::lock_guard lock(metaMutex);
         if (!meta || !id) {
-            const std::string why = !meta ? meta.error().message : "id 가 0 이다";
+            const std::string why = !meta ? meta.error().message : "id 를 읽지 못했다";
             metaByRel[relOf(source)] = {std::nullopt, why};
             return axiontela::makeError(axiontela::ErrorCode::ParseError, why);
         }
