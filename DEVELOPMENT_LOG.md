@@ -39,6 +39,42 @@
 
 ---
 
+## 2026-12-10 — platform · cmake · tests · docs: 오디오를 Sonoryta 패키지로 — 옛 믹서 · WAV 디코더 · 장치 삭제 (ADR-0295)
+
+**무엇을**
+- 지움: `foundation/audio/WavDecoder` · `platform/audio/MixerAudioBackend` (IAudioDevice · createSystemAudioDevice) ·
+  `WaveOutDevice` · `AudioQueueDevice` · `AlsaDevice` · `NoAudioDevice` (980 줄).
+- 더함: `platform/audio/SonorytaAudioBackend` (IAudioBackend — pimpl, 버스 4 개 · 2D 패닝 · 거리 감쇠 · 목소리 상한 · 수명 규칙,
+  stop · unload 는 Source::stop 의 4 ms 감쇠 뒤 엔진 자리를 놓는다 — 엔진 목소리 자리 maxVoices × 2) · `decodeSoundAsset`
+  (Sonoryta 디코더 + Genesyra 규칙 1 · 2 채널 · 8 ~ 192 kHz · 10 분). GameLaunch 는 장치 백엔드 → 실패하면 Null (그대로),
+  시작 로그의 "오디오 null" 고정 글을 실제 백엔드로. PackSounds 는 decodeSoundAsset.
+- `sonoryta.lock.json` (Sonoryta 0.1.0 Windows x64 · SHA-256 = 릴리스 .sha256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/SonorytaDependency.cmake` (Sonoryta 저장소 사본), platform/CMakeLists 가 PACKAGE 로 연결 · Sonoryta::Audio PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release. winmm · AudioToolbox · dl 링크는 빠졌다.
+- check_includes: `<sonoryta/…>` 는 platform/audio 만 (자체 시험 38 → 39 — 픽스처 2 개, README 합계).
+- 시험 test_audio_output: 옛 믹서 자리를 `SonorytaAudioBackend(Output::Offline)` 로. 바뀐 기대 (의도한 동작 차이):
+  마스터 리미터 (1 × 4 목소리 → −0.3 dBFS 를 넘지 않는다 — 옛 1.0 자르기), 볼륨 · 버스 볼륨 바꿈은 한 블록에 걸쳐 이어진다
+  (다음 블록에서 0.0625 · 0.25), 리샘플 시험은 리미터 아래 크기 (0 · 0.25 · 0.5), stop 은 감쇠 (첫 프레임 > 0, 192 프레임 뒤 0 — 새 확인).
+- 문서: ADR-0295 (+ README 표), 07-PLATFORM 7장, 15-BUILD (5장 표 · 5.5 · Foundation 줄), 17-SOURCE-MAP, 26-ASSET-PIPELINE, CI 주석.
+
+**왜** — 사용자 요청: 바이너리 패키징해서 Sandbox 를 Sonoryta 로 바꾸고 기존 소스는 삭제. Sonoryta 저장소를 공개로 돌리고 v0.1.0
+릴리스 (패키지 · 심볼 · .sha256) 를 낸 뒤 그 URL · SHA-256 을 잠갔다 (Axiontela · Nexoryta · Serivexa 와 같은 방식).
+
+**검증** (Windows MSVC 19.44, i7-14700K)
+- 구성: Sonoryta 패키지를 GitHub Release 에서 받아 SHA-256 확인 (익명 다운로드 해시 = be607a9d…173e).
+- Debug 빌드 경고 0 (StbImpl.cpp C4819 는 전부터). check_includes 실제 트리 920 파일 위반 0 · 픽스처 39.
+- Debug CTest 143 개: 141 통과. unit_editor 는 전체 실행 중 62 초에 실패 → 혼자 다시 돌리면 통과 (12 초, 98/98 — 부하).
+  project_doctor 실패는 오디오와 무관 — 이 세션의 %LOCALAPPDATA% 가 앱 가상화 폴더라 `sbx install` 이 '..' 경로를 거절 (전에도 제외).
+  studio_gui_smoke 는 건너뜀 (전과 같음). 콘솔 코드 페이지 949 에서는 한국어 출력 정규식 시험 다수가 실패한다 — chcp 65001 로 돌렸다.
+- unit_platform 27/27 · 1432 단언 (오디오 7 경우 포함).
+- CI 와 같은 SBX_WARNINGS_AS_ERRORS=ON (/WX) RelWithDebInfo 전체 빌드 (607) 통과, GenesyraTests 1270/1270 경우 · 2,056,766 단언.
+- 실제 장치: GenesyraClient --frames 120 → Sonoryta WASAPI 장치 열림 (48000 Hz · 2 채널 · 주기 480 프레임), 종료 0. --no-audio 면 "오디오 null".
+
+**남은 것**
+- Linux · macOS: Sonoryta 0.1 에 출력 장치 · 패키지가 없다 — SOURCE 모드로 빌드하고 앱은 Null (소리 없음). 옛 ALSA · AudioQueue 출력은 되돌림.
+- 귀로 듣는 확인 (팩 소리 · 패닝 · stop 감쇠) 은 수동 QA. Sonoryta CI 는 결제 문제로 아직 한 번도 돌지 않았다.
+
+---
 ## 2026-12-10 — core · cmake · docs: ECS 구현을 Cytoryta 패키지로 — 옛 구현 삭제 (ADR-0295)
 
 **무엇을**

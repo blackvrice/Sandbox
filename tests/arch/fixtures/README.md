@@ -19,6 +19,8 @@
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
+| `platform/audio/SonorytaOk.cpp` | 0 — platform/audio 는 Sonoryta 허용 (IAudioBackend 어댑터 — ADR-0295) |
+| `platform/common/BadSonoryta.hpp` | banned-header(sonoryta) = 1 — Sonoryta 는 platform/audio 밖에서 include 하지 않는다 |
 | `script/BadCore.hpp` | module-direction(core) + banned-header(windows.h) = 2 — GenesyraScript 는 ECS · OS 를 모른다 (v0.3 M1-T1) |
 | `ui/BadCore.hpp` | module-direction(core) + banned-header(imgui) = 2 — GenesyraGameUI 는 core · ImGui 를 모른다 (v0.7 M3-T1) |
 | `editor/services/BadService.hpp` | banned-header(imgui) + subpath-direction(editor/Editor.hpp · render) = 3 — Studio 서비스는 UI · render 를 모른다 (v0.8 ST-06-1) |

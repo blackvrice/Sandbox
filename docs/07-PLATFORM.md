@@ -299,9 +299,9 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 ## 7. Audio
 
 > v0.5 M2-T6 (D-14 — [ADR-0095](adr/0095-audio-v05-events-null-output-v06.md)): client 스크립트의 playSound 는 소리 이벤트. **v0.11 NG-17**
-> ([ADR-0153](adr/0153-audio-output-own-mixer-os-devices-sounds-json.md)): 실제 출력 — `MixerAudioBackend` (소프트웨어 믹서) + OS 장치
-> (`IAudioDevice`: Windows waveOut · macOS AudioQueue · Linux ALSA (libasound 를 dlopen)), WAV 디코더 (`foundation/audio`), 팩
-> `presentation/sounds.json` → `client.playSound(id)` 재생. 헤드리스 · `--no-audio` · 장치 없음은 Null.
+> ([ADR-0153](adr/0153-audio-output-own-mixer-os-devices-sounds-json.md)): 실제 출력, 팩 `presentation/sounds.json` → `client.playSound(id)` 재생.
+> **[ADR-0295](adr/0295-sonoryta-audio-package.md)**: 믹스 · 리샘플 · 버스 · WAV 디코드 · 출력 장치는 [Sonoryta](https://github.com/blackvrice/Sonoryta)
+> 오디오 SDK 바이너리 패키지 — `SonorytaAudioBackend` 가 IAudioBackend 로 감싼다. 헤드리스 · `--no-audio` · 장치 없음은 Null.
 
 ```cpp
 class IAudioBackend {
@@ -322,16 +322,21 @@ public:
 `NullAudioBackend`(`platform/audio/`)는 소리를 내지 않지만 이 규칙의 기준 구현입니다 (GenesyraClient 가 지금 씁니다).
 
 ```text
-구현: NullAudioBackend (Phase 6 — 소리 없음, 헤드리스 · CI · 장치 없음) · MixerAudioBackend (v0.11 NG-17 — ADR-0153)
-믹서      목소리마다 f32 PCM (SoundAsset::samples) 을 선형 보간 (소리 표본율 → 장치 표본율 × pitch), 목소리 볼륨 × 버스 × 마스터,
-          positional = 리스너와의 x 차이로 상수 파워 패닝 (kAudioPanRange 16) · 거리 감쇠 1 / (1 + d / 24), [-1, 1] 로 자름.
-          반복 아닌 목소리는 끝까지 그린 뒤 update 가 거둔다. 공개 메서드 · 장치 스레드의 render 는 한 뮤텍스
-장치      IAudioDevice::start(표본율, 채널, render) · stop — waveOut (20 ms × 3, 16 비트) · AudioQueue (f32) · ALSA (dlopen, 16 비트),
-          지연 약 60 ms (WASAPI · AUHAL 은 [계획]). createSystemAudioDevice() 가 없거나 열지 못하면 앱은 Null
+구현: NullAudioBackend (Phase 6 — 소리 없음, 헤드리스 · CI · 장치 없음) · SonorytaAudioBackend (ADR-0295 — Sonoryta 0.1.0 패키지)
+엔진      Sonoryta AudioEngine — 잠금 없는 명령 큐 · 미리 할당한 목소리, 오디오 스레드는 할당 · 잠금 없음. 클립 (SoundAsset::samples)
+          → 리샘플 (소리 표본율 → 장치 표본율 × pitch), 목소리 볼륨 × 버스 (Sfx · Ambient · Ui = Sonoryta 버스, Master = 엔진 마스터),
+          positional = 리스너와의 x 차이로 패닝 (kAudioPanRange 16) · 거리 감쇠 1 / (1 + d / 24) — 어댑터가 계산해 넘긴다.
+          출력은 마스터 리미터 (−0.3 dBFS) — 옛 [-1, 1] 자르기 대신. stop · unload 는 4 ms 감쇠 뒤 멈춘다 (딸깍 소리 없음),
+          볼륨 · 버스 볼륨 바꿈은 한 렌더 블록에 걸쳐 이어진다.
+          반복 아닌 목소리는 끝까지 그린 뒤 playing() = false, update 가 자리를 거둔다
+장치      Windows WASAPI (공유 모드, 기본 장치를 따라간다 · 장치가 빠지면 다시 연다). Linux · macOS 출력 장치는 Sonoryta 에 아직 없다
+          [계획] — 그 OS 의 앱은 Null (소리 없음, 이벤트는 센다). 장치가 없거나 열지 못하면 앱은 Null
+디코드    platform::decodeSoundAsset — Sonoryta WAV (PCM 8 · 16 · 24 · 32 · float 32/64 · EXTENSIBLE), Genesyra 규칙: 1 · 2 채널 ·
+          8 ~ 192 kHz · 10 분
 v0.12 RT-06-15 (ADR-0159): 리스너 = 카메라 가운데 (Application 이 월드를 그리는 프레임마다 setListener). 버스 볼륨 시작 값 =
           사용자 client.json "audio" (main), client 스크립트 setVolume 이 그 위에. 팩 소리의 loop · pitch, stopSound 는
           apps/client/presentation/PackSounds (applyScriptSounds — id 마다 낸 목소리를 기억)
-SFML Audio · miniaudio 는 쓰지 않는다 (ADR-0153 — 외부 의존 없이).
+SFML Audio · miniaudio 는 쓰지 않는다 (ADR-0153). 오디오 의존은 Sonoryta 하나 — `<sonoryta/…>` 는 platform/audio 에서만 (ADR-0295).
 경로: Server EventStream → 복제 Event → Client AudioExtraction(이벤트 → 사운드 매핑, 콘텐츠 데이터)
       → AudioEvent 큐 → Audio 스레드 → IAudioBackend
 렌더러를 꺼도 오디오는 동작한다 (RTS 의 RenderQueue 경유 구조를 반복하지 않음).
