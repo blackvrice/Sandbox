@@ -183,7 +183,7 @@ public:
 ### 4.3 충돌·분리
 
 `CollisionSystem`(Stage 16)은 SpatialIndex로 이웃을 찾아 원-원 분리를 하고, 지형 `moveCost == 0` 셀과의 겹침을 밀어냅니다.
-정밀 물리는 목표가 아닙니다.
+정밀 물리는 목표가 아닙니다. 원-원 · 원-타일 밀어내기 식은 Dynamoryta 물리 SDK 패키지가 계산합니다 (ADR-0296 — 결과는 옮기기 전과 비트 단위로 같다).
 
 - layer · mask (core.collider, u32): 두 쪽 다 (내 layer & 상대 mask) ≠ 0 일 때만 겹친다 — 한쪽만 맞으면 겹치지 않는다. 기본 layer 1 ·
   mask 전부.

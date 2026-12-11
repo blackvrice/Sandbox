@@ -24,6 +24,7 @@ jobs:
     # Sonoryta 패키지 (sonoryta.lock.json — 오디오 엔진 · WAV · WASAPI, MSVC 19.44, ADR-0295) 도 구성마다 받는다 (%LOCALAPPDATA%/sonoryta/cache)
     # Cytoryta 패키지 (cytoryta.lock.json — ECS, MSVC 19.44, ADR-0295) 도 구성마다 받는다 (%LOCALAPPDATA%/cytoryta/cache).
     # Thesoryta 패키지 (thesoryta.lock.json — 에셋 DB 훑기, MSVC 19.44, ADR-0296) 도 구성마다 받는다 (%LOCALAPPDATA%/thesoryta/cache)
+    # Dynamoryta 패키지 (dynamoryta.lock.json — 원 충돌 · 스윕 계산, MSVC 19.44, ADR-0296) 도 구성마다 받는다 (%LOCALAPPDATA%/dynamoryta/cache)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4

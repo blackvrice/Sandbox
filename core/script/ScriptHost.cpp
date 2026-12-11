@@ -7,6 +7,8 @@
 #include <limits>
 #include <optional>
 
+#include <dynamoryta/collision/Circle2D.hpp>
+
 #include "core/components/ai/Ai.hpp"
 #include "core/components/core/Identity.hpp"
 #include "core/components/core/Movement.hpp"
@@ -1372,24 +1374,14 @@ vm::HostResult ScriptHost::sweep(std::span<const vm::HostArg> args, f64 radius, 
             return;
         }
         ++candidates;
-        // |p0 + t·d − c|² = r² 의 작은 근 (시작점이 원 안이면 t = 0)
-        const f64 fx = x0 - static_cast<f64>(e.position.x);
-        const f64 fy = y0 - static_cast<f64>(e.position.y);
-        const f64 r = static_cast<f64>(c->radius) + radius;
-        const f64 cc = fx * fx + fy * fy - r * r;
-        f64 t = 0.0;
-        if (cc > 0.0) {
-            const f64 a = dx * dx + dy * dy;
-            const f64 b = 2.0 * (fx * dx + fy * dy);
-            const f64 disc = b * b - 4.0 * a * cc;
-            if (a == 0.0 || disc < 0.0) {
-                return;
-            }
-            t = (-b - std::sqrt(disc)) / (2.0 * a);
-            if (t < 0.0 || t > 1.0) {
-                return;
-            }
+        // |p0 + t·d − c|² = r² 의 작은 근 (시작점이 원 안이면 t = 0) — dynamoryta::sweepCircle (ADR-0296)
+        const std::optional<f64> hit =
+            dynamoryta::sweepCircle(x0, y0, dx, dy, static_cast<f64>(e.position.x), static_cast<f64>(e.position.y),
+                                    static_cast<f64>(c->radius) + radius);
+        if (!hit) {
+            return;
         }
+        const f64 t = *hit;
         if (t < bestT || (t == bestT && e.saveId < bestId)) {
             bestT = t;
             bestId = e.saveId;
@@ -1427,10 +1419,10 @@ vm::HostResult ScriptHost::overlap(std::span<const vm::HostArg> args) {
                                                return;
                                            }
                                            ++candidates;
-                                           const f64 dx = static_cast<f64>(e.position.x) - x;
-                                           const f64 dy = static_cast<f64>(e.position.y) - y;
-                                           const f64 rr = r + static_cast<f64>(c->radius);
-                                           if (dx * dx + dy * dy > rr * rr) {
+                                           // dynamoryta::circlesTouch — 경계에 닿으면 겹침 (ADR-0296)
+                                           if (!dynamoryta::circlesTouch(x, y, r, static_cast<f64>(e.position.x),
+                                                                         static_cast<f64>(e.position.y),
+                                                                         static_cast<f64>(c->radius))) {
                                                return;
                                            }
                                            if (found.size() >= kMaxNearEntities) {

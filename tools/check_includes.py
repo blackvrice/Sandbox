@@ -106,6 +106,7 @@ PLATFORM_HEADERS = [
     r"metal/", r"quartzcore/", r"cocoa/", r"appkit/", r"foundation/foundation\.h",
     r"windows\.h", r"x11/", r"xcb/", r"wayland-", r"xkbcommon",
     r"miniaudio", r"^enet/", r"^nexoryta/",  # 앞에 붙여 둔다 — <nexoryta/enet/…> 가 enet 패턴에 걸리지 않게
+    r"^dynamoryta/",  # Dynamoryta 물리 SDK — 원 충돌 계산 (CollisionSystem · ScriptHost · SimulationWorld) 만 (ADR-0296)
     r"^serivexa/",  # Serivexa 직렬화 SDK — 컴포넌트 바이너리 와이어 구현 (core/serialization) 만 (ADR-0294)
     r"^thesoryta/",  # Thesoryta 에셋 SDK — 에셋 DB 훑기 엔진 (core/asset) 만 (ADR-0296)
     r"^sonoryta/",  # Sonoryta 오디오 SDK — IAudioBackend 어댑터 (platform/audio) 만 (ADR-0295)
@@ -126,6 +127,11 @@ RESTRICTED = [
     ("core/", set()),
     ("core/serialization/", {r"^serivexa/"}),  # Serivexa 는 BinaryCodec (컴포넌트 바이너리 와이어) 안에서만 (ADR-0294)
     ("core/asset/", {r"^thesoryta/"}),  # Thesoryta 는 에셋 DB 훑기 (AssetDatabase.cpp) 안에서만 (ADR-0296)
+    ("core/serialization/", {r"^serivexa/"}),
+    # Dynamoryta 물리 SDK 는 원 충돌 계산을 부르는 세 .cpp 에서만 (ADR-0296)
+    ("core/systems/CollisionSystem.cpp", {r"^dynamoryta/"}),
+    ("core/script/ScriptHost.cpp", {r"^dynamoryta/"}),
+    ("core/simulation/SimulationWorld.cpp", {r"^dynamoryta/"}),  # Serivexa 는 BinaryCodec (컴포넌트 바이너리 와이어) 안에서만 (ADR-0294)
     ("network/", set()),
     ("network/transport/", {r"^nexoryta/"}),  # Nexoryta 네트워크 SDK 는 전송 구현 안에서만 (ADR-0293). ENet 은 어디서도
     ("render/rhi/", set()),

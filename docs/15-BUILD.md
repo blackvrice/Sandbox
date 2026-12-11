@@ -109,6 +109,8 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_CYTORYTA_SOURCE_DIR` | `../Cytoryta` | SOURCE 모드의 Cytoryta 체크아웃                                             | 구현 (ADR-0295) |
 | `SBX_THESORYTA_MODE`     | PACKAGE     | Thesoryta (에셋 DB 훑기) 를 잇는 방식 — PACKAGE = `thesoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Thesoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.6) | 구현 (ADR-0296) |
 | `SBX_THESORYTA_SOURCE_DIR` | `../Thesoryta` | SOURCE 모드의 Thesoryta 체크아웃                                          | 구현 (ADR-0296) |
+| `SBX_DYNAMORYTA_MODE`    | PACKAGE     | Dynamoryta (물리 계산) 를 잇는 방식 — PACKAGE = `dynamoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Dynamoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.6) | 구현 (ADR-0296) |
+| `SBX_DYNAMORYTA_SOURCE_DIR` | `../Dynamoryta` | SOURCE 모드의 Dynamoryta 체크아웃                                       | 구현 (ADR-0296) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -138,6 +140,8 @@ GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), P
                                      PUBLIC Serivexa::Binary (컴포넌트 바이너리 와이어 — 헤더 템플릿, ADR-0294),
                                      PUBLIC Cytoryta::World · Cytoryta::Command (ECS — 헤더 템플릿, ADR-0295)
                                      PRIVATE Thesoryta::Registry (에셋 DB 훑기 엔진 — core/asset, ADR-0296)
+                                     PUBLIC Cytoryta::World · Cytoryta::Command (ECS — 헤더 템플릿, ADR-0295),
+                                     PRIVATE Dynamoryta::Physics (원 충돌 · 스윕 · 속도 명령 계산, ADR-0296)
 GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
                                      SBX_ENABLE_X11 (Linux, 13B): platform/linux/* + X11::X11 (+ X11::Xi → SBX_HAS_XINPUT2),
@@ -231,6 +235,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Sonoryta                               | 오디오 (엔진 · WAV · WASAPI) | Platform (PRIVATE)    | 바이너리 패키지 — **v0.1.0** (`sonoryta.lock.json`, 5.5, ADR-0295)               |
 | Cytoryta                               | ECS                  | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`cytoryta.lock.json`, 5.5, ADR-0295)               |
 | Thesoryta                              | 에셋 DB 훑기         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`thesoryta.lock.json`, 5.6, ADR-0296)              |
+| Dynamoryta                             | 원 충돌 · 스윕 계산  | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`dynamoryta.lock.json`, 5.6, ADR-0296)             |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -393,6 +398,26 @@ Genesyra 가 읽고, 문제 코드 A1 ~ A5 · 프로젝트 경로 규칙 · 라�
 1. Thesoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
 2. thesoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 네 잠금 파일을 함께)
 3. 새 빌드 폴더로 전체 빌드 · ctest (test_asset_database · test_asset_groups · 에셋 브라우저 · 패키지 시험) — 단독 커밋 "core: Thesoryta <판>"
+```
+
+### 5.6 Dynamoryta 패키지 (ADR-0296)
+
+원-원 겹침 밀어내기 · 원-타일 밀어내기 (CollisionSystem), 원 스윕 · 원 겹침 (ScriptHost raycast · shapeCast · overlap), 물리 명령의 속도 갱신
+(SimulationWorld applyPhysicsCommands) 의 계산은 [Dynamoryta](https://github.com/blackvrice/Dynamoryta) 바이너리 패키지
+(`dynamoryta/collision/Circle2D.hpp` · `dynamoryta/dynamics/VelocityCommand2D.hpp`) 다. 이웃 찾기 · layer/mask · 트리거 · 접촉 쌍은 엔진에 남는다.
+
+```text
+잠금         dynamoryta.lock.json — Dynamoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         DYNAMORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/dynamoryta/cache/Dynamoryta/<판>/<플랫폼>/)
+안에 든 것   lib/DynamorytaPhysics{,d}.lib (Debug · Release 만), include/dynamoryta, lib/cmake/Dynamoryta, LICENSE · THIRD_PARTY_NOTICES.md ·
+             docs/API.md. 배포 묶음에는 들어가지 않는다 (정적 링크)
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_DYNAMORYTA_MODE=SOURCE -D SBX_DYNAMORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/DynamorytaDependency.cmake — Dynamoryta 패키지 lib/cmake/Dynamoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Dynamoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 호환 시험 (test_sandbox_circle — 옛 식과 비트 단위 같음) 통과
+2. dynamoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Dynamoryta <판>"
 ```
 
 ## 6. 셰이더 빌드
