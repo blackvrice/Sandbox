@@ -7,6 +7,33 @@
 
 ---
 
+## 2026-12-11 — platform · cmake · tests · docs: 입력을 Afferoryta 패키지로 — 옛 키 표 · XInput · 입력 상태 코드 삭제 (ADR-0297)
+
+**무엇을**
+- 지움: `platform/common/Key.cpp`, `platform/windows/{Win32KeyMap,XInputMap}.{hpp,cpp}` · `Win32Gamepad.cpp`, `platform/linux/X11KeyMap.{hpp,cpp}`.
+- `Key.hpp` · `Gamepad.hpp` 는 Afferoryta 열거의 별칭 (값 · 키 이름 같음 — 마우스 버튼 이름 "MouseLeft" … 은 `mouseButtonBindingName` 으로 Sandbox 표 유지).
+  `InputSystem` 은 Afferoryta `SnapshotBuilder` 어댑터 (공개 API 그대로 — 포커스 전 반복 · 버튼 클릭 수 · 포커스 잃은 뒤 누름은 옛 뜻 유지).
+  `GamepadSource` = 창 없는 Afferoryta `InputSystem` + `Win32Backend` (XInput 만), 죽은 영역은 순수 함수 `gamepadFromAfferoryta`.
+  Win32Window · X11Window · WaylandInput · MacKeyMap 은 Afferoryta 키 표를 부른다. ActionMap 다시 묶기는 이름 있는 패드 버튼만 본다.
+- `afferoryta.lock.json` (0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json), `cmake/AfferorytaDependency.cmake` (패키지 consumer/ 사본),
+  platform/CMakeLists 가 PACKAGE 로 연결 — Keyboard · Mouse · Gamepad · Event PUBLIC, Input · Platform PRIVATE.
+- check_includes: `<afferoryta/…>` 는 platform/common 만 (픽스처 2 개). 자체 시험 기대값 39 → 42 — master 에서 이미 41 (README 에 빠진
+  `apps/shell/BadImGui.cpp` 2 건) 이라 표에 그 줄을 더하고 새 픽스처 1 건.
+- 시험: test_input (Win32 · evdev 표는 afferoryta:: 로, "모든 키" 검사는 옛 표 범위), test_gamepad (XInput 표 시험 → gamepadFromAfferoryta),
+  test_ui_host (GraphicsUI 키 매핑은 옛 표 범위).
+- 문서: ADR-0297 (+ README 표), 07-PLATFORM, 15-BUILD (Platform 줄 · 5장 표 · 5.7), 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Afferoryta 바이너리 패키지로 바꾸고 기존 소스를 삭제한다. ActionMap (settings/input.json) · 창 · PlatformEvent 는 Sandbox 에 남는다.
+
+**검증** (Windows MSVC 19.44, windows-msvc Debug)
+- 빌드 성공 (새 경고 없음). unit_platform · unit_uihost 통과 (doctest 56 케이스 · 3129 단언).
+- 전체 ctest (render_tests_warp 제외): 142 중 141 통과, studio_gui_smoke 건너뜀 (전과 같음). 실패 1 = `project_doctor` — 위 기록과 같은 이 PC 의 경로 문제 (입력과 무관).
+- 실행 확인: `GenesyraServer --scenario ecosystem_small --ticks 60` (tick 60 · 개체 263), `GenesyraClient --headless --frames 30` (Shutdown 정상).
+- 확인 못 함: Linux · macOS 소스 (X11Window · WaylandInput · CocoaWindow 쪽) 는 이 기계에서 컴파일하지 않았다. 실제 게임패드 · 한국어 배열 키 수동 확인 안 함.
+
+**남은 일** — Afferoryta v0.1.0 GitHub Release 게시 (잠금 파일 URL — 그 전에는 캐시에 아카이브를 둔 기계에서만 구성된다, CI 포함).
+
+---
 ## 2026-12-10 — core · cmake · tests · docs: 에셋 DB 훑기 엔진을 Thesoryta 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제 (ADR-0296)
 
 **무엇을**

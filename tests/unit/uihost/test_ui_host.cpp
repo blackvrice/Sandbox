@@ -164,7 +164,7 @@ TEST_SUITE("uihost") {
 
     TEST_CASE("input routing: keys map to distinct GraphicsUI codes, control keys match Core constants") {
         std::set<gui::KeyCode> seen;
-        for (usize i = 1; i < platform::kKeyCount; ++i) {
+        for (usize i = 1; i <= static_cast<usize>(Key::Lang2); ++i) { // 옛 Sandbox 표 (Afferoryta 가 더한 미디어 · 일본어 키는 GraphicsUI 코드가 없다)
             const Key k = static_cast<Key>(i);
             const gui::KeyCode c = toGuiKey(k);
             INFO(platform::keyName(k));

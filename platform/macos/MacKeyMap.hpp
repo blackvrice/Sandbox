@@ -1,6 +1,6 @@
 #pragma once
-// macOS 가상 키 코드 → 물리 Key. AppKit 없이 순수 함수로 둔다 — 모든 OS 의 단위 시험이 표를 확인한다 (Win32KeyMap ·
-// X11KeyMap 과 같다). docs/07-PLATFORM.md 6.3, ADR-0036.
+// macOS 가상 키 코드 → 물리 Key · 수정자 플래그 해석. AppKit 없이 순수 함수로 둔다 — 모든 OS 의 단위 시험이 확인한다.
+// 키 코드 표 자체는 Afferoryta 입력 SDK (afferoryta::macos — ADR-0297). docs/07-PLATFORM.md 6.3, ADR-0036.
 //
 // NSEvent.keyCode 는 키보드의 물리 위치를 가리키는 "가상 키 코드"(HIToolbox Events.h 의 kVK_*)다 — 미국 배열 이름(ANSI)을
 // 빌렸지만 배열과 무관하다. 그래서 Key 와 같은 뜻이다 (ADR-0017).

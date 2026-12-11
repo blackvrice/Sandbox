@@ -1,11 +1,11 @@
-// 게임패드 (docs/07-PLATFORM.md I5 — v0.7 NG-06 (4), ADR-0107): XInput 표 (버튼 비트 · 스틱 죽은 영역 · 트리거),
+// 게임패드 (docs/07-PLATFORM.md I5 — v0.7 NG-06 (4), ADR-0107 · ADR-0297): Afferoryta 패드 상태 → GamepadState (버튼 비트 ·
+// 스틱 죽은 영역 · 트리거 문턱),
 // InputSystem 의 setGamepads (새로 눌린 버튼 · 부르지 않은 프레임 · 포커스 없음 · 키보드 캡처는 패드도 뺀다), 소스
 #include <doctest/doctest.h>
 
 #include <array>
 
 #include "platform/common/InputSystem.hpp"
-#include "platform/windows/XInputMap.hpp"
 
 using namespace sbx;
 using namespace sbx::platform;
@@ -27,39 +27,52 @@ std::array<GamepadState, kMaxGamepads> pads(u32 buttons, f32 leftX = 0) {
 } // namespace
 
 TEST_SUITE("platform") {
-    TEST_CASE("gamepad: XInput 표 — 버튼 비트, 스틱 죽은 영역 · 다시 늘리기 · 부호, 트리거 문턱") {
-        CHECK(normalizeThumb(0, kXInputLeftDeadzone) == 0.0f);
-        CHECK(normalizeThumb(7849, kXInputLeftDeadzone) == 0.0f);
-        CHECK(normalizeThumb(-7849, kXInputLeftDeadzone) == 0.0f);
-        CHECK(normalizeThumb(32767, kXInputLeftDeadzone) == 1.0f);
-        CHECK(normalizeThumb(-32768, kXInputLeftDeadzone) == -1.0f); // 32768 은 1 로 자른다
-        const f32 half = normalizeThumb(static_cast<i16>(7849 + (32767 - 7849) / 2), kXInputLeftDeadzone);
-        CHECK(half == doctest::Approx(0.5f).epsilon(0.001));
-        CHECK(normalizeThumb(-20000, kXInputRightDeadzone) < 0.0f);
+    TEST_CASE("gamepad: Afferoryta 패드 → GamepadState — 버튼 비트, 스틱 죽은 영역 · 다시 늘리기 · 부호, 트리거 문턱") {
+        // 패드 원값 (Afferoryta Win32Backend 가 XInput 을 −1..1 · 0..1 로 나눈 값) 을 XInput 정수로 적는다
+        const auto stick = [](i32 v) { return v < 0 ? static_cast<f32>(v) / 32768.0f : static_cast<f32>(v) / 32767.0f; };
+        const auto axis = [&](i32 lx, i32 ly) {
+            afferoryta::GamepadState p;
+            p.connected = true;
+            p.axes[static_cast<usize>(GamepadAxis::LeftX)] = stick(lx);
+            p.axes[static_cast<usize>(GamepadAxis::LeftY)] = stick(ly);
+            return gamepadFromAfferoryta(p);
+        };
+        CHECK(axis(0, 0).axis(GamepadAxis::LeftX) == 0.0f);
+        CHECK(axis(7849, 0).axis(GamepadAxis::LeftX) == 0.0f);
+        CHECK(axis(-7849, 0).axis(GamepadAxis::LeftX) == 0.0f);
+        CHECK(axis(32767, 0).axis(GamepadAxis::LeftX) == 1.0f);
+        CHECK(axis(-32768, 0).axis(GamepadAxis::LeftX) == -1.0f); // 32768 은 1 로 자른다
+        CHECK(axis(7849 + (32767 - 7849) / 2, 0).axis(GamepadAxis::LeftX) == doctest::Approx(0.5f).epsilon(0.001));
+        // 축마다 따로 — 한 축이 죽은 영역 안이어도 다른 축은 그대로
+        const GamepadState diag = axis(32767, 5000);
+        CHECK(diag.axis(GamepadAxis::LeftX) == 1.0f);
+        CHECK(diag.axis(GamepadAxis::LeftY) == 0.0f);
 
-        XInputPad pad;
-        pad.buttons = 0x1000 | 0x2000 | 0x0001 | 0x0008 | 0x0100 | 0x0200 | 0x0010 | 0x0020 | 0x0040 | 0x0080 | 0x4000 |
-                      0x8000 | 0x0002 | 0x0004;
-        pad.leftTrigger = 30;
-        pad.rightTrigger = 255;
-        pad.thumbLY = 32767;
-        pad.thumbRX = -32768;
-        const GamepadState s = gamepadFromXInput(pad);
-        CHECK(s.connected);
-        for (u32 b = 0; b < static_cast<u32>(GamepadButton::Count); ++b) {
-            const bool expected = static_cast<GamepadButton>(b) != GamepadButton::Guide; // XInput 에 없다
-            CHECK_MESSAGE(s.down(static_cast<GamepadButton>(b)) == expected, b);
+        afferoryta::GamepadState pad;
+        pad.connected = true;
+        for (u32 b = 0; b <= static_cast<u32>(GamepadButton::DpadRight); ++b) {
+            if (static_cast<GamepadButton>(b) != GamepadButton::Guide) { // XInput 에 없다
+                pad.buttons |= bit(static_cast<GamepadButton>(b));
+            }
         }
+        pad.axes[static_cast<usize>(GamepadAxis::LeftY)] = 1.0f; // y 위 양수 (XInput 과 같다)
+        pad.axes[static_cast<usize>(GamepadAxis::RightX)] = -1.0f;
+        pad.axes[static_cast<usize>(GamepadAxis::RightY)] = stick(-20000);
+        pad.axes[static_cast<usize>(GamepadAxis::LeftTrigger)] = 30.0f / 255.0f;
+        pad.axes[static_cast<usize>(GamepadAxis::RightTrigger)] = 1.0f;
+        const GamepadState s = gamepadFromAfferoryta(pad);
+        CHECK(s.connected);
+        CHECK(s.buttons == pad.buttons);
+        CHECK_FALSE(s.down(GamepadButton::Guide));
+        CHECK(s.down(GamepadButton::South));
         CHECK(s.pressed == 0);
-        CHECK(s.axis(GamepadAxis::LeftY) == 1.0f); // y 위 양수 (XInput 과 같다)
+        CHECK(s.axis(GamepadAxis::LeftY) == 1.0f);
         CHECK(s.axis(GamepadAxis::RightX) == -1.0f);
+        CHECK(s.axis(GamepadAxis::RightY) < 0.0f);
         CHECK(s.axis(GamepadAxis::LeftTrigger) == 0.0f);
         CHECK(s.axis(GamepadAxis::RightTrigger) == 1.0f);
 
-        XInputPad a;
-        a.buttons = 0x1000;
-        const GamepadState only = gamepadFromXInput(a);
-        CHECK(only.buttons == bit(GamepadButton::South));
+        CHECK_FALSE(gamepadFromAfferoryta(afferoryta::GamepadState{}).connected); // 끊긴 칸
     }
 
     TEST_CASE("gamepad: InputSystem — 새로 눌린 버튼 (앞 프레임과 견줌), 부르지 않은 프레임은 pressed 0, 포커스 없음, "
