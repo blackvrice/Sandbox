@@ -219,10 +219,30 @@ serivexa_dependency(
     SOURCE_DIR "${SBX_SERIVEXA_SOURCE_DIR}"
     COMPONENTS Binary)
 
+# 2D 원 충돌 · 지형 밀어내기 · 원 스윕 · 속도 명령의 계산은 Dynamoryta 물리 SDK 바이너리 패키지 (ADR-0296). <dynamoryta/…> 는
+# CollisionSystem · ScriptHost (sweep · overlap) · SimulationWorld (applyPhysicsCommands) 의 .cpp 에서만 — PRIVATE.
+#   SBX_DYNAMORYTA_MODE  PACKAGE (기본 — dynamoryta.lock.json 의 판 · SHA-256, 캐시 DYNAMORYTA_CACHE_DIR) · SYSTEM · SOURCE
+# 잠금 파일에는 Windows x64 패키지만 — Linux · macOS 는 SOURCE 로 (Serivexa 와 같다).
+set(SBX_DYNAMORYTA_MODE "PACKAGE" CACHE STRING "Dynamoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_DYNAMORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_DYNAMORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Dynamoryta" CACHE PATH "Dynamoryta 체크아웃 (SOURCE 모드)")
+file(READ "${PROJECT_SOURCE_DIR}/dynamoryta.lock.json" _sbx_dy_lock)
+string(JSON _sbx_ax_c GET "${_sbx_dy_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_c}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "dynamoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0296)")
+endif()
+include("${PROJECT_SOURCE_DIR}/cmake/DynamorytaDependency.cmake")
+dynamoryta_dependency(
+    MODE ${SBX_DYNAMORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/dynamoryta.lock.json"
+    SOURCE_DIR "${SBX_DYNAMORYTA_SOURCE_DIR}"
+    COMPONENTS Physics)
+
 # 패키지에는 Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release lib (/MD) 로 (foundation/CMakeLists.txt 와 같은 이유)
 get_property(_sbx_serivexa_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
 foreach(_t IN LISTS _sbx_serivexa_targets)
-    if(_t MATCHES "^(Serivexa|Axiontela)::")
+    if(_t MATCHES "^(Serivexa|Dynamoryta|Axiontela)::")
         set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
     endif()
 endforeach()
@@ -271,5 +291,6 @@ target_link_libraries(GenesyraCore
             GenesyraGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
             sbx_nlohmann_json         # JsonVisitor 가 헤더 템플릿이라 소비자도 json 헤더가 필요하다
             sbx_simulation_flags      # 헤더 템플릿을 쓰는 소비자에게도 FP 규칙이 걸려야 한다
-    PRIVATE sbx_warnings
+    PRIVATE Dynamoryta::Physics        # 원 충돌 · 스윕 · 속도 명령 계산 — .cpp 에서만 (ADR-0296)
+            sbx_warnings
             sbx_strict_conversions)

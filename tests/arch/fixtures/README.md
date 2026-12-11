@@ -14,6 +14,8 @@
 | `network/session/BadNexoryta.cpp` | banned-header(nexoryta) = 1 — Nexoryta 는 network/transport 밖에서 모른다 |
 | `core/serialization/SerivexaOk.hpp` | 0 — core/serialization 은 Serivexa 허용 (BinaryCodec — ADR-0294) |
 | `core/BadSerivexa.hpp` | banned-header(serivexa) = 1 — Serivexa 는 core/serialization 밖에서 include 하지 않는다 |
+| `core/systems/CollisionSystem.cpp` | 0 — 원 충돌 계산을 부르는 곳은 Dynamoryta 허용 (ADR-0296) |
+| `core/BadDynamoryta.hpp` | banned-header(dynamoryta) = 1 — Dynamoryta 는 CollisionSystem · ScriptHost · SimulationWorld 의 .cpp 밖에서 include 하지 않는다 |
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |

@@ -9,6 +9,8 @@
 #include <tuple>
 #include <utility>
 
+#include <dynamoryta/dynamics/VelocityCommand2D.hpp>
+
 #include "core/command/CommandJson.hpp"
 #include "core/components/ai/Ai.hpp"
 #include "core/components/core/Identity.hpp"
@@ -265,20 +267,21 @@ void SimulationWorld::applyPhysicsCommands() {
         if (m_registry.tryRead<comp::Velocity>(c.entity) == nullptr) {
             continue;
         }
-        Vec2& v = m_registry.write<comp::Velocity>(c.entity).value;
+        // 질량 1 — Force: 가속도 × dt, Impulse: 속도 변화, SetVelocity: 대입 (dynamoryta::applyVelocityCommand, ADR-0296)
+        dynamoryta::VelocityCommandKind kind = dynamoryta::VelocityCommandKind::SetVelocity;
         switch (c.kind) {
         case PhysicsCommand::Kind::Force:
-            v = v + c.value * kFixedDt; // 질량 1 — 가속도 × dt
+            kind = dynamoryta::VelocityCommandKind::Force;
             break;
         case PhysicsCommand::Kind::Impulse:
-            v = v + c.value; // 질량 1 — 속도 변화
+            kind = dynamoryta::VelocityCommandKind::Impulse;
             break;
         case PhysicsCommand::Kind::SetVelocity:
-            v = c.value;
-            break;
-        case PhysicsCommand::Kind::Teleport:
+        case PhysicsCommand::Kind::Teleport: // 위에서 처리했다
             break;
         }
+        Vec2& v = m_registry.write<comp::Velocity>(c.entity).value;
+        v = dynamoryta::applyVelocityCommand(v, kind, c.value, kFixedDt);
         ++m_physicsApplied;
     }
     m_physics.clear();
