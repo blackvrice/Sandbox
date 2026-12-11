@@ -282,6 +282,38 @@ foreach(_t IN LISTS _sbx_cytoryta_targets)
     endif()
 endforeach()
 
+# 에셋 DB 의 훑기 엔진 (core/asset/AssetDatabase.cpp — 폴더 걷기 · 해시 · 사이드카 짝짓기 · id 충돌) 은 Thesoryta 에셋 SDK
+# 바이너리 패키지 (ADR-0296). sbx::asset 헤더는 그대로이고 Thesoryta 는 그 .cpp 안에서만 보인다 (PRIVATE —
+# check_includes.py 가 <thesoryta/…> 를 core/asset 으로 막는다).
+#   SBX_THESORYTA_MODE  PACKAGE (기본 — thesoryta.lock.json 의 판 · SHA-256 으로 GitHub Release 를 받는다, 캐시 THESORYTA_CACHE_DIR)
+#                       SYSTEM (설치된 SDK — Thesoryta_DIR · CMAKE_PREFIX_PATH) · SOURCE (Thesoryta 체크아웃 — SDK 를 고치며 시험할 때만)
+# 잠금 파일에는 Windows x64 패키지만 둔다 — Linux · macOS 는 SOURCE 로 (ADR-0279 · 0295).
+set(SBX_THESORYTA_MODE "PACKAGE" CACHE STRING "Thesoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_THESORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_THESORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Thesoryta" CACHE PATH "Thesoryta 체크아웃 (SOURCE 모드)")
+set(THESORYTA_INSTALL OFF CACHE BOOL "" FORCE) # 배포물에 Thesoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+
+file(READ "${PROJECT_SOURCE_DIR}/thesoryta.lock.json" _sbx_th_lock)
+string(JSON _sbx_ax_c GET "${_sbx_th_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same2 EQUAL "${_sbx_ax_a}" "${_sbx_ax_c}")
+if(NOT _sbx_ax_same2)
+    message(FATAL_ERROR "thesoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0296)")
+endif()
+
+include("${PROJECT_SOURCE_DIR}/cmake/ThesorytaDependency.cmake")
+thesoryta_dependency(
+    MODE ${SBX_THESORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/thesoryta.lock.json"
+    SOURCE_DIR "${SBX_THESORYTA_SOURCE_DIR}"
+    COMPONENTS Registry)
+
+get_property(_sbx_thesoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_thesoryta_targets)
+    if(_t MATCHES "^(Thesoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 target_link_libraries(GenesyraCore
     PUBLIC  GenesyraFoundation
             Cytoryta::World            # ECS (ADR-0295) — 헤더 템플릿을 쓰는 소비자도 Cytoryta 헤더가 필요하다
@@ -291,6 +323,7 @@ target_link_libraries(GenesyraCore
             GenesyraGameUI             # 게임 UI 문서 검사 (v0.7 M3-T1 — 프로젝트 검사가 부른다, ADR-0079)
             sbx_nlohmann_json         # JsonVisitor 가 헤더 템플릿이라 소비자도 json 헤더가 필요하다
             sbx_simulation_flags      # 헤더 템플릿을 쓰는 소비자에게도 FP 규칙이 걸려야 한다
+    PRIVATE Thesoryta::Registry        # 에셋 DB 훑기 엔진 (core/asset — ADR-0296)
     PRIVATE Dynamoryta::Physics        # 원 충돌 · 스윕 · 속도 명령 계산 — .cpp 에서만 (ADR-0296)
             sbx_warnings
             sbx_strict_conversions)

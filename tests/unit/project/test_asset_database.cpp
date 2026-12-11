@@ -116,6 +116,23 @@ TEST_SUITE("project") {
         CHECK(s.find(kIdB) == nullptr);
     }
 
+    TEST_CASE("asset: 모두 0 인 id 도 유효한 id 다 — 훑기가 id 없는 에셋으로 보거나 가져오기가 덮어쓰지 않는다 (PR #13 리뷰)") {
+        TempDir dir("zero");
+        const std::string zero(32, '0');
+        write(dir.path / "assets/old.png", "OLD");
+        write(dir.path / "assets/old.png.meta",
+              std::format(R"({{"id": "{}", "importer": "image@1", "labels": ["keep"], "settings": {{"srgb": true}}}})", zero));
+        const std::string before = *io::readFile(dir.path / "assets/old.png.meta");
+        const auto s = asset::scanProjectAssets(dir.path);
+        CHECK(s.ok());
+        CHECK(s.unidentified.empty());
+        REQUIRE(s.find(zero) != nullptr);
+        CHECK(s.find(zero)->path == "assets/old.png");
+        CHECK(s.find(zero)->labels == std::vector<std::string>{"keep"});
+        REQUIRE(asset::importAssets(dir.path, counter()).has_value());
+        CHECK(*io::readFile(dir.path / "assets/old.png.meta") == before); // 그대로
+    }
+
     TEST_CASE("asset: 같은 id 다른 내용은 오류 A3 — 어느 쪽도 고르지 않는다, 복제본에 새 id 로 고친다") {
         TempDir dir("clash");
         write(dir.path / "assets/hero.png", "PNG-hero");

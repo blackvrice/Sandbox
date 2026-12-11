@@ -4,13 +4,15 @@
 #include <array>
 #include <format>
 #include <map>
-#include <random>
+#include <mutex>
 #include <set>
 
 #include <nlohmann/json.hpp>
+#include <thesoryta/core/ContentHash.hpp>
+#include <thesoryta/core/Ids.hpp>
+#include <thesoryta/registry/AssetIndex.hpp>
 
 #include "core/project/GameProject.hpp"
-#include "foundation/hash/Sha256.hpp"
 #include "foundation/io/FileIo.hpp"
 
 namespace sbx::asset {
@@ -36,6 +38,11 @@ struct Scanned {
     std::set<std::string> usedIds;
 };
 
+// 폴더 걷기 · 내용 해시 · 사이드카 짝짓기 · id 충돌 판정은 Thesoryta (thesoryta::scanDirectory — ADR-0296) 가 한다.
+// 여기에 남은 것은 Genesyra 의 규칙: .meta JSON 읽기 (외부 사이드카 훅), 문제 코드 A1 ~ A5 · 글, 프로젝트 경로 규칙 ·
+// 대소문자 겹침, 사본의 라벨 합치기, groups.json 제외.
+//   S1 사이드카 깨짐 → A1 (.meta 경로)   S2 사이드카 없음 → A2   S3 같은 id 다른 내용 → A3 (id 마다 하나)
+//   S4 짝 없는 사이드카 → A4             S5 링크 · 경로 · 크기 → A5 (오류)   S6 사본 → copies (문제 아님)
 Scanned scanImpl(const fs::path& projectDir) {
     Scanned out;
     AssetScan& r = out.scan;
@@ -44,136 +51,198 @@ Scanned scanImpl(const fs::path& projectDir) {
     if (!fs::is_directory(root, ec)) {
         return out;
     }
-    std::vector<std::string> sources;
-    std::set<std::string> metas;
-    std::vector<std::string> all;
-    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator();
-         it.increment(ec)) {
-        const fs::directory_entry& e = *it;
-        // 글자로만 상대 경로를 만든다 — fs::relative 는 링크를 풀어 밖의 경로가 되고, 반복자의 ec 를 덮어 훑기를 멈출
-        // 수 있다
-        const std::string rel = std::string(kAssetDir) + "/" + e.path().lexically_relative(root).generic_string();
-        // 링크는 따라가지 않는다 — 프로젝트 밖 파일이 에셋이 되지 않게 (NG-13 · 24 P6)
-        if (e.is_symlink(ec)) {
-            add(r.issues, Severity::Error, "A5", rel, "심볼릭 링크는 에셋이 될 수 없다 (밖을 가리킬 수 있다)");
-            continue;
-        }
-        if (e.is_directory(ec)) {
-            continue;
-        }
-        if (!e.is_regular_file(ec)) {
-            add(r.issues, Severity::Error, "A5", rel, "일반 파일이 아니다");
-            continue;
-        }
-        if (all.size() >= kMaxAssets * 2) { // 원본 + .meta
-            add(r.issues, Severity::Error, "A5", std::string(kAssetDir),
-                std::format("assets/ 의 파일이 {} 개를 넘는다", kMaxAssets * 2));
-            break;
-        }
-        if (const auto why = project::checkRelativePath(rel)) {
-            add(r.issues, Severity::Error, "A5", rel, std::format("에셋 경로: {}", *why));
-            continue;
-        }
-        all.push_back(rel);
-        if (rel == kGroupsFile) {
-            continue; // 그룹 선언 (NG-02) — 에셋이 아니다 (대소문자 겹침은 위 목록으로 본다)
-        }
-        if (endsWithMeta(rel)) {
-            metas.insert(rel);
-        } else {
-            sources.push_back(rel);
-        }
-    }
-    if (ec) {
-        add(r.issues, Severity::Error, "A5", std::string(kAssetDir), std::format("훑지 못했다 — {}", ec.message()));
-    }
-    std::sort(all.begin(), all.end());
-    if (const auto clash = project::findCaseConflict(all)) {
-        add(r.issues, Severity::Error, "A5", std::string(kAssetDir),
-            std::format("대소문자만 다른 경로 {} — Windows · macOS 에서 한 파일이 된다", *clash));
-    }
-    std::sort(sources.begin(), sources.end());
+    const std::string prefix = std::string(kAssetDir) + "/";
+    const std::string groupsRel = std::string(kGroupsFile).substr(prefix.size()); // "groups.json" (assets/ 기준)
 
-    struct Found {
-        std::string path;
-        std::string sha256;
-        u64 size = 0;
-        std::vector<std::string> labels;
+    // .meta 를 읽은 결과 (원본 상대 경로 → 읽은 것 또는 깨진 이유). 훅은 Worker 에서 불릴 수 있다
+    struct MetaRead {
+        std::optional<AssetMeta> meta;
+        std::string broken;
     };
-    std::map<std::string, std::vector<Found>> byId;
-    for (const std::string& rel : sources) {
-        const fs::path file = projectDir / fs::path(rel);
-        const u64 size = fs::file_size(file, ec);
-        if (ec) {
-            add(r.issues, Severity::Error, "A5", rel, ec.message());
-            continue;
+    std::mutex metaMutex;
+    std::map<std::string, MetaRead> metaByRel;
+    const auto relOf = [&](const fs::path& p) { return p.lexically_relative(root).generic_string(); };
+
+    thesoryta::ScanOptions opt;
+    opt.virtualRoot = "assets://";
+    opt.ignoreNames.clear(); // Genesyra 는 숨김 파일도 에셋 규칙으로 본다 (예전 훑기와 같게)
+    opt.extraSidecarSuffixes = {std::string(kMetaSuffix)};
+    opt.limits.maxFileBytes = kMaxAssetBytes;
+    opt.limits.maxEntries = static_cast<thesoryta::u32>(kMaxAssets * 2); // 원본 + .meta
+    opt.externalSidecar =
+        [&](const fs::path& source) -> thesoryta::Result<std::optional<thesoryta::AssetMetadata>> {
+        fs::path metaFile = source;
+        metaFile += std::string(kMetaSuffix);
+        std::error_code e;
+        if (!fs::is_regular_file(metaFile, e)) {
+            return std::optional<thesoryta::AssetMetadata>{};
         }
-        if (size > kMaxAssetBytes) {
-            add(r.issues, Severity::Error, "A5", rel,
-                std::format("원본이 {} MiB 를 넘는다 ({} 바이트)", kMaxAssetBytes >> 20, size));
-            continue;
+        const auto text = io::readFile(metaFile);
+        auto meta = text ? parseAssetMeta(*text) : Expected<AssetMeta>(std::unexpected(text.error()));
+        std::optional<thesoryta::AssetId> id;
+        if (meta) {
+            if (auto parsed = thesoryta::AssetId::parse(meta->id); parsed && parsed->valid()) {
+                id = thesoryta::AssetId(*parsed);
+            } else {
+                // parseAssetMeta 가 이미 확인한 id (isAssetId) 다. 모두 0 인 id 는 Genesyra 에서 유효하지만 Thesoryta 는 nil 을 받지
+                // 않으므로 그 id 에서 결정적으로 만든 대리 id 로 넘긴다. 결과의 id 는 .meta 의 글자 그대로 (metaByRel)
+                id = thesoryta::AssetId::fromName("genesyra.asset.nil-id", meta->id);
+            }
         }
-        auto bytes = io::readFile(file);
-        if (!bytes) {
-            add(r.issues, Severity::Error, "A5", rel, bytes.error().describe());
-            continue;
+        const std::lock_guard lock(metaMutex);
+        if (!meta || !id) {
+            const std::string why = !meta ? meta.error().message : "id 를 읽지 못했다";
+            metaByRel[relOf(source)] = {std::nullopt, why};
+            return axiontela::makeError(axiontela::ErrorCode::ParseError, why);
         }
-        const std::string metaRel = rel + std::string(kMetaSuffix);
-        if (!metas.contains(metaRel)) {
+        thesoryta::AssetMetadata m;
+        m.id = *id;
+        metaByRel[relOf(source)] = {std::move(*meta), {}};
+        return std::optional<thesoryta::AssetMetadata>{std::move(m)};
+    };
+
+    auto scanned = thesoryta::scanDirectory(root, opt);
+    if (!scanned) {
+        const auto& e = scanned.error();
+        add(r.issues, Severity::Error, "A5", std::string(kAssetDir),
+            e.code == axiontela::ErrorCode::OutOfRange
+                ? std::format("assets/ 의 파일이 {} 개를 넘는다", kMaxAssets * 2)
+                : std::format("훑지 못했다 — {}", e.message));
+        return out;
+    }
+    thesoryta::ScanResult& ts = *scanned;
+
+    std::vector<std::string> all; // 프로젝트 경로 규칙 · 대소문자 검사 대상 (원본 + .meta)
+    std::set<std::string> badPath;
+    std::map<std::string, std::vector<std::string>> conflicts; // A3: id → 경로들
+    std::set<std::string> copies;                              // S6 의 사본 경로
+    for (const thesoryta::ScanIssue& i : ts.issues) {
+        const std::string rel = prefix + i.path;
+        if (i.path == groupsRel) {
+            continue; // 그룹 선언 (NG-02) — 에셋이 아니다
+        }
+        if (i.code == "S1") {
+            const auto it = metaByRel.find(i.path);
+            add(r.issues, Severity::Warning, "A1", rel + std::string(kMetaSuffix),
+                std::format(".meta 를 읽을 수 없다 — {} (id 없는 에셋으로 본다. 가져오기가 새 id 를 쓴다)",
+                            it != metaByRel.end() ? it->second.broken : i.message));
+        } else if (i.code == "S2") {
             add(r.issues, Severity::Warning, "A2", rel,
                 "id 가 없다 (.meta 없음) — 가져오기가 새 id 를 쓴다. 경로로 부른 참조는 옮기면 끊긴다");
-            r.unidentified.push_back(rel);
-            continue;
-        }
-        const auto metaText = io::readFile(projectDir / fs::path(metaRel));
-        auto meta = metaText ? parseAssetMeta(*metaText) : Expected<AssetMeta>(std::unexpected(metaText.error()));
-        if (!meta) {
-            add(r.issues, Severity::Warning, "A1", metaRel,
-                std::format(".meta 를 읽을 수 없다 — {} (id 없는 에셋으로 본다. 가져오기가 새 id 를 쓴다)",
-                            meta.error().message));
-            r.unidentified.push_back(rel);
-            continue;
-        }
-        out.usedIds.insert(meta->id);
-        byId[meta->id].push_back({rel, toHex(sha256(*bytes)), size, std::move(meta->labels)});
-    }
-    // 짝 없는 .meta — 원본을 밖에서 옮기거나 지우면서 남은 것
-    for (const std::string& m : metas) {
-        const std::string source = m.substr(0, m.size() - kMetaSuffix.size());
-        if (!std::binary_search(sources.begin(), sources.end(), source)) {
-            add(r.issues, Severity::Warning, "A4", m, "원본이 없는 .meta — 원본과 함께 옮기거나 지운다");
-            if (const auto text = io::readFile(projectDir / fs::path(m))) {
+        } else if (i.code == "S3") {
+            const auto it = metaByRel.find(i.path);
+            if (it != metaByRel.end() && it->second.meta) {
+                conflicts[it->second.meta->id].push_back(rel);
+            }
+        } else if (i.code == "S4") {
+            add(r.issues, Severity::Warning, "A4", rel, "원본이 없는 .meta — 원본과 함께 옮기거나 지운다");
+            all.push_back(rel);
+            if (const auto text = io::readFile(root / fs::path(i.path))) {
                 if (const auto meta = parseAssetMeta(*text)) {
                     out.usedIds.insert(meta->id); // 다시 나타날 원본의 id 를 새 id 로 쓰지 않게
                 }
             }
+        } else if (i.code == "S5") {
+            add(r.issues, Severity::Error, "A5", rel,
+                std::format("에셋이 될 수 없다 (링크 · 경로 · 크기 — 원본 {} MiB 까지) — {}", kMaxAssetBytes >> 20,
+                            i.message));
+        } else if (i.code == "S6") {
+            copies.insert(i.path);
         }
     }
-    for (auto& [id, found] : byId) {
-        // found 는 경로 순 (sources 가 정렬됐다)
-        const bool sameContent =
-            std::all_of(found.begin(), found.end(), [&](const Found& f) { return f.sha256 == found.front().sha256; });
-        if (!sameContent) {
-            const auto other = std::find_if(found.begin(), found.end(),
-                                            [&](const Found& f) { return f.sha256 != found.front().sha256; });
-            add(r.issues, Severity::Error, "A3", found.front().path,
-                std::format(
-                    "id {} 가 내용이 다른 두 파일에 있다 — '{}' · '{}'. 어느 쪽도 고르지 않는다: 복사한 쪽에 새 id "
-                    "(assignNewAssetId)",
-                    id, found.front().path, other->path));
+    for (auto& [id, paths] : conflicts) {
+        // 경로 순 첫째와 내용이 다른 첫 파일을 글에 적는다 (어느 쪽도 고르지 않는다)
+        std::sort(paths.begin(), paths.end());
+        const auto hashOf = [&](const std::string& rel) {
+            const auto bytes = io::readFile(projectDir / fs::path(rel));
+            return bytes ? thesoryta::ContentHash::of(std::string_view(*bytes)).toString() : std::string{};
+        };
+        const std::string first = hashOf(paths.front());
+        std::string other = paths.size() > 1 ? paths[1] : paths.front();
+        for (usize k = 1; k < paths.size(); ++k) {
+            if (hashOf(paths[k]) != first) {
+                other = paths[k];
+                break;
+            }
+        }
+        out.usedIds.insert(id);
+        add(r.issues, Severity::Error, "A3", paths.front(),
+            std::format("id {} 가 내용이 다른 두 파일에 있다 — '{}' · '{}'. 어느 쪽도 고르지 않는다: 복사한 쪽에 새 id "
+                        "(assignNewAssetId)",
+                        id, paths.front(), other));
+        all.insert(all.end(), paths.begin(), paths.end());
+    }
+
+    // 에셋 — .meta 로 id 를 가진 원본만 (Thesoryta 는 id 없는 원본에 경로 id 를 주지만 Genesyra 는 쓰지 않는다)
+    std::map<std::string, AssetEntry> byId;
+    for (const thesoryta::AssetMetadata& m : ts.assets) {
+        const std::string rel = m.virtualPath.substr(std::string_view("assets://").size());
+        if (rel == groupsRel) {
             continue;
         }
-        AssetEntry entry{id, found.front().path, found.front().sha256, found.front().size, {}, {}};
-        std::set<std::string> labels;
-        for (usize i = 0; i < found.size(); ++i) {
-            if (i > 0) {
-                entry.copies.push_back(found[i].path);
-            }
-            labels.insert(found[i].labels.begin(), found[i].labels.end());
+        const auto it = metaByRel.find(rel);
+        all.push_back(prefix + rel);
+        if (it == metaByRel.end() || !it->second.meta) {
+            continue;
         }
-        entry.labels.assign(labels.begin(), labels.end());
-        r.assets.push_back(std::move(entry));
+        all.push_back(prefix + rel + std::string(kMetaSuffix));
+        const AssetMeta& meta = *it->second.meta;
+        out.usedIds.insert(meta.id);
+        AssetEntry e{meta.id, prefix + rel, m.contentHash.toString(), m.fileSize, {}, meta.labels};
+        byId.emplace(meta.id, std::move(e));
     }
+    for (const std::string& rel : copies) {
+        const auto it = metaByRel.find(rel);
+        if (it == metaByRel.end() || !it->second.meta) {
+            continue;
+        }
+        all.push_back(prefix + rel);
+        all.push_back(prefix + rel + std::string(kMetaSuffix));
+        if (const auto e = byId.find(it->second.meta->id); e != byId.end()) {
+            e->second.copies.push_back(prefix + rel);
+            std::set<std::string> labels(e->second.labels.begin(), e->second.labels.end());
+            labels.insert(it->second.meta->labels.begin(), it->second.meta->labels.end());
+            e->second.labels.assign(labels.begin(), labels.end());
+        }
+    }
+    for (const std::string& rel : ts.unidentified) {
+        if (rel == groupsRel) {
+            continue;
+        }
+        r.unidentified.push_back(prefix + rel);
+        all.push_back(prefix + rel);
+        if (const auto it = metaByRel.find(rel); it != metaByRel.end()) {
+            all.push_back(prefix + rel + std::string(kMetaSuffix)); // 깨진 .meta
+        }
+    }
+
+    // 프로젝트 경로 규칙 (P4 — Thesoryta 의 이식성 규칙보다 좁다: 공백 · 비 ASCII …) · 대소문자 겹침
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    for (const std::string& rel : all) {
+        if (const auto why = project::checkRelativePath(rel)) {
+            add(r.issues, Severity::Error, "A5", rel, std::format("에셋 경로: {}", *why));
+            badPath.insert(rel);
+        }
+    }
+    std::erase_if(all, [&](const std::string& p) { return badPath.contains(p); });
+    if (const auto clash = project::findCaseConflict(all)) {
+        add(r.issues, Severity::Error, "A5", std::string(kAssetDir),
+            std::format("대소문자만 다른 경로 {} — Windows · macOS 에서 한 파일이 된다", *clash));
+    }
+    std::erase_if(r.unidentified, [&](const std::string& p) { return badPath.contains(p); });
+    for (auto& [id, e] : byId) {
+        std::erase_if(e.copies, [&](const std::string& p) { return badPath.contains(p); });
+        if (badPath.contains(e.path)) {
+            if (e.copies.empty()) {
+                continue;
+            }
+            e.path = e.copies.front();
+            e.copies.erase(e.copies.begin());
+        }
+        r.assets.push_back(std::move(e)); // id 순 (map)
+    }
+    std::sort(r.unidentified.begin(), r.unidentified.end());
     return out;
 }
 
@@ -260,13 +329,8 @@ std::string writeAssetMeta(const AssetMeta& meta) {
 }
 
 std::string randomAssetId() {
-    // 128 비트 — 프로젝트 사이에서 겹칠 걱정이 없는 크기 (Unity GUID · Godot uid 와 같은 방향). 시뮬레이션 밖
-    std::random_device rd;
-    std::string id;
-    for (int i = 0; i < 4; ++i) {
-        id += std::format("{:08x}", static_cast<u32>(rd()));
-    }
-    return id;
+    // 128 비트 무작위 (Thesoryta AssetId — OS 난수). 프로젝트 사이에서 겹칠 걱정이 없는 크기. 시뮬레이션 밖
+    return thesoryta::AssetId::generate().toString();
 }
 
 std::string importerFor(std::string_view relPath) {

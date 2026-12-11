@@ -30,7 +30,7 @@ id      render/asset/AssetId — id = FNV-1a64(정규화 경로) ("[계획] .met
 A1 안정 에셋 id = 128 비트 무작위 (가져올 때 한 번) — 소스 파일 옆 사이드카 <파일>.meta (JSON { "id": "a1b2…", "importer": "image", "settings": {…} })
    를 버전 관리에 함께 (Godot .uid · Unity .meta 와 같은 해법). 경로 해시 id (현행) 는 .meta 가 없을 때의 대체 — 옛 프로젝트 그대로 돈다
 A2 Asset Database = core/asset (UI 모름 · 시뮬레이션 밖) — 프로젝트를 훑어 { id → 경로 · 종류 · 해시 · 의존 } 색인. Studio · 패키지 빌드 ·
-   서버 콘텐츠 검사가 같은 색인. 색인 자체는 캐시 (.sandbox/cache/assetdb.json — 버전 관리 밖, 지우면 다시 만든다)
+   서버 콘텐츠 검사가 같은 색인. 훑기 엔진은 Thesoryta 에셋 SDK 패키지 (scanDirectory — ADR-0296). 색인 자체는 캐시 (.sandbox/cache/assetdb.json — 버전 관리 밖, 지우면 다시 만든다)
 A3 참조는 id 로 (render.sprite = "asset:<id>" 또는 지금처럼 경로 — 경로면 색인이 id 로 푼다). 이름 바꾸기 · 옮기기는 Studio 에서
    (.meta 를 같이 옮김) — 밖에서 옮기면 다음 훑기가 같은 id 의 .meta 를 찾아 경로를 고친다 (id 는 .meta 에 있으므로)
 A4 원본 · 가져오기 결과 분리 — 원본 (PNG · WAV · …) 은 프로젝트, 결과 (디코드 · 압축 · 플랫폼 형식) 는 .sandbox/cache/imported/<id>-<설정 해시>

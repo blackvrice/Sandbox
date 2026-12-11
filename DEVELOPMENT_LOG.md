@@ -7,6 +7,35 @@
 
 ---
 
+## 2026-12-10 — core · cmake · tests · docs: 에셋 DB 훑기 엔진을 Thesoryta 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제 (ADR-0296)
+
+**무엇을**
+- `core/asset/AssetDatabase.cpp` 의 훑기 (`scanImpl`) 를 Thesoryta v0.1.0 `thesoryta::scanDirectory` 로: 옛 폴더 걷기 · 링크/크기 검사 ·
+  SHA-256 · .meta 짝짓기 · 같은 id 사본/충돌 판정 · 짝 없는 .meta 코드를 지웠다. 남은 것 (Genesyra 규칙): .meta JSON 을 읽는 외부 사이드카 훅,
+  S1 ~ S6 → A1 ~ A5 · 사본 옮기기 (글은 예전 그대로, A5 는 Thesoryta 의 이유를 덧붙임), 프로젝트 경로 규칙 · 대소문자 겹침, 사본 라벨 합치기,
+  groups.json 제외, 새 id 겹침 검사 · .meta 쓰기. `randomAssetId` = `thesoryta::AssetId::generate`. 공개 헤더 · .meta 형식은 그대로.
+  파일 길이는 351 → 411 줄 — 엔진은 빠졌지만 S → A 변환 · 프로젝트 규칙을 맞추는 코드가 그만큼 든다.
+- `thesoryta.lock.json` (Thesoryta 0.1.0 Windows x64 · SHA-256 = 릴리스 .sha256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/ThesorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Thesoryta::Registry PRIVATE.
+- check_includes: `<thesoryta/…>` 는 core/asset 만 (자체 시험 38 → 39 — 픽스처 2 개, README 합계).
+- 문서: ADR-0296 (+ README 표), 15-BUILD (Core 줄 · 5장 표 · 5.5), 17-SOURCE-MAP (AssetDatabase · 연결 도구 줄), 26 A2, CI 주석.
+
+**왜** — 사용자 요청: Thesoryta 바이너리 패키지로 바꾸고 옛 소스를 지운다. render/asset (아틀라스 · PNG 디코드 · GPU 업로드) 과 .sbpkg 는 범위
+밖 — Thesoryta v0.1 에 디코더 · GPU 업로드가 없고 .sbpkg → .tpack 은 패키지 형식 변경이라 따로 (ADR-0296 결과) [계획].
+
+**검증** (Windows MSVC 19.44, windows-msvc Debug)
+- 빌드 성공. unit · arch 26/26 (첫 실행에서 unit_core 가 한 번 실패, 단독 · 재실행 모두 통과 — 재현 안 됨).
+- 전체 ctest (render_tests_warp 제외): 두 번 모두 142 중 141 통과. 실패 1 = `project_doctor` — 이 PC 의 데스크톱 앱이 %LOCALAPPDATA% 를 옮겨 둔 팩 캐시 경로를 프로젝트 밖으로 거절 (master 에서도 같은 실패 — 54 행 기록, 에셋과 무관).
+- 실행 확인: samples/dungeon 사본에 `sbx asset scan` (id 3 · 문제 없음) · 새 PNG 를 넣고 `sbx asset import` — 정규형 .meta (id 128 비트) 를
+  쓰고 다시 훑으면 id 4 · id 없음 0.
+
+- PR #13 리뷰 반영: 모두 0 인 id (`isAssetId` 가 받는 값) 의 .meta 를 id 없는 에셋으로 보던 것 — Thesoryta 는 nil 을 "id 없음" 으로 보므로
+  그 id 에서 만든 대리 id 로 넘긴다 (결과 id 는 .meta 글자 그대로). 시험 `asset: 모두 0 인 id 도 유효한 id 다` (훑기 · 가져오기가 .meta 를
+  바꾸지 않음) — 고친 뒤 unit · arch 26/26, 전체 142 중 140 (project_doctor — 위와 같음, unit_editor 의 계층 검색 시간 측정 63.8 ms > 50 ms 가 전체 실행의 부하에서 한 번 — 단독 3 회 반복 통과, 에셋과 무관). Thesoryta 저장소를 공개해 릴리스 패키지를 인증 없이 받는다 (받은 zip 의 SHA-256 = 잠금 파일 확인).
+
+**남은 일** — render/asset · .sbpkg 이전은 새 ADR 로.
+
+---
 ## 2026-12-10 — core · cmake · tests · docs: 원 충돌 · 스윕 · 속도 명령 계산을 Dynamoryta 패키지로 — 옛 식 삭제 (ADR-0296)
 
 **무엇을**
