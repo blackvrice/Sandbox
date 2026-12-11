@@ -1,7 +1,5 @@
 # GenesyraFoundation — 의존 없음. docs/01-ARCHITECTURE.md 2장.
 add_library(GenesyraFoundation STATIC
-    audio/WavDecoder.hpp
-    audio/WavDecoder.cpp
     types/Types.hpp
     types/Error.hpp
     assert/Assert.hpp
@@ -36,7 +34,7 @@ target_link_libraries(GenesyraFoundation PRIVATE sbx_warnings sbx_strict_convers
 
 # 범용 기반 (types · assert · log · hash · handle · version · container · math · text · io · job) 은 Axiontela 바이너리 패키지
 # (ADR-0292). 여기의 그 헤더는 sbx:: 이름으로 전달만 한다. GenesyraFoundation 에 남은 구현은 Genesyra 전용 —
-# audio/WavDecoder · diag/Scrub · diag/Report.
+# diag/Scrub · diag/Report (WAV 디코드는 Sonoryta — ADR-0295).
 #   SBX_AXIONTELA_MODE  PACKAGE (기본 — axiontela.lock.json 의 버전 · SHA-256 으로 GitHub Release 를 받는다, 캐시 AXIONTELA_CACHE_DIR)
 #                       SYSTEM (설치된 SDK — Axiontela_DIR · CMAKE_PREFIX_PATH) · SOURCE (Axiontela 체크아웃 — SDK 를 고치며 시험할 때만)
 set(SBX_AXIONTELA_MODE "PACKAGE" CACHE STRING "Axiontela 연결 방식 (PACKAGE · SYSTEM · SOURCE)")

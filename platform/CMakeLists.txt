@@ -20,8 +20,8 @@ add_library(GenesyraPlatform STATIC
     common/Locale.cpp
     audio/NullAudioBackend.hpp
     audio/NullAudioBackend.cpp
-    audio/MixerAudioBackend.hpp
-    audio/MixerAudioBackend.cpp
+    audio/SonorytaAudioBackend.hpp
+    audio/SonorytaAudioBackend.cpp
     # 순수 표 — 모든 OS 에서 컴파일해 단위 테스트가 확인한다 (windows.h · Xlib.h · AppKit 을 쓰지 않는다)
     windows/Win32KeyMap.hpp
     windows/Win32KeyMap.cpp
@@ -107,24 +107,47 @@ else()
     target_sources(GenesyraPlatform PRIVATE stub/StubPlatform.cpp)
 endif()
 
-# 오디오 출력 장치 (v0.11 NG-17, ADR-0153) — OS 마다 하나. Linux 는 libasound 를 실행 중에 연다 (ALSA 개발 파일 없이 빌드)
-if(WIN32)
-    target_sources(GenesyraPlatform PRIVATE audio/WaveOutDevice.cpp)
-    target_link_libraries(GenesyraPlatform PRIVATE winmm)
-elseif(APPLE)
-    target_sources(GenesyraPlatform PRIVATE audio/AudioQueueDevice.cpp)
-    target_link_libraries(GenesyraPlatform PRIVATE "-framework AudioToolbox")
-elseif(UNIX)
-    target_sources(GenesyraPlatform PRIVATE audio/AlsaDevice.cpp)
-    target_link_libraries(GenesyraPlatform PRIVATE ${CMAKE_DL_LIBS})
-else()
-    target_sources(GenesyraPlatform PRIVATE audio/NoAudioDevice.cpp)
+# 오디오 (ADR-0295): 믹스 · 리샘플 · 버스 · WAV 디코드 · 출력 장치 (Windows WASAPI) 는 Sonoryta 오디오 SDK 바이너리 패키지.
+# platform/audio/SonorytaAudioBackend 가 IAudioBackend 로 감싸고, Sonoryta 는 그 .cpp 안에서만 보인다 (PRIVATE —
+# check_includes.py 가 <sonoryta/…> 를 platform/audio/ 로 막는다).
+#   SBX_SONORYTA_MODE  PACKAGE (기본 — sonoryta.lock.json 의 판 · SHA-256 으로 GitHub Release 를 받는다, 캐시 SONORYTA_CACHE_DIR)
+#                      SYSTEM (설치된 SDK — Sonoryta_DIR · CMAKE_PREFIX_PATH) · SOURCE (Sonoryta 체크아웃 — SDK 를 고치며 시험할 때만)
+# Sonoryta 패키지는 Windows x64 만 나와 있다 — Linux · macOS 는 SOURCE 로 (출력 장치 백엔드는 아직 없다 — 앱은 Null 로).
+set(SBX_SONORYTA_MODE "PACKAGE" CACHE STRING "Sonoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_SONORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_SONORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Sonoryta" CACHE PATH "Sonoryta 체크아웃 (SOURCE 모드)")
+set(SONORYTA_INSTALL OFF CACHE BOOL "" FORCE) # 배포물에 Sonoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+
+# 두 잠금 파일의 Axiontela 는 같아야 한다 — Sonoryta 패키지는 그 판으로 빌드됐고, 한 프로세스에 Axiontela 는 하나다
+file(READ "${PROJECT_SOURCE_DIR}/axiontela.lock.json" _sbx_ax_lock)
+file(READ "${PROJECT_SOURCE_DIR}/sonoryta.lock.json" _sbx_so_lock)
+string(JSON _sbx_ax_a GET "${_sbx_ax_lock}" sdks Axiontela)
+string(JSON _sbx_ax_b GET "${_sbx_so_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_b}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "sonoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0295)")
 endif()
+
+include("${PROJECT_SOURCE_DIR}/cmake/SonorytaDependency.cmake")
+sonoryta_dependency(
+    MODE ${SBX_SONORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/sonoryta.lock.json"
+    SOURCE_DIR "${SBX_SONORYTA_SOURCE_DIR}"
+    COMPONENTS DSP Core Audio)
+
+# 패키지에는 Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release lib (/MD) 로 (foundation/CMakeLists.txt 와 같은 이유)
+get_property(_sbx_sonoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_sonoryta_targets)
+    if(_t MATCHES "^(Sonoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 find_package(Threads REQUIRED)
 
 target_link_libraries(GenesyraPlatform
     PUBLIC GenesyraFoundation
-    PRIVATE sbx_nlohmann_json sbx_warnings Threads::Threads)
+    PRIVATE Sonoryta::Audio sbx_nlohmann_json sbx_warnings Threads::Threads)
 
 # 충돌 처리기 — 따로 된 타깃 (서버도 링크한다, v0.5 M1-T1)
 add_subdirectory(crash)

@@ -108,6 +108,7 @@ PLATFORM_HEADERS = [
     r"miniaudio", r"^enet/", r"^nexoryta/",  # 앞에 붙여 둔다 — <nexoryta/enet/…> 가 enet 패턴에 걸리지 않게
     r"^dynamoryta/",  # Dynamoryta 물리 SDK — 원 충돌 계산 (CollisionSystem · ScriptHost · SimulationWorld) 만 (ADR-0296)
     r"^serivexa/",  # Serivexa 직렬화 SDK — 컴포넌트 바이너리 와이어 구현 (core/serialization) 만 (ADR-0294)
+    r"^sonoryta/",  # Sonoryta 오디오 SDK — IAudioBackend 어댑터 (platform/audio) 만 (ADR-0295)
 ]
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
 # ImGui (UI-R10-03, ADR-0289) — 라이브러리 · 렌더러 · 테마 · 앱 셸 층을 지웠다. 어디서도 include 하지 않는다 (<imgui.h> · "…/ImGuiLayer.hpp" …)
@@ -144,6 +145,7 @@ RESTRICTED = [
     ("apps/ide/", set()),  # GenesyraIDE · GenesyraHub 의 main — 창 frame 은 GuiWindowHost (ADR-0285)
     ("apps/hub/", set()),
     ("platform/common/", set()),
+    ("platform/audio/", {r"^sonoryta/"}),  # Sonoryta 오디오 SDK 는 IAudioBackend 어댑터 안에서만 (ADR-0295)
     ("uihost/", set()),
     ("theme/", set()),
     *[(prefix, set()) for prefix in CLIENT_RUNTIME],  # 게임 런타임 — 창 · 그래픽 API 헤더 없음 (ADR-0248)
