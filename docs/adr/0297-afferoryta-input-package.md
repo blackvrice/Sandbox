@@ -44,8 +44,8 @@ IMM32 · WM_POINTER · XInput) 와 C ABI 를 갖는다.
   (`mouseButtonBindingName` — Afferoryta 는 "Left" …). 포커스를 잃은 뒤에 온 누름 · 휠은 옛 뜻대로 상태에 들어간다 (어댑터가 그 앞에서
   빌더의 포커스만 되돌린다 — Afferoryta 자체는 포커스 없는 누름을 버린다). Afferoryta 가 더한 키 이름 (`VolumeUp` · `Lang3` …) 도 바인딩할 수 있다.
   시뮬레이션 · WorldHash · 세이브 · 와이어는 입력 상태에 닿지 않으므로 (I2) 바뀌지 않는다.
-- **배포 전 조건**: Afferoryta v0.1.0 의 GitHub Release 가 아직 게시되지 않았다. 잠금 파일의 URL 은 그 릴리스 자리이고 SHA-256 은 로컬에서 만든
-  패키지 (Afferoryta 커밋 ce8a9bb) 의 값이다 — 게시 전에는 캐시에 같은 아카이브를 둔 기계에서만 PACKAGE 구성이 된다 (CI 는 게시 뒤).
+- **패키지 출처**: Afferoryta v0.1.0 릴리스 (https://github.com/blackvrice/Afferoryta/releases/tag/v0.1.0 — 커밋 ce8a9bb 에서 만든 패키지,
+  공개 저장소라 인증 없이 받는다). 잠금 파일의 SHA-256 = 릴리스 .sha256.
 - **Linux · macOS**: Afferoryta 0.1 은 그 OS 의 패키지가 없다 — `-D SBX_AFFERORYTA_MODE=SOURCE` (키 표 · 상태 계산은 모든 OS 에서 같다,
   패드 장치는 없음). 이 저장소의 CI 는 Windows 만이라 (ADR-0279) 막히는 것은 없다. 이 변경의 Linux · macOS 소스 (X11Window · WaylandInput ·
   MacKeyMap) 는 이 기계에서 컴파일하지 못했다 — MacKeyMap 은 모든 OS 에서 컴파일되는 순수 함수라 Windows 빌드 · 시험이 확인한다.

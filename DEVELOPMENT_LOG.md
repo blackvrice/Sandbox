@@ -31,7 +31,10 @@
 - 실행 확인: `GenesyraServer --scenario ecosystem_small --ticks 60` (tick 60 · 개체 263), `GenesyraClient --headless --frames 30` (Shutdown 정상).
 - 확인 못 함: Linux · macOS 소스 (X11Window · WaylandInput · CocoaWindow 쪽) 는 이 기계에서 컴파일하지 않았다. 실제 게임패드 · 한국어 배열 키 수동 확인 안 함.
 
-**남은 일** — Afferoryta v0.1.0 GitHub Release 게시 (잠금 파일 URL — 그 전에는 캐시에 아카이브를 둔 기계에서만 구성된다, CI 포함).
+- Afferoryta v0.1.0 릴리스 (https://github.com/blackvrice/Afferoryta/releases/tag/v0.1.0, 공개 저장소) 게시 뒤, 빈 캐시 (AFFERORYTA_CACHE_DIR) 의 새 구성이
+  잠금 파일 URL 에서 받아 SHA-256 을 맞추고 구성 성공.
+
+**남은 일** — Linux · macOS 백엔드 · 패키지 (Afferoryta 0.7.0), 게임 키를 Afferoryta Action · Context 로 옮기기 (새 ADR).
 
 ---
 ## 2026-12-10 — core · cmake · tests · docs: 에셋 DB 훑기 엔진을 Thesoryta 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제 (ADR-0296)
