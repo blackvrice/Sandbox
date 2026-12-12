@@ -346,14 +346,14 @@ std::string GameApp::statusLine(std::string_view worldStatus) const {
     for (usize i = 0; i < kMouseButtonCount; ++i) {
         if (in.buttonDown[i]) {
             buttons += buttons.empty() ? "" : " ";
-            buttons += mouseButtonName(static_cast<MouseButton>(i)).substr(5); // "MouseLeft" → "Left"
+            buttons += mouseButtonBindingName(static_cast<MouseButton>(i)).substr(5); // "MouseLeft" → "Left"
         }
     }
     if (!buttons.empty()) {
         s += " [" + buttons + "]";
     }
     if (m_lastClicks >= 2) {
-        s += std::format(" 더블클릭 {}", mouseButtonName(m_lastClickButton).substr(5));
+        s += std::format(" 더블클릭 {}", mouseButtonBindingName(m_lastClickButton).substr(5));
     }
     s += std::format(" 휠 {:+.0f}", m_wheelTotal.y);
     if (m_wheelTotal.x != 0.f) {

@@ -144,10 +144,10 @@ std::string describeEvent(const PlatformEvent& event) {
                 return std::format("MouseMove ({:.1f}, {:.1f}) Δ({:.1f}, {:.1f})", e.position.x, e.position.y,
                                    e.delta.x, e.delta.y);
             } else if constexpr (std::is_same_v<E, MouseButtonDown>) {
-                return std::format("MouseButtonDown {} ×{} ({:.1f}, {:.1f})", mouseButtonName(e.button), e.clicks,
+                return std::format("MouseButtonDown {} ×{} ({:.1f}, {:.1f})", mouseButtonBindingName(e.button), e.clicks,
                                    e.position.x, e.position.y);
             } else if constexpr (std::is_same_v<E, MouseButtonUp>) {
-                return std::format("MouseButtonUp {} ({:.1f}, {:.1f})", mouseButtonName(e.button), e.position.x,
+                return std::format("MouseButtonUp {} ({:.1f}, {:.1f})", mouseButtonBindingName(e.button), e.position.x,
                                    e.position.y);
             } else if constexpr (std::is_same_v<E, MouseWheel>) {
                 return std::format("MouseWheel ({:+.2f}, {:+.2f})", e.delta.x, e.delta.y);

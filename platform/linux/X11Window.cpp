@@ -1,6 +1,6 @@
 // X11 창 (Xlib). docs/07-PLATFORM.md 6.2, ADR-0033.
 //
-// - 키: KeyPress/KeyRelease 의 keycode(= evdev + 8) → 물리 Key (X11KeyMap). 자동 반복은 XKB detectable auto-repeat
+// - 키: KeyPress/KeyRelease 의 keycode(= evdev + 8) → 물리 Key (Afferoryta evdev 표 — ADR-0297). 자동 반복은 XKB detectable auto-repeat
 //   (Release 없이 Press 가 다시 온다 — 지원하지 않는 서버는 같은 시각의 Release + Press 쌍을 반복으로 본다).
 // - 텍스트: XIM + XIC (Xutf8LookupString). XMODIFIERS 로 ibus · fcitx 같은 입력기가 붙는다. 조합 창은 입력기의 것
 //   (XIMPreeditNothing — 조합 중 글자는 입력기 창에). 텍스트 입력을 끄면 IC 의 포커스를 뗀다.
@@ -19,10 +19,11 @@
 #include <thread>
 #include <vector>
 
+#include <afferoryta/platform/KeyMaps.hpp> // evdev → 물리 Key 표 (Afferoryta, ADR-0297) — Xlib 매크로보다 앞에
+
 #include "foundation/log/Log.hpp"
 #include "platform/common/Window.hpp"
 #include "platform/linux/LinuxWindows.hpp"
-#include "platform/linux/X11KeyMap.hpp"
 
 // Xlib 은 None · Bool · Status · True 같은 매크로를 정의한다 — 우리 헤더 뒤에 둔다
 #include <poll.h>
@@ -642,7 +643,7 @@ void X11Window::onKey(XKeyEvent& k, bool down) {
         }
         return;
     }
-    const Key key = x11::keyFromKeycode(k.keycode);
+    const Key key = afferoryta::evdev::keyFromXkbKeycode(k.keycode);
     const u8 bit = modifierBitOf(key);
     Modifiers mods = modifiersOf(k.state); // state 는 이 이벤트 앞의 상태 — 수정자 키 자신을 반영한다
     const usize idx = k.keycode & 0xFFu;

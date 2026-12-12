@@ -16,9 +16,10 @@
 #include <array>
 #include <cmath>
 
+#include <afferoryta/platform/KeyMaps.hpp> // 스캔 코드 → 물리 Key 표 (Afferoryta, ADR-0297)
+
 #include "foundation/log/Log.hpp"
 #include "platform/common/Window.hpp"
-#include "platform/windows/Win32KeyMap.hpp"
 
 namespace sbx::platform {
 namespace {
@@ -416,12 +417,12 @@ void Win32Window::onKey(UINT msg, WPARAM wp, LPARAM lp) {
         scancode = sc & 0xFFu;
         extended = (sc & 0xFF00u) == 0xE000u;
     }
-    if (vk == win32::kVkProcessKey) {
+    if (vk == VK_PROCESSKEY) {
         vk = 0; // IME 가 가로챈 키 — 스캔 코드는 그대로 맞다
     }
 
     // AltGr 은 가짜 왼쪽 Ctrl 을 먼저 보낸다: 같은 시각의 오른쪽 Alt 가 뒤따르면 Ctrl 을 버린다
-    if (vk == win32::kVkControl && !extended) {
+    if (vk == VK_CONTROL && !extended) {
         MSG next;
         if (PeekMessageW(&next, nullptr, 0, 0, PM_NOREMOVE)) {
             const bool sameKind = down ? (next.message == WM_KEYDOWN || next.message == WM_SYSKEYDOWN)
@@ -437,7 +438,7 @@ void Win32Window::onKey(UINT msg, WPARAM wp, LPARAM lp) {
     const u32 rawCode = scancode | (extended ? 0xE000u : 0u);
 
     // 두 Shift 를 함께 눌렀다 하나를 떼면 Windows 는 KEYUP 을 하나만 보낸다 → 실제로 떼어진 쪽을 모두 알린다
-    if (!down && vk == win32::kVkShift) {
+    if (!down && vk == VK_SHIFT) {
         if ((m_shiftDown & 1u) != 0 && (GetKeyState(VK_LSHIFT) & 0x8000) == 0) {
             push(KeyUp{Key::LeftShift, 0x2Au, mods});
             m_shiftDown &= ~1u;
@@ -449,14 +450,14 @@ void Win32Window::onKey(UINT msg, WPARAM wp, LPARAM lp) {
         return;
     }
 
-    const Key key = win32::keyFromScancode(scancode, extended, vk);
+    const Key key = afferoryta::win32::keyFromScancode(scancode, extended, vk);
     if (down && key == Key::LeftShift) {
         m_shiftDown |= 1u;
     } else if (down && key == Key::RightShift) {
         m_shiftDown |= 2u;
     }
     // PrintScreen 은 KEYUP 만 온다 → 누름과 뗌을 함께 만든다
-    if (vk == win32::kVkSnapshot && !down) {
+    if (vk == VK_SNAPSHOT && !down) {
         push(KeyDown{key, rawCode, mods, false});
         push(KeyUp{key, rawCode, mods});
         return;

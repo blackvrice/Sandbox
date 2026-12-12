@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **39건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **42건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -41,4 +41,7 @@
 | `script/vm/BadTools.hpp` | script-tools = 1 — 컴파일러 · VM 은 언어 도구를 모른다 (APP-B-03, ADR-0268) |
 | `core/BadScriptTools.hpp` | script-tools = 1 — 게임 런타임 (Core) 은 언어 서비스 · 서식을 모른다 |
 | `apps/ide/BadIdeMain.cpp` | banned-header(imgui) = 1 — GenesyraIDE · GenesyraHub 의 main 은 ImGui 를 모른다 (GuiWindowHost, ADR-0285) |
-| **합계** | **39** |
+| `platform/common/AfferorytaOk.hpp` | 0 — platform/common 은 Afferoryta 허용 (Key · Gamepad · InputSystem — ADR-0297) |
+| `uihost/BadAfferoryta.hpp` | banned-header(afferoryta) = 1 — Afferoryta 는 platform/common 밖에서 직접 include 하지 않는다 (ADR-0297) |
+| `apps/shell/BadImGui.cpp` | imgui = 2 — 앱 셸에서도 ImGui 헤더 · 지운 ImGui 층은 안 된다 (UI-R10-03, ADR-0289 — 표에 빠져 있던 줄) |
+| **합계** | **42** |

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "platform/linux/X11KeyMap.hpp"
+#include <afferoryta/platform/KeyMaps.hpp> // evdev → 물리 Key 표 (Afferoryta, ADR-0297)
 
 #include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon.h>
@@ -160,16 +160,16 @@ Modifiers KeyboardState::modifiers() const noexcept {
 
 bool KeyboardState::keyRepeats(u32 evdevCode) const noexcept {
     if (m_keymap == nullptr) {
-        return modifierBitOf(x11::keyFromKeycode(evdevCode + x11::kEvdevOffset)) == 0;
+        return modifierBitOf(afferoryta::evdev::keyFromXkbKeycode(evdevCode + afferoryta::evdev::kXkbOffset)) == 0;
     }
-    return xkb_keymap_key_repeats(m_keymap, evdevCode + x11::kEvdevOffset) != 0;
+    return xkb_keymap_key_repeats(m_keymap, evdevCode + afferoryta::evdev::kXkbOffset) != 0;
 }
 
 void KeyboardState::emitTextFor(u32 evdevCode, PlatformEventQueue& out) {
     if (m_state == nullptr) {
         return;
     }
-    const xkb_keycode_t kc = evdevCode + x11::kEvdevOffset;
+    const xkb_keycode_t kc = evdevCode + afferoryta::evdev::kXkbOffset;
     if (m_compose != nullptr) {
         const xkb_keysym_t sym = xkb_state_key_get_one_sym(m_state, kc);
         if (sym != XKB_KEY_NoSymbol && xkb_compose_state_feed(m_compose, sym) == XKB_COMPOSE_FEED_ACCEPTED) {
@@ -204,8 +204,8 @@ void KeyboardState::emitTextFor(u32 evdevCode, PlatformEventQueue& out) {
 }
 
 void KeyboardState::key(u32 evdevCode, bool down, Clock::time_point now, bool emitText, PlatformEventQueue& out) {
-    const u32 xcode = evdevCode + x11::kEvdevOffset;
-    const Key key = x11::keyFromKeycode(xcode);
+    const u32 xcode = evdevCode + afferoryta::evdev::kXkbOffset;
+    const Key key = afferoryta::evdev::keyFromXkbKeycode(xcode);
     const u8 bit = modifierBitOf(key);
     Modifiers mods = modifiers(); // 서버의 modifiers 이벤트는 키 뒤에 온다 — 수정자 키 자신을 반영한다
     if (down) {
@@ -238,10 +238,10 @@ void KeyboardState::tick(Clock::time_point now, bool emitText, PlatformEventQueu
         m_nextRepeat = now - interval * 5;
     }
     const u32 code = m_repeatKey - 1;
-    const u32 xcode = code + x11::kEvdevOffset;
+    const u32 xcode = code + afferoryta::evdev::kXkbOffset;
     while (now >= m_nextRepeat) {
         Modifiers mods = modifiers();
-        const Key key = x11::keyFromKeycode(xcode);
+        const Key key = afferoryta::evdev::keyFromXkbKeycode(xcode);
         mods.bits |= modifierBitOf(key);
         out.push(KeyDown{key, xcode, mods, true});
         if (emitText) {
