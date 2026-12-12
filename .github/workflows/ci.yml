@@ -25,6 +25,7 @@ jobs:
     # Cytoryta 패키지 (cytoryta.lock.json — ECS, MSVC 19.44, ADR-0295) 도 구성마다 받는다 (%LOCALAPPDATA%/cytoryta/cache).
     # Thesoryta 패키지 (thesoryta.lock.json — 에셋 DB 훑기, MSVC 19.44, ADR-0296) 도 구성마다 받는다 (%LOCALAPPDATA%/thesoryta/cache)
     # Dynamoryta 패키지 (dynamoryta.lock.json — 원 충돌 · 스윕 계산, MSVC 19.44, ADR-0296) 도 구성마다 받는다 (%LOCALAPPDATA%/dynamoryta/cache)
+    # Kinetoryta 패키지 (kinetoryta.lock.json — 2D 스프라이트 애니메이션 계산, MSVC 19.44, ADR-0298) 도 구성마다 받는다 (%LOCALAPPDATA%/kinetoryta/cache)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4

@@ -111,6 +111,8 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_THESORYTA_SOURCE_DIR` | `../Thesoryta` | SOURCE 모드의 Thesoryta 체크아웃                                          | 구현 (ADR-0296) |
 | `SBX_DYNAMORYTA_MODE`    | PACKAGE     | Dynamoryta (물리 계산) 를 잇는 방식 — PACKAGE = `dynamoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Dynamoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.6) | 구현 (ADR-0296) |
 | `SBX_DYNAMORYTA_SOURCE_DIR` | `../Dynamoryta` | SOURCE 모드의 Dynamoryta 체크아웃                                       | 구현 (ADR-0296) |
+| `SBX_KINETORYTA_MODE`    | PACKAGE     | Kinetoryta (2D 스프라이트 애니메이션 계산) 를 잇는 방식 — PACKAGE = `kinetoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Kinetoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.7) | 구현 (ADR-0298) |
+| `SBX_KINETORYTA_SOURCE_DIR` | `../Kinetoryta` | SOURCE 모드의 Kinetoryta 체크아웃                                       | 구현 (ADR-0298) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -236,6 +238,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Cytoryta                               | ECS                  | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`cytoryta.lock.json`, 5.5, ADR-0295)               |
 | Thesoryta                              | 에셋 DB 훑기         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`thesoryta.lock.json`, 5.6, ADR-0296)              |
 | Dynamoryta                             | 원 충돌 · 스윕 계산  | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`dynamoryta.lock.json`, 5.6, ADR-0296)             |
+| Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.7, ADR-0298)             |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -418,6 +421,27 @@ Genesyra 가 읽고, 문제 코드 A1 ~ A5 · 프로젝트 경로 규칙 · 라�
 1. Dynamoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 호환 시험 (test_sandbox_circle — 옛 식과 비트 단위 같음) 통과
 2. dynamoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
 3. 새 빌드 폴더로 전체 빌드 · ctest (det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Dynamoryta <판>"
+```
+
+### 5.7 Kinetoryta 패키지 (ADR-0298)
+
+2D 스프라이트 애니메이션 (ADR-0157 — `apps/client/presentation/Animation`) 의 계산 — 시트 격자 칸 UV, 렌더 틱 → 프레임 · 끝, 전이 선택 — 은
+[Kinetoryta](https://github.com/blackvrice/Kinetoryta) 바이너리 패키지 (`kinetoryta/sprite/Sprite.hpp` — `SpriteClip::sampleAtTick` ·
+`selectSpriteTransition` · `SpriteSheet`) 다. animations.json 해석 · 이름 풀기 · 개체 상태 · 좌우 뒤집기는 엔진에 남는다.
+
+```text
+잠금         kinetoryta.lock.json — Kinetoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         KINETORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/kinetoryta/cache/Kinetoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Kinetoryta*{,d}.lib (모듈별 — 여기서 쓰는 것은 KinetorytaSprite · KinetorytaCore, Debug · Release 만), include/kinetoryta,
+             lib/cmake/Kinetoryta, LICENSE · THIRD_PARTY_NOTICES · docs. 배포 묶음에는 들어가지 않는다 (정적 링크)
+링크         GenesyraClientRuntime 의 PUBLIC 의존 (Animation.hpp 가 Kinetoryta 타입을 든다). 서버 · Core 는 링크하지 않는다
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_KINETORYTA_MODE=SOURCE -D SBX_KINETORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/KinetorytaDependency.cmake — Kinetoryta 패키지 lib/cmake/Kinetoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Kinetoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 test_sprite (floor(틱 × fps ÷ 30) 정확 일치) 통과
+2. kinetoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (unit_client 의 test_animation) — 단독 커밋 "client: Kinetoryta <판>"
 ```
 
 ## 6. 셰이더 빌드

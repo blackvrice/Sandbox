@@ -10,20 +10,18 @@ namespace sbx::client {
 
 namespace {
 
-constexpr f64 kTickRate = 30.0; // 복제 월드의 틱 (sim::kTickRate — 표시 쪽은 시뮬레이션 헤더를 들이지 않는다)
-
-std::optional<AnimCondition> conditionOf(std::string_view s) {
+std::optional<kinetoryta::SpriteCondition> conditionOf(std::string_view s) {
     if (s == "always") {
-        return AnimCondition::Always;
+        return kinetoryta::SpriteCondition::Always;
     }
     if (s == "moving") {
-        return AnimCondition::Moving;
+        return kinetoryta::SpriteCondition::Moving;
     }
     if (s == "still") {
-        return AnimCondition::Still;
+        return kinetoryta::SpriteCondition::Still;
     }
     if (s == "end") {
-        return AnimCondition::End;
+        return kinetoryta::SpriteCondition::End;
     }
     return std::nullopt;
 }
@@ -96,6 +94,9 @@ std::vector<std::string> AnimationLibrary::load(std::string_view json, std::stri
                 continue;
             }
             clip.grid = *grid;
+            // 시트 = 격자 한 칸이 "1 픽셀" 인 열 수 × 행 수 텍스처 — 영역 UV 가 곧 칸의 [0,1] 범위
+            clip.sheet = kinetoryta::SpriteSheet(0, static_cast<u32>(clip.grid[0]), static_cast<u32>(clip.grid[1]));
+            std::vector<u32> regions;
             bool good = v.contains("frames") && v["frames"].is_array() && !v["frames"].empty() &&
                         v["frames"].size() <= kMaxAnimFrames;
             if (good) {
@@ -105,27 +106,32 @@ std::vector<std::string> AnimationLibrary::load(std::string_view json, std::stri
                         good = false;
                         break;
                     }
-                    clip.frames.push_back(*cell);
+                    regions.push_back(clip.sheet.addRegion(
+                        {static_cast<f32>((*cell)[0]), static_cast<f32>((*cell)[1]), 1.f, 1.f}));
                 }
             }
             if (!good) {
                 warn("클립", name, std::format("frames 는 [[열, 행], …] (1 ~ {} 개, grid 안)", kMaxAnimFrames));
                 continue;
             }
-            if (const auto fps = v.find("fps"); fps != v.end()) {
-                if (!fps->is_number() || !(fps->get<f64>() >= 1.0 && fps->get<f64>() <= 60.0)) {
+            f32 fps = 8.f;
+            if (const auto f = v.find("fps"); f != v.end()) {
+                if (!f->is_number() || !(f->get<f64>() >= 1.0 && f->get<f64>() <= 60.0)) {
                     warn("클립", name, "fps 는 1 ~ 60");
                     continue;
                 }
-                clip.fps = static_cast<f32>(fps->get<f64>());
+                fps = static_cast<f32>(f->get<f64>());
             }
-            if (const auto loop = v.find("loop"); loop != v.end()) {
-                if (!loop->is_boolean()) {
+            bool loop = true;
+            if (const auto l = v.find("loop"); l != v.end()) {
+                if (!l->is_boolean()) {
                     warn("클립", name, "loop 는 true · false");
                     continue;
                 }
-                clip.loop = loop->get<bool>();
+                loop = l->get<bool>();
             }
+            clip.clip = std::make_shared<const kinetoryta::SpriteClip>(kinetoryta::SpriteClip::fromRegions(
+                name, std::move(regions), fps, loop ? kinetoryta::LoopMode::Loop : kinetoryta::LoopMode::Once));
             if (const auto it = m_clipIndex.find(name); it != m_clipIndex.end()) {
                 m_clips[it->second] = std::move(clip);
             } else {
@@ -176,13 +182,13 @@ std::vector<std::string> AnimationLibrary::load(std::string_view json, std::stri
                                                                               : std::nullopt;
                     const auto when = tr.contains("when") && tr["when"].is_string()
                                           ? conditionOf(tr["when"].get<std::string>())
-                                          : std::optional<AnimCondition>(AnimCondition::Always);
+                                          : std::optional<kinetoryta::SpriteCondition>(kinetoryta::SpriteCondition::Always);
                     const auto fromIndex = from == "*" ? std::optional<u32>() : an.stateOf(from);
                     if (!to || !when || (from != "*" && !fromIndex)) {
                         good = false;
                         break;
                     }
-                    an.transitions.push_back({fromIndex ? static_cast<i32>(*fromIndex) : -1, *to, *when});
+                    an.transitions.push_back({fromIndex ? *fromIndex : kinetoryta::kInvalidIndex, *to, *when, {}});
                 }
                 if (!good) {
                     warn("애니메이터", name,
@@ -246,23 +252,6 @@ std::vector<std::string> AnimationLibrary::unresolved() const {
     return out;
 }
 
-usize clipFrameAt(const AnimationClip& clip, f64 elapsedTicks) {
-    const f64 f = std::floor(std::max(0.0, elapsedTicks) * static_cast<f64>(clip.fps) / kTickRate);
-    const usize n = clip.frames.size();
-    if (n == 0) {
-        return 0;
-    }
-    const auto i = static_cast<usize>(f);
-    return clip.loop ? i % n : std::min(i, n - 1);
-}
-
-bool clipEnded(const AnimationClip& clip, f64 elapsedTicks) {
-    if (clip.loop) {
-        return false;
-    }
-    return std::max(0.0, elapsedTicks) * static_cast<f64>(clip.fps) / kTickRate >= static_cast<f64>(clip.frames.size());
-}
-
 AnimationFrame stepAnimation(const AnimationLibrary& lib, AnimationState& s, f64 renderTick, f32 speed, f32 vx) {
     AnimationFrame out;
     const Animator* an = lib.animator(s.animator);
@@ -273,34 +262,26 @@ AnimationFrame stepAnimation(const AnimationLibrary& lib, AnimationState& s, f64
         s.state = an->initial;
         s.start = renderTick;
     }
-    const bool moving = speed >= kAnimMovingSpeed;
-    for (const AnimTransition& t : an->transitions) {
-        if ((t.from >= 0 && static_cast<u32>(t.from) != s.state) || t.to == s.state) {
-            continue;
-        }
-        const AnimationClip* cur = lib.clip(an->clips[s.state]);
-        const bool hit = t.when == AnimCondition::Always || (t.when == AnimCondition::Moving && moving) ||
-                         (t.when == AnimCondition::Still && !moving) ||
-                         (t.when == AnimCondition::End && cur != nullptr && clipEnded(*cur, renderTick - s.start));
-        if (hit) {
-            s.state = t.to;
-            s.start = renderTick;
-            break; // 프레임마다 한 번
-        }
+    // 전이 — 프레임마다 한 번 (정의 차례 첫째). end 는 지금 상태의 클립이 이 틱에 끝났는가
+    const AnimationClip* cur = lib.clip(an->clips[s.state]);
+    const bool ended = cur != nullptr && cur->clip != nullptr &&
+                       cur->clip->sampleAtTick(renderTick - s.start, kAnimTickRate).ended;
+    const u32 next = kinetoryta::selectSpriteTransition(an->transitions, s.state, speed, kAnimMovingSpeed, ended);
+    if (next != kinetoryta::kInvalidIndex && next < an->states.size()) {
+        s.state = next;
+        s.start = renderTick;
     }
     if (an->flipWithVelocity && std::abs(vx) >= kAnimMovingSpeed) {
         s.flipX = vx < 0.f; // 멈추면 마지막 방향 그대로
     }
     const AnimationClip* clip = lib.clip(an->clips[s.state]);
-    if (clip == nullptr || clip->frames.empty()) {
+    if (clip == nullptr || clip->clip == nullptr || clip->clip->frameCount() == 0) {
         return out;
     }
-    const std::array<i32, 2> cell = clip->frames[clipFrameAt(*clip, renderTick - s.start)];
-    const f32 cw = 1.f / static_cast<f32>(clip->grid[0]);
-    const f32 ch = 1.f / static_cast<f32>(clip->grid[1]);
+    const kinetoryta::SpriteSample sample = clip->clip->sampleAtTick(renderTick - s.start, kAnimTickRate);
+    const kinetoryta::Rect uv = clip->sheet.region(clip->clip->frame(sample.frame).region).uv;
     out.clip = clip;
-    out.sub = {cw * static_cast<f32>(cell[0]), ch * static_cast<f32>(cell[1]), cw * static_cast<f32>(cell[0] + 1),
-               ch * static_cast<f32>(cell[1] + 1)};
+    out.sub = {uv.x, uv.y, uv.x + uv.width, uv.y + uv.height};
     out.flipX = s.flipX;
     return out;
 }

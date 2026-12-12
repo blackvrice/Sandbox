@@ -128,7 +128,7 @@ include 루트가 저장소 루트라 링크하지 않은 모듈의 헤더도 �
 | 플랫폼 소스가 다른 OS에서 컴파일되지 않음                                   | CMake `if(WIN32)/APPLE/UNIX` + 백엔드 헤더 `#error` 가드 | 컴파일 에러   |
 
 금지 헤더 목록: `d3d12.h dxgi*.h d3dcompiler.h vulkan/*.h Metal/*.h QuartzCore/*.h Cocoa/*.h AppKit/*.h
-windows.h X11/*.h wayland-*.h xcb/*.h imgui*.h miniaudio.h enet/*.h nexoryta/* serivexa/* dynamoryta/*`(nexoryta 는 network/transport 만 허용 — ADR-0293. serivexa 는 core/serialization 만 — ADR-0294. dynamoryta 는 CollisionSystem · ScriptHost · SimulationWorld 의 .cpp 만 — ADR-0296. enet 은 어디서도).
+windows.h X11/*.h wayland-*.h xcb/*.h imgui*.h miniaudio.h enet/*.h nexoryta/* serivexa/* dynamoryta/* kinetoryta/*`(nexoryta 는 network/transport 만 허용 — ADR-0293. serivexa 는 core/serialization 만 — ADR-0294. dynamoryta 는 CollisionSystem · ScriptHost · SimulationWorld 의 .cpp 만 — ADR-0296. kinetoryta 는 apps/client/presentation/Animation 만 — ADR-0298. enet 은 어디서도).
 
 ---
 

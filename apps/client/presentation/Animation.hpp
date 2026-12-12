@@ -15,6 +15,11 @@
 // 시간은 복제 월드의 렌더 틱 (30 TPS) — 같은 스냅숏 · 같은 렌더 틱이면 어느 클라이언트에서나 같은 프레임 · 같은 전이.
 // 전이는 프레임마다 한 번, 정의 차례로 첫째 맞는 것 (상태가 바뀌면 그 틱부터 새로). client 스크립트의 ctx.playAnimation
 // 은 전이 없이 그 상태로 (처음부터).
+//
+// 계산은 Kinetoryta 애니메이션 SDK 바이너리 패키지 (Kinetoryta::Sprite, ADR-0298): 시트 칸 (SpriteSheet 영역 · UV) · 클립
+// (SpriteClip::fromRegions — fps · 반복) · 프레임과 끝 (sampleAtTick — floor(틱 × fps ÷ 30), 상태 없이) · 전이 선택
+// (selectSpriteTransition — 정의 차례 첫째, 경계 속도는 moving). 여기 남는 것은 팩 animations.json 해석 · 이름 풀기 ·
+// 개체 상태 (상태 · 시작 틱 · 뒤집기) 뿐이다.
 
 #include <array>
 #include <optional>
@@ -23,10 +28,15 @@
 #include <unordered_map>
 #include <vector>
 
+#include <memory>
+
+#include <kinetoryta/sprite/Sprite.hpp>
+
 #include "foundation/types/Types.hpp"
 
 namespace sbx::client {
 
+inline constexpr f64 kAnimTickRate = 30.0;      // 복제 월드의 틱 (sim::kTickRate — 표시 쪽은 시뮬레이션 헤더를 들이지 않는다)
 inline constexpr f32 kAnimMovingSpeed = 0.05f; // 이 속도 (월드 단위/초) 이상이면 moving
 inline constexpr usize kMaxAnimFrames = 256;
 inline constexpr usize kMaxAnimStates = 64;
@@ -34,24 +44,15 @@ inline constexpr usize kMaxAnimStates = 64;
 struct AnimationClip {
     std::string material;
     std::array<i32, 2> grid{1, 1};
-    std::vector<std::array<i32, 2>> frames; // 칸 [열, 행]
-    f32 fps = 8.f;
-    bool loop = true;
-};
-
-enum class AnimCondition : u8 { Always, Moving, Still, End };
-
-struct AnimTransition {
-    i32 from = -1; // 상태 번호 (-1 = 어느 상태든 "*")
-    u32 to = 0;
-    AnimCondition when = AnimCondition::Always;
+    kinetoryta::SpriteSheet sheet;                      // 프레임마다 영역 하나 (격자 칸 → UV)
+    std::shared_ptr<const kinetoryta::SpriteClip> clip; // 프레임 차례 · fps · 반복 (Loop · Once)
 };
 
 struct Animator {
     std::vector<std::string> states; // 이름 차례 (상태 번호)
     std::vector<u32> clips;          // 상태마다 클립 번호
     u32 initial = 0;
-    std::vector<AnimTransition> transitions;
+    std::vector<kinetoryta::SpriteTransition> transitions; // from = kinetoryta::kInvalidIndex 는 "*" (어느 상태든)
     bool flipWithVelocity = false;
     [[nodiscard]] std::optional<u32> stateOf(std::string_view name) const;
 };
@@ -101,8 +102,5 @@ struct AnimationFrame {
 // 상태 기계를 한 프레임 — 전이 (정의 차례 첫째) 후 지금 프레임. speed = 개체 속도 (월드 단위/초), vx = 좌우 방향
 [[nodiscard]] AnimationFrame stepAnimation(const AnimationLibrary& lib, AnimationState& s, f64 renderTick, f32 speed,
                                            f32 vx);
-// 클립의 지금 프레임 번호 (반복이면 감고, 아니면 마지막에 멈춘다)
-[[nodiscard]] usize clipFrameAt(const AnimationClip& clip, f64 elapsedTicks);
-[[nodiscard]] bool clipEnded(const AnimationClip& clip, f64 elapsedTicks);
 
 } // namespace sbx::client

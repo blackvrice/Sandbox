@@ -7,6 +7,37 @@
 
 ---
 
+## 2026-12-12 — client · cmake · tests · docs: 2D 스프라이트 애니메이션 계산을 Kinetoryta 패키지로 — 옛 프레임 · 전이 계산 삭제 (ADR-0298)
+
+**무엇을**
+- `apps/client/presentation/Animation.{hpp,cpp}` 의 계산을 Kinetoryta v0.1.0 (`kinetoryta/sprite/Sprite.hpp`) 으로: 프레임 · 끝 (`clipFrameAt` ·
+  `clipEnded` → `SpriteClip::sampleAtTick(경과 렌더 틱, 30)`), 전이 고르기 (`AnimCondition` · `AnimTransition` → `selectSpriteTransition` ·
+  `SpriteCondition` · `SpriteTransition`, "*" = `kInvalidIndex`), 격자 칸 → sub (→ `SpriteSheet` 영역 UV). 옛 코드는 지웠다. 남은 것:
+  animations.json 해석 · 거절 글 · 뒤 팩 우선 · 클립 이름 풀기 · 개체 상태 · 속도로 좌우 뒤집기. `AnimationClip` 은 material · grid · sheet ·
+  `shared_ptr<const SpriteClip>`. 파일 길이 108 + 308 → 106 + 289 줄 (JSON 해석이 대부분이라 많이 줄지 않는다).
+- `kinetoryta.lock.json` (Kinetoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/KinetorytaDependency.cmake` (패키지 consumer/ 사본), apps/client/CMakeLists 가 PACKAGE 로 연결 · Kinetoryta::Sprite PUBLIC ·
+  RelWithDebInfo/MinSizeRel → Release.
+- test_animation: 클립 계산 부분을 Kinetoryta API 로 (기대값 그대로) + 팩 클립의 프레임 수 · fps · 반복 · 칸 UV 확인.
+- check_includes: `<kinetoryta/…>` 는 presentation/Animation 만 (픽스처 2 개). 자체 시험 기대값 39 → 42 — master 에서 이미 41 건이었다
+  (apps/client/player/BadPlayer.cpp 가 imgui 2 건을 더 내고 apps/shell/BadImGui.cpp 가 README 에 없었다). README 표를 실제와 맞추고
+  없는 `theme/imgui/ThemeOk.cpp` 줄을 지웠다.
+- 문서: ADR-0298 (+ README 표 — ADR-0297 은 머지 전 Afferoryta 브랜치가 쓴다), 15-BUILD (옵션 · 5장 표 · 5.7), 01-ARCHITECTURE 금지 헤더,
+  17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Kinetoryta 바이너리 패키지로 바꾸고 옛 소스를 지운다. Kinetoryta 쪽에 상태 없는 평가 경로 (`fromRegions` · `sampleAtTick` ·
+`selectSpriteTransition`) 를 더해 렌더 틱 절대 시간 모델 (ADR-0157) 을 그대로 지켰다 — 그쪽 시험이 floor(틱 × fps ÷ 30) 와 정확히 같음을 본다.
+
+**검증** (Windows MSVC 19.44, windows-msvc, SBX_WARNINGS_AS_ERRORS=ON)
+- 구성: `Kinetoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — 캐시 (`KINETORYTA_CACHE_DIR`) 에 둔 패키지 zip (SHA-256 일치).
+- Debug 빌드 성공 (경고 없음). 전체 ctest (render_tests_warp 제외) 142 중 141 통과 — unit_client · arch_include_lint · arch_include_lint_selftest
+  포함. 실패 1 = `project_doctor` (이 PC 의 데스크톱 앱이 %LOCALAPPDATA% 를 옮겨 둔 팩 캐시 경로 — master 에서도 같은 실패, 애니메이션과 무관).
+- RelWithDebInfo (패키지 Release lib 로 매핑): GenesyraTests 빌드 성공 · client 스위트 177 케이스 · 단언 4,560 개 모두 통과.
+
+**남은 일** — Kinetoryta 저장소 · 릴리스 v0.1.0 이 아직 없어 새 PC · CI 의 PACKAGE 구성은 내려받기에서 멈춘다 (ADR-0298 결과).
+
+---
+
 ## 2026-12-10 — core · cmake · tests · docs: 에셋 DB 훑기 엔진을 Thesoryta 패키지로 — 옛 걷기 · 해시 · 짝짓기 코드 삭제 (ADR-0296)
 
 **무엇을**
