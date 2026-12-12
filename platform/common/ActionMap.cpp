@@ -111,7 +111,7 @@ Expected<Binding> parseBinding(std::string_view text) {
         b.pad = pad->button;
         return b;
     }
-    if (const auto button = mouseButtonFromName(rest)) {
+    if (const auto button = mouseButtonFromBindingName(rest)) {
         b.kind = Binding::Kind::Mouse;
         b.button = *button;
         return b;
@@ -131,7 +131,7 @@ std::string bindingName(const Binding& b) {
         }
     }
     out += b.kind == Binding::Kind::Key     ? keyName(b.key)
-           : b.kind == Binding::Kind::Mouse ? mouseButtonName(b.button)
+           : b.kind == Binding::Kind::Mouse ? mouseButtonBindingName(b.button)
                                             : padName(b.pad);
     return out;
 }
@@ -172,7 +172,7 @@ std::optional<Binding> captureBinding(const InputState& s) noexcept {
             return b;
         }
     }
-    for (usize i = 0; i < static_cast<usize>(GamepadButton::Count); ++i) { // 게임패드 (v0.12 RT-06-13)
+    for (usize i = 0; i <= static_cast<usize>(GamepadButton::DpadRight); ++i) { // 게임패드 (v0.12 RT-06-13) — 이름 표 (kPadNames) 에 있는 버튼만 (Afferoryta 가 더한 Misc1 · Paddle · Touchpad 는 이름이 없다)
         const auto pad = static_cast<GamepadButton>(i);
         if (pad != GamepadButton::Guide && anyPad(s, pad, true)) {
             Binding b;

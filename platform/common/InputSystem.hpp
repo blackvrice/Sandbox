@@ -3,6 +3,10 @@
 //
 //   PlatformEventQueue → InputSystem::beginFrame() + consume(e)… → InputState
 //
+// 상태 계산 (pressed · released · repeated · 짝 없는 뗌 무시 · 수정자 · 포커스 잃음 해제 I3) 은 Afferoryta 입력 SDK 의
+// SnapshotBuilder (ADR-0297). PlatformEvent 를 Afferoryta 이벤트로 옮겨 적용하고, InputState 의 키 · 마우스 칸은 그
+// 스냅샷에서 채운다 (raw() · downstream() 을 부를 때, 바뀐 것이 있을 때만). 캡처 (I1) · 글자 (I4) · 게임패드 (I5) 는 여기.
+//
 // 소비 순서: ImGui → Editor 툴 → Play 컨트롤 → 카메라. ImGui 는 raw() 를 보고 WantCapture* 를 정한다.
 // 그 결과를 setCapture() 로 알리면 downstream() 은 가로챈 장치를 "아무 입력 없음"으로 보여 준다 (I1).
 // Simulation 은 InputState 를 보지 않는다 — 입력은 SimCommand 로만 들어간다 (I2).
@@ -10,6 +14,8 @@
 #include <array>
 #include <bitset>
 #include <string>
+
+#include <afferoryta/event/InputSnapshot.hpp>
 
 #include "foundation/math/Vec2.hpp"
 #include "platform/common/Gamepad.hpp"
@@ -72,7 +78,7 @@ public:
     void setGamepads(std::span<const GamepadState, kMaxGamepads> pads);
 
     // 모든 입력 (ImGui 가 본다)
-    [[nodiscard]] const InputState& raw() const noexcept { return m_state; }
+    [[nodiscard]] const InputState& raw() const noexcept;
 
     // I1: 상위 소비자가 이 프레임에 가져간 장치. beginFrame 이 푼다.
     void setCapture(bool mouse, bool keyboard) noexcept;
@@ -82,9 +88,18 @@ public:
     [[nodiscard]] const InputState& downstream() const noexcept;
 
 private:
-    void releaseAll(); // I3
+    void apply(afferoryta::InputEvent e);
+    void refocusForPress();
+    void sync() const; // 스냅샷 (키 · 마우스) → m_state
 
-    InputState m_state;
+    afferoryta::SnapshotBuilder m_builder;
+    u64 m_sequence = 0; // Afferoryta 이벤트 순번 (SnapshotBuilder 는 같은 순번 이하를 다시 적용하지 않는다)
+    u64 m_frame = 0;
+    std::bitset<kKeyCount> m_repeatOnly;            // 이 프레임에 반복으로만 온 키 — down 이지만 pressed 는 아니다
+    std::array<u8, kMouseButtonCount> m_buttonPressMods{};
+    std::array<u8, kMouseButtonCount> m_buttonClicks{}; // 이 프레임 마지막 누름의 클릭 수
+    mutable InputState m_state;     // 키 · 마우스 칸은 sync() 가 스냅샷에서 채운다. 글자 · 포커스 · 패드는 여기서 직접
+    mutable bool m_stateDirty = true;
     bool m_captureMouse = false;
     bool m_captureKeyboard = false;
     mutable InputState m_filtered;

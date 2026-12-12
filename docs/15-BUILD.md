@@ -111,7 +111,7 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_THESORYTA_SOURCE_DIR` | `../Thesoryta` | SOURCE 모드의 Thesoryta 체크아웃                                          | 구현 (ADR-0296) |
 | `SBX_DYNAMORYTA_MODE`    | PACKAGE     | Dynamoryta (물리 계산) 를 잇는 방식 — PACKAGE = `dynamoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Dynamoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.6) | 구현 (ADR-0296) |
 | `SBX_DYNAMORYTA_SOURCE_DIR` | `../Dynamoryta` | SOURCE 모드의 Dynamoryta 체크아웃                                       | 구현 (ADR-0296) |
-| `SBX_KINETORYTA_MODE`    | PACKAGE     | Kinetoryta (2D 스프라이트 애니메이션 계산) 를 잇는 방식 — PACKAGE = `kinetoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Kinetoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.7) | 구현 (ADR-0298) |
+| `SBX_KINETORYTA_MODE`    | PACKAGE     | Kinetoryta (2D 스프라이트 애니메이션 계산) 를 잇는 방식 — PACKAGE = `kinetoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Kinetoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.8) | 구현 (ADR-0298) |
 | `SBX_KINETORYTA_SOURCE_DIR` | `../Kinetoryta` | SOURCE 모드의 Kinetoryta 체크아웃                                       | 구현 (ADR-0298) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
@@ -151,7 +151,7 @@ GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_js
                                      PkgConfig::SBX_WAYLAND + 생성한 프로토콜 C (cmake/SbxWayland.cmake), PUBLIC SBX_HAS_WAYLAND.
                                      APPLE (14B): OBJCXX + platform/macos (CocoaWindow.mm -fobjc-arc) + AppKit · QuartzCore ·
                                      CoreGraphics, PUBLIC SBX_HAS_COCOA. 그 밖(Linux 에서 둘 다 끔): platform/stub
-                                     platform/linux/X11KeyMap 은 순수 표라 모든 OS 에서 컴파일한다 (Win32KeyMap 과 같다)
+                                     PUBLIC Afferoryta::{Keyboard,Mouse,Gamepad} · PRIVATE Afferoryta::{Event,Input,Platform} (5.7, ADR-0297)
 GenesyraRender             STATIC     PUBLIC Platform, PRIVATE sbx_stb. 항상 빌드 (RHI 순수 로직·이미지 비교 단위 테스트). Core 를 모른다
                                      render/graphics_sdk/* + PRIVATE GraphicsSDK::Core (ADR-0168 — Graphics 패키지, ADR-0291).
                                      PUBLIC SBX_HAS_D3D12 (WIN32) · SBX_HAS_VULKAN (SBX_ENABLE_VULKAN) · SBX_HAS_METAL
@@ -238,7 +238,8 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Cytoryta                               | ECS                  | Core (PUBLIC — 헤더 템플릿) | 바이너리 패키지 — **v0.1.0** (`cytoryta.lock.json`, 5.5, ADR-0295)               |
 | Thesoryta                              | 에셋 DB 훑기         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`thesoryta.lock.json`, 5.6, ADR-0296)              |
 | Dynamoryta                             | 원 충돌 · 스윕 계산  | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`dynamoryta.lock.json`, 5.6, ADR-0296)             |
-| Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.7, ADR-0298)             |
+| Afferoryta                             | 입력 (키 · 패드 · 상태) | Platform (PUBLIC 열거 · PRIVATE 구현) | 바이너리 패키지 — **v0.1.0** (`afferoryta.lock.json`, 5.7, ADR-0297)    |
+| Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.8, ADR-0298)             |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -423,7 +424,28 @@ Genesyra 가 읽고, 문제 코드 A1 ~ A5 · 프로젝트 경로 규칙 · 라�
 3. 새 빌드 폴더로 전체 빌드 · ctest (det_*_golden · det_replay_* 같음) — 단독 커밋 "core: Dynamoryta <판>"
 ```
 
-### 5.7 Kinetoryta 패키지 (ADR-0298)
+### 5.7 Afferoryta 패키지 (ADR-0297)
+
+입력 — 물리 키 · 마우스 버튼 · 수정자 · 게임패드 열거와 이름, 키 코드 표 (Win32 스캔 코드 · evdev · macOS), 입력 상태 계산
+(InputSystem 의 pressed · released · repeated · 포커스 잃음 해제), Windows XInput 게임패드 장치 — 는 [Afferoryta](https://github.com/blackvrice/Afferoryta)
+바이너리 패키지다. `platform/common/Key.hpp` · `Gamepad.hpp` 는 Afferoryta 의 열거를 별칭으로 보여 주고 (PUBLIC — 그래서 Key.hpp 를 쓰는
+모듈에 Afferoryta 헤더가 보인다), InputSystem · GamepadSource 의 .cpp 가 구현을 쓴다. `<afferoryta/…>` 는 platform/common 만 include 한다.
+ActionMap (settings/input.json) · 창 · PlatformEvent 는 Sandbox 에 남는다.
+
+```text
+잠금         afferoryta.lock.json — Afferoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         AFFERORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/afferoryta/cache/Afferoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Afferoryta<모듈>{,d}.lib 21 개 (Debug · Release 만, RelWithDebInfo · MinSizeRel 은 Release 로), bin/afferoryta_c{,d}.dll (C ABI —
+             Sandbox 는 쓰지 않는다), include/afferoryta, lib/cmake/Afferoryta, LICENSE · THIRD_PARTY_NOTICES.md. 배포 묶음에는 들어가지 않는다 (정적 링크)
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_AFFERORYTA_MODE=SOURCE -D SBX_AFFERORYTA_SOURCE_DIR=<체크아웃>
+             (Afferoryta 0.1 에는 그 OS 의 패드 장치가 없다 — NullGamepadSource)
+연결 도구    cmake/AfferorytaDependency.cmake — Afferoryta 패키지 lib/cmake/Afferoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Afferoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256)
+2. afferoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 모든 잠금 파일을 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (test_input · test_gamepad · test_action_map) — 단독 커밋 "platform: Afferoryta <판>"
+### 5.8 Kinetoryta 패키지 (ADR-0298)
 
 2D 스프라이트 애니메이션 (ADR-0157 — `apps/client/presentation/Animation`) 의 계산 — 시트 격자 칸 UV, 렌더 틱 → 프레임 · 끝, 전이 선택 — 은
 [Kinetoryta](https://github.com/blackvrice/Kinetoryta) 바이너리 패키지 (`kinetoryta/sprite/Sprite.hpp` — `SpriteClip::sampleAtTick` ·

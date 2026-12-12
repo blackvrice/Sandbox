@@ -2,7 +2,7 @@
 // Wayland 입력 해석 (xkbcommon): 키맵 · 수정자 · 글자(합성 키 포함) · 클라이언트 자동 반복 · 버튼 · 더블클릭.
 // wayland-client 를 모른다 — 단위 시험이 xkb 키맵 이름("us")으로 같은 길을 돈다. docs/07-PLATFORM.md 6.2, ADR-0034.
 //
-// Wayland 의 키 코드는 evdev 코드다 (X 처럼 +8 하지 않는다) → 물리 Key 는 X11KeyMap 의 표를 그대로 쓴다.
+// Wayland 의 키 코드는 evdev 코드다 (X 처럼 +8 하지 않는다) → 물리 Key 는 Afferoryta 의 evdev 표 (ADR-0297).
 // 자동 반복은 서버가 보내지 않는다 — repeat_info(초당 횟수, 지연)로 클라이언트가 만든다.
 
 #include <chrono>

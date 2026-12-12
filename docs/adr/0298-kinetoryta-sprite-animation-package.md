@@ -3,7 +3,7 @@
 - 상태: **Accepted** · 날짜: 2026-12-11
 - 관련: [ADR-0157](0157-2d-animation-clips-state-machine.md) (2D 애니메이션 — 클립 · 애니메이터 · 렌더 틱), [ADR-0296](0296-dynamoryta-physics-package.md)
   (Dynamoryta — 같은 방식: 고정 판 · SHA-256 · 바이너리 · Axiontela 판 맞춤), [ADR-0292](0292-axiontela-foundation-package.md) (Axiontela),
-  [ADR-0279](0279-ci-windows-only-until-linux-macos-devices.md) (Windows 만 CI), 문서 [15-BUILD](../15-BUILD.md) 5.7
+  [ADR-0279](0279-ci-windows-only-until-linux-macos-devices.md) (Windows 만 CI), 문서 [15-BUILD](../15-BUILD.md) 5.8
 
 ## 맥락
 

@@ -1,14 +1,25 @@
 // Platform 입력: Key 이름, Win32 · X11 · macOS 키 표, InputSystem (I1·I3·I4), HeadlessWindow, 창 시스템 이름. docs/07-PLATFORM.md 9장.
+// 키 이름 · 키 코드 표 · 상태 계산은 Afferoryta 입력 SDK (ADR-0297) — 여기서는 Sandbox 가 기대는 값 (옛 표와 같은 이름 ·
+// 같은 키 · I1~I4 규칙) 이 그대로인지 본다.
 #include <doctest/doctest.h>
+
+#include <afferoryta/platform/KeyMaps.hpp>
 
 #include "platform/common/HeadlessWindow.hpp"
 #include "platform/common/InputSystem.hpp"
-#include "platform/linux/X11KeyMap.hpp"
 #include "platform/macos/MacKeyMap.hpp"
-#include "platform/windows/Win32KeyMap.hpp"
 
 using namespace sbx;
 using namespace sbx::platform;
+
+namespace {
+// 옛 Sandbox Key 표의 마지막 키 — Afferoryta 0.1 이 그 뒤에 더한 키 (Lang3~5 · 미디어 …) 는 Win32 · X11 표에 없을 수 있다
+constexpr usize kSandboxKeyEnd = static_cast<usize>(Key::Lang2) + 1;
+constexpr u32 kVkHangul = 0x15;
+constexpr u32 kVkHanja = 0x19;
+constexpr u32 kVkPause = 0x13;
+constexpr u32 kVkNumLock = 0x90;
+} // namespace
 
 TEST_SUITE("platform") {
 
@@ -28,15 +39,15 @@ TEST_SUITE("platform") {
         CHECK(keyName(Key::Lang1) == "Lang1");
         for (usize i = 0; i < kMouseButtonCount; ++i) {
             const auto b = static_cast<MouseButton>(i);
-            REQUIRE(mouseButtonFromName(mouseButtonName(b)).has_value());
-            CHECK(*mouseButtonFromName(mouseButtonName(b)) == b);
+            REQUIRE(mouseButtonFromBindingName(mouseButtonBindingName(b)).has_value());
+            CHECK(*mouseButtonFromBindingName(mouseButtonBindingName(b)) == b);
         }
         CHECK(modifierBitOf(Key::RightCtrl) == Modifiers::kCtrl);
         CHECK(modifierBitOf(Key::W) == 0);
     }
 
     TEST_CASE("win32 scancode table: physical keys, extended keys, virtual-key overrides") {
-        using namespace sbx::platform::win32;
+        using namespace afferoryta::win32;
         CHECK(keyFromScancode(0x11, false, 'W') == Key::W);
         CHECK(keyFromScancode(0x11, false, 'Z') == Key::W); // AZERTY: 같은 자리 = 같은 Key
         CHECK(keyFromScancode(0x02, false, 0) == Key::Digit1);
@@ -63,7 +74,7 @@ TEST_SUITE("platform") {
 
         // 역방향 표가 있는 모든 키는 왕복한다
         usize mapped = 0;
-        for (usize i = 1; i < kKeyCount; ++i) {
+        for (usize i = 1; i < kSandboxKeyEnd; ++i) {
             const Key k = static_cast<Key>(i);
             const Scancode sc = scancodeFromKey(k);
             if (sc.code == 0) {
@@ -73,11 +84,17 @@ TEST_SUITE("platform") {
             CAPTURE(keyName(k));
             CHECK(keyFromScancode(sc.code, sc.extended, 0) == k);
         }
-        CHECK(mapped == kKeyCount - 1); // Unknown 을 뺀 모든 Key 에 Win32 스캔 코드가 있다
+        CHECK(mapped == kSandboxKeyEnd - 1); // Unknown 을 뺀 모든 (옛 표의) Key 에 Win32 스캔 코드가 있다
     }
 
     TEST_CASE("x11 keycode table: evdev + 8, physical positions, Korean keys") {
-        using namespace sbx::platform::x11;
+        // X keycode = evdev + 8 — afferoryta::evdev 표 (X11Window · WaylandInput 이 쓴다)
+        const auto keyFromKeycode = [](u32 code) { return afferoryta::evdev::keyFromXkbKeycode(code); };
+        const auto keycodeFromKey = [](Key k) {
+            const u32 code = afferoryta::evdev::codeFromKey(k);
+            return code == 0 ? 0u : code + afferoryta::evdev::kXkbOffset;
+        };
+        constexpr u32 kEvdevOffset = afferoryta::evdev::kXkbOffset;
         CHECK(keyFromKeycode(9) == Key::Escape);  // KEY_ESC 1
         CHECK(keyFromKeycode(25) == Key::W);      // KEY_W 17 — AZERTY 에서도 같은 자리
         CHECK(keyFromKeycode(38) == Key::A);      // KEY_A 30
@@ -105,7 +122,7 @@ TEST_SUITE("platform") {
         CHECK(keyFromKeycode(255) == Key::Unknown);
 
         usize mapped = 0;
-        for (usize i = 1; i < kKeyCount; ++i) {
+        for (usize i = 1; i < kSandboxKeyEnd; ++i) {
             const Key k = static_cast<Key>(i);
             const u32 code = keycodeFromKey(k);
             CAPTURE(keyName(k));
@@ -113,7 +130,7 @@ TEST_SUITE("platform") {
             ++mapped;
             CHECK(keyFromKeycode(code) == k);
         }
-        CHECK(mapped == kKeyCount - 1); // Unknown 을 뺀 모든 Key 에 X keycode 가 있다
+        CHECK(mapped == kSandboxKeyEnd - 1); // Unknown 을 뺀 모든 (옛 표의) Key 에 X keycode 가 있다
         CHECK(keycodeFromKey(Key::Unknown) == 0);
     }
 

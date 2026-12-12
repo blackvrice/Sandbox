@@ -110,6 +110,7 @@ PLATFORM_HEADERS = [
     r"^serivexa/",  # Serivexa 직렬화 SDK — 컴포넌트 바이너리 와이어 구현 (core/serialization) 만 (ADR-0294)
     r"^thesoryta/",  # Thesoryta 에셋 SDK — 에셋 DB 훑기 엔진 (core/asset) 만 (ADR-0296)
     r"^sonoryta/",  # Sonoryta 오디오 SDK — IAudioBackend 어댑터 (platform/audio) 만 (ADR-0295)
+    r"^afferoryta/",  # Afferoryta 입력 SDK — 플랫폼 층 (platform/common 의 Key · Gamepad · InputSystem) 만 (ADR-0297)
     r"^kinetoryta/",  # Kinetoryta 애니메이션 SDK — 2D 스프라이트 애니메이션 (apps/client/presentation/Animation) 만 (ADR-0298)
 ]
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
@@ -148,7 +149,7 @@ RESTRICTED = [
     ("hub/", set()),
     ("apps/ide/", set()),  # GenesyraIDE · GenesyraHub 의 main — 창 frame 은 GuiWindowHost (ADR-0285)
     ("apps/hub/", set()),
-    ("platform/common/", set()),
+    ("platform/common/", {r"^afferoryta/"}),  # Afferoryta 입력 SDK 는 Key · Gamepad · InputSystem 안에서만 (ADR-0297)
     ("platform/audio/", {r"^sonoryta/"}),  # Sonoryta 오디오 SDK 는 IAudioBackend 어댑터 안에서만 (ADR-0295)
     ("uihost/", set()),
     ("theme/", set()),

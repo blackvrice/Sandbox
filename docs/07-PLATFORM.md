@@ -99,8 +99,9 @@ using PlatformEvent = std::variant<
 
 `Key`는 플랫폼 독립 enum이고 **물리 키 위치**입니다 (ADR-0017 — USB HID·SDL scancode 와 같은 생각, 이름은 미국 QWERTY 글자:
 `W`, `Digit1`, `LeftCtrl`, `Kp0`, `Lang1`(한/영), `Lang2`(한자) …). AZERTY 의 'A' 자리를 눌러도 `Key::Q` 입니다.
-바인딩은 이 이름으로 저장하므로 배열과 무관합니다. 각 OS 가 자기 scancode → Key 표를 가집니다 (Windows: `Win32KeyMap`,
-windows.h 없는 순수 표 — 모든 OS 에서 단위 테스트). `KeyDown.scancode`는 OS 원값(진단용, 확장 키는 `0xE0xx`).
+바인딩은 이 이름으로 저장하므로 배열과 무관합니다. `Key` · 이름 표 · `Modifiers` · 각 OS 의 scancode → Key 표 (Win32 스캔 코드 ·
+evdev · macOS 가상 키 코드) 는 Afferoryta 입력 SDK 바이너리 패키지 ([ADR-0297](adr/0297-afferoryta-input-package.md)) 이고, `Key.hpp` 는
+그 별칭입니다 (값 · 이름은 옛 표와 같고 Afferoryta 가 미디어 · 일본어 배열 키를 뒤에 더했습니다). `KeyDown.scancode`는 OS 원값(진단용, 확장 키는 `0xE0xx`).
 `TextInput`은 `setTextInputActive(true)` 동안에만 오고 제어 문자는 오지 않습니다. 좌표는 논리 단위(픽셀 ÷ contentScale).
 코드: `platform/common/Key.hpp`, `PlatformEvent.hpp`. 이벤트 큐 `PlatformEventQueue`는 도착 순서를 보존합니다.
 
@@ -153,7 +154,7 @@ WASD 가 게임으로). 글자 칸이 활성이면 창의 글자 입력(IME)을 
 | I2   | Simulation은 InputState를 보지 않는다. 입력은 SimCommand로만 시뮬레이션에 들어간다                                                                                                           |
 | I3   | 포커스를 잃으면 눌린 키를 모두 released로 만든다 (끈적이는 키 방지)                                                                                                                          |
 | I4   | 텍스트 입력은 KeyDown과 별개 이벤트 (IME 조합 지원)                                                                                                                                          |
-| I5   | Gamepad: `platform/common/Gamepad.hpp` (IGamepadSource · GamepadState · createGamepadSource). ✅ Windows XInput (v0.7 NG-06 (4), [ADR-0107](adr/0107-gamepad-xinput-source-ui-navigation.md) — DLL 을 실행 중에, 끊긴 칸은 120 번에 한 번, 표 XInputMap 은 순수). InputSystem::setGamepads 가 pressed · 포커스 없음 (I3) · 키보드 캡처 (I1) 를. Linux evdev · macOS GameController 는 [계획] (NullGamepadSource) |
+| I5   | Gamepad: `platform/common/Gamepad.hpp` (IGamepadSource · GamepadState · createGamepadSource). ✅ Windows XInput (v0.7 NG-06 (4), [ADR-0107](adr/0107-gamepad-xinput-source-ui-navigation.md) — 장치는 Afferoryta 의 Win32Backend (ADR-0297), 죽은 영역은 `gamepadFromAfferoryta` (순수)). InputSystem::setGamepads 가 pressed · 포커스 없음 (I3) · 키보드 캡처 (I1) 를. Linux evdev · macOS GameController 는 [계획] (NullGamepadSource) |
 
 ### 5.x 입력의 다음 단계 [계획]
 
@@ -185,7 +186,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 ```text
 - DPI: 매니페스트(apps/client/GenesyraClient.manifest, MSVC) + 런타임 SetProcessDpiAwarenessContext(v2 → 안 되면 v1).
   창은 96 DPI 크기로 만든 뒤 GetDpiForWindow · AdjustWindowRectExForDpi 로 다시 맞춘다. highDpi=false 면 배율 1 고정.
-- 키: 스캔 코드(+확장 비트) → Win32KeyMap. 가상 키가 이기는 키: VK_HANGUL(Lang1) · VK_HANJA(Lang2) · Pause · NumLock.
+- 키: 스캔 코드(+확장 비트) → `afferoryta::win32::keyFromScancode` (ADR-0297). 가상 키가 이기는 키: VK_HANGUL(Lang1) · VK_HANJA(Lang2) · Pause · NumLock.
   AltGr 의 가짜 왼쪽 Ctrl 은 버린다. 두 Shift 중 하나를 떼면 실제로 떼어진 쪽만 KeyUp. PrintScreen 은 KEYUP 만 와서 둘 다 만든다.
   Alt 단독의 메뉴 진입(SC_KEYMENU)·Alt+글자 경고음(WM_SYSCHAR)은 막고, Alt+F4 는 DefWindowProc 에 맡긴다.
 - 마우스: 버튼을 누르면 SetCapture (창 밖에서 떼도 받는다). CS_DBLCLKS → clicks = 2. 휠 한 칸 = 1.0 (WHEEL_DELTA 120).
@@ -210,7 +211,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
              IWindow::backendName() = 실제로 고른 것 ("창 Wayland" 로그), --version = 빌드에 든 것 ("window Wayland · X11")
 ```
 
-구현 세부 (Phase 13B — `platform/linux/X11Window.cpp`, `LinuxPlatform.cpp`, `X11KeyMap`, ADR-0033):
+구현 세부 (Phase 13B — `platform/linux/X11Window.cpp`, `LinuxPlatform.cpp`, ADR-0033 — 키 표는 Afferoryta, ADR-0297):
 
 ```text
 - 빌드: SBX_ENABLE_X11 (Linux 기본 ON) — libx11-dev 필요(없으면 구성 오류 + 패키지 안내), libxi-dev 가 있으면 XInput2.
@@ -219,7 +220,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
 - 창: XCreateWindow (배경 없음 — 렌더러가 칠한다), WM_DELETE_WINDOW → CloseRequested, WM_CLASS sandbox/Sandbox, 최소
   320×200 (resizable=false 면 고정). 크기 = ConfigureNotify → Resized. 최소화 = UnmapNotify · _NET_WM_STATE_HIDDEN.
   DPI = Xft.dpi ÷ 96 (없으면 1, highDpi=false 면 1). 실행 중 바뀜(XSETTINGS)은 [계획].
-- 키: keycode = evdev 코드 + 8 → X11KeyMap (물리 위치, Xlib 없이 순수 표 — KEY_HANGEUL = Lang1, KEY_HANJA = Lang2).
+- 키: keycode = evdev 코드 + 8 → `afferoryta::evdev::keyFromXkbKeycode` (물리 위치, 순수 표 — KEY_HANGEUL = Lang1, KEY_HANJA = Lang2).
   자동 반복 = XkbSetDetectableAutoRepeat (지원하지 않으면 같은 시각의 Release + Press 쌍을 반복으로). 수정자 = state
   (+ 수정자 키 자신의 비트를 누름에서 더하고 뗌에서 뺀다).
 - 텍스트: XIM + XIC (조합 창은 입력기의 것 — PreeditNothing), Xutf8LookupString. 텍스트 입력을 끄면 XUnsetICFocus + 조합 버림.
@@ -246,7 +247,7 @@ onAction (ADR-0142) · 입력 Context 스택 · 소비 (ADR-0143 — 위 단락)
   SUSPENDED 만 (Wayland 는 최소화를 알려 주지 않는다). 렌더러 전에는 wl_shm 어두운 버퍼 (없으면 창이 지도에 오르지 않는다).
 - 배율: 창이 걸친 출력의 wl_output.scale 중 가장 큰 정수 → set_buffer_scale, framebuffer = 논리 × 배율 (highDpi=false 면 1).
   바뀌면 ContentScaleChanged + Resized. 분수 배율은 [계획].
-- 키: wl_keyboard evdev 코드 → X11KeyMap (+ 8, X11 과 같은 Key). 수정자 · 글자 = xkbcommon (서버가 준 키맵), 데드 키 ·
+- 키: wl_keyboard evdev 코드 → Afferoryta evdev 표 (+ 8, X11 과 같은 Key). 수정자 · 글자 = xkbcommon (서버가 준 키맵), 데드 키 ·
   Compose = 로캘의 compose 표. 자동 반복은 클라이언트가 repeat_info 로 (수정자 키 제외, 밀리면 다섯 개까지, 포커스를 잃으면 멈춤).
 - 텍스트: 켜져 있으면 xkb 글자 + text-input-v3 (enable · content type · commit). 입력기 확정 글자 = commit_string → done 에서
   TextInput. 조합 중 글자(preedit)는 입력기 창이 그린다.

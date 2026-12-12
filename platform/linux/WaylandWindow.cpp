@@ -1,7 +1,7 @@
 // Wayland 창. docs/07-PLATFORM.md 6.2, ADR-0034.
 //
 // - 창 틀: libdecor (서버 장식 xdg-decoration 이 있으면 그것, 없으면 플러그인이 그린 틀 — GNOME). 닫기 = close 콜백.
-// - 키: wl_keyboard (evdev 코드 → X11KeyMap 의 표 + 8), 키맵 · 수정자 · 글자 · 합성 키 · 자동 반복은 WaylandInput
+// - 키: wl_keyboard (evdev 코드 → Afferoryta 의 evdev 표), 키맵 · 수정자 · 글자 · 합성 키 · 자동 반복은 WaylandInput
 //   (xkbcommon — 반복은 클라이언트가 repeat_info 로 만든다).
 // - 글자 입력: 키에서 xkb 로 만든 글자 + text-input-v3 의 commit_string (입력기가 가져간 키는 오지 않는다).
 // - 마우스: wl_pointer (논리 좌표 그대로), 휠 = axis_discrete(한 칸) 또는 axis 값 ÷ 10, 버튼 = BTN_*.

@@ -2,7 +2,6 @@
 # Core · Render · Network 를 링크하면 루트의 경계 검사가 구성을 중단한다. docs/07-PLATFORM.md 1장.
 add_library(GenesyraPlatform STATIC
     common/Key.hpp
-    common/Key.cpp
     common/PlatformEvent.hpp
     common/Window.hpp
     common/Window.cpp
@@ -22,13 +21,7 @@ add_library(GenesyraPlatform STATIC
     audio/NullAudioBackend.cpp
     audio/SonorytaAudioBackend.hpp
     audio/SonorytaAudioBackend.cpp
-    # 순수 표 — 모든 OS 에서 컴파일해 단위 테스트가 확인한다 (windows.h · Xlib.h · AppKit 을 쓰지 않는다)
-    windows/Win32KeyMap.hpp
-    windows/Win32KeyMap.cpp
-    windows/XInputMap.hpp
-    windows/XInputMap.cpp
-    linux/X11KeyMap.hpp
-    linux/X11KeyMap.cpp
+    # 순수 표 — 모든 OS 에서 컴파일해 단위 테스트가 확인한다 (AppKit 을 쓰지 않는다). 키 코드 표 자체는 Afferoryta (ADR-0297)
     macos/MacKeyMap.hpp
     macos/MacKeyMap.cpp
 )
@@ -38,8 +31,7 @@ if(WIN32)
     target_sources(GenesyraPlatform PRIVATE
         windows/Win32Common.hpp
         windows/Win32Window.cpp
-        windows/Win32Platform.cpp
-        windows/Win32Gamepad.cpp)
+        windows/Win32Platform.cpp)
     # 유니코드 API, Windows 10 API (GetDpiForWindow · AdjustWindowRectExForDpi · Per-Monitor v2)
     target_compile_definitions(GenesyraPlatform PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
                                                        _WIN32_WINNT=0x0A00 WINVER=0x0A00)
@@ -143,11 +135,49 @@ foreach(_t IN LISTS _sbx_sonoryta_targets)
     endif()
 endforeach()
 
+# 입력 (ADR-0297): 물리 키 · 마우스 버튼 · 수정자 · 게임패드 열거와 이름, 키 코드 표 (Win32 스캔 코드 · evdev · macOS),
+# 입력 상태 계산 (InputSystem — pressed · released · repeated · 포커스 잃음 해제), 게임패드 장치 (Windows XInput) 는
+# Afferoryta 입력 SDK 바이너리 패키지. platform/common 의 공개 헤더 (Key.hpp · Gamepad.hpp · InputSystem.hpp) 는 그대로이고
+# Key.hpp · Gamepad.hpp 가 Afferoryta 의 열거를 별칭으로 보여 준다 (PUBLIC — check_includes.py 가 <afferoryta/…> 를
+# platform/ 으로 막는다). ActionMap (settings/input.json 형식) · 창 · PlatformEvent 는 Sandbox 에 남는다.
+#   SBX_AFFERORYTA_MODE  PACKAGE (기본 — afferoryta.lock.json 의 판 · SHA-256 으로 GitHub Release 를 받는다, 캐시 AFFERORYTA_CACHE_DIR)
+#                        SYSTEM (설치된 SDK — Afferoryta_DIR · CMAKE_PREFIX_PATH) · SOURCE (Afferoryta 체크아웃 — SDK 를 고치며 시험할 때만)
+# Afferoryta 패키지는 Windows x64 만 나와 있다 — Linux · macOS 는 SOURCE 로 (ADR-0279).
+set(SBX_AFFERORYTA_MODE "PACKAGE" CACHE STRING "Afferoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_AFFERORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_AFFERORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Afferoryta" CACHE PATH "Afferoryta 체크아웃 (SOURCE 모드)")
+set(AFFERORYTA_INSTALL OFF CACHE BOOL "" FORCE) # 배포물에 Afferoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+set(AFFERORYTA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(AFFERORYTA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+file(READ "${PROJECT_SOURCE_DIR}/afferoryta.lock.json" _sbx_af_lock)
+string(JSON _sbx_ax_d GET "${_sbx_af_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same3 EQUAL "${_sbx_ax_a}" "${_sbx_ax_d}")
+if(NOT _sbx_ax_same3)
+    message(FATAL_ERROR "afferoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0297)")
+endif()
+
+include("${PROJECT_SOURCE_DIR}/cmake/AfferorytaDependency.cmake")
+afferoryta_dependency(
+    MODE ${SBX_AFFERORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/afferoryta.lock.json"
+    SOURCE_DIR "${SBX_AFFERORYTA_SOURCE_DIR}"
+    COMPONENTS Keyboard Mouse Gamepad Event Input Platform)
+
+get_property(_sbx_afferoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_afferoryta_targets)
+    if(_t MATCHES "^(Afferoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 find_package(Threads REQUIRED)
 
 target_link_libraries(GenesyraPlatform
     PUBLIC GenesyraFoundation
-    PRIVATE Sonoryta::Audio sbx_nlohmann_json sbx_warnings Threads::Threads)
+           Afferoryta::Keyboard Afferoryta::Mouse Afferoryta::Gamepad # Key.hpp · Gamepad.hpp 의 별칭 (ADR-0297)
+    PRIVATE Afferoryta::Event Afferoryta::Input Afferoryta::Platform  # InputSystem · 게임패드 장치 — .cpp 에서만
+            Sonoryta::Audio sbx_nlohmann_json sbx_warnings Threads::Threads)
 
 # 충돌 처리기 — 따로 된 타깃 (서버도 링크한다, v0.5 M1-T1)
 add_subdirectory(crash)
