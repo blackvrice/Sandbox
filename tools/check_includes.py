@@ -111,6 +111,7 @@ PLATFORM_HEADERS = [
     r"^thesoryta/",  # Thesoryta 에셋 SDK — 에셋 DB 훑기 엔진 (core/asset) 만 (ADR-0296)
     r"^sonoryta/",  # Sonoryta 오디오 SDK — IAudioBackend 어댑터 (platform/audio) 만 (ADR-0295)
     r"^afferoryta/",  # Afferoryta 입력 SDK — 플랫폼 층 (platform/common 의 Key · Gamepad · InputSystem) 만 (ADR-0297)
+    r"^kinetoryta/",  # Kinetoryta 애니메이션 SDK — 2D 스프라이트 애니메이션 (apps/client/presentation/Animation) 만 (ADR-0298)
 ]
 GLOBALLY_BANNED = [r"sfml/", r"gl/", r"opengl/", r"glad/", r"glfw"]
 # ImGui (UI-R10-03, ADR-0289) — 라이브러리 · 렌더러 · 테마 · 앱 셸 층을 지웠다. 어디서도 include 하지 않는다 (<imgui.h> · "…/ImGuiLayer.hpp" …)
@@ -153,6 +154,8 @@ RESTRICTED = [
     ("uihost/", set()),
     ("theme/", set()),
     *[(prefix, set()) for prefix in CLIENT_RUNTIME],  # 게임 런타임 — 창 · 그래픽 API 헤더 없음 (ADR-0248)
+    # Kinetoryta 애니메이션 SDK 는 스프라이트 애니메이션 (Animation.hpp · .cpp) 안에서만 (ADR-0298)
+    ("apps/client/presentation/Animation", {r"^kinetoryta/"}),
     *[(prefix, set()) for prefix in CLIENT_GAME],  # 게임 앱 층 — 창 · 그래픽 API 헤더 없음 (ADR-0250 · 0288)
 ]
 

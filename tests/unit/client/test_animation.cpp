@@ -1,4 +1,4 @@
-// 2D 애니메이션 클립 · 상태 기계 (v0.12 RT-06-14, ADR-0157): animations.json 해석 (클립 · 애니메이터 · 거절은 그 항목만
+// 2D 애니메이션 클립 · 상태 기계 (v0.12 RT-06-14, ADR-0157 · 계산은 Kinetoryta 패키지 ADR-0298): animations.json 해석 (클립 · 애니메이터 · 거절은 그 항목만
 // · 뒤 팩이 이긴다 · 다른 팩의 클립), 프레임 = 렌더 틱 × fps / 30 (반복은 감고 · 아니면 마지막에 멈춤 · 끝), 전이
 // (moving · still · end · "*" · 정의 차례 첫째 · 프레임마다 한 번), 속도로 좌우 뒤집기 (멈추면 그대로), 같은 입력 =
 // 같은 결과.
@@ -79,20 +79,41 @@ TEST_SUITE("client") {
     }
 
     TEST_CASE("animation (v0.12 RT-06-14): 프레임 = 렌더 틱 × fps / 30 — 반복 · 멈춤 · 끝") {
-        AnimationClip loop;
-        loop.frames = {{0, 0}, {1, 0}, {2, 0}};
-        loop.fps = 10; // 3 틱마다
-        CHECK(clipFrameAt(loop, 0) == 0);
-        CHECK(clipFrameAt(loop, 2.9) == 0);
-        CHECK(clipFrameAt(loop, 3) == 1);
-        CHECK(clipFrameAt(loop, 9) == 0); // 감는다
-        CHECK_FALSE(clipEnded(loop, 1000));
-        AnimationClip once = loop;
-        once.loop = false;
-        CHECK(clipFrameAt(once, 100) == 2); // 마지막에 멈춘다
-        CHECK_FALSE(clipEnded(once, 8.9));
-        CHECK(clipEnded(once, 9));
-        CHECK(clipFrameAt(once, -5) == 0);
+        // 클립 계산은 Kinetoryta (SpriteClip::sampleAtTick — ADR-0298). 기대값은 옛 구현과 같다
+        using kinetoryta::LoopMode;
+        using kinetoryta::SpriteClip;
+        const SpriteClip loop = SpriteClip::fromRegions("loop", {0, 1, 2}, 10.f, LoopMode::Loop); // 3 틱마다
+        const auto frameAt = [](const SpriteClip& c, f64 ticks) { return c.sampleAtTick(ticks, kAnimTickRate).frame; };
+        const auto endedAt = [](const SpriteClip& c, f64 ticks) { return c.sampleAtTick(ticks, kAnimTickRate).ended; };
+        CHECK(frameAt(loop, 0) == 0);
+        CHECK(frameAt(loop, 2.9) == 0);
+        CHECK(frameAt(loop, 3) == 1);
+        CHECK(frameAt(loop, 9) == 0); // 감는다
+        CHECK_FALSE(endedAt(loop, 1000));
+        const SpriteClip once = SpriteClip::fromRegions("once", {0, 1, 2}, 10.f, LoopMode::Once);
+        CHECK(frameAt(once, 100) == 2); // 마지막에 멈춘다
+        CHECK_FALSE(endedAt(once, 8.9));
+        CHECK(endedAt(once, 9));
+        CHECK(frameAt(once, -5) == 0);
+
+        // 팩에서 읽은 클립 — 칸 [열, 행] → 시트 영역 UV, fps · loop
+        AnimationLibrary lib;
+        (void)lib.load(kHero, "t");
+        const AnimationClip* walk = nullptr;
+        for (u32 i = 0; i < lib.clipCount(); ++i) {
+            if (lib.clip(i)->clip->name() == "hero.walk") {
+                walk = lib.clip(i);
+            }
+        }
+        REQUIRE(walk != nullptr);
+        CHECK(walk->clip->frameCount() == 4);
+        CHECK(walk->clip->uniformFps() == 10.f);
+        CHECK(walk->clip->loopMode() == LoopMode::Loop);
+        const kinetoryta::Rect uv = walk->sheet.region(walk->clip->frame(2).region).uv; // [2, 1] / [4, 2]
+        CHECK(uv.x == doctest::Approx(0.5f));
+        CHECK(uv.y == doctest::Approx(0.5f));
+        CHECK(uv.width == doctest::Approx(0.25f));
+        CHECK(uv.height == doctest::Approx(0.5f));
     }
 
     TEST_CASE(

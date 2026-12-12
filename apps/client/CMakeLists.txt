@@ -48,7 +48,42 @@ add_library(GenesyraClientRuntime STATIC
     ReleaseFeed.hpp
     ReleaseFeed.cpp
 )
+# 2D 스프라이트 애니메이션 계산 (시트 칸 · 프레임 · 반복 · 끝 · 전이 선택) 은 Kinetoryta 애니메이션 SDK 바이너리 패키지 (ADR-0298).
+# <kinetoryta/…> 는 presentation/Animation 에서만 (tools/check_includes.py). Animation.hpp 가 Kinetoryta 타입 (SpriteSheet ·
+# SpriteClip · SpriteTransition) 을 들고 있어 PUBLIC 으로 잇는다 (단위 시험이 같은 헤더를 쓴다).
+#   SBX_KINETORYTA_MODE  PACKAGE (기본 — kinetoryta.lock.json 의 판 · SHA-256, 캐시 KINETORYTA_CACHE_DIR) · SYSTEM · SOURCE
+# 잠금 파일에는 Windows x64 패키지만 — Linux · macOS 는 SOURCE 로 (Dynamoryta 와 같다).
+set(SBX_KINETORYTA_MODE "PACKAGE" CACHE STRING "Kinetoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_KINETORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_KINETORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Kinetoryta" CACHE PATH "Kinetoryta 체크아웃 (SOURCE 모드)")
+set(KINETORYTA_INSTALL OFF CACHE BOOL "" FORCE) # SOURCE 모드 — 배포물에 Kinetoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+
+# 두 잠금 파일의 Axiontela 는 같아야 한다 — Kinetoryta 패키지는 그 판으로 빌드됐고, 한 프로세스에 Axiontela 는 하나다
+file(READ "${PROJECT_SOURCE_DIR}/axiontela.lock.json" _sbx_ax_lock)
+file(READ "${PROJECT_SOURCE_DIR}/kinetoryta.lock.json" _sbx_ki_lock)
+string(JSON _sbx_ax_a GET "${_sbx_ax_lock}" sdks Axiontela)
+string(JSON _sbx_ax_k GET "${_sbx_ki_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_k}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "kinetoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0298)")
+endif()
+include("${PROJECT_SOURCE_DIR}/cmake/KinetorytaDependency.cmake")
+kinetoryta_dependency(
+    MODE ${SBX_KINETORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/kinetoryta.lock.json"
+    SOURCE_DIR "${SBX_KINETORYTA_SOURCE_DIR}"
+    COMPONENTS Sprite)
+
+# 패키지에는 Debug · Release 만 — RelWithDebInfo · MinSizeRel 은 Release lib (/MD) 로 (foundation/CMakeLists.txt 와 같은 이유)
+get_property(_sbx_kinetoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_kinetoryta_targets)
+    if(_t MATCHES "^(Kinetoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 target_link_libraries(GenesyraClientRuntime PUBLIC GenesyraNetwork GenesyraRender GenesyraPlatform GenesyraCore GenesyraGameUI GenesyraProcess
+                                                  Kinetoryta::Sprite
                                            PRIVATE sbx_warnings)
 
 # APP-B-02 (ADR-0250): 게임 앱 층 — 정적 라이브러리 GenesyraClientGame. 런타임 위의 게임 화면: 프레임 렌더러 (월드 + GraphicsUI 층) · Player
