@@ -6,6 +6,11 @@
 //      첫 참인 것 하나 → onExit → 상태 바꿈 · enteredTick = tick → onEnter.
 //      ("*" → 지금 상태 자신으로의 전이는 건너뛴다 — 매 틱 다시 들어가 stateTime 이 0 으로 돌아가지 않게.)
 //   2. 지금 상태의 onTick 노드를 순서대로.
+//
+// 0 · 1 (시작 · 전이 고르기 · onExit → onEnter 순서) 은 Cognoryta StateMachine 이 한다 (ADR-0299):
+//   그래프 구조 → StateMachineDefinition (TransitionOrder::Unified — 위 순서 그대로, 틱당 전이 1, guard 는 아래 eval).
+//   상태 (state · enteredTick) 는 여전히 ai.behavior 에 있고, 매 틱 그 값으로 실행기를 restore 한 뒤 tick 한다 —
+//   세이브 · 해시 · 복제되는 값은 바뀌지 않는다. 조건 · 행동 노드 · 난수 · 이동 목표는 이 파일에 남는다.
 // 난수는 엔티티당 틱마다 스트림 하나(Behavior, saveId)를 열어 노드 평가 순서대로 꺼낸다.
 //
 // 이동 목표 (setMoveGoal)
@@ -15,7 +20,10 @@
 //   - 막혔으면 Pending → Stage 8 이 Job 을 제출한다
 
 #include <cmath>
+#include <string>
 #include <vector>
+
+#include <cognoryta/statemachine/StateMachine.hpp>
 
 #include "core/components/ai/Ai.hpp"
 #include "core/components/core/Identity.hpp"
@@ -42,31 +50,42 @@ public:
         : m_ctx(ctx), m_e(e), m_g(g), m_pos(position), m_sensor(ctx.reg.tryRead<comp::Sensor>(e)),
           m_rng(ctx.random.stream(rnd::Purpose::Behavior, self)) {}
 
-    void run() {
+    void run(cognoryta::StateMachine& fsm) {
         comp::Behavior& b = m_ctx.reg.write<comp::Behavior>(m_e);
+        m_b = &b;
         b.pendingAction = 0;
-        if (b.state == comp::kBehaviorNotStarted || b.state >= m_g.states.size()) {
-            enter(b, m_g.initial);
-        }
-        for (const content::Transition& t : m_g.transitions) {
-            if ((t.from != content::kAnyState && t.from != b.state) || t.to == b.state) {
-                continue;
-            }
-            if (eval(b, t.when)) {
-                runActions(b, m_g.states[b.state].onExit);
-                enter(b, t.to);
-                break;
-            }
-        }
+        // ai.behavior 의 값으로 실행기를 맞춘다. 시작 전 (또는 그래프가 바뀌어 범위 밖) 이면 tick 이 initial 로 들어간다.
+        const bool started = b.state != comp::kBehaviorNotStarted && b.state < m_g.states.size();
+        cognoryta::StateMachineSnapshot snap;
+        snap.definition = fsm.definition().name();
+        snap.state = started ? b.state : 0u;
+        snap.status = cognoryta::Status::Running;
+        snap.started = started;
+        (void)fsm.restore(snap, cognoryta::Duration{0}); // 정의 · 범위는 위에서 맞췄다 — 실패하지 않는다
+        cognoryta::TickContext tc;
+        tc.userData = this;
+        fsm.tick(tc); // 시작 (onEnter) → 전이 하나 (guard · onExit · onEnter) — 아래 훅이 ai.behavior 에 쓴다
         runActions(b, m_g.states[b.state].onTick);
     }
 
-private:
-    void enter(comp::Behavior& b, u16 state) {
-        b.state = state;
-        b.enteredTick = m_ctx.tick;
-        runActions(b, m_g.states[state].onEnter);
+    // --- Cognoryta 훅 (FsmCache 가 정의에 건다) ---
+    static Evaluator& of(const cognoryta::TickContext& tc) noexcept { return *static_cast<Evaluator*>(tc.userData); }
+
+    void enterHook(u16 state) {
+        m_b->state = state;
+        m_b->enteredTick = m_ctx.tick;
+        runActions(*m_b, m_g.states[state].onEnter);
     }
+
+    void exitHook() { runActions(*m_b, m_g.states[m_b->state].onExit); }
+
+    // 전이 i 의 guard. 지금 상태로 가는 전이는 조건을 평가하지 않고 거짓 (난수를 꺼내지 않는다 — 옛 순서와 같다).
+    [[nodiscard]] bool guard(u32 i) {
+        const content::Transition& t = m_g.transitions[i];
+        return t.to != m_b->state && eval(*m_b, t.when);
+    }
+
+private:
 
     [[nodiscard]] const comp::SensedSlot* slot(u8 query) const noexcept {
         if (m_sensor == nullptr || query >= m_g.queries.size() || m_sensor->sensed[query].count == 0) {
@@ -256,9 +275,96 @@ private:
     Vec2 m_pos;
     const comp::Sensor* m_sensor;
     rnd::CounterRng m_rng;
+    comp::Behavior* m_b = nullptr;
 };
 
+// 그래프 구조의 지문 — 상태 수 · initial · 전이 (from · to · priority · order). 조건 · 행동 노드는 훅이 매번 그래프에서 읽으므로
+// 지문이 같으면 같은 정의를 다시 쓴다 (콘텐츠 다시 읽기 뒤에도).
+[[nodiscard]] u64 fingerprint(const content::BehaviorGraph& g) noexcept {
+    u64 h = 14695981039346656037ull;
+    const auto mix = [&h](u64 v) {
+        for (int k = 0; k < 8; ++k) {
+            h ^= (v >> (k * 8)) & 0xFFu;
+            h *= 1099511628211ull;
+        }
+    };
+    mix(g.states.size());
+    mix(g.initial);
+    for (const content::Transition& t : g.transitions) {
+        mix(t.from);
+        mix(t.to);
+        mix(static_cast<u64>(static_cast<u32>(t.priority)));
+        mix(t.order);
+    }
+    return h;
+}
+
+[[nodiscard]] cognoryta::Name stateName(usize i) {
+    const std::string text = "s" + std::to_string(i);
+    return cognoryta::Name(std::string_view(text));
+}
+
+// BehaviorGraph → Cognoryta 정의. 전이는 그래프 순서 (priority 내림, order 오름) 그대로 선언하고 Unified 로 고르게 해
+// 옛 선택 규칙과 같게 한다. 틱당 전이 1. 실패 (잘못된 상태 번호) 면 nullptr — 그 그래프의 엔티티는 생각하지 않는다.
+[[nodiscard]] std::shared_ptr<const cognoryta::StateMachineDefinition> compile(const content::BehaviorGraph& g) {
+    namespace co = cognoryta;
+    if (g.states.empty() || g.initial >= g.states.size()) {
+        return nullptr;
+    }
+    co::StateMachineBuilder b(co::Name(std::string_view(g.id)));
+    for (usize i = 0; i < g.states.size(); ++i) {
+        const auto idx = static_cast<u16>(i);
+        b.state({.id = stateName(i),
+                 .onEnter = [idx](co::TickContext& tc) { Evaluator::of(tc).enterHook(idx); },
+                 .onExit = [](co::TickContext& tc) { Evaluator::of(tc).exitHook(); }});
+    }
+    b.initial(stateName(g.initial)).maxTransitionsPerTick(1).transitionOrder(co::TransitionOrder::Unified);
+    for (usize i = 0; i < g.transitions.size(); ++i) {
+        const content::Transition& t = g.transitions[i];
+        if ((t.from != content::kAnyState && t.from >= g.states.size()) || t.to >= g.states.size()) {
+            return nullptr;
+        }
+        const auto ti = static_cast<u32>(i);
+        b.onCondition(t.from == content::kAnyState ? co::Name{} : stateName(t.from), stateName(t.to),
+                      co::Condition::custom(co::Name(std::string_view("when")),
+                                            [ti](const co::TickContext& tc) { return Evaluator::of(tc).guard(ti); }),
+                      t.priority);
+    }
+    auto def = b.build();
+    if (!def) {
+        return nullptr;
+    }
+    return def.value();
+}
+
 } // namespace
+
+struct BehaviorSystem::FsmCache {
+    struct Compiled {
+        u64 fingerprint = 0;
+        std::shared_ptr<const cognoryta::StateMachineDefinition> def;
+    };
+    std::vector<Compiled> graphs;                                // ContentDatabase::behaviors() 인덱스마다
+    std::vector<std::unique_ptr<cognoryta::StateMachine>> slots; // 이번 틱 작업 번호마다 (Worker 끼리 겹치지 않는다)
+
+    const cognoryta::StateMachineDefinition* definition(const content::ContentDatabase& db,
+                                                         const content::BehaviorGraph& g) {
+        const auto index = static_cast<usize>(&g - db.behaviors().data());
+        if (graphs.size() <= index) {
+            graphs.resize(index + 1);
+        }
+        Compiled& c = graphs[index];
+        const u64 fp = fingerprint(g);
+        if (!c.def || c.fingerprint != fp) {
+            c.def = compile(g);
+            c.fingerprint = fp;
+        }
+        return c.def.get();
+    }
+};
+
+BehaviorSystem::BehaviorSystem() : m_fsm(std::make_unique<FsmCache>()) {}
+BehaviorSystem::~BehaviorSystem() = default;
 
 // (15A) 평가는 Worker 와 나눈다 (04 7장 "System 내 병렬: dense 범위 분할"). 엔티티마다
 //   쓰기 = 자기 컴포넌트(Behavior · Movement · Path)만 — 풀의 원소 칸(값 · changed 틱)이라 서로 겹치지 않는다
@@ -277,20 +383,37 @@ void BehaviorSystem::run(sim::SystemContext& ctx) {
         ecs::EntityId entity;
         SaveId saveId;
         const content::BehaviorGraph* graph;
+        const cognoryta::StateMachineDefinition* def;
         Vec2 position;
     };
     std::vector<Job> jobs;
+    FsmCache& cache = *m_fsm;
     for (auto [e, beh, id, tr] :
          ctx.reg.view<ecs::Read<comp::Behavior>, ecs::Read<comp::Persistence>, ecs::Read<comp::Transform>>()) {
         const content::BehaviorGraph* g = ai::graphOf(ctx.content, beh);
         if (g == nullptr || g->states.empty()) {
             continue;
         }
-        jobs.push_back(Job{e, id.saveId, g, tr.position});
+        const cognoryta::StateMachineDefinition* def = cache.definition(ctx.content, *g);
+        if (def == nullptr) {
+            continue;
+        }
+        jobs.push_back(Job{e, id.saveId, g, def, tr.position});
+    }
+    // 실행기는 작업 번호마다 하나 — 정의가 같으면 다시 쓴다 (틱마다 할당하지 않는다). 상태는 run 이 restore 한다.
+    if (cache.slots.size() < jobs.size()) {
+        cache.slots.resize(jobs.size());
+    }
+    for (usize i = 0; i < jobs.size(); ++i) {
+        auto& slot = cache.slots[i];
+        if (!slot || &slot->definition() != jobs[i].def) {
+            const auto& c = cache.graphs[static_cast<usize>(jobs[i].graph - ctx.content.behaviors().data())];
+            slot = std::make_unique<cognoryta::StateMachine>(c.def);
+        }
     }
     parallelFor(ctx.jobs, jobs.size(), 128, [&](usize begin, usize end) {
         for (usize i = begin; i < end; ++i) {
-            Evaluator(ctx, jobs[i].entity, jobs[i].saveId, *jobs[i].graph, jobs[i].position).run();
+            Evaluator(ctx, jobs[i].entity, jobs[i].saveId, *jobs[i].graph, jobs[i].position).run(*cache.slots[i]);
         }
     });
 }

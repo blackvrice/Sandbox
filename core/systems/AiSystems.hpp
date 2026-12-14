@@ -12,6 +12,8 @@
 // 공통 규칙: 다른 엔티티의 상태에 쓰는 System 은 ResolveIntents(정렬 후 순차)와 Collision(읽기 패스 → 쓰기 패스)뿐이다.
 // 나머지는 자기 엔티티에만 쓰므로 순회(dense) 순서와 무관하다 (02 E1).
 
+#include <memory>
+
 #include "core/simulation/System.hpp"
 
 namespace sbx::sys {
@@ -34,10 +36,21 @@ public:
 
 class BehaviorSystem final : public sim::ISystem {
 public:
+    BehaviorSystem();
+    ~BehaviorSystem() override;
+    BehaviorSystem(const BehaviorSystem&) = delete;
+    BehaviorSystem& operator=(const BehaviorSystem&) = delete;
+
     static constexpr std::string_view kName = "Behavior";
     [[nodiscard]] std::string_view name() const noexcept override { return kName; }
     void run(sim::SystemContext& ctx) override;
     [[nodiscard]] ecs::AccessSet access() const override;
+
+private:
+    // Cognoryta FSM 정의 (그래프 구조마다) · 실행기 (엔티티 칸마다) 재사용 캐시 — 상태가 아니다 (ADR-0299).
+    // 헤더에 <cognoryta/…> 를 드러내지 않으려고 BehaviorSystem.cpp 안에서만 정의한다.
+    struct FsmCache;
+    std::unique_ptr<FsmCache> m_fsm;
 };
 
 class PathRequestSystem final : public sim::ISystem {
