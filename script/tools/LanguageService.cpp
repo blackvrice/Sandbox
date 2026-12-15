@@ -5,7 +5,8 @@
 
 #include "script/tools/MemberCatalog.hpp"
 #include "script/tools/ProgramCache.hpp"
-#include "script/vm/Intrinsics.hpp"
+#include <semantoryta/sbs/vm/Intrinsics.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 namespace {

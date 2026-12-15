@@ -16,7 +16,8 @@
 #include "editor/gui/GuiSyntaxHighlighter.hpp"
 #include "editor/gui/SyntaxHighlighter.hpp"
 #include "editor/services/SyntaxTokens.hpp"
-#include "script/lang/Lexer.hpp"
+#include <semantoryta/sbs/lang/Lexer.hpp>
+#include "script/GenesyraScript.hpp"
 #include "platform/common/PlatformEvent.hpp"
 
 using namespace sbx;

@@ -7,6 +7,38 @@
 
 ---
 
+## 2026-12-15 — script · cmake · tests · docs: 스크립트 언어를 Semantoryta 패키지로 — script/{lang,vm,api,sdk} 삭제, 게임 API 표만 남김 (ADR-0300)
+
+**무엇을**
+- `script/lang` · `script/vm` · `script/api` · `script/sdk` (컴파일러 · 검증기 · VM · 디버그 · d.ts 생성기 · Host 표) 를 지웠다. 언어는
+  Semantoryta 0.1.0 의 `Semantoryta::SandboxScriptLanguage` (`<semantoryta/sbs/…>`) — 이 저장소 90ca8a15 의 코드와 같다.
+- 게임 API 표 (옛 `kHostFunctions` · `kOpaqueTypes` · `kCallbacks` · `kEngineComponents` 의 데이터) 는 `script/profile/GenesyraApiProfile.cpp` 로
+  남기고 정적 초기화로 `semantoryta::sbs::api::setApiProfile` 에 등록한다 (`GenesyraScriptProfile` 을 WHOLE_ARCHIVE 로 링크).
+- `script/GenesyraScript.hpp`: `namespace sbx::script { using namespace ::semantoryta::sbs; }` — `sbx::script::vm::…` 같은 옛 이름은 그대로.
+  include 만 바꿨다 (`"script/vm/…"` → `<semantoryta/sbs/vm/…>` + 이 헤더, 61 개 파일 — core/script · script/tools · 시험 · bench · 도구 · 네트워크).
+- `GenesyraScript` 는 INTERFACE (Foundation + Semantoryta 언어 + 프로필 + sbx_simulation_flags) — 링크하는 쪽 · 경계 규칙 그대로.
+- `semantoryta.lock.json` (Semantoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/SemantorytaDependency.cmake` (패키지 consumer/ 사본), `SBX_SEMANTORYTA_MODE` (PACKAGE · SYSTEM · SOURCE).
+- test_diagnostic_help: 컴파일러 소스의 `"Sxxx"` = 표 검사를 지웠다 (소스가 있는 Semantoryta 시험으로 옮김). `SBX_SCRIPT_SOURCE_DIR` 제거.
+- 문서: ADR-0300 (+ README 표), 15-BUILD 5.9, 01-ARCHITECTURE 표, 17-SOURCE-MAP (옮긴 파일 27 줄 + profile).
+
+**왜** — 사용자 요청: Sandbox 의 스크립트 소스를 Semantoryta 바이너리 패키지로 바꾼다. 언어는 게임을 모르므로 SDK 로, 어떤 함수 · 콜백 ·
+컴포넌트가 있는지는 게임의 것이므로 여기에.
+
+**검증** (Windows MSVC 19.44, windows-msvc, 같은 PC 에서 수정 전 origin/master 90ca8a15 와 같은 조건으로)
+- 구성: `Semantoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — 잠금 파일의 zip (SHA-256 일치) 을 캐시에 풀어 씀.
+- Debug 빌드 성공. 전체 ctest (render_tests_warp 제외, -j 8) 142 중 99 통과 — **실패 43 개는 master 의 실패 43 개와 이름까지 같다**
+  (이 PC 에서 genesyra_cli · project_* · studio_* · sample_* 등 한글 인자 · 콘솔 출력이 깨지는 실행 시험 — 스크립트와 무관해 보이나 원인은 조사하지
+  않았다). unit_script · unit_core · unit_project · arch_include_lint · docs_consistency 는 통과.
+- ScriptBench (Release, `sbx_bench --only script`, 각 3 회 · 중앙값): 모든 시나리오의 **연료 (실행한 명령 수) · 트랩 수가 같다**. 시간은
+  script.regen 10,000 개체 16.77 → 12.71 ms/틱, stdlib 대부분 빨라졌고 Map set+has 10,000 · 100,000 은 +19 % 느려졌다 — 언어 라이브러리가
+  다른 컴파일 단위 · 옵션으로 빌드된 탓으로 보이나 원인은 재지 않았다.
+
+**남은 일** — Semantoryta 0.1.0 릴리스 전이라 잠금 파일 URL 이 이 PC 의 `file://` 이다 (다른 PC · CI 에서 PACKAGE 구성이 멈춘다 — 머지 전에 릴리스
+URL 로). Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함). 이 저장소의 라이선스가 정해져야 Semantoryta 가 언어 코드를 배포할 수 있다.
+
+---
+
 ## 2026-12-12 — client · cmake · tests · docs: 2D 스프라이트 애니메이션 계산을 Kinetoryta 패키지로 — 옛 프레임 · 전이 계산 삭제 (ADR-0298)
 
 **무엇을**

@@ -14,8 +14,9 @@
 #include "core/persist/WorldSave.hpp"
 #include "core/script/ScriptHost.hpp"
 #include "core/simulation/SimulationWorld.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/vm/Verifier.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/vm/Verifier.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

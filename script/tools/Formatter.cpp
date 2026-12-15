@@ -5,8 +5,9 @@
 #include <optional>
 #include <vector>
 
-#include "script/lang/Lexer.hpp"
-#include "script/lang/Parser.hpp"
+#include <semantoryta/sbs/lang/Lexer.hpp>
+#include <semantoryta/sbs/lang/Parser.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

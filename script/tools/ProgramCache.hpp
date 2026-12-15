@@ -8,8 +8,9 @@
 #include <memory>
 #include <span>
 
-#include "script/lang/Checker.hpp"
-#include "script/lang/Diagnostic.hpp"
+#include <semantoryta/sbs/lang/Checker.hpp>
+#include <semantoryta/sbs/lang/Diagnostic.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

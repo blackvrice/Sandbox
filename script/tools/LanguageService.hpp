@@ -18,8 +18,9 @@
 #include <string_view>
 #include <vector>
 
-#include "script/api/HostApi.hpp"
-#include "script/lang/Checker.hpp"
+#include <semantoryta/sbs/api/HostApi.hpp>
+#include <semantoryta/sbs/lang/Checker.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

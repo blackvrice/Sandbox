@@ -12,7 +12,8 @@
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/TextPosition.hpp"
 #include "foundation/text/Utf8.hpp"
-#include "script/lang/Checker.hpp"
+#include <semantoryta/sbs/lang/Checker.hpp>
+#include "script/GenesyraScript.hpp"
 #include "script/tools/ProgramCache.hpp"
 
 namespace sbx::editor {

@@ -39,7 +39,8 @@
 #include "foundation/diag/Report.hpp"
 #include "foundation/io/AppPaths.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 #include "tools/sbx/Process.hpp"
 #include "tools/sbx/SbxCli.hpp"
 #include "tools/sbx/SbxOptions.hpp"

@@ -11,8 +11,9 @@
 
 #include "core/ecs/ComponentCatalog.hpp"
 #include "core/world/WorldGrid.hpp"
-#include "script/api/EngineComponents.hpp"
-#include "script/vm/Interpreter.hpp"
+#include <semantoryta/sbs/api/EngineComponents.hpp>
+#include <semantoryta/sbs/vm/Interpreter.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

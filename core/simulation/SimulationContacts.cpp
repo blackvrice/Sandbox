@@ -20,7 +20,8 @@
 #include "core/components/core/Contacts.hpp"
 #include "core/components/core/Identity.hpp"
 #include "core/simulation/SimulationWorld.hpp"
-#include "script/api/SystemEvents.hpp"
+#include <semantoryta/sbs/api/SystemEvents.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::sim {
 

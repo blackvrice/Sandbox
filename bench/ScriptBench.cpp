@@ -16,8 +16,9 @@
 #include "core/content/ContentLoader.hpp"
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "core/simulation/SimulationWorld.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/vm/Interpreter.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/vm/Interpreter.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::bench {
 namespace {

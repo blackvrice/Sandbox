@@ -21,7 +21,8 @@
 #include "core/script/ClientScriptSystems.hpp"
 #include "platform/audio/NullAudioBackend.hpp"
 #include "platform/audio/SonorytaAudioBackend.hpp"
-#include "script/lang/Codegen.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 namespace fs = std::filesystem;

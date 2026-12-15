@@ -10,7 +10,8 @@
 #include <vector>
 
 #include "core/ecs/ComponentCatalog.hpp"
-#include "script/api/ComponentSchema.hpp"
+#include <semantoryta/sbs/api/ComponentSchema.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 
