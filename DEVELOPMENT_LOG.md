@@ -37,7 +37,8 @@
   → Behavior 단계가 약 2.4 배 (restore · tick · 조건 프로그램 · 콜백 층). Phase 5 예산 (10k 평균 < 10 ms, p99 < 25 ms) 안.
 
 **남은 일**
-- Cognoryta 저장소 · 릴리스 v0.1.0 이 아직 없다 — 새 PC · CI 의 PACKAGE 구성은 내려받기에서 멈춘다 (ADR-0299 결과). 릴리스 뒤 빈 캐시 확인 커밋.
+- ~~Cognoryta 저장소 · 릴리스 v0.1.0 이 아직 없다~~ — 2026-12-15 게시 (https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0, 공개).
+  빈 캐시 (`COGNORYTA_CACHE_DIR` = 새 폴더) 로 구성: `Cognoryta: downloading …` → SHA-256 확인 → `PACKAGE mode, version 0.1.0` (19,848,069 바이트).
 - Behavior 단계 비용 (위) — Cognoryta 쪽에서 상태 없는 전이 고르기 경로 (restore 없이 상태 번호 → 전이) 를 더하면 줄일 수 있다 (측정 뒤).
 
 ---

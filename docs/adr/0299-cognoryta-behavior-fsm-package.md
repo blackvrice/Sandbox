@@ -35,9 +35,8 @@ Stage 7 `BehaviorSystem` 의 유한 상태 기계 — 시작하면 initial 로 �
 
 - 시뮬레이션 결과 · 골든 · 리플레이는 바뀌지 않는다 — Cognoryta 의 전이 순서 시험과 이 저장소의 CTest 전체 (`det_*_golden` · `det_replay_*`
   · test_ai_systems) 로 확인한다.
-- **배포 상태**: 잠금 파일의 URL 은 `github.com/blackvrice/Cognoryta/releases/download/v0.1.0/…` 인데 **아직 저장소 · 릴리스가 없다**.
-  그 전에는 새 PC · CI 에서 PACKAGE 구성이 내려받기에서 멈춘다 — 캐시 (`%LOCALAPPDATA%/cognoryta/cache/Cognoryta/0.1.0/windows-x64-msvc/`)
-  에 같은 아카이브 (SHA-256 이 맞아야) 를 두거나 `-D SBX_COGNORYTA_MODE=SOURCE`. 릴리스를 올린 뒤 빈 캐시 구성을 확인하는 커밋을 따로 한다.
+- **패키지 출처**: Cognoryta v0.1.0 릴리스 (https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0 — 커밋 8e8fcf9 에서 만든 패키지,
+  공개 저장소라 인증 없이 받는다). 잠금 파일의 SHA-256 = 릴리스 .sha256 = GitHub 자산 digest. 빈 캐시에서 구성해 내려받기 · 확인을 봤다.
 - 비용 (측정값 — DEVELOPMENT_LOG 2026-12-14, sbx_bench sim.ecosystem, 8 스레드): Behavior 단계 10k 0.25 → 0.60 ms · 50k 2.1 → 4.4 ms
   (restore · tick · 조건 프로그램 · 콜백 층), 틱 평균은 잡음 범위 (3.09 → 3.14 ms · 19.9 → 20.6 ms). 예산 안이다.
 - Cognoryta 의 Behavior Tree · Agent World · Scheduler · Blackboard 는 쓰지 않는다 — ECS · 결정론 파이프라인 · 저장 형식이 엔진 쪽에 있다.

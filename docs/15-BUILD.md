@@ -243,7 +243,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Dynamoryta                             | 원 충돌 · 스윕 계산  | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`dynamoryta.lock.json`, 5.6, ADR-0296)             |
 | Afferoryta                             | 입력 (키 · 패드 · 상태) | Platform (PUBLIC 열거 · PRIVATE 구현) | 바이너리 패키지 — **v0.1.0** (`afferoryta.lock.json`, 5.7, ADR-0297)    |
 | Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.8, ADR-0298)             |
-| Cognoryta                              | ai.behavior FSM 상태 수명 | Core (PRIVATE)         | 바이너리 패키지 — **v0.1.0** (`cognoryta.lock.json`, 5.9, ADR-0299 — 릴리스 전) |
+| Cognoryta                              | ai.behavior FSM 상태 수명 | Core (PRIVATE)         | 바이너리 패키지 — **v0.1.0** (`cognoryta.lock.json`, 5.9, ADR-0299)          |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -484,7 +484,7 @@ Stage 7 `BehaviorSystem` 의 상태 기계 수명 — 시작 (initial · onEnter
              Sandbox 는 쓰지 않는다), include/cognoryta, lib/cmake/Cognoryta, deps/Axiontela (Sandbox 는 자기 Axiontela 를 쓴다), SBOM ·
              checksums · docs. 배포 묶음에는 들어가지 않는다 (정적 링크)
 링크         GenesyraCore 의 PRIVATE 의존. <cognoryta/…> 는 core/systems/BehaviorSystem.cpp 만 (헤더의 캐시는 PIMPL)
-릴리스       v0.1.0 릴리스가 아직 없다 — 캐시에 같은 아카이브를 두거나 -D SBX_COGNORYTA_MODE=SOURCE (ADR-0299 결과)
+릴리스       https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0 (공개 — 인증 없이 받는다)
 플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_COGNORYTA_MODE=SOURCE -D SBX_COGNORYTA_SOURCE_DIR=<체크아웃>
 연결 도구    cmake/CognorytaDependency.cmake — Cognoryta 패키지 lib/cmake/Cognoryta/consumer/ 의 사본 (고치려면 그쪽에서)
 
