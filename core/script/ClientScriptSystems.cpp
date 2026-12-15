@@ -4,7 +4,8 @@
 #include <format>
 
 #include "foundation/log/Log.hpp"
-#include "script/vm/ScriptExecutor.hpp"
+#include <semantoryta/sbs/vm/ScriptExecutor.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

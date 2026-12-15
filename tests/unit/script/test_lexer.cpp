@@ -3,7 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "script/lang/Lexer.hpp"
+#include <semantoryta/sbs/lang/Lexer.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

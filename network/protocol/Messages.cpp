@@ -11,7 +11,8 @@
 #include "foundation/text/Utf8.hpp"
 #include "network/protocol/BitStream.hpp"
 #include "network/protocol/CommandCodec.hpp"
-#include "script/api/SystemEvents.hpp"
+#include <semantoryta/sbs/api/SystemEvents.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::net {
 

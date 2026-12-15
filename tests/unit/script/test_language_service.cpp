@@ -11,7 +11,8 @@
 
 #include "script/tools/LanguageService.hpp"
 #include "script/tools/MemberCatalog.hpp"
-#include "script/vm/Intrinsics.hpp"
+#include <semantoryta/sbs/vm/Intrinsics.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

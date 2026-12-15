@@ -20,7 +20,8 @@
 #include "editor/services/ProjectService.hpp"
 #include "foundation/BuildInfo.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 namespace fs = std::filesystem;

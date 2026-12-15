@@ -19,8 +19,9 @@
 #include "foundation/container/FixedString.hpp"
 #include "foundation/hash/Fnv1a.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "script/lang/Checker.hpp"
-#include "script/lang/Codegen.hpp"
+#include <semantoryta/sbs/lang/Checker.hpp>
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include "script/GenesyraScript.hpp"
 #include "ui/strings/UiStrings.hpp"
 
 namespace sbx::content {

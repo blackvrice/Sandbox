@@ -9,8 +9,9 @@
 #include "core/replay/Replay.hpp"
 #include "core/simulation/SimVersion.hpp"
 #include "foundation/BuildInfo.hpp"
-#include "script/api/HostApi.hpp"
-#include "script/vm/Bytecode.hpp"
+#include <semantoryta/sbs/api/HostApi.hpp>
+#include <semantoryta/sbs/vm/Bytecode.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::version {
 

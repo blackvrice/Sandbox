@@ -28,7 +28,8 @@
 #include "core/simulation/PhysicsCommand.hpp"
 #include "core/simulation/ScriptStructural.hpp"
 #include "core/simulation/SimConstants.hpp"
-#include "script/vm/Interpreter.hpp"
+#include <semantoryta/sbs/vm/Interpreter.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::sim {
 class SimulationWorld;

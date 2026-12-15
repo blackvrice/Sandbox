@@ -20,10 +20,11 @@
 #include "core/script/EngineComponentAccess.hpp"
 #include "core/script/ScriptHost.hpp"
 #include "core/simulation/SimulationWorld.hpp"
-#include "script/api/EngineComponents.hpp"
-#include "script/api/HostApi.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/api/EngineComponents.hpp>
+#include <semantoryta/sbs/api/HostApi.hpp>
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

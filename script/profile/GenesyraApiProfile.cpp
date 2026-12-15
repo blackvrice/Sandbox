@@ -1,76 +1,24 @@
-#pragma once
-// Host API 표 — 스크립트가 부르는 엔진 함수의 단일 정의. ADR-0057, docs/19-SANDBOXSCRIPT.md 10장.
+// Genesyra 게임 API 표 — 스크립트가 부르는 엔진 함수 · 불투명 타입 · 시스템 콜백 · 엔진 컴포넌트 접근의 단일 정의
+// (ADR-0057 · ADR-0080 · ADR-0086, ADR-0300 — 언어는 Semantoryta 패키지, 표는 이 저장소).
 //
-// 이 표 하나를 컴파일러의 타입 검사 (v0.3 M1-T2), 로드 때 이름 묶기 · 검증기 (M1-T3), C++ 바인딩 등록 검사 (M2-T2),
-// sandbox.d.ts 생성 (M2-T2) 이 읽는다. 항목의 id 는 영속 이름이다 (바이트코드 import 표가 이 이름으로 부른다 — 표의
-// 순서 · 인덱스는 영속하지 않는다). 항목을 지우거나 시그니처를 바꾸면 kHostApiVersion 을 올린다 (더하기만이면 그대로).
-//
-// 클라이언트 항목 (v0.3 M5-T3, ADR-0067): 주인 ClientContext · 도메인 Client — client.tick · frame · dt · read · has ·
-// query (읽기만 — 복제 월드) · label · print (화면 글자). 서버 항목과 이름 · 주인이 달라 서로 부를 수 없다 (검사기가
-// 주인 타입으로 찾는다). 컴포넌트 항목 (v0.3 M3-T3, ADR-0060): ctx.read · has · query · write. 컴포넌트를 받는 항목은
-// 제네릭이다 — 매개변수 Component (ComponentRef<T>) 가 T 를 정하고, ComponentData (T) · ComponentDataOrNull (T | null)
-// 이 그 T 다 (검사기가 인자의 컴포넌트 타입으로 푼다). VM 은 T 를 칸 목록으로 펼쳐 넘기고 결과 칸 목록에서 T 를 만든다
-// (Interpreter).
+// 이 표 하나를 컴파일러의 타입 검사, 로드 때 이름 묶기 · 검증기, C++ 바인딩 등록 검사 (core/script), sandbox.d.ts 생성이
+// 읽는다. 항목의 id 는 영속 이름이다 (바이트코드 import 표가 이 이름으로 부른다 — 순서 · 인덱스는 영속하지 않는다). 항목을
+// 지우거나 시그니처를 바꾸면 api::kHostApiVersion (Semantoryta) 을 올린다 (더하기만이면 그대로 — 지문만 바뀐다).
+// 스키마 (HostFunction · CallbackInfo · EngineComponentAccess · HostCapability) 는 Semantoryta 의 것이다.
+#include "script/GenesyraScript.hpp"
 
 #include <array>
-#include <string>
-#include <string_view>
+#include <cstdio>
+#include <cstdlib>
 
-#include "foundation/types/Types.hpp"
-#include "script/api/Callbacks.hpp"
+namespace sbx::scriptprofile {
+namespace {
+using namespace ::semantoryta::sbs;
+using namespace ::semantoryta::sbs::api;
 
-namespace sbx::script::api {
-
-inline constexpr u32 kHostApiVersion = 1;
-
-// ABI 타입 (ADR-0057 4). 스크립트 타입 이름은 abiTypeName
-enum class AbiType : u8 {
-    Void,
-    Bool,
-    I32,
-    Number,
-    String,
-    Entity,        // 불투명 — 호출 안에서만 유효한 개체 핸들
-    ServerContext, // 콜백의 ctx (서버 도메인)
-    // 컴포넌트 (v0.3 M3-T3) — 한 항목 안에서 같은 T
-    Component,           // ComponentRef<T> — 불투명 (stableId), 바이트코드 LOADK
-    ComponentData,       // T — 구조체 (필드 이름 순)
-    ComponentDataOrNull, // T | null
-    EntityList,          // Entity[] (질의 결과 — saveId 오름차순)
-    ClientContext,       // 클라이언트 콜백의 ctx (v0.3 M5-T3 — 값은 .sbc 에 남는다: 끝에만 더한다)
-    EntityOrNull,        // Entity | null (v0.5 M2-T3 — ctx.spawn 의 결과, 레지스터는 상자)
-    NumberList,          // number[] (v0.5 M8-T8 — ctx.pathPoints 의 결과, 원소 = f64)
-};
-
-enum class HostDomain : u8 { Server, Client };
-
-// 효과 종류 — 권한 · 비용 검토의 단위 (ADR-0057 1)
-// Display = 화면 표시 (클라이언트), Output = 클라이언트가 내보내는 것 — 신호 · 소리 (v0.5 M2-T6)
-enum class HostEffect : u8 { Read, Write, Structural, Random, Log, Display, Output };
-
-// 주인 (ctx) 을 뺀 매개변수 상한 — 5 = ctx.shapeCast (v0.12 RT-06-6). .sbc import 의 인자 수 상한 (+1) 이 같이 늘었다
-// (옛 파일은 4 이하라 그대로 읽힌다)
-inline constexpr usize kMaxHostParams = 5;
-
-struct HostFunction {
-    std::string_view id;     // "ctx.tick" — 영속 이름
-    AbiType owner;           // 이 타입의 멤버다 (ctx.tick → ServerContext)
-    std::string_view member; // 스크립트에서 쓰는 이름 ("tick")
-    bool property;           // true = 속성 (ctx.tick), false = 메서드 (ctx.log(…))
-    AbiType result;
-    std::array<AbiType, kMaxHostParams> params;
-    std::array<std::string_view, kMaxHostParams>
-        paramNames; // d.ts 의 매개변수 이름 (정규형 · 지문에는 들어가지 않는다)
-    u8 paramCount;
-    HostDomain domain;
-    HostEffect effect;
-    HostCapability capability; // 권한 묶음 (v0.5 M2-T7 — Callbacks.hpp, 22 3.2). 지문에 든다
-    u32 fuelBase;              // 연료 비용 — 부를 때마다. 질의는 결과 개체마다 더 (HostResult::extraFuel)
-    std::string_view doc;
-};
 
 // 표. 순서는 의미가 없다 (사람이 읽기 좋은 순서) — 찾기는 id · (owner, member) 로
-inline constexpr std::array kHostFunctions{
+constexpr std::array kGenesyraHostFunctions{
     HostFunction{"ctx.tick",
                  AbiType::ServerContext,
                  "tick",
@@ -1026,41 +974,142 @@ inline constexpr std::array kHostFunctions{
                  "게임 UI \"var:<key>\" 의 글자 (글자 칸의 글 — 수는 보이는 글자로, 없음은 \"\" · 1 KiB 까지)"},
 };
 
-// 제네릭 항목 (Component 매개변수가 있다) 인가
-// 월드 상태 항목 (ctx.state · setState) — 컴포넌트 인자가 defineState 의 것이어야 한다 (다른 항목은 그 반대)
-[[nodiscard]] constexpr bool isStateFunction(const HostFunction& f) noexcept {
-    return f.id == "ctx.state" || f.id == "ctx.setState";
-}
-
-[[nodiscard]] constexpr bool isComponentGeneric(const HostFunction& f) noexcept {
-    for (u8 i = 0; i < f.paramCount; ++i) {
-        if (f.params[i] == AbiType::Component) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// 불투명 SDK 타입 — "sandbox" 모듈이 내보내는 타입 이름
-struct OpaqueTypeInfo {
-    AbiType abi;
-    std::string_view name;
-    std::string_view doc;
-};
-inline constexpr std::array kOpaqueTypes{
+constexpr std::array kGenesyraOpaqueTypes{
     OpaqueTypeInfo{AbiType::Entity, "Entity", "개체 핸들 — 같음 비교만, 틱을 넘겨 두려면 EntityRef 필드에"},
     OpaqueTypeInfo{AbiType::ServerContext, "ServerContext", "서버 콜백의 ctx — 호출 안에서만 유효"},
     OpaqueTypeInfo{AbiType::ClientContext, "ClientContext",
                    "클라이언트 콜백 (onUpdate) 의 ctx — 호출 안에서만 유효, 읽기 · 화면 표시만"},
 };
 
-[[nodiscard]] std::string_view abiTypeName(AbiType t) noexcept;
-[[nodiscard]] const HostFunction* findHostFunction(std::string_view id) noexcept;
-[[nodiscard]] const HostFunction* findHostMember(AbiType owner, std::string_view member) noexcept;
-[[nodiscard]] usize hostFunctionIndex(const HostFunction& f) noexcept;
-// 표 지문 — 항목 정규형의 FNV-1a 64 (.sbc 머리 [M1-T3]). 순서와 무관하게 id 정렬 순으로 만든다
-[[nodiscard]] u64 hostApiFingerprint();
-// 항목 정규형 한 줄: "ctx.log ServerContext.log(string): void server log 16"
-[[nodiscard]] std::string canonicalSignature(const HostFunction& f);
+namespace detail {
+constexpr u32 kServerAll = capBit(HostCapability::EcsRead) | capBit(HostCapability::EcsWrite) |
+                                  capBit(HostCapability::Structural) | capBit(HostCapability::Random) |
+                                  capBit(HostCapability::Time) | capBit(HostCapability::Log);
+constexpr u32 kClientDisplay =
+    capBit(HostCapability::EcsRead) | capBit(HostCapability::Time) | capBit(HostCapability::Display);
+} // namespace detail
 
-} // namespace sbx::script::api
+// 이름 · 도메인 순. 같은 이름이 도메인마다 따로 있다 (onStart · onStop · onEvent · onTick)
+constexpr std::array kGenesyraCallbacks{
+    CallbackInfo{"onEvent", false, CallbackStatus::Active, "v0.3", detail::kServerAll, "단계 17d — 구독한 이벤트"},
+    CallbackInfo{"onMigrate", false, CallbackStatus::Active, "v0.6", detail::kServerAll,
+                 "단계 밖 — 게임 버전이 바뀐 세이브를 열 때 마이그레이션 단계마다 한 번 (NG-04, ADR-0098 2)"},
+    CallbackInfo{"onPrePhysics", false, CallbackStatus::Active, "v0.11",
+                 capBit(HostCapability::EcsRead) | capBit(HostCapability::PhysicsCommand) |
+                     capBit(HostCapability::Random) | capBit(HostCapability::Time) | capBit(HostCapability::Log),
+                 "단계 8b — Path 요청 뒤 · Movement 앞 (읽기 · 물리 명령 — 쓰기 · 구조 변경 없음, RT-06-2 — ADR-0148)"},
+    CallbackInfo{"onStart", false, CallbackStatus::Active, "v0.3", detail::kServerAll, "단계 17d — 게임 시작 틱"},
+    CallbackInfo{"onStop", false, CallbackStatus::Active, "v0.3", detail::kServerAll, "단계 17d — 게임 끝 틱"},
+    CallbackInfo{"onTick", false, CallbackStatus::Active, "v0.3", detail::kServerAll,
+                 "단계 16b — Native System 뒤 (물리 뒤 — 옮기지 않는다)"},
+    CallbackInfo{"onAction", true, CallbackStatus::Active, "v0.10",
+                 detail::kClientDisplay | capBit(HostCapability::InputRead) | capBit(HostCapability::ClientSend) |
+                     capBit(HostCapability::Ui) | capBit(HostCapability::Sound),
+                 "프레임 — UI 가 먹지 않은 게임 키의 눌림 · 뗌 (onEvent 뒤 · onUpdate 앞, RT-06-8 — ADR-0142)"},
+    CallbackInfo{"onEvent", true, CallbackStatus::Active, "v0.10",
+                 detail::kClientDisplay | capBit(HostCapability::Sound) | capBit(HostCapability::Ui),
+                 "프레임 — 복제된 서버 이벤트 (onStart 뒤 · onUpdate 앞, RT-06-7 조각 2 — ADR-0141)"},
+    CallbackInfo{"onLateUpdate", true, CallbackStatus::Active, "v0.10",
+                 detail::kClientDisplay | capBit(HostCapability::Ui),
+                 "프레임 — 모든 시스템의 onUpdate 뒤 (카메라 · 따라가기 · UI 값) — RT-06-7"},
+    CallbackInfo{
+        "onRender", true, CallbackStatus::Active, "v0.11",
+        capBit(HostCapability::EcsRead) | capBit(HostCapability::Draw),
+        "프레임 — 모든 onLateUpdate 뒤 · 그리기 제출 앞, 그리기 명령만 (GPU · 권위 ECS 없음 — RT-06-9, ADR-0152)"},
+    CallbackInfo{"onStart", true, CallbackStatus::Active, "v0.10", detail::kClientDisplay | capBit(HostCapability::Ui),
+                 "세션 시작 — 복제 월드의 첫 프레임, 모든 onUpdate 앞 (RT-06-7, ADR-0140)"},
+    CallbackInfo{"onStop", true, CallbackStatus::Active, "v0.10", detail::kClientDisplay | capBit(HostCapability::Ui),
+                 "세션 끝 — 복제 월드 · 콘텐츠 · 접속이 끝날 때 (월드가 없을 수 있다 — 질의는 빈 목록)"},
+    CallbackInfo{"onTick", true, CallbackStatus::Planned, "v0.7",
+                 capBit(HostCapability::EcsRead) | capBit(HostCapability::Time) | capBit(HostCapability::InputRead) |
+                     capBit(HostCapability::ClientSend),
+                 "Client 고정 Tick — network.model \"predicted\" 게임만 (ADR-0087)"},
+    CallbackInfo{"onUpdate", true, CallbackStatus::Active, "v0.3",
+                 detail::kClientDisplay | capBit(HostCapability::InputRead) | capBit(HostCapability::ClientSend) |
+                     capBit(HostCapability::Sound) | capBit(HostCapability::Ui), // Ui = v0.7 M3-T4
+                 "프레임 — 스냅숏 적용 · 보간 뒤 (표시만)"},
+};
+
+namespace detail {
+constexpr std::array kTransformFields{
+    EngineFieldAccess{"position", ComponentFieldKind::Vec2, EngineFieldRule::ClampToWorld, "월드 좌표"},
+    EngineFieldAccess{"rotation", ComponentFieldKind::F32, EngineFieldRule::None, "라디안"},
+};
+constexpr std::array kVelocityFields{
+    EngineFieldAccess{"value", ComponentFieldKind::Vec2, EngineFieldRule::None, "월드 단위/초"},
+};
+constexpr std::array kMovementFields{
+    EngineFieldAccess{"accel", ComponentFieldKind::F32, EngineFieldRule::None, "월드 단위/초²"},
+    EngineFieldAccess{"arriveRadius", ComponentFieldKind::F32, EngineFieldRule::None, "도착으로 보는 거리"},
+    EngineFieldAccess{"goal", ComponentFieldKind::Vec2, EngineFieldRule::ClampToWorld, "목표 (월드 좌표)"},
+    EngineFieldAccess{"hasGoal", ComponentFieldKind::Bool, EngineFieldRule::None, "목표가 있나"},
+    EngineFieldAccess{"maxSpeed", ComponentFieldKind::F32, EngineFieldRule::None, "월드 단위/초"},
+};
+constexpr std::array kColliderFields{
+    EngineFieldAccess{"radius", ComponentFieldKind::F32, EngineFieldRule::None, "충돌 반지름"},
+};
+constexpr std::array kHealthFields{
+    EngineFieldAccess{"max", ComponentFieldKind::F32, EngineFieldRule::None, "최대"},
+    EngineFieldAccess{"value", ComponentFieldKind::F32, EngineFieldRule::None, "지금 (0 이하면 죽는다)"},
+};
+constexpr std::array kEnergyFields{
+    EngineFieldAccess{"drainPerSecond", ComponentFieldKind::F32, EngineFieldRule::None, "초당 줄어드는 양"},
+    EngineFieldAccess{"max", ComponentFieldKind::F32, EngineFieldRule::None, "최대"},
+    EngineFieldAccess{"value", ComponentFieldKind::F32, EngineFieldRule::None, "지금 (0 이하면 굶어 죽는다)"},
+};
+constexpr std::array kOwnerFields{
+    EngineFieldAccess{"player", ComponentFieldKind::I32, EngineFieldRule::None,
+                      "주인 플레이어 (명령의 issuer — 0 = 없음)"},
+};
+constexpr std::array kGameSessionFields{
+    EngineFieldAccess{"result", ComponentFieldKind::I32, EngineFieldRule::None,
+                      "GameOutcome (0 진행 · 1 승 · 2 패 · 3 비김)"},
+    EngineFieldAccess{"rule", ComponentFieldKind::I32, EngineFieldRule::None, "끝낸 규칙의 번호"},
+    EngineFieldAccess{"state", ComponentFieldKind::I32, EngineFieldRule::None,
+                      "GameState (0 Lobby · 1 Running · 2 Paused · 3 Ended)"},
+    EngineFieldAccess{"stateTick", ComponentFieldKind::I32, EngineFieldRule::None, "지금 상태가 된 틱"},
+    EngineFieldAccess{"team", ComponentFieldKind::I32, EngineFieldRule::None, "이긴 팀 (끝났을 때)"},
+};
+} // namespace detail
+
+// 표 — id 순 (찾기는 id · 스크립트 이름으로)
+constexpr std::array kGenesyraEngineComponents{
+    EngineComponentAccess{"core.collider", "Collider", EngineRead::Server, EngineWrite::None, detail::kColliderFields,
+                          "충돌체 (서버만 — 복제하지 않는다)"},
+    EngineComponentAccess{"core.movement", "Movement", EngineRead::Server, EngineWrite::Server, detail::kMovementFields,
+                          "이동 (속도 상한 · 목표 — 서버만, 복제하지 않는다)"},
+    EngineComponentAccess{"core.transform", "Transform", EngineRead::Both, EngineWrite::Server,
+                          detail::kTransformFields, "위치 · 회전"},
+    EngineComponentAccess{"core.velocity", "Velocity", EngineRead::Both, EngineWrite::Server, detail::kVelocityFields,
+                          "속도"},
+    EngineComponentAccess{"game.owner", "Owner", EngineRead::Both, EngineWrite::Server, detail::kOwnerFields,
+                          "주인 플레이어 (v0.5 M2-T5)"},
+    EngineComponentAccess{"game.session", "GameSession", EngineRead::Both, EngineWrite::None,
+                          detail::kGameSessionFields, "게임 세션 (상태 · 결과 — 바꾸는 길은 GameControl 명령)"},
+    EngineComponentAccess{"life.energy", "Energy", EngineRead::Both, EngineWrite::Server, detail::kEnergyFields,
+                          "에너지"},
+    EngineComponentAccess{"life.health", "Health", EngineRead::Both, EngineWrite::Server, detail::kHealthFields,
+                          "체력"},
+};
+
+
+} // namespace
+
+const ::semantoryta::sbs::api::ApiProfile& genesyraApiProfile() noexcept {
+    static const ::semantoryta::sbs::api::ApiProfile profile{"genesyra", kGenesyraHostFunctions, kGenesyraOpaqueTypes,
+                                                             kGenesyraCallbacks, kGenesyraEngineComponents};
+    return profile;
+}
+
+namespace {
+// 정적 초기화로 등록한다 — 컴파일 · 실행보다 먼저 (CMake: GenesyraScript 의 WHOLE_ARCHIVE 링크)
+const bool kRegistered = [] {
+    if (!::semantoryta::sbs::api::setApiProfile(genesyraApiProfile())) {
+        std::fputs("GenesyraScript: another SandboxScript API profile is already in use\n", stderr);
+        std::abort();
+    }
+    return true;
+}();
+} // namespace
+
+} // namespace sbx::scriptprofile
