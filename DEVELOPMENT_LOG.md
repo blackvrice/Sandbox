@@ -7,6 +7,46 @@
 
 ---
 
+## 2026-12-16 — core · cmake · tests · docs: 격자 A* 탐색을 Navoryta 패키지로 — 옛 탐색 루프 삭제 (ADR-0300)
+
+**무엇을**
+- `core/path/Pathfinder.cpp` 의 열린 집합 · 작업 버퍼 · 탐색 루프 (`Node` · `Worse` · `Scratch`) 를 지우고 Navoryta v0.1.0 `searchPath` 로.
+  엔진은 `PathGridSnapshot` 위의 탐색 도메인 (`SnapshotDomain` — 이웃 순서 직교 4 → 대각 4, 간선 비용 moveCost × 10 · × 14, 코너 컷 금지,
+  옥타일 × 최소 비용) 만 주고 `TieBreak::InsertionOrder` 로 (f, h, 넣은 순번) 동점 · 부분 후보 "먼저 확장한 쪽" 을 맞춘다.
+  확장 한도 0 은 1 로 (옛 규칙: 첫 확장 뒤 멈춤), `expanded` 는 목표를 꺼낸 것도 센다. 시작 · 목표 고정, 직선 검사 · 경유점 (16) 은 그대로.
+- `navoryta.lock.json` (Navoryta 0.1.0 Windows x64 · SHA-256 8d3cbfe2…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/NavorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Navoryta::Pathfinding PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<navoryta/…>` 는 core/path/Pathfinder.cpp 만 (픽스처 2 개), 자체 시험 기대값 43 → 44.
+- 문서: ADR-0300 (+ README 표), 15-BUILD (옵션 · 4장 링크 · 5장 표 · 5.10), 01-ARCHITECTURE, 03-SIMULATION (단계 표 · 7.3), 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Navoryta 바이너리 패키지로 바꾸고 옛 소스를 지운다. Navoryta 의 기본 동점 (노드 번호) 은 이 엔진과 달라 경로 모양 ·
+골든이 바뀐다 → Navoryta 에 `TieBreak::InsertionOrder` 를 더했다 (Navoryta ddb75c8 — 단위 시험, 기본 모드 속도 그대로). 연결 중 Navoryta
+consumer 도구가 `-static` 이 붙은 패키지 폴더를 못 찾는 결함을 찾아 Navoryta 쪽에서 고쳤다 (4f6f1d5 — 잠금 파일 소비자 회귀 시험).
+
+**검증** (Windows MSVC 19.44, windows-msvc, SBX_WARNINGS_AS_ERRORS=ON)
+- 결과 동일성 (같은 프로세스, 옛 `findPath` ↔ 새 `findPath`, 무작위 지도): 12만 질의 (크기 1 ‥ 64, 비용 1 ‥ 9) + 3만 2천 질의 (크기 1 ‥ 200,
+  비용 1 ‥ 255), 벽 0 ‥ 45 %, 확장 한도 0 · 1 · 7 · 20 · 100 · 4096 · 10^6, 경계 밖 시작 · 목표 포함 — found · partial · expanded · 경유점 비트
+  불일치 0 (찾음 3만 8천 · 부분 6만 6천 · 실패 4만 7천).
+- 구성: `Navoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — NAVORYTA_CACHE_DIR 에 둔 패키지 zip (SHA-256 일치).
+- Debug 빌드 성공. 전체 ctest 143 중 139 통과 (콘솔 UTF-8 — `chcp 65001`. 기본 코드 페이지로 돌리면 한국어 출력 정규식 46 개가 실패한다,
+  이 변경과 무관) — det_*_golden 4 · det_replay_* 5 · det_* 전부 · unit_core (test_pathfinding) · arch_include_lint · 자체 시험 (44) 포함.
+  실패 4 = `project_doctor` (데스크톱 앱이 옮겨 둔 %LOCALAPPDATA% 팩 캐시 경로 — master 에서도 같은 실패, 무관) +
+  `arch_link_boundary_selftest` · `arch_headless_configure` · `arch_game_only_configure` (새로 구성하며 Navoryta v0.1.0 릴리스를 내려받다
+  HTTP 404 — NAVORYTA_CACHE_DIR 를 주면 3/3 통과).
+- 런타임: `GenesyraServer --world ecosystem_small --ticks 600 --exit` (Debug) — 600 틱, overruns 0, hash 0x739207d9320cc0f9.
+- 벤치 (측정값 — `sbx_bench --only sim.ecosystem --threads 8`, RelWithDebInfo, 같은 빌드 폴더, Pathfinder.cpp 만 바꿔 2 회씩): 끝 엔티티 수
+  같음 (14,710 · 70,078). PathRequest 단계 (경로 Job 제출 — Worker 0 이면 그 자리 계산) 10k 0.044 ‥ 0.049 → 0.039 ‥ 0.048 ms, 50k 0.327 ‥ 0.340 →
+  0.244 ‥ 0.282 ms. 틱 평균 10k 2.81 ‥ 2.88 → 3.01 ‥ 3.45 ms · 50k 18.6 ‥ 19.0 → 20.2 ‥ 21.4 ms 는 경로와 무관한 단계 (Sensor · Lifecycle ·
+  Collision) 까지 같이 늘어 PC 부하 · 순서 (새 쪽을 먼저 쟀다) 로 본다 — 경로 비용이 늘었다는 근거는 없다.
+
+**남은 일**
+- Navoryta 릴리스 v0.1.0 이 아직 없다 — 새 PC · CI 의 PACKAGE 구성은 내려받기에서 멈춘다 (ADR-0300 결과). 릴리스 뒤 잠금 파일 SHA-256 을
+  릴리스 자산과 맞추고 빈 캐시 확인 커밋.
+- 다음 단계 (측정 뒤, 새 ADR): PathGridSnapshot → Navoryta Grid 레이어, 경로 Job → PathScheduler.
+
+---
+
 ## 2026-12-12 — client · cmake · tests · docs: 2D 스프라이트 애니메이션 계산을 Kinetoryta 패키지로 — 옛 프레임 · 전이 계산 삭제 (ADR-0298)
 
 **무엇을**
