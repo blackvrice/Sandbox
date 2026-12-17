@@ -243,7 +243,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Dynamoryta                             | 원 충돌 · 스윕 계산  | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`dynamoryta.lock.json`, 5.6, ADR-0296)             |
 | Afferoryta                             | 입력 (키 · 패드 · 상태) | Platform (PUBLIC 열거 · PRIVATE 구현) | 바이너리 패키지 — **v0.1.0** (`afferoryta.lock.json`, 5.7, ADR-0297)    |
 | Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.8, ADR-0298)             |
-| Navoryta                               | 격자 A* 탐색         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`navoryta.lock.json`, 5.10, ADR-0300 — 릴리스 전)  |
+| Navoryta                               | 격자 A* 탐색         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`navoryta.lock.json`, 5.10, ADR-0300)             |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -484,7 +484,7 @@ Stage 8 경로 Job 의 격자 A* 탐색 — 이진 힙 열린 집합 · (f, h, �
              Sandbox 는 쓰지 않는다), include/navoryta, lib/cmake/Navoryta, deps/Axiontela (Sandbox 는 자기 Axiontela 를 쓴다), SBOM ·
              checksums · docs. 배포 묶음에는 들어가지 않는다 (정적 링크)
 링크         GenesyraCore 의 PRIVATE 의존. <navoryta/…> 는 core/path/Pathfinder.cpp 만
-릴리스       v0.1.0 릴리스가 아직 없다 — 캐시에 같은 아카이브를 두거나 -D SBX_NAVORYTA_MODE=SOURCE (ADR-0300 결과)
+릴리스       https://github.com/blackvrice/Navoryta/releases/tag/v0.1.0 (CI 가 태그에서 만든 패키지 · .sha256)
 플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_NAVORYTA_MODE=SOURCE -D SBX_NAVORYTA_SOURCE_DIR=<체크아웃>
 연결 도구    cmake/NavorytaDependency.cmake — Navoryta 패키지 lib/cmake/Navoryta/consumer/ 의 사본 (고치려면 그쪽에서)
 

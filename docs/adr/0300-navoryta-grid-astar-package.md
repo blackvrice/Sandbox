@@ -35,9 +35,8 @@ Stage 8 경로 Job 이 부르는 `core/path/Pathfinder.cpp` 의 격자 A* — �
 - 결과 동일성: 옛 `findPath` 와 새 `findPath` 를 같은 프로세스에서 무작위 지도 15만 2천 질의 (크기 1 ‥ 200, 비용 1 ‥ 255, 벽 0 ‥ 45 %,
   확장 한도 0 · 1 · 7 · 20 · 100 · 4096 · 10^6, 경계 밖 시작 · 목표 포함) 로 비교 — found · partial · expanded · 경유점 비트가 모두 같다
   (DEVELOPMENT_LOG 2026-12-16). 이 저장소의 CTest (`det_*_golden` · `det_replay_*` · test_pathfinding) 로도 확인한다.
-- **배포 상태**: 잠금 파일의 URL 은 `github.com/blackvrice/Navoryta/releases/download/v0.1.0/…` 인데 **아직 릴리스가 없다**. 그 전에는
-  새 PC · CI 에서 PACKAGE 구성이 내려받기에서 멈춘다 — 캐시 (`<NAVORYTA_CACHE_DIR>/Navoryta/0.1.0/windows-x64-msvc/`) 에 같은 아카이브
-  (SHA-256 이 맞아야) 를 두거나 `-D SBX_NAVORYTA_MODE=SOURCE`. 릴리스를 올린 뒤 잠금 파일 · 빈 캐시 구성을 확인하는 커밋을 따로 한다.
+- **배포**: [Navoryta v0.1.0](https://github.com/blackvrice/Navoryta/releases/tag/v0.1.0) (공개 저장소 · CI 가 태그에서 만든 패키지) —
+  잠금 파일의 SHA-256 은 그 릴리스 자산 (75df9981…). 빈 캐시의 새 구성이 URL 에서 받아 SHA-256 을 확인한다 (DEVELOPMENT_LOG 2026-12-16).
 - 서버 (GenesyraServer) 도 Core 를 통해 Navoryta 를 링크한다 — 그래픽 · 창 헤더가 없어 경계 규칙에 걸리지 않는다.
 - **Linux · macOS**: 잠금 파일에는 Windows x64 만 (ADR-0279) — `-D SBX_NAVORYTA_MODE=SOURCE`.
 - 대안: (가) Navoryta `NavWorld` · `NavQuery` 를 그대로 — 비용 단위 (1 · √2) · 동점 · 스냅샷 수명이 달라 골든이 바뀌고 세이브 · Job 계약을

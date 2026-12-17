@@ -14,7 +14,7 @@
   엔진은 `PathGridSnapshot` 위의 탐색 도메인 (`SnapshotDomain` — 이웃 순서 직교 4 → 대각 4, 간선 비용 moveCost × 10 · × 14, 코너 컷 금지,
   옥타일 × 최소 비용) 만 주고 `TieBreak::InsertionOrder` 로 (f, h, 넣은 순번) 동점 · 부분 후보 "먼저 확장한 쪽" 을 맞춘다.
   확장 한도 0 은 1 로 (옛 규칙: 첫 확장 뒤 멈춤), `expanded` 는 목표를 꺼낸 것도 센다. 시작 · 목표 고정, 직선 검사 · 경유점 (16) 은 그대로.
-- `navoryta.lock.json` (Navoryta 0.1.0 Windows x64 · SHA-256 8d3cbfe2…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+- `navoryta.lock.json` (Navoryta 0.1.0 Windows x64 · 릴리스 자산 SHA-256 75df9981…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
   `cmake/NavorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Navoryta::Pathfinding PRIVATE ·
   RelWithDebInfo/MinSizeRel → Release.
 - check_includes: `<navoryta/…>` 는 core/path/Pathfinder.cpp 만 (픽스처 2 개), 자체 시험 기대값 43 → 44.
@@ -34,6 +34,10 @@ consumer 도구가 `-static` 이 붙은 패키지 폴더를 못 찾는 결함을
   실패 4 = `project_doctor` (데스크톱 앱이 옮겨 둔 %LOCALAPPDATA% 팩 캐시 경로 — master 에서도 같은 실패, 무관) +
   `arch_link_boundary_selftest` · `arch_headless_configure` · `arch_game_only_configure` (새로 구성하며 Navoryta v0.1.0 릴리스를 내려받다
   HTTP 404 — NAVORYTA_CACHE_DIR 를 주면 3/3 통과).
+- 릴리스 뒤 ([Navoryta v0.1.0](https://github.com/blackvrice/Navoryta/releases/tag/v0.1.0) — CI run 49799077425 의 패키지): 잠금 파일
+  SHA-256 을 릴리스 자산으로 바꾸고 빈 캐시 (NAVORYTA_CACHE_DIR) 로 새 구성 — URL 에서 받아 SHA-256 일치. 그 라이브러리로 Debug 다시 빌드 ·
+  ctest 144 중 143 통과 (위 configure 시험 3 개도 통과 — 기본 캐시에서 내려받음. bench_quick 은 SBX_BUILD_BENCH=ON 이라 늘었다). 실패 1 =
+  project_doctor (master 와 같음).
 - 런타임: `GenesyraServer --world ecosystem_small --ticks 600 --exit` (Debug) — 600 틱, overruns 0, hash 0x739207d9320cc0f9.
 - 벤치 (측정값 — `sbx_bench --only sim.ecosystem --threads 8`, RelWithDebInfo, 같은 빌드 폴더, Pathfinder.cpp 만 바꿔 2 회씩): 끝 엔티티 수
   같음 (14,710 · 70,078). PathRequest 단계 (경로 Job 제출 — Worker 0 이면 그 자리 계산) 10k 0.044 ‥ 0.049 → 0.039 ‥ 0.048 ms, 50k 0.327 ‥ 0.340 →
@@ -41,8 +45,6 @@ consumer 도구가 `-static` 이 붙은 패키지 폴더를 못 찾는 결함을
   Collision) 까지 같이 늘어 PC 부하 · 순서 (새 쪽을 먼저 쟀다) 로 본다 — 경로 비용이 늘었다는 근거는 없다.
 
 **남은 일**
-- Navoryta 릴리스 v0.1.0 이 아직 없다 — 새 PC · CI 의 PACKAGE 구성은 내려받기에서 멈춘다 (ADR-0300 결과). 릴리스 뒤 잠금 파일 SHA-256 을
-  릴리스 자산과 맞추고 빈 캐시 확인 커밋.
 - 다음 단계 (측정 뒤, 새 ADR): PathGridSnapshot → Navoryta Grid 레이어, 경로 Job → PathScheduler.
 
 ---

@@ -23,7 +23,7 @@
       "packages": {
         "windows-x64-msvc": {
           "url": "https://github.com/blackvrice/Navoryta/releases/download/v0.1.0/Navoryta-0.1.0-windows-x64-msvc-static.zip",
-          "sha256": "8d3cbfe2acb3859bc0539e726e6d6585ca1e61ca8bc90a07238960bd2b452390"
+          "sha256": "75df998189e980d215f23a0e03bbece67005ee906e5144016a3b81953f29b110"
         }
       }
     }

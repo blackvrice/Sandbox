@@ -27,7 +27,7 @@ jobs:
     # Dynamoryta 패키지 (dynamoryta.lock.json — 원 충돌 · 스윕 계산, MSVC 19.44, ADR-0296) 도 구성마다 받는다 (%LOCALAPPDATA%/dynamoryta/cache)
     # Afferoryta 패키지 (afferoryta.lock.json — 입력 키 표 · 상태 · XInput 패드, MSVC 19.44, ADR-0297) 도 구성마다 받는다 (%LOCALAPPDATA%/afferoryta/cache)
     # Kinetoryta 패키지 (kinetoryta.lock.json — 2D 스프라이트 애니메이션 계산, MSVC 19.44, ADR-0298) 도 구성마다 받는다 (%LOCALAPPDATA%/kinetoryta/cache)
-    # Navoryta 패키지 (navoryta.lock.json — 격자 A* 탐색, MSVC 19.44, ADR-0300) 도 구성마다 받는다 (%LOCALAPPDATA%/navoryta/cache) — v0.1.0 릴리스 전에는 내려받기에서 멈춘다
+    # Navoryta 패키지 (navoryta.lock.json — 격자 A* 탐색, MSVC 19.44, ADR-0300) 도 구성마다 받는다 (%LOCALAPPDATA%/navoryta/cache) (v0.1.0 릴리스 자산)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
