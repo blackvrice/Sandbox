@@ -49,6 +49,42 @@ consumer 도구가 `-static` 이 붙은 패키지 폴더를 못 찾는 결함을
 
 ---
 
+## 2026-12-14 — core · cmake · tests · docs: ai.behavior FSM 상태 수명을 Cognoryta 패키지로 — 옛 전이 루프 삭제 (ADR-0299)
+
+**무엇을**
+- `core/systems/BehaviorSystem.cpp` 의 시작 (initial · onEnter) · 전이 고르기 · onExit → onEnter 를 Cognoryta v0.1.0 `StateMachine` 으로.
+  그래프 구조 → `StateMachineDefinition` (`TransitionOrder::Unified` · `maxTransitionsPerTick(1)`), guard · onEnter · onExit 는 엔진 콜백
+  (`Evaluator::guard` · `enterHook` · `exitHook`). to 가 지금 상태인 전이는 조건을 평가하지 않고 거짓 (옛 규칙 — 난수 순서 그대로).
+  state · enteredTick 은 ai.behavior 그대로 — 매 틱 restore → tick. 조건 · 행동 노드 · 난수 · 이동 목표 · 경로는 그대로 엔진에.
+- 캐시 (상태 아님): 정의는 그래프 인덱스마다 구조 지문 (상태 수 · initial · 전이 from/to/priority/order) 이 같으면 재사용, 실행기는 작업 번호마다
+  하나 (병렬 평가 그대로). `AiSystems.hpp` 는 PIMPL (`FsmCache`) 만 — `<cognoryta/…>` 는 BehaviorSystem.cpp 만.
+- `cognoryta.lock.json` (Cognoryta 0.1.0 Windows x64 · SHA-256 7ed80fb7…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/CognorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Cognoryta::StateMachine PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<cognoryta/…>` 는 BehaviorSystem.cpp 만 (픽스처 2 개), 자체 시험 기대값 43 → 44.
+- 문서: ADR-0299 (+ README 표), 15-BUILD (옵션 · 4장 링크 · 5장 표 · 5.9), 01-ARCHITECTURE, 03-SIMULATION 2장 표, 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Cognoryta 바이너리 패키지로 Sandbox 에 접합. Cognoryta 의 기본 전이 순서 (지금 상태 먼저, 어느 상태 전이는 더 높은
+우선순위일 때만) 는 이 엔진 (한 목록 · 동점은 정의 순 · guard 를 그 순서로 — 난수 소비) 과 달라 Cognoryta 에 `TransitionOrder::Unified` 를
+더하고 (Cognoryta 8e8fcf9 — 동점 · guard 평가 순서 단위 시험) 패키지를 다시 만들었다.
+
+**검증** (Windows MSVC 19.44, windows-msvc, SBX_WARNINGS_AS_ERRORS=ON)
+- 구성: `Cognoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — 캐시 (`%LOCALAPPDATA%/cognoryta/cache`) 에 둔 패키지 zip (SHA-256 일치).
+- Debug 빌드 성공. 전체 ctest 143 중 142 통과 — det_*_golden 4 · det_replay_* 5 · unit_core (test_ai_systems) · arch_include_lint_selftest
+  (기대값 44 — 재구성 뒤) 포함. 실패 1 = `project_doctor` (데스크톱 앱이 옮겨 둔 %LOCALAPPDATA% 팩 캐시 경로 — master 에서도 같은 실패, 무관).
+- RelWithDebInfo (패키지 Release lib 로 매핑): 빌드 성공, `det_|unit_core|unit_content|arch_` 24/24 통과.
+- 벤치 (측정값 — `sbx_bench --only sim.ecosystem --threads 8`, RelWithDebInfo, 같은 PC · 같은 빌드 폴더, BehaviorSystem 두 파일만 바꿔 비교):
+  끝 엔티티 수 같음 (14,710 · 70,078). ecosystem_10k 틱 평균 master 3.088 ms → 3.139 ms (p99 6.19 → 4.41 — 잡음 범위), Behavior 단계
+  0.250 → 0.598 ms. ecosystem_50k 19.95 → 20.57 ms, Behavior 2.14 → 4.39 ms. 첫 측정 (4.62 · 25.7 ms) 은 PC 부하로 모든 단계가 느려 버렸다.
+  → Behavior 단계가 약 2.4 배 (restore · tick · 조건 프로그램 · 콜백 층). Phase 5 예산 (10k 평균 < 10 ms, p99 < 25 ms) 안.
+
+**남은 일**
+- ~~Cognoryta 저장소 · 릴리스 v0.1.0 이 아직 없다~~ — 2026-12-15 게시 (https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0, 공개).
+  빈 캐시 (`COGNORYTA_CACHE_DIR` = 새 폴더) 로 구성: `Cognoryta: downloading …` → SHA-256 확인 → `PACKAGE mode, version 0.1.0` (19,848,069 바이트).
+- Behavior 단계 비용 (위) — Cognoryta 쪽에서 상태 없는 전이 고르기 경로 (restore 없이 상태 번호 → 전이) 를 더하면 줄일 수 있다 (측정 뒤).
+
+---
+
 ## 2026-12-12 — client · cmake · tests · docs: 2D 스프라이트 애니메이션 계산을 Kinetoryta 패키지로 — 옛 프레임 · 전이 계산 삭제 (ADR-0298)
 
 **무엇을**

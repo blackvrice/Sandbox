@@ -141,7 +141,7 @@ public:
 | 4  | UpdateSpatialIndex       | Transform 변경 엔티티 재색인, 생성/파괴 반영                             | SpatialIndex                        |
 | 5  | CollectPathResults       | 직전 틱 요청 결과를 **요청 순서**로 적용                                 | PathFollow                          |
 | 6  | SensorSystem             | 반경 질의 → `Sensor.detected` (saveId 오름차순, 최대 N)                  | Sensor                              |
-| 7  | BehaviorSystem           | FSM 평가 → 상태 전이, 행동 결정(목표 위치/대상/상호작용)                 | Behavior, PathRequest, IntentBuffer |
+| 7  | BehaviorSystem           | FSM 평가 → 상태 전이 (Cognoryta StateMachine — ADR-0299), 행동 결정(목표 위치/대상/상호작용) | Behavior, PathRequest, IntentBuffer |
 | 8  | PathfindingRequestSystem | 새 요청 Job 제출 (틱당 예산)                                             | PathfindingService                  |
 | 9  | MovementSystem           | 경로 추종 / 조향 / 적분                                                  | Transform, Velocity                 |
 | 10 | InteractionSystem        | 사거리 안의 대상에 Rule 매칭 → Intent                                    | IntentBuffer                        |
