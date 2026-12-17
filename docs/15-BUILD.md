@@ -115,6 +115,8 @@ cmake --build --preset linux-clang-debug && ctest --preset linux-clang-debug
 | `SBX_KINETORYTA_SOURCE_DIR` | `../Kinetoryta` | SOURCE 모드의 Kinetoryta 체크아웃                                       | 구현 (ADR-0298) |
 | `SBX_COGNORYTA_MODE`     | PACKAGE     | Cognoryta (ai.behavior FSM 상태 수명) 를 잇는 방식 — PACKAGE = `cognoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Cognoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.9) | 구현 (ADR-0299) |
 | `SBX_COGNORYTA_SOURCE_DIR` | `../Cognoryta` | SOURCE 모드의 Cognoryta 체크아웃                                         | 구현 (ADR-0299) |
+| `SBX_NAVORYTA_MODE`      | PACKAGE     | Navoryta (격자 A* 탐색) 를 잇는 방식 — PACKAGE = `navoryta.lock.json` 의 판 · SHA-256, SYSTEM = 설치된 SDK (`Navoryta_DIR`), SOURCE = 체크아웃을 함께 빌드 (5.10) | 구현 (ADR-0300) |
+| `SBX_NAVORYTA_SOURCE_DIR` | `../Navoryta` | SOURCE 모드의 Navoryta 체크아웃                                           | 구현 (ADR-0300) |
 | `SBX_ENABLE_X11`         | ON(Linux)   | Linux X11 창 (platform/linux — libx11-dev, libx11-xcb-dev, +libxi-dev). 둘 다 OFF = 창 없음 | 구현 (Phase 13B · ADR-0170) |
 | `SBX_ENABLE_WAYLAND`     | ON(Linux)   | Linux Wayland 창 (libwayland · libdecor · xkbcommon). X11 과 함께 = 실행 중 선택   | 구현 (Phase 13C)      |
 | `SBX_ENABLE_TRACY`       | OFF         | Tracy 계측                                                                         | `[계획]`              |
@@ -145,8 +147,9 @@ GenesyraCore               STATIC     PUBLIC Foundation, PUBLIC Script (v0.3), P
                                      PUBLIC Cytoryta::World · Cytoryta::Command (ECS — 헤더 템플릿, ADR-0295)
                                      PRIVATE Thesoryta::Registry (에셋 DB 훑기 엔진 — core/asset, ADR-0296)
                                      PUBLIC Cytoryta::World · Cytoryta::Command (ECS — 헤더 템플릿, ADR-0295),
-                                     PRIVATE Dynamoryta::Physics (원 충돌 · 스윕 · 속도 명령 계산, ADR-0296)
-                                     PRIVATE Cognoryta::StateMachine (ai.behavior FSM 상태 수명 — BehaviorSystem.cpp, ADR-0299)
+                                     PRIVATE Dynamoryta::Physics (원 충돌 · 스윕 · 속도 명령 계산, ADR-0296),
+                                     PRIVATE Cognoryta::StateMachine (ai.behavior FSM 상태 수명 — BehaviorSystem.cpp, ADR-0299),
+                                     PRIVATE Navoryta::Pathfinding (격자 A* 탐색 — core/path/Pathfinder.cpp, ADR-0300)
 GenesyraPlatform           STATIC     PUBLIC Foundation, PRIVATE sbx_nlohmann_json (ActionMap). 항상 빌드 (입력·오디오 단위 테스트)
                                      WIN32: platform/windows/* + user32 imm32, UNICODE, _WIN32_WINNT=0x0A00
                                      SBX_ENABLE_X11 (Linux, 13B): platform/linux/* + X11::X11 (+ X11::Xi → SBX_HAS_XINPUT2),
@@ -244,6 +247,7 @@ if(WIN32) platform/windows   elseif(APPLE) OBJCXX + platform/macos   elseif(UNIX
 | Afferoryta                             | 입력 (키 · 패드 · 상태) | Platform (PUBLIC 열거 · PRIVATE 구현) | 바이너리 패키지 — **v0.1.0** (`afferoryta.lock.json`, 5.7, ADR-0297)    |
 | Kinetoryta                             | 2D 스프라이트 애니메이션 | Client 런타임 (PUBLIC)  | 바이너리 패키지 — **v0.1.0** (`kinetoryta.lock.json`, 5.8, ADR-0298)             |
 | Cognoryta                              | ai.behavior FSM 상태 수명 | Core (PRIVATE)         | 바이너리 패키지 — **v0.1.0** (`cognoryta.lock.json`, 5.9, ADR-0299)          |
+| Navoryta                               | 격자 A* 탐색         | Core (PRIVATE)              | 바이너리 패키지 — **v0.1.0** (`navoryta.lock.json`, 5.10, ADR-0300)             |
 | zstd                                   | 청크·스냅샷 압축     | Core/Network                | FetchContent (해시 고정)                                                         |
 | stb_image, stb_truetype, stb_rect_pack | 디코드·폰트·아틀라스 | Render                      | vendored                                                                         |
 | miniaudio                              | 오디오               | Platform                    | vendored                                                                         |
@@ -492,6 +496,30 @@ Stage 7 `BehaviorSystem` 의 상태 기계 수명 — 시작 (initial · onEnter
 1. Cognoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 test_statemachine (전이 순서 Unified) 통과
 2. cognoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
 3. 새 빌드 폴더로 전체 빌드 · ctest (test_ai_systems · det_*_golden · det_replay_*) — 단독 커밋 "core: Cognoryta <판>"
+```
+
+### 5.10 Navoryta 패키지 (ADR-0300)
+
+Stage 8 경로 Job 의 격자 A* 탐색 — 이진 힙 열린 집합 · (f, h, 넣은 순번) 동점 · 닫힌 노드 재개방 없음 · 확장 한도 · 최소 h 부분 경로 — 은
+[Navoryta](https://github.com/blackvrice/Navoryta) 바이너리 패키지 (`navoryta/pathfinding/Search.hpp` — `searchPath` · `TieBreak::InsertionOrder`)
+다. 탐색 도메인 (이웃 순서 · 간선 비용 10 · 14 × moveCost · 코너 컷 금지 · 옥타일 휴리스틱), `PathGridSnapshot`, 직선 검사 · 경유점,
+경로 Job 계약은 엔진에 남는다.
+
+```text
+잠금         navoryta.lock.json — Navoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+캐시         NAVORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/navoryta/cache/Navoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Navoryta<모듈>{,d}.lib (여기서 쓰는 것은 Pathfinding · Grid · Graph · Core, Debug · Release 만), lib/navoryta_c_static (C ABI —
+             Sandbox 는 쓰지 않는다), include/navoryta, lib/cmake/Navoryta, deps/Axiontela (Sandbox 는 자기 Axiontela 를 쓴다), SBOM ·
+             checksums · docs. 배포 묶음에는 들어가지 않는다 (정적 링크)
+링크         GenesyraCore 의 PRIVATE 의존. <navoryta/…> 는 core/path/Pathfinder.cpp 만
+릴리스       https://github.com/blackvrice/Navoryta/releases/tag/v0.1.0 (CI 가 태그에서 만든 패키지 · .sha256)
+플랫폼       잠금 파일에는 Windows x64 만 (ADR-0279). Linux · macOS 는 -D SBX_NAVORYTA_MODE=SOURCE -D SBX_NAVORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/NavorytaDependency.cmake — Navoryta 패키지 lib/cmake/Navoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Navoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 test_pathfinding (TieBreak 두 모드) 통과
+2. navoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (test_pathfinding · det_*_golden · det_replay_*) — 단독 커밋 "core: Navoryta <판>"
 ```
 
 ## 6. 셰이더 빌드

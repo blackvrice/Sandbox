@@ -21,7 +21,7 @@
 | 9 Random          | ✅ `CounterRng`, `RandomService.stream(Purpose, saveId)`                                                                                                             | `core/random/*`                                                          |
 | 10 Lifecycle      | ✅ Phase 5A — `core.lifetime`, `life.age`·`energy`·`health`·`growth`·`reproduce`, Died 이벤트, SpawnQueue                                                            | `core/systems/LifecycleSystem.*`                                         |
 | 5·6 Behavior·Rule | ✅ Phase 5B — Sensor(6) · Behavior FSM(7) · Interaction(10) · ResolveIntents(11), Effect op 전부                                                                     | `core/systems/{Sensor,Behavior,Interaction}*`, `core/content/*`          |
-| 7 Pathfinding     | ✅ Phase 5B — A*(8방향·코너 컷 금지·옥타일) · PathGridSnapshot · Job 계약 T→T+1 · JobSystem(D5). 캐시·HPA* 는 `[계획]`                                               | `core/path/*`, `core/systems/PathSystems.cpp`, `foundation/job/*`        |
+| 7 Pathfinding     | ✅ Phase 5B — A*(8방향·코너 컷 금지·옥타일 — 탐색 루프는 Navoryta, ADR-0300) · PathGridSnapshot · Job 계약 T→T+1 · JobSystem(D5). 캐시·HPA* 는 `[계획]`                                               | `core/path/*`, `core/systems/PathSystems.cpp`, `foundation/job/*`        |
 | (이동·충돌)       | ✅ Phase 5B — Movement 조향(core.movement · ai.path), Collision(16) 원-원 분리 + 통행 불가 타일                                                                      | `core/systems/{Movement,Collision}System.*`                              |
 | (진단)            | `debug.random_walk` + RandomWalkSystem — Behavior 가 들어오기 전 파이프라인 전체를 움직이는 진단용                                                                   | `core/systems/RandomWalkSystem.*`                                        |
 | (시나리오)        | `random_walk_1k`, `random_walk_10k`, `world_save_load`(Phase 4), `eco_lifecycle`(Phase 5A, eco 팩), `ScenarioRunner`(로드한 월드로 이어 돌리기 포함)                 | `core/scenarios/*`                                                       |
@@ -484,6 +484,7 @@ tick T+1 Stage 5: T 에 제출한 Job 전부의 완료를 **기다린 뒤** 제�
 ```text
 초기   격자 A*, 8방향, 코너 컷 방지, 옥타일 휴리스틱, 이동 비용 = TerrainMaterial.moveCost
        open set 은 (f, h, 삽입 순번) 으로 전순서 → 동점 처리 결정적
+       탐색 루프는 Navoryta searchPath (TieBreak::InsertionOrder — ADR-0300). 도메인 (이웃 순서 · 비용 · 휴리스틱) 은 Pathfinder.cpp
 캐시   (start, goal, 옵션, 관련 청크 revision 해시) 키, LRU. 키에 포인터 주소를 쓰지 않는다
 후속   HPA*: 청크 = 클러스터, 경계 portal 그래프 (10k 이상에서 장거리 요청 비용이 문제일 때)
        그룹 경로 공유: 같은 틱·같은 목적지 요청 묶기
