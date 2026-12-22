@@ -1,6 +1,6 @@
 # check_includes.py 자체 시험용 픽스처
 
-**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **44건**의 위반을 기대합니다.
+**컴파일되지 않습니다.** 일부러 경계를 어긴 파일들이며, `arch_include_lint_selftest`가 정확히 **45건**의 위반을 기대합니다.
 파일을 추가·수정하면 `tests/CMakeLists.txt`의 `--expect` 값을 함께 고칩니다.
 
 | 파일 | 기대 위반 |
@@ -20,6 +20,8 @@
 | `core/BadDynamoryta.hpp` | banned-header(dynamoryta) = 1 — Dynamoryta 는 CollisionSystem · ScriptHost · SimulationWorld 의 .cpp 밖에서 include 하지 않는다 |
 | `core/systems/BehaviorSystem.cpp` | 0 — ai.behavior FSM 을 돌리는 곳은 Cognoryta 허용 (ADR-0299) |
 | `core/BadCognoryta.hpp` | banned-header(cognoryta) = 1 — Cognoryta 는 BehaviorSystem.cpp 밖에서 include 하지 않는다 |
+| `core/path/Pathfinder.cpp` | 0 — 격자 A* 를 돌리는 곳은 Navoryta 허용 (ADR-0300) |
+| `core/BadNavoryta.hpp` | banned-header(navoryta) = 1 — Navoryta 는 Pathfinder.cpp 밖에서 include 하지 않는다 |
 | `apps/client/BadSfml.cpp` | banned-global(SFML) = 1 |
 | `platform/common/BadImport.hpp` | objc-import(.mm 아님) + banned-header(Cocoa Foundation) = 2 |
 | `platform/windows/Win32Ok.cpp` | 0 — platform/windows 는 windows.h 허용 |
@@ -47,4 +49,4 @@
 | `apps/shell/BadImGui.cpp` | imgui = 2 — 앱 셸에서도 ImGui 헤더 · 지운 ImGui 층은 안 된다 (UI-R10-03, ADR-0289 — 표에 빠져 있던 줄) |
 | `apps/client/presentation/AnimationOk.cpp` | 0 — presentation/Animation 은 Kinetoryta 허용 (스프라이트 애니메이션 — ADR-0298) |
 | `apps/client/presentation/BadKinetoryta.cpp` | banned-header(kinetoryta) = 1 — Kinetoryta 는 presentation/Animation 밖에서 include 하지 않는다 |
-| **합계** | **43** |
+| **합계** | **45** |
