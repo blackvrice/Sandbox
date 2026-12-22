@@ -22,7 +22,7 @@
       "version": "0.1.0",
       "packages": {
         "windows-x64-msvc": {
-          "url": "file:///E:/source/Semantoryta/out/packages/Semantoryta-0.1.0-windows-x64-msvc.zip",
+          "url": "https://github.com/blackvrice/Semantoryta/releases/download/v0.1.0/Semantoryta-0.1.0-windows-x64-msvc.zip",
           "sha256": "da7db2a2159edb59b9ffc161c60f04de775cbdd87fac11db27541a6d4f3ee3ba"
         }
       }

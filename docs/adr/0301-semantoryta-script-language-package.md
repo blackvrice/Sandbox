@@ -1,9 +1,9 @@
-# ADR-0300. 스크립트 언어 (컴파일러 · 검증기 · VM) 를 Semantoryta 바이너리 패키지로 — 이 저장소에는 게임 API 표만
+# ADR-0301. 스크립트 언어 (컴파일러 · 검증기 · VM) 를 Semantoryta 바이너리 패키지로 — 이 저장소에는 게임 API 표만
 
-- 상태: **Proposed** (브랜치 `feature/semantoryta-integration` — Semantoryta 0.1.0 릴리스 전) · 날짜: 2026-12-15
+- 상태: **Accepted** · 날짜: 2026-12-15 (번호 0300 → 0301 — 같은 번호의 Navoryta ADR 이 먼저 master 에 들어갔다 · 2026-12-22)
 - 관련: [ADR-0056](0056-sandboxscript-language-subset-own-compiler-no-gc.md) (스크립트 언어 · VM), [ADR-0057](0057-host-api-single-definition-cpp-table-sdk-generated.md) (Host API 단일 표),
   [ADR-0292](0292-axiontela-foundation-package.md) (Axiontela), [ADR-0298](0298-kinetoryta-sprite-animation-package.md) (같은 방식: 고정 판 · SHA-256 · Axiontela 판 맞춤),
-  문서 [15-BUILD](../15-BUILD.md) 5.9
+  문서 [15-BUILD](../15-BUILD.md) 5.11
 
 ## 맥락
 
@@ -34,10 +34,9 @@
 
 - 스크립트 결과 (진단 · 바이트코드 · 실행 · 지문 · d.ts) 는 바뀌지 않는다 — `unit_script` 통과, 전체 ctest 의 실패 목록이 master 와 같다,
   ScriptBench 의 연료 · 트랩 수가 모든 시나리오에서 같다 (DEVELOPMENT_LOG 2026-12-15).
-- **배포 상태 (중요)**: Semantoryta 0.1.0 은 아직 릴리스되지 않았다. 잠금 파일의 URL 은 개발 PC 의 `file:///E:/source/Semantoryta/out/packages/…`
-  이다 — 이 브랜치는 그 PC 밖 (다른 PC · CI) 에서 PACKAGE 구성이 멈춘다. 머지 전에 Semantoryta 릴리스 URL · SHA-256 으로 바꾼다. 그때까지는
-  `-D SBX_SEMANTORYTA_MODE=SOURCE -D SBX_SEMANTORYTA_SOURCE_DIR=<체크아웃>`.
-- 라이선스: Semantoryta 는 이 저장소의 언어 코드를 싣는다 — 이 저장소의 라이선스가 정해져야 Semantoryta 패키지를 배포할 수 있다.
+- **배포**: [Semantoryta v0.1.0](https://github.com/blackvrice/Semantoryta/releases/tag/v0.1.0) (공개 · 2026-12-22 — 커밋 10511ae 에서 만든,
+  이 브랜치를 시험한 바로 그 패키지 · SHA-256 da7db2a2…). 잠금 파일은 그 릴리스 URL 이다.
+- 라이선스: Semantoryta 는 이 저장소의 언어 코드를 싣는다 — 저장소 주인의 요청으로 Semantoryta (MIT) 와 함께 공개했다 (2026-12-22).
 - 언어의 버그 · 기능은 Semantoryta 에서 고치고 새 판을 낸 뒤 잠금 파일을 올린다. 표 (호스트 함수 · 콜백 · 컴포넌트) 는 이 저장소에서 고친다.
 - **Linux · macOS**: Semantoryta 의 그 플랫폼 패키지가 없다 — SOURCE 모드 (그 플랫폼 빌드는 검증하지 않았다).
 - 대안: (가) `sbx::script::` → `semantoryta::sbs::` 일괄 치환 — 27 곳 밖의 정규화되지 않은 `script::` 이름이 많아 바꾼 줄이 늘고, 얻는 것이 없다.

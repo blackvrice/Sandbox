@@ -1,4 +1,4 @@
-# GenesyraScript — 스크립트 언어 + 게임 API 표 (v0.3, ADR-0056 · 0057, ADR-0300).
+# GenesyraScript — 스크립트 언어 + 게임 API 표 (v0.3, ADR-0056 · 0057, ADR-0301).
 # 언어 (컴파일러 · 검증기 · VM · 디버그 · SDK 생성기) 는 Semantoryta 바이너리 패키지 (Semantoryta::SandboxScriptLanguage — 헤더
 # <semantoryta/sbs/…>, semantoryta.lock.json). 이 저장소는 게임 API 표 (script/profile — 호스트 함수 · 콜백 · 엔진 컴포넌트) 만 갖고
 # 시작할 때 Semantoryta 에 등록한다. 의존: Foundation · Semantoryta 만. ECS · 그래픽 · OS 를 모른다 (docs/01-ARCHITECTURE.md 2장).
@@ -14,7 +14,7 @@ string(JSON _sbx_ax_a GET "${_sbx_ax_lock}" sdks Axiontela)
 string(JSON _sbx_ax_s GET "${_sbx_sm_lock}" sdks Axiontela)
 string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_s}")
 if(NOT _sbx_ax_same)
-    message(FATAL_ERROR "semantoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0300)")
+    message(FATAL_ERROR "semantoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0301)")
 endif()
 include("${PROJECT_SOURCE_DIR}/cmake/SemantorytaDependency.cmake")
 semantoryta_dependency(

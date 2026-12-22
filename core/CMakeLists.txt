@@ -314,6 +314,62 @@ foreach(_t IN LISTS _sbx_thesoryta_targets)
     endif()
 endforeach()
 
+# ai.behavior FSM 의 상태 수명 (시작 · 전이 고르기 · onEnter/onExit 순서) 은 Cognoryta 의사결정 SDK 바이너리 패키지 (ADR-0299).
+# <cognoryta/…> 는 core/systems/BehaviorSystem.cpp 에서만 — PRIVATE. 조건 · 행동 노드 · 감지 · 경로는 엔진에 남는다.
+#   SBX_COGNORYTA_MODE  PACKAGE (기본 — cognoryta.lock.json 의 판 · SHA-256, 캐시 COGNORYTA_CACHE_DIR) · SYSTEM · SOURCE
+# 잠금 파일에는 Windows x64 패키지만 — Linux · macOS 는 SOURCE 로 (Dynamoryta 와 같다).
+set(SBX_COGNORYTA_MODE "PACKAGE" CACHE STRING "Cognoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_COGNORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_COGNORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Cognoryta" CACHE PATH "Cognoryta 체크아웃 (SOURCE 모드)")
+set(COGNORYTA_INSTALL OFF CACHE BOOL "" FORCE) # SOURCE 모드 — 배포물에 Cognoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+file(READ "${PROJECT_SOURCE_DIR}/cognoryta.lock.json" _sbx_co_lock)
+string(JSON _sbx_ax_co GET "${_sbx_co_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_co}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "cognoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0299)")
+endif()
+include("${PROJECT_SOURCE_DIR}/cmake/CognorytaDependency.cmake")
+cognoryta_dependency(
+    MODE ${SBX_COGNORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/cognoryta.lock.json"
+    SOURCE_DIR "${SBX_COGNORYTA_SOURCE_DIR}"
+    COMPONENTS StateMachine)
+
+get_property(_sbx_cognoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_cognoryta_targets)
+    if(_t MATCHES "^(Cognoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
+# 격자 A* 의 탐색 (열린 집합 · 확장 · 부분 경로 후보) 은 Navoryta 내비게이션 SDK 바이너리 패키지의 searchPath (ADR-0300).
+# <navoryta/…> 는 core/path/Pathfinder.cpp 에서만 — PRIVATE. 지형 스냅샷 · 간선 비용 · 직선 검사 · 경유점 · 경로 Job 은 엔진에 남는다.
+#   SBX_NAVORYTA_MODE  PACKAGE (기본 — navoryta.lock.json 의 판 · SHA-256, 캐시 NAVORYTA_CACHE_DIR) · SYSTEM · SOURCE
+# 잠금 파일에는 Windows x64 패키지만 — Linux · macOS 는 SOURCE 로 (Dynamoryta 와 같다).
+set(SBX_NAVORYTA_MODE "PACKAGE" CACHE STRING "Navoryta 연결 방식 (PACKAGE · SYSTEM · SOURCE)")
+set_property(CACHE SBX_NAVORYTA_MODE PROPERTY STRINGS PACKAGE SYSTEM SOURCE)
+set(SBX_NAVORYTA_SOURCE_DIR "${PROJECT_SOURCE_DIR}/../Navoryta" CACHE PATH "Navoryta 체크아웃 (SOURCE 모드)")
+set(NAVORYTA_INSTALL OFF CACHE BOOL "" FORCE) # SOURCE 모드 — 배포물에 Navoryta 헤더 · lib 를 설치하지 않는다 (정적 링크)
+file(READ "${PROJECT_SOURCE_DIR}/navoryta.lock.json" _sbx_na_lock)
+string(JSON _sbx_ax_na GET "${_sbx_na_lock}" sdks Axiontela)
+string(JSON _sbx_ax_same EQUAL "${_sbx_ax_a}" "${_sbx_ax_na}")
+if(NOT _sbx_ax_same)
+    message(FATAL_ERROR "navoryta.lock.json 의 sdks.Axiontela 가 axiontela.lock.json 과 다릅니다 — 둘을 같이 올립니다 (ADR-0300)")
+endif()
+include("${PROJECT_SOURCE_DIR}/cmake/NavorytaDependency.cmake")
+navoryta_dependency(
+    MODE ${SBX_NAVORYTA_MODE}
+    LOCKFILE "${PROJECT_SOURCE_DIR}/navoryta.lock.json"
+    SOURCE_DIR "${SBX_NAVORYTA_SOURCE_DIR}"
+    COMPONENTS Pathfinding)
+
+get_property(_sbx_navoryta_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+foreach(_t IN LISTS _sbx_navoryta_targets)
+    if(_t MATCHES "^(Navoryta|Axiontela)::")
+        set_target_properties(${_t} PROPERTIES MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+    endif()
+endforeach()
+
 target_link_libraries(GenesyraCore
     PUBLIC  GenesyraFoundation
             Cytoryta::World            # ECS (ADR-0295) — 헤더 템플릿을 쓰는 소비자도 Cytoryta 헤더가 필요하다
@@ -325,5 +381,7 @@ target_link_libraries(GenesyraCore
             sbx_simulation_flags      # 헤더 템플릿을 쓰는 소비자에게도 FP 규칙이 걸려야 한다
     PRIVATE Thesoryta::Registry        # 에셋 DB 훑기 엔진 (core/asset — ADR-0296)
     PRIVATE Dynamoryta::Physics        # 원 충돌 · 스윕 · 속도 명령 계산 — .cpp 에서만 (ADR-0296)
+    PRIVATE Cognoryta::StateMachine    # ai.behavior FSM 상태 수명 — BehaviorSystem.cpp 에서만 (ADR-0299)
+    PRIVATE Navoryta::Pathfinding      # 격자 A* 탐색 — core/path/Pathfinder.cpp 에서만 (ADR-0300)
             sbx_warnings
             sbx_strict_conversions)

@@ -7,7 +7,30 @@
 
 ---
 
-## 2026-12-15 — script · cmake · tests · docs: 스크립트 언어를 Semantoryta 패키지로 — script/{lang,vm,api,sdk} 삭제, 게임 API 표만 남김 (ADR-0300)
+## 2026-12-22 — script · docs: Semantoryta v0.1.0 릴리스 URL 로 · master (Cognoryta · Navoryta) 병합 · ADR 번호 0300 → 0301
+
+**무엇을**
+- `semantoryta.lock.json` 의 URL 을 개발 PC 의 `file://` 에서 [Semantoryta v0.1.0](https://github.com/blackvrice/Semantoryta/releases/tag/v0.1.0)
+  릴리스 자산으로 (SHA-256 da7db2a2… 그대로 — 이 브랜치를 시험한 바로 그 zip, Semantoryta 커밋 10511ae).
+- origin/master (PR #18 Cognoryta · #19 Navoryta) 병합. 충돌 2 개 — DEVELOPMENT_LOG (두 항목 다 남김) · 15-BUILD 5장 (Cognoryta 5.9 · Navoryta 5.10
+  뒤에 Semantoryta 5.11).
+- Navoryta ADR 이 먼저 0300 으로 master 에 들어가 Semantoryta ADR 을 0301 로 (파일 이름 · 제목 · README 표 · 코드 주석 · 문서 참조).
+  ADR 상태 Proposed → Accepted, "릴리스 전" 문구를 릴리스 사실로.
+
+**왜** — 사용자 요청: GitHub 에 있는 SDK 로 바꿀 수 있는 것을 바꾼다. Semantoryta 저장소 · 릴리스가 없어 CI 가 패키지를 받지 못했다 (PR #17 실패 원인).
+
+**검증** (Windows MSVC 19.44, windows-msvc + SBX_WARNINGS_AS_ERRORS=ON, 새 빌드 폴더)
+- 구성: 빈 `SEMANTORYTA_CACHE_DIR` 로 `Semantoryta: downloading https://github.com/blackvrice/Semantoryta/releases/download/v0.1.0/…` → SHA-256 확인 →
+  `PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)`. Cognoryta · Navoryta 도 PACKAGE.
+- Debug 빌드 성공. ctest (render_tests_warp 제외, 콘솔 UTF-8) 142 중 141 통과 — 실패 1 = `project_doctor` (master 에서도 같은 실패, 무관).
+- check_docs 491 파일 0 문제 · check_includes 867 파일 0 위반.
+- 런타임: `GenesyraServer --world samples/mana_regen --ticks 300 --exit` (Debug) — 300 틱, 스크립트 eco.mana.regen 호출 20 · 트랩 0, overruns 0.
+
+**남은 일** — Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함).
+
+---
+
+## 2026-12-15 — script · cmake · tests · docs: 스크립트 언어를 Semantoryta 패키지로 — script/{lang,vm,api,sdk} 삭제, 게임 API 표만 남김 (ADR-0301)
 
 **무엇을**
 - `script/lang` · `script/vm` · `script/api` · `script/sdk` (컴파일러 · 검증기 · VM · 디버그 · d.ts 생성기 · Host 표) 를 지웠다. 언어는
@@ -20,7 +43,7 @@
 - `semantoryta.lock.json` (Semantoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
   `cmake/SemantorytaDependency.cmake` (패키지 consumer/ 사본), `SBX_SEMANTORYTA_MODE` (PACKAGE · SYSTEM · SOURCE).
 - test_diagnostic_help: 컴파일러 소스의 `"Sxxx"` = 표 검사를 지웠다 (소스가 있는 Semantoryta 시험으로 옮김). `SBX_SCRIPT_SOURCE_DIR` 제거.
-- 문서: ADR-0300 (+ README 표), 15-BUILD 5.9, 01-ARCHITECTURE 표, 17-SOURCE-MAP (옮긴 파일 27 줄 + profile).
+- 문서: ADR-0301 (+ README 표), 15-BUILD 5.11, 01-ARCHITECTURE 표, 17-SOURCE-MAP (옮긴 파일 27 줄 + profile).
 
 **왜** — 사용자 요청: Sandbox 의 스크립트 소스를 Semantoryta 바이너리 패키지로 바꾼다. 언어는 게임을 모르므로 SDK 로, 어떤 함수 · 콜백 ·
 컴포넌트가 있는지는 게임의 것이므로 여기에.
@@ -34,8 +57,85 @@
   script.regen 10,000 개체 16.77 → 12.71 ms/틱, stdlib 대부분 빨라졌고 Map set+has 10,000 · 100,000 은 +19 % 느려졌다 — 언어 라이브러리가
   다른 컴파일 단위 · 옵션으로 빌드된 탓으로 보이나 원인은 재지 않았다.
 
-**남은 일** — Semantoryta 0.1.0 릴리스 전이라 잠금 파일 URL 이 이 PC 의 `file://` 이다 (다른 PC · CI 에서 PACKAGE 구성이 멈춘다 — 머지 전에 릴리스
-URL 로). Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함). 이 저장소의 라이선스가 정해져야 Semantoryta 가 언어 코드를 배포할 수 있다.
+**남은 일** — ~~Semantoryta 0.1.0 릴리스 전이라 잠금 파일 URL 이 이 PC 의 `file://` 이다~~ — 2026-12-22 릴리스 (아래 항목). Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함). (라이선스 — 2026-12-22 저장소 주인 요청으로 Semantoryta (MIT) 공개.)
+
+---
+
+## 2026-12-16 — core · cmake · tests · docs: 격자 A* 탐색을 Navoryta 패키지로 — 옛 탐색 루프 삭제 (ADR-0300)
+
+**무엇을**
+- `core/path/Pathfinder.cpp` 의 열린 집합 · 작업 버퍼 · 탐색 루프 (`Node` · `Worse` · `Scratch`) 를 지우고 Navoryta v0.1.0 `searchPath` 로.
+  엔진은 `PathGridSnapshot` 위의 탐색 도메인 (`SnapshotDomain` — 이웃 순서 직교 4 → 대각 4, 간선 비용 moveCost × 10 · × 14, 코너 컷 금지,
+  옥타일 × 최소 비용) 만 주고 `TieBreak::InsertionOrder` 로 (f, h, 넣은 순번) 동점 · 부분 후보 "먼저 확장한 쪽" 을 맞춘다.
+  확장 한도 0 은 1 로 (옛 규칙: 첫 확장 뒤 멈춤), `expanded` 는 목표를 꺼낸 것도 센다. 시작 · 목표 고정, 직선 검사 · 경유점 (16) 은 그대로.
+- `navoryta.lock.json` (Navoryta 0.1.0 Windows x64 · 릴리스 자산 SHA-256 75df9981…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/NavorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Navoryta::Pathfinding PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<navoryta/…>` 는 core/path/Pathfinder.cpp 만 (픽스처 2 개), 자체 시험 기대값 43 → 44.
+- 문서: ADR-0300 (+ README 표), 15-BUILD (옵션 · 4장 링크 · 5장 표 · 5.10), 01-ARCHITECTURE, 03-SIMULATION (단계 표 · 7.3), 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Navoryta 바이너리 패키지로 바꾸고 옛 소스를 지운다. Navoryta 의 기본 동점 (노드 번호) 은 이 엔진과 달라 경로 모양 ·
+골든이 바뀐다 → Navoryta 에 `TieBreak::InsertionOrder` 를 더했다 (Navoryta ddb75c8 — 단위 시험, 기본 모드 속도 그대로). 연결 중 Navoryta
+consumer 도구가 `-static` 이 붙은 패키지 폴더를 못 찾는 결함을 찾아 Navoryta 쪽에서 고쳤다 (4f6f1d5 — 잠금 파일 소비자 회귀 시험).
+
+**검증** (Windows MSVC 19.44, windows-msvc, SBX_WARNINGS_AS_ERRORS=ON)
+- 결과 동일성 (같은 프로세스, 옛 `findPath` ↔ 새 `findPath`, 무작위 지도): 12만 질의 (크기 1 ‥ 64, 비용 1 ‥ 9) + 3만 2천 질의 (크기 1 ‥ 200,
+  비용 1 ‥ 255), 벽 0 ‥ 45 %, 확장 한도 0 · 1 · 7 · 20 · 100 · 4096 · 10^6, 경계 밖 시작 · 목표 포함 — found · partial · expanded · 경유점 비트
+  불일치 0 (찾음 3만 8천 · 부분 6만 6천 · 실패 4만 7천).
+- 구성: `Navoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — NAVORYTA_CACHE_DIR 에 둔 패키지 zip (SHA-256 일치).
+- Debug 빌드 성공. 전체 ctest 143 중 139 통과 (콘솔 UTF-8 — `chcp 65001`. 기본 코드 페이지로 돌리면 한국어 출력 정규식 46 개가 실패한다,
+  이 변경과 무관) — det_*_golden 4 · det_replay_* 5 · det_* 전부 · unit_core (test_pathfinding) · arch_include_lint · 자체 시험 (44) 포함.
+  실패 4 = `project_doctor` (데스크톱 앱이 옮겨 둔 %LOCALAPPDATA% 팩 캐시 경로 — master 에서도 같은 실패, 무관) +
+  `arch_link_boundary_selftest` · `arch_headless_configure` · `arch_game_only_configure` (새로 구성하며 Navoryta v0.1.0 릴리스를 내려받다
+  HTTP 404 — NAVORYTA_CACHE_DIR 를 주면 3/3 통과).
+- 릴리스 뒤 ([Navoryta v0.1.0](https://github.com/blackvrice/Navoryta/releases/tag/v0.1.0) — CI run 49799077425 의 패키지): 잠금 파일
+  SHA-256 을 릴리스 자산으로 바꾸고 빈 캐시 (NAVORYTA_CACHE_DIR) 로 새 구성 — URL 에서 받아 SHA-256 일치. 그 라이브러리로 Debug 다시 빌드 ·
+  ctest 144 중 143 통과 (위 configure 시험 3 개도 통과 — 기본 캐시에서 내려받음. bench_quick 은 SBX_BUILD_BENCH=ON 이라 늘었다). 실패 1 =
+  project_doctor (master 와 같음).
+- 런타임: `GenesyraServer --world ecosystem_small --ticks 600 --exit` (Debug) — 600 틱, overruns 0, hash 0x739207d9320cc0f9.
+- 벤치 (측정값 — `sbx_bench --only sim.ecosystem --threads 8`, RelWithDebInfo, 같은 빌드 폴더, Pathfinder.cpp 만 바꿔 2 회씩): 끝 엔티티 수
+  같음 (14,710 · 70,078). PathRequest 단계 (경로 Job 제출 — Worker 0 이면 그 자리 계산) 10k 0.044 ‥ 0.049 → 0.039 ‥ 0.048 ms, 50k 0.327 ‥ 0.340 →
+  0.244 ‥ 0.282 ms. 틱 평균 10k 2.81 ‥ 2.88 → 3.01 ‥ 3.45 ms · 50k 18.6 ‥ 19.0 → 20.2 ‥ 21.4 ms 는 경로와 무관한 단계 (Sensor · Lifecycle ·
+  Collision) 까지 같이 늘어 PC 부하 · 순서 (새 쪽을 먼저 쟀다) 로 본다 — 경로 비용이 늘었다는 근거는 없다.
+
+**남은 일**
+- 다음 단계 (측정 뒤, 새 ADR): PathGridSnapshot → Navoryta Grid 레이어, 경로 Job → PathScheduler.
+
+---
+
+## 2026-12-14 — core · cmake · tests · docs: ai.behavior FSM 상태 수명을 Cognoryta 패키지로 — 옛 전이 루프 삭제 (ADR-0299)
+
+**무엇을**
+- `core/systems/BehaviorSystem.cpp` 의 시작 (initial · onEnter) · 전이 고르기 · onExit → onEnter 를 Cognoryta v0.1.0 `StateMachine` 으로.
+  그래프 구조 → `StateMachineDefinition` (`TransitionOrder::Unified` · `maxTransitionsPerTick(1)`), guard · onEnter · onExit 는 엔진 콜백
+  (`Evaluator::guard` · `enterHook` · `exitHook`). to 가 지금 상태인 전이는 조건을 평가하지 않고 거짓 (옛 규칙 — 난수 순서 그대로).
+  state · enteredTick 은 ai.behavior 그대로 — 매 틱 restore → tick. 조건 · 행동 노드 · 난수 · 이동 목표 · 경로는 그대로 엔진에.
+- 캐시 (상태 아님): 정의는 그래프 인덱스마다 구조 지문 (상태 수 · initial · 전이 from/to/priority/order) 이 같으면 재사용, 실행기는 작업 번호마다
+  하나 (병렬 평가 그대로). `AiSystems.hpp` 는 PIMPL (`FsmCache`) 만 — `<cognoryta/…>` 는 BehaviorSystem.cpp 만.
+- `cognoryta.lock.json` (Cognoryta 0.1.0 Windows x64 · SHA-256 7ed80fb7…, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/CognorytaDependency.cmake` (패키지 consumer/ 사본), core/CMakeLists 가 PACKAGE 로 연결 · Cognoryta::StateMachine PRIVATE ·
+  RelWithDebInfo/MinSizeRel → Release.
+- check_includes: `<cognoryta/…>` 는 BehaviorSystem.cpp 만 (픽스처 2 개), 자체 시험 기대값 43 → 44.
+- 문서: ADR-0299 (+ README 표), 15-BUILD (옵션 · 4장 링크 · 5장 표 · 5.9), 01-ARCHITECTURE, 03-SIMULATION 2장 표, 17-SOURCE-MAP, CI 주석.
+
+**왜** — 사용자 요청: Cognoryta 바이너리 패키지로 Sandbox 에 접합. Cognoryta 의 기본 전이 순서 (지금 상태 먼저, 어느 상태 전이는 더 높은
+우선순위일 때만) 는 이 엔진 (한 목록 · 동점은 정의 순 · guard 를 그 순서로 — 난수 소비) 과 달라 Cognoryta 에 `TransitionOrder::Unified` 를
+더하고 (Cognoryta 8e8fcf9 — 동점 · guard 평가 순서 단위 시험) 패키지를 다시 만들었다.
+
+**검증** (Windows MSVC 19.44, windows-msvc, SBX_WARNINGS_AS_ERRORS=ON)
+- 구성: `Cognoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — 캐시 (`%LOCALAPPDATA%/cognoryta/cache`) 에 둔 패키지 zip (SHA-256 일치).
+- Debug 빌드 성공. 전체 ctest 143 중 142 통과 — det_*_golden 4 · det_replay_* 5 · unit_core (test_ai_systems) · arch_include_lint_selftest
+  (기대값 44 — 재구성 뒤) 포함. 실패 1 = `project_doctor` (데스크톱 앱이 옮겨 둔 %LOCALAPPDATA% 팩 캐시 경로 — master 에서도 같은 실패, 무관).
+- RelWithDebInfo (패키지 Release lib 로 매핑): 빌드 성공, `det_|unit_core|unit_content|arch_` 24/24 통과.
+- 벤치 (측정값 — `sbx_bench --only sim.ecosystem --threads 8`, RelWithDebInfo, 같은 PC · 같은 빌드 폴더, BehaviorSystem 두 파일만 바꿔 비교):
+  끝 엔티티 수 같음 (14,710 · 70,078). ecosystem_10k 틱 평균 master 3.088 ms → 3.139 ms (p99 6.19 → 4.41 — 잡음 범위), Behavior 단계
+  0.250 → 0.598 ms. ecosystem_50k 19.95 → 20.57 ms, Behavior 2.14 → 4.39 ms. 첫 측정 (4.62 · 25.7 ms) 은 PC 부하로 모든 단계가 느려 버렸다.
+  → Behavior 단계가 약 2.4 배 (restore · tick · 조건 프로그램 · 콜백 층). Phase 5 예산 (10k 평균 < 10 ms, p99 < 25 ms) 안.
+
+**남은 일**
+- ~~Cognoryta 저장소 · 릴리스 v0.1.0 이 아직 없다~~ — 2026-12-15 게시 (https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0, 공개).
+  빈 캐시 (`COGNORYTA_CACHE_DIR` = 새 폴더) 로 구성: `Cognoryta: downloading …` → SHA-256 확인 → `PACKAGE mode, version 0.1.0` (19,848,069 바이트).
+- Behavior 단계 비용 (위) — Cognoryta 쪽에서 상태 없는 전이 고르기 경로 (restore 없이 상태 번호 → 전이) 를 더하면 줄일 수 있다 (측정 뒤).
 
 ---
 

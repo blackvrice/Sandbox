@@ -4,55 +4,10 @@
 #include <cstdlib>
 #include <vector>
 
+#include <navoryta/pathfinding/Search.hpp>
+
 namespace sbx::path {
 namespace {
-
-struct Node {
-    u32 f;
-    u32 h;
-    u32 seq;
-    u32 index;
-};
-
-// std::push_heap 은 최대 힙 → "더 나쁜" 쪽이 앞이 되도록 비교한다. (f, h, seq) 가 전순서다.
-struct Worse {
-    bool operator()(const Node& a, const Node& b) const noexcept {
-        if (a.f != b.f) {
-            return a.f > b.f;
-        }
-        if (a.h != b.h) {
-            return a.h > b.h;
-        }
-        return a.seq > b.seq;
-    }
-};
-
-struct Scratch {
-    std::vector<u32> g;
-    std::vector<u32> parent;
-    std::vector<u32> openStamp;
-    std::vector<u32> closedStamp;
-    std::vector<Node> heap;
-    u32 gen = 0;
-
-    void prepare(usize tiles) {
-        if (g.size() != tiles) {
-            g.assign(tiles, 0);
-            parent.assign(tiles, 0);
-            openStamp.assign(tiles, 0);
-            closedStamp.assign(tiles, 0);
-            gen = 0;
-        }
-        if (++gen == 0) { // 세대 번호가 한 바퀴 돌았다
-            std::fill(openStamp.begin(), openStamp.end(), 0u);
-            std::fill(closedStamp.begin(), closedStamp.end(), 0u);
-            gen = 1;
-        }
-        heap.clear();
-    }
-};
-
-thread_local Scratch t_scratch; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) — 스레드별 작업 버퍼
 
 u32 octile(Vec2i a, Vec2i b, u32 minCost) noexcept {
     const u32 dx = static_cast<u32>(std::abs(a.x - b.x));
@@ -65,8 +20,47 @@ Vec2i clampTile(const PathGridSnapshot& grid, Vec2i t) noexcept {
     return Vec2i{std::clamp(t.x, lo.x, lo.x + grid.width() - 1), std::clamp(t.y, lo.y, lo.y + grid.height() - 1)};
 }
 
-// 고정 순서: 직교 4 → 대각 4
+// 고정 순서: 직교 4 → 대각 4 (열린 집합에 넣는 순서 = 동점 순서)
 constexpr Vec2i kDirs[8] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
+// PathGridSnapshot 위의 Navoryta 탐색 도메인 (ADR-0300). 탐색 루프 · 열린 집합 · 부분 경로 후보는 Navoryta 의
+// searchPath 가, 지형 규칙은 여기가 정한다:
+//   간선 비용 = 도착 타일 moveCost × 10 (직교) · × 14 (대각), 코너 컷 금지, 휴리스틱 = 옥타일 × 최소 비용.
+// 비용은 정수지만 Navoryta 는 f32 로 더한다 — g · f 가 2^24 미만이면 정수 계산과 똑같다 (moveCost 255 대각으로
+// 약 4 700 걸음). TieBreak::InsertionOrder = (f, h, 넣은 순번) 순서 · 부분 경로 후보는 먼저 확장한 쪽 — 옛 A* 와 같다.
+class SnapshotDomain {
+public:
+    SnapshotDomain(const PathGridSnapshot& grid, Vec2i goal) noexcept
+        : m_grid(&grid), m_goal(goal), m_minCost(grid.minCost()) {}
+
+    [[nodiscard]] u32 nodeCount() const noexcept { return static_cast<u32>(m_grid->tileCount()); }
+    [[nodiscard]] f32 heuristic(navoryta::NodeId n) const noexcept {
+        return static_cast<f32>(octile(m_grid->tileAt(n), m_goal, m_minCost));
+    }
+    template <class Fn>
+    void forEachNeighbor(navoryta::NodeId n, Fn&& fn) const {
+        const Vec2i at = m_grid->tileAt(n);
+        for (const Vec2i d : kDirs) {
+            const Vec2i t{at.x + d.x, at.y + d.y};
+            const u8 c = m_grid->cost(t);
+            if (c == 0) {
+                continue;
+            }
+            const bool diagonal = d.x != 0 && d.y != 0;
+            if (diagonal && (m_grid->cost(Vec2i{at.x + d.x, at.y}) == 0 || m_grid->cost(Vec2i{at.x, at.y + d.y}) == 0)) {
+                continue; // 코너 컷 금지
+            }
+            fn(m_grid->indexOf(t), static_cast<f32>(static_cast<u32>(c) * (diagonal ? 14u : 10u)));
+        }
+    }
+
+private:
+    const PathGridSnapshot* m_grid;
+    Vec2i m_goal;
+    u32 m_minCost;
+};
+
+thread_local std::vector<navoryta::NodeId> t_nodes; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) — 스레드별 작업 버퍼
 
 } // namespace
 
@@ -83,82 +77,25 @@ PathResult findPath(const PathGridSnapshot& grid, const PathQuery& query) {
         return r;
     }
 
-    Scratch& s = t_scratch;
-    s.prepare(grid.tileCount());
-    const u32 gen = s.gen;
-    const u32 minCost = grid.minCost();
-    const u32 startIdx = grid.indexOf(start);
-    const u32 goalIdx = grid.indexOf(goal);
-
-    u32 seq = 0;
-    s.g[startIdx] = 0;
-    s.parent[startIdx] = startIdx;
-    s.openStamp[startIdx] = gen;
-    const u32 startH = octile(start, goal, minCost);
-    s.heap.push_back(Node{startH, startH, seq++, startIdx});
-
-    u32 best = startIdx;
-    u32 bestH = startH;
-    bool found = false;
-    while (!s.heap.empty()) {
-        std::pop_heap(s.heap.begin(), s.heap.end(), Worse{});
-        const Node n = s.heap.back();
-        s.heap.pop_back();
-        if (s.closedStamp[n.index] == gen) {
-            continue; // 더 나은 값으로 이미 닫힌 낡은 항목
-        }
-        s.closedStamp[n.index] = gen;
-        ++r.expanded;
-        if (n.index == goalIdx) {
-            found = true;
-            break;
-        }
-        if (n.h < bestH || (n.h == bestH && s.g[n.index] < s.g[best])) {
-            best = n.index;
-            bestH = n.h;
-        }
-        if (r.expanded >= query.maxExpansions) {
-            break;
-        }
-        const Vec2i at = grid.tileAt(n.index);
-        for (const Vec2i d : kDirs) {
-            const Vec2i t{at.x + d.x, at.y + d.y};
-            const u8 c = grid.cost(t);
-            if (c == 0) {
-                continue;
-            }
-            const bool diagonal = d.x != 0 && d.y != 0;
-            if (diagonal && (grid.cost(Vec2i{at.x + d.x, at.y}) == 0 || grid.cost(Vec2i{at.x, at.y + d.y}) == 0)) {
-                continue; // 코너 컷 금지
-            }
-            const u32 idx = grid.indexOf(t);
-            if (s.closedStamp[idx] == gen) {
-                continue;
-            }
-            const u32 ng = s.g[n.index] + static_cast<u32>(c) * (diagonal ? 14u : 10u);
-            if (s.openStamp[idx] != gen || ng < s.g[idx]) {
-                s.openStamp[idx] = gen;
-                s.g[idx] = ng;
-                s.parent[idx] = n.index;
-                const u32 h = octile(t, goal, minCost);
-                s.heap.push_back(Node{ng + h, h, seq++, idx});
-                std::push_heap(s.heap.begin(), s.heap.end(), Worse{});
-            }
-        }
-    }
-
-    const u32 end = found ? goalIdx : best;
-    if (!found && end == startIdx) {
+    const SnapshotDomain domain(grid, goal);
+    navoryta::SearchLimits limits;
+    // 확장 수가 maxExpansions 에 닿으면 멈춘다 (0 이면 첫 확장 뒤 — 옛 규칙). Navoryta 의 0 은 "제한 없음" 이라 1 로 준다.
+    limits.maxExpansions = std::max(query.maxExpansions, 1u);
+    std::vector<navoryta::NodeId>& nodes = t_nodes;
+    const navoryta::SearchOutcome out =
+        navoryta::searchPath(domain, grid.indexOf(start), grid.indexOf(goal), 1.f, true, limits,
+                             navoryta::threadScratch(), nodes, navoryta::TieBreak::InsertionOrder);
+    const bool found = out.status == navoryta::PathStatus::Success;
+    // Navoryta 는 목표 노드를 확장 수에 넣지 않는다 — 진단 값은 목표를 꺼낸 것도 세는 옛 규칙 그대로
+    r.expanded = out.expanded + (found ? 1u : 0u);
+    if (!found && out.status != navoryta::PathStatus::Partial) {
         return r; // 한 걸음도 다가갈 수 없다 → 실패
     }
     std::vector<Vec2i> tiles;
-    for (u32 i = end;; i = s.parent[i]) {
+    tiles.reserve(nodes.size());
+    for (const navoryta::NodeId i : nodes) {
         tiles.push_back(grid.tileAt(i));
-        if (i == startIdx) {
-            break;
-        }
     }
-    std::reverse(tiles.begin(), tiles.end());
 
     // 직선 검사로 줄이기: 기준점에서 다음 타일 중심이 안 보이면 직전 타일 중심을 경유점으로
     const auto passable = [&](Vec2i t) { return grid.cost(t) != 0; };

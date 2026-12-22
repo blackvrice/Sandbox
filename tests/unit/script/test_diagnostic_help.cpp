@@ -1,4 +1,4 @@
-// 진단 고치는 법 (v0.9 M6-T4 조각 3 — Semantoryta <semantoryta/sbs/lang/DiagnosticHelp>, ADR-0126 · ADR-0300): 표는 코드 차례 ·
+// 진단 고치는 법 (v0.9 M6-T4 조각 3 — Semantoryta <semantoryta/sbs/lang/DiagnosticHelp>, ADR-0126 · ADR-0301): 표는 코드 차례 ·
 // 빈 칸 없음 (소스의 S 코드와 표가 맞는지는 Semantoryta 시험), DiagnosticList 가 help 를 채운다, 흔한 실수 묶음의 진단
 // 문구 · 고치는 법 = 골든 (tests/data/script_diagnostics.golden.txt — SBX_UPDATE_GOLDEN=1 이면 다시 쓴다)
 #include <doctest/doctest.h>
@@ -89,7 +89,7 @@ TEST_SUITE("script") {
         CHECK(findDiagnosticHelp("") == nullptr);
 
         // 컴파일러 소스의 모든 "Sxxx" 리터럴 = 표 (그리고 그 반대) — 컴파일러 소스가 Semantoryta 로 옮겨 가 그쪽 시험
-        // (Semantoryta tests/unit/test_sandboxscript.cpp "diagnostic help table matches compiler sources") 이 본다 (ADR-0300)
+        // (Semantoryta tests/unit/test_sandboxscript.cpp "diagnostic help table matches compiler sources") 이 본다 (ADR-0301)
 
         // DiagnosticList 가 채운다 · 표에 없으면 비었다
         DiagnosticList d;
