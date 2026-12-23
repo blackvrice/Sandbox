@@ -6,8 +6,9 @@
 #include "core/script/ScriptHost.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/log/Log.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

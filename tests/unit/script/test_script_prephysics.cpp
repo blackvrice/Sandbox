@@ -14,9 +14,10 @@
 #include "core/script/ScriptSystemAdapter.hpp"
 #include "core/simulation/SimulationWorld.hpp"
 #include "foundation/log/Log.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/vm/Bytecode.hpp"
-#include "script/vm/Verifier.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/vm/Bytecode.hpp>
+#include <semantoryta/sbs/vm/Verifier.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

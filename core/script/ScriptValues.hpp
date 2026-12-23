@@ -7,7 +7,8 @@
 #include <vector>
 
 #include "core/ecs/DynamicComponent.hpp"
-#include "script/vm/Interpreter.hpp"
+#include <semantoryta/sbs/vm/Interpreter.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

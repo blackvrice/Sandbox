@@ -5,4 +5,5 @@
 #include "core/command/SimCommand.hpp"
 #include "editor/services/CommandService.hpp"
 #include "foundation/types/Error.hpp"
-#include "script/vm/Value.hpp"
+#include <semantoryta/sbs/vm/Value.hpp>
+#include "script/GenesyraScript.hpp"

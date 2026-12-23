@@ -4,7 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "script/lang/Parser.hpp"
+#include <semantoryta/sbs/lang/Parser.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

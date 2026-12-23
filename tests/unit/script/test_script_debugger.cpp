@@ -7,10 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "script/lang/Codegen.hpp"
-#include "script/vm/Debug.hpp"
-#include "script/vm/Interpreter.hpp"
-#include "script/vm/Verifier.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/vm/Debug.hpp>
+#include <semantoryta/sbs/vm/Interpreter.hpp>
+#include <semantoryta/sbs/vm/Verifier.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

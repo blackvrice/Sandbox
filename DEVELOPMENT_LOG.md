@@ -7,6 +7,60 @@
 
 ---
 
+## 2026-12-22 — script · docs: Semantoryta v0.1.0 릴리스 URL 로 · master (Cognoryta · Navoryta) 병합 · ADR 번호 0300 → 0301
+
+**무엇을**
+- `semantoryta.lock.json` 의 URL 을 개발 PC 의 `file://` 에서 [Semantoryta v0.1.0](https://github.com/blackvrice/Semantoryta/releases/tag/v0.1.0)
+  릴리스 자산으로 (SHA-256 da7db2a2… 그대로 — 이 브랜치를 시험한 바로 그 zip, Semantoryta 커밋 10511ae).
+- origin/master (PR #18 Cognoryta · #19 Navoryta) 병합. 충돌 2 개 — DEVELOPMENT_LOG (두 항목 다 남김) · 15-BUILD 5장 (Cognoryta 5.9 · Navoryta 5.10
+  뒤에 Semantoryta 5.11).
+- Navoryta ADR 이 먼저 0300 으로 master 에 들어가 Semantoryta ADR 을 0301 로 (파일 이름 · 제목 · README 표 · 코드 주석 · 문서 참조).
+  ADR 상태 Proposed → Accepted, "릴리스 전" 문구를 릴리스 사실로.
+
+**왜** — 사용자 요청: GitHub 에 있는 SDK 로 바꿀 수 있는 것을 바꾼다. Semantoryta 저장소 · 릴리스가 없어 CI 가 패키지를 받지 못했다 (PR #17 실패 원인).
+
+**검증** (Windows MSVC 19.44, windows-msvc + SBX_WARNINGS_AS_ERRORS=ON, 새 빌드 폴더)
+- 구성: 빈 `SEMANTORYTA_CACHE_DIR` 로 `Semantoryta: downloading https://github.com/blackvrice/Semantoryta/releases/download/v0.1.0/…` → SHA-256 확인 →
+  `PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)`. Cognoryta · Navoryta 도 PACKAGE.
+- Debug 빌드 성공. ctest (render_tests_warp 제외, 콘솔 UTF-8) 142 중 141 통과 — 실패 1 = `project_doctor` (master 에서도 같은 실패, 무관).
+- check_docs 491 파일 0 문제 · check_includes 867 파일 0 위반.
+- 런타임: `GenesyraServer --world samples/mana_regen --ticks 300 --exit` (Debug) — 300 틱, 스크립트 eco.mana.regen 호출 20 · 트랩 0, overruns 0.
+
+**남은 일** — Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함).
+
+---
+
+## 2026-12-15 — script · cmake · tests · docs: 스크립트 언어를 Semantoryta 패키지로 — script/{lang,vm,api,sdk} 삭제, 게임 API 표만 남김 (ADR-0301)
+
+**무엇을**
+- `script/lang` · `script/vm` · `script/api` · `script/sdk` (컴파일러 · 검증기 · VM · 디버그 · d.ts 생성기 · Host 표) 를 지웠다. 언어는
+  Semantoryta 0.1.0 의 `Semantoryta::SandboxScriptLanguage` (`<semantoryta/sbs/…>`) — 이 저장소 90ca8a15 의 코드와 같다.
+- 게임 API 표 (옛 `kHostFunctions` · `kOpaqueTypes` · `kCallbacks` · `kEngineComponents` 의 데이터) 는 `script/profile/GenesyraApiProfile.cpp` 로
+  남기고 정적 초기화로 `semantoryta::sbs::api::setApiProfile` 에 등록한다 (`GenesyraScriptProfile` 을 WHOLE_ARCHIVE 로 링크).
+- `script/GenesyraScript.hpp`: `namespace sbx::script { using namespace ::semantoryta::sbs; }` — `sbx::script::vm::…` 같은 옛 이름은 그대로.
+  include 만 바꿨다 (`"script/vm/…"` → `<semantoryta/sbs/vm/…>` + 이 헤더, 61 개 파일 — core/script · script/tools · 시험 · bench · 도구 · 네트워크).
+- `GenesyraScript` 는 INTERFACE (Foundation + Semantoryta 언어 + 프로필 + sbx_simulation_flags) — 링크하는 쪽 · 경계 규칙 그대로.
+- `semantoryta.lock.json` (Semantoryta 0.1.0 Windows x64 · SHA-256, sdks.Axiontela = axiontela.lock.json 아니면 구성 실패),
+  `cmake/SemantorytaDependency.cmake` (패키지 consumer/ 사본), `SBX_SEMANTORYTA_MODE` (PACKAGE · SYSTEM · SOURCE).
+- test_diagnostic_help: 컴파일러 소스의 `"Sxxx"` = 표 검사를 지웠다 (소스가 있는 Semantoryta 시험으로 옮김). `SBX_SCRIPT_SOURCE_DIR` 제거.
+- 문서: ADR-0301 (+ README 표), 15-BUILD 5.11, 01-ARCHITECTURE 표, 17-SOURCE-MAP (옮긴 파일 27 줄 + profile).
+
+**왜** — 사용자 요청: Sandbox 의 스크립트 소스를 Semantoryta 바이너리 패키지로 바꾼다. 언어는 게임을 모르므로 SDK 로, 어떤 함수 · 콜백 ·
+컴포넌트가 있는지는 게임의 것이므로 여기에.
+
+**검증** (Windows MSVC 19.44, windows-msvc, 같은 PC 에서 수정 전 origin/master 90ca8a15 와 같은 조건으로)
+- 구성: `Semantoryta: PACKAGE mode, version 0.1.0 (Axiontela 0.1.0)` — 잠금 파일의 zip (SHA-256 일치) 을 캐시에 풀어 씀.
+- Debug 빌드 성공. 전체 ctest (render_tests_warp 제외, -j 8) 142 중 99 통과 — **실패 43 개는 master 의 실패 43 개와 이름까지 같다**
+  (이 PC 에서 genesyra_cli · project_* · studio_* · sample_* 등 한글 인자 · 콘솔 출력이 깨지는 실행 시험 — 스크립트와 무관해 보이나 원인은 조사하지
+  않았다). unit_script · unit_core · unit_project · arch_include_lint · docs_consistency 는 통과.
+- ScriptBench (Release, `sbx_bench --only script`, 각 3 회 · 중앙값): 모든 시나리오의 **연료 (실행한 명령 수) · 트랩 수가 같다**. 시간은
+  script.regen 10,000 개체 16.77 → 12.71 ms/틱, stdlib 대부분 빨라졌고 Map set+has 10,000 · 100,000 은 +19 % 느려졌다 — 언어 라이브러리가
+  다른 컴파일 단위 · 옵션으로 빌드된 탓으로 보이나 원인은 재지 않았다.
+
+**남은 일** — ~~Semantoryta 0.1.0 릴리스 전이라 잠금 파일 URL 이 이 PC 의 `file://` 이다~~ — 2026-12-22 릴리스 (아래 항목). Linux · macOS 는 Semantoryta 패키지가 없어 SOURCE 모드 (검증 안 함). (라이선스 — 2026-12-22 저장소 주인 요청으로 Semantoryta (MIT) 공개.)
+
+---
+
 ## 2026-12-16 — core · cmake · tests · docs: 격자 A* 탐색을 Navoryta 패키지로 — 옛 탐색 루프 삭제 (ADR-0300)
 
 **무엇을**

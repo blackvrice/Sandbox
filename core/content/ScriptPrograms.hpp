@@ -7,8 +7,9 @@
 #include <vector>
 
 #include "core/content/TagSet.hpp"
-#include "script/vm/Bytecode.hpp"
-#include "script/vm/ExecutorKind.hpp"
+#include <semantoryta/sbs/vm/Bytecode.hpp>
+#include <semantoryta/sbs/vm/ExecutorKind.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::content {
 

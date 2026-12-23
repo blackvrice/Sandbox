@@ -1,5 +1,5 @@
-// 진단 고치는 법 (v0.9 M6-T4 조각 3 — script/lang/DiagnosticHelp, ADR-0126): 표는 코드 차례 · 빈 칸 없음, 컴파일러
-// 소스의 모든 S 코드가 표에 있고 표의 모든 코드를 소스가 쓴다, DiagnosticList 가 help 를 채운다, 흔한 실수 묶음의 진단
+// 진단 고치는 법 (v0.9 M6-T4 조각 3 — Semantoryta <semantoryta/sbs/lang/DiagnosticHelp>, ADR-0126 · ADR-0301): 표는 코드 차례 ·
+// 빈 칸 없음 (소스의 S 코드와 표가 맞는지는 Semantoryta 시험), DiagnosticList 가 help 를 채운다, 흔한 실수 묶음의 진단
 // 문구 · 고치는 법 = 골든 (tests/data/script_diagnostics.golden.txt — SBX_UPDATE_GOLDEN=1 이면 다시 쓴다)
 #include <doctest/doctest.h>
 
@@ -7,15 +7,15 @@
 #include <filesystem>
 #include <fstream>
 #include <regex>
-#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "foundation/text/TextPosition.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/lang/DiagnosticHelp.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/lang/DiagnosticHelp.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;
@@ -88,29 +88,8 @@ TEST_SUITE("script") {
         CHECK(findDiagnosticHelp("S999") == nullptr);
         CHECK(findDiagnosticHelp("") == nullptr);
 
-        // 컴파일러 소스 (script/**) 의 "Sxxx" 리터럴 = 표
-        std::set<std::string> used;
-        const std::regex literal("\"(S[0-9]{3})\"");
-        for (const auto& e : fs::recursive_directory_iterator(SBX_SCRIPT_SOURCE_DIR)) {
-            const std::string ext = e.path().extension().string();
-            if (!e.is_regular_file() || (ext != ".cpp" && ext != ".hpp") ||
-                e.path().filename() == "DiagnosticHelp.cpp") {
-                continue;
-            }
-            const std::string text = readAll(e.path());
-            for (std::sregex_iterator it(text.begin(), text.end(), literal), end; it != end; ++it) {
-                used.insert((*it)[1].str());
-            }
-        }
-        REQUIRE(used.size() > 50);
-        for (const std::string& c : used) {
-            CAPTURE(c);
-            CHECK(findDiagnosticHelp(c) != nullptr);
-        }
-        for (const DiagnosticHelp& h : table) {
-            CAPTURE(h.code);
-            CHECK(used.count(std::string(h.code)) == 1); // 쓰지 않는 칸은 지운다
-        }
+        // 컴파일러 소스의 모든 "Sxxx" 리터럴 = 표 (그리고 그 반대) — 컴파일러 소스가 Semantoryta 로 옮겨 가 그쪽 시험
+        // (Semantoryta tests/unit/test_sandboxscript.cpp "diagnostic help table matches compiler sources") 이 본다 (ADR-0301)
 
         // DiagnosticList 가 채운다 · 표에 없으면 비었다
         DiagnosticList d;

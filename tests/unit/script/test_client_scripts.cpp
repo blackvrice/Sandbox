@@ -14,8 +14,9 @@
 #include "core/content/ContentLoader.hpp"
 #include "core/script/ClientScriptSystems.hpp"
 #include "core/simulation/SimulationWorld.hpp"
-#include "script/lang/Codegen.hpp"
-#include "script/vm/Verifier.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
+#include <semantoryta/sbs/vm/Verifier.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

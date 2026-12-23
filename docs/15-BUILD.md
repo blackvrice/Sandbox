@@ -522,6 +522,28 @@ Stage 8 경로 Job 의 격자 A* 탐색 — 이진 힙 열린 집합 · (f, h, �
 3. 새 빌드 폴더로 전체 빌드 · ctest (test_pathfinding · det_*_golden · det_replay_*) — 단독 커밋 "core: Navoryta <판>"
 ```
 
+### 5.11 Semantoryta 패키지 (ADR-0301)
+
+스크립트 언어 (렉서 · 파서 · 검사기 · 코드 생성 · 바이트코드 · 검증기 · VM · 디버그 · d.ts 생성기) 는 [Semantoryta](https://github.com/blackvrice/Semantoryta)
+바이너리 패키지 (`Semantoryta::SandboxScriptLanguage` — `<semantoryta/sbs/…>`) 다. 게임 API 표 (`script/profile`) · 언어 도구 (`script/tools`) ·
+바인딩 (`core/script`) 은 엔진에 남는다.
+
+```text
+잠금         semantoryta.lock.json — Semantoryta 판 (EXACT) · 플랫폼 URL · SHA-256, 그리고 sdks.Axiontela (axiontela.lock.json 과 같아야 — 다르면 구성 실패)
+릴리스       https://github.com/blackvrice/Semantoryta/releases/tag/v0.1.0 (공개 — 인증 없이 받는다)
+캐시         SEMANTORYTA_CACHE_DIR (기본 %LOCALAPPDATA%/semantoryta/cache/Semantoryta/<판>/<플랫폼>/)
+안에 든 것   lib/Semantoryta*{,d}.lib (여기서 쓰는 것은 SemantorytaSandboxScriptLanguage, Debug · Release 만), include/semantoryta,
+             lib/cmake/Semantoryta, LICENSE · THIRD_PARTY_NOTICES · docs. 배포 묶음에는 들어가지 않는다 (정적 링크)
+링크         GenesyraScript (INTERFACE) = Foundation + Semantoryta::SandboxScriptLanguage + GenesyraScriptProfile (WHOLE_ARCHIVE — 정적 초기화로 표 등록)
+플랫폼       잠금 파일에는 Windows x64 만. Linux · macOS 는 -D SBX_SEMANTORYTA_MODE=SOURCE -D SBX_SEMANTORYTA_SOURCE_DIR=<체크아웃>
+연결 도구    cmake/SemantorytaDependency.cmake — Semantoryta 패키지 lib/cmake/Semantoryta/consumer/ 의 사본 (고치려면 그쪽에서)
+
+갱신
+1. Semantoryta 에서 새 판을 릴리스 (플랫폼 패키지 · .sha256) — 그쪽 시험 (SandboxScript · 진단 표 = 소스) 통과
+2. semantoryta.lock.json 의 version · url · sha256 (Axiontela 를 같이 올렸으면 잠금 파일을 모두 함께)
+3. 새 빌드 폴더로 전체 빌드 · ctest (unit_script) · ScriptBench — 단독 커밋 "script: Semantoryta <판>"
+```
+
 ## 6. 셰이더 빌드
 
 ```cmake

@@ -12,9 +12,10 @@
 #include <string>
 #include <vector>
 
-#include "script/lang/Codegen.hpp"
+#include <semantoryta/sbs/lang/Codegen.hpp>
 #include "script/tools/Formatter.hpp"
-#include "script/vm/Bytecode.hpp"
+#include <semantoryta/sbs/vm/Bytecode.hpp>
+#include "script/GenesyraScript.hpp"
 
 using namespace sbx;
 using namespace sbx::script;

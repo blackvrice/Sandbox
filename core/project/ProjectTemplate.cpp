@@ -9,7 +9,8 @@
 #include "core/persist/WorldSave.hpp"
 #include "core/scenarios/WorldSource.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::project {
 

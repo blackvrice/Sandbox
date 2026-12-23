@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <format>
 
-#include "script/lang/Lexer.hpp"
+#include <semantoryta/sbs/lang/Lexer.hpp>
+#include "script/GenesyraScript.hpp"
 #include "script/tools/ProgramCache.hpp"
 
 namespace sbx::script {

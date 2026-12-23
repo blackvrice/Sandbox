@@ -25,7 +25,8 @@
 #include <vector>
 
 #include "core/replay/Replay.hpp"
-#include "script/vm/Debug.hpp"
+#include <semantoryta/sbs/vm/Debug.hpp>
+#include "script/GenesyraScript.hpp"
 
 namespace sbx::script {
 

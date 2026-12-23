@@ -10,7 +10,8 @@
 #include "core/replay/WorldHash.hpp"
 #include "core/scenarios/WorldSource.hpp"
 #include "foundation/io/FileIo.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 
 #ifndef SBX_CONTENT_DIR
 #error "SBX_CONTENT_DIR 가 정의되어야 한다 (tests/CMakeLists.txt)"

@@ -18,8 +18,9 @@
 #include "core/scenarios/WorldSource.hpp"
 #include "foundation/io/FileIo.hpp"
 #include "foundation/text/Utf8.hpp"
-#include "script/api/HostApi.hpp"
-#include "script/sdk/SdkGenerator.hpp"
+#include <semantoryta/sbs/api/HostApi.hpp>
+#include <semantoryta/sbs/sdk/SdkGenerator.hpp>
+#include "script/GenesyraScript.hpp"
 #include "ui/model/UiDocument.hpp"
 #include "ui/strings/UiStrings.hpp"
 
